@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
@@ -39,8 +40,14 @@ func (fc *funcCompiler) compileCall(e stmt.Call) (uint8, error) {
 	}
 
 	// Materialize callee into base.
-	if err := fc.materializeCallee(base, calleeKind, calleeName, e.Func); err != nil {
+	direct, isDirect, err := fc.directCallee(calleeKind, calleeName, arity)
+	if err != nil {
 		return 0, err
+	}
+	if !isDirect {
+		if err := fc.materializeCallee(base, calleeKind, calleeName, e.Func); err != nil {
+			return 0, err
+		}
 	}
 
 	// Materialize args into base+1, base+2, ...
@@ -51,7 +58,11 @@ func (fc *funcCompiler) compileCall(e stmt.Call) (uint8, error) {
 	}
 
 	// CALL: A=base, B=arity, C=1 (single result lands back in `base`).
-	fc.emit(bytecode.EncodeABC(bytecode.OpCall, base, uint8(arity), 1))
+	if isDirect {
+		fc.emit(bytecode.EncodeABC(bytecode.OpCallDirect, base, uint8(arity), direct))
+	} else {
+		fc.emit(bytecode.EncodeABC(bytecode.OpCall, base, uint8(arity), 1))
+	}
 
 	// Free arg registers; the result occupies `base` and stays live.
 	if arity > 0 {
@@ -147,6 +158,24 @@ func (fc *funcCompiler) topLevelCallee(key string) (calleeKind, string, error) {
 	return calleeTopLevel, key, nil
 }
 
+// directCallee returns the nested-prototype index for CALL_DIRECT when the
+// callee is a top-level function called with exactly the arguments it takes.
+// Every other call goes through a closure value (M-VM-OPERAND-FORMS).
+func (fc *funcCompiler) directCallee(kind calleeKind, name string, arity int) (uint8, bool, error) {
+	if kind != calleeTopLevel {
+		return 0, false, nil
+	}
+	protoIdx := fc.funcIdx[name]
+	if proto := fc.img.Prototypes[protoIdx]; int(proto.NumParams) != arity || proto.NumCaptures != 0 {
+		return 0, false, nil
+	}
+	idx, err := fc.lookupNestedProto(protoIdx)
+	if err != nil || idx > math.MaxUint8 {
+		return 0, false, err
+	}
+	return uint8(idx), true, nil
+}
+
 // materializeCallee writes the function value into the callee slot of a
 // pre-allocated call frame.
 func (fc *funcCompiler) materializeCallee(slot uint8, kind calleeKind, name string, raw stmt.Expr) error {
@@ -208,7 +237,13 @@ func (fc *funcCompiler) lookupNestedProto(imageProtoIdx int) (uint16, error) {
 // the natural register for the result is already dst (rare), no copy is
 // emitted; otherwise an OpMove copies the value.
 func (fc *funcCompiler) compileExprIntoSlot(e stmt.Expr, dst uint8) error {
-	src, err := fc.compileExpr(e)
+	var src uint8
+	var err error
+	if b, ok := e.(stmt.BinOp); ok {
+		src, err = fc.compileBinOpInto(b, &dst)
+	} else {
+		src, err = fc.compileExpr(e)
+	}
 	if err != nil {
 		return err
 	}
@@ -297,8 +332,14 @@ func (fc *funcCompiler) compileTailReturn(call stmt.Call) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if err := fc.materializeCallee(base, calleeKind, calleeName, call.Func); err != nil {
+	direct, isDirect, err := fc.directCallee(calleeKind, calleeName, arity)
+	if err != nil {
 		return false, err
+	}
+	if !isDirect {
+		if err := fc.materializeCallee(base, calleeKind, calleeName, call.Func); err != nil {
+			return false, err
+		}
 	}
 	for i, arg := range call.Args {
 		if err := fc.compileExprIntoSlot(arg, base+uint8(i+1)); err != nil {
@@ -306,7 +347,11 @@ func (fc *funcCompiler) compileTailReturn(call stmt.Call) (bool, error) {
 		}
 	}
 	// TAIL_CALL: A=base, B=arity. The VM reuses the current frame.
-	fc.emit(bytecode.EncodeABC(bytecode.OpTailCall, base, uint8(arity), 0))
+	if isDirect {
+		fc.emit(bytecode.EncodeABC(bytecode.OpTailCallDirect, base, uint8(arity), direct))
+	} else {
+		fc.emit(bytecode.EncodeABC(bytecode.OpTailCall, base, uint8(arity), 0))
+	}
 	// Note: no register cleanup — the frame is gone after this instruction.
 	return true, nil
 }

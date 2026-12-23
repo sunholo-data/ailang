@@ -126,10 +126,7 @@ func TestCrossModuleCall_ResolvesImportedFunc(t *testing.T) {
 		t.Fatalf("double prototype missing or bridged")
 	}
 
-	// Walk main.run's instructions and confirm it materializes the callee
-	// via OpClosure pointing at lib/math.double, followed by OpCall/OpTailCall.
-	// This is what "direct OpCall, no EvalOnly bridge" means for the sprint
-	// criterion: the callee comes from the NestedProtos table, not from a
+	// Confirm main.run calls lib/math.double directly: the callee comes from the NestedProtos table, not from a
 	// runtime evaluator lookup.
 	var runP *bytecode.FuncPrototype
 	for i := range img.Prototypes {
@@ -138,24 +135,14 @@ func TestCrossModuleCall_ResolvesImportedFunc(t *testing.T) {
 			break
 		}
 	}
-	sawClosureToDouble := false
-	sawCall := false
+	sawDirectCall := false
 	for _, inst := range runP.Instructions {
-		op := inst.Op()
-		if op == bytecode.OpClosure {
-			if int(inst.Bx()) < len(runP.NestedProtos) && runP.NestedProtos[inst.Bx()] == doubleIdx {
-				sawClosureToDouble = true
-			}
-		}
-		if op == bytecode.OpCall || op == bytecode.OpTailCall {
-			sawCall = true
+		if op := inst.Op(); op == bytecode.OpCallDirect || op == bytecode.OpTailCallDirect {
+			sawDirectCall = sawDirectCall || runP.NestedProtos[inst.C()] == doubleIdx
 		}
 	}
-	if !sawClosureToDouble {
-		t.Errorf("main.run did not emit OpClosure targeting lib/math.double")
-	}
-	if !sawCall {
-		t.Errorf("main.run did not emit OpCall/OpTailCall")
+	if !sawDirectCall {
+		t.Errorf("main.run did not emit a direct call to lib/math.double")
 	}
 }
 

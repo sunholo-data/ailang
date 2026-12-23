@@ -1,6 +1,6 @@
 # M-VM-QUICK-WINS: Cheap bytecode-VM speedups, measured one at a time
 
-**Status**: Phases 0, 1 and 3 IMPLEMENTED (2026-10-28, sprint M-VM-QUICK-WINS); Phase 2 (W5–W7, compiler) planned, waiting for M-VM-COVERAGE Phase 1 (PR #1989). See the Implementation Report at the end.
+**Status**: Phases 0, 1 and 3 IMPLEMENTED (2026-10-28, sprint M-VM-QUICK-WINS); Phase 2 (W5–W7, compiler) finished later: W5 is the `MOD` opcode, W6 and W7 shipped in M-VM-OPERAND-FORMS (2026-12-23). See the Implementation Report at the end.
 **Target**: v0.55.0
 **Priority**: P2. Performance follows correctness: M-VM-COVERAGE stays first.
 **Estimated**: 3–4 days. Phase 0 and Phase 1 (~2 days) can run now. Phase 2 (~1.5 days) waits for M-VM-COVERAGE Phase 1.
@@ -180,12 +180,12 @@ Record each win's before/after numbers in its commit message and in the implemen
       maps both to `stmt.OpMod`). Route it to `OpMod`. Keep the RT001 modulo-by-zero error and its
       text. Fix it once at the source, not by a special case in the bytecode compiler, and check
       whether any other `_*_Int` builtin is reached the same way.
-- [ ] **W6: direct calls to known functions.** For a callee `classifyCallee` resolves to a
+- [x] **W6: direct calls to known functions.** For a callee `classifyCallee` resolves to a
       top-level function, skip the `CLOSURE` + `CALL` pair. Use either a `CALL_KNOWN protoIdx`
       opcode or a constant closure loaded once per frame (see High-Impact Decisions). This comes after
       coverage Phase 1 because that phase rewrites lexical-scope precedence in the same function:
       a locally bound name must never resolve to a top-level function (G1b).
-- [ ] **W7: MOVE peephole.** Remove redundant chains such as `LOAD_CONST r9, #1` followed by
+- [x] **W7: MOVE peephole.** Remove redundant chains such as `LOAD_CONST r9, #1` followed by
       `MOVE r8, r9` (V3/V4), where the target register is dead after the move. If W5 removes most
       instances in the benchmarks, measure what is left before building a general pass.
 

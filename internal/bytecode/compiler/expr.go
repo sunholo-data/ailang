@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
@@ -260,6 +261,21 @@ func (fc *funcCompiler) compileTopLevelRef(key string) (uint8, error) {
 // --- BinOp / UnOp (M1: arithmetic only) -------------------------------------
 
 func (fc *funcCompiler) compileBinOp(e stmt.BinOp) (uint8, error) {
+	return fc.compileBinOpInto(e, nil)
+}
+
+// resultReg returns *dst, or a new temp when dst is nil.
+func (fc *funcCompiler) resultReg(dst *uint8) (uint8, error) {
+	if dst != nil {
+		return *dst, nil
+	}
+	return fc.regs.allocTemp()
+}
+
+// compileBinOpInto writes an arithmetic, bitwise or comparison result to *dst,
+// or to a new temp when dst is nil. Short-circuit and string operators choose
+// their own register, so callers with a target must check the returned one.
+func (fc *funcCompiler) compileBinOpInto(e stmt.BinOp, dst *uint8) (uint8, error) {
 	// Short-circuit operators are control flow, not BinOp opcodes.
 	if e.Op == stmt.OpAnd || e.Op == stmt.OpOr {
 		return fc.compileShortCircuit(e)
@@ -271,12 +287,15 @@ func (fc *funcCompiler) compileBinOp(e stmt.BinOp) (uint8, error) {
 	}
 	// Comparisons may need operand swapping (Gt/Gte) or NOT wrapping (Neq).
 	if isCmpOp(e.Op) {
-		return fc.compileCmp(e)
+		return fc.compileCmp(e, dst)
 	}
 
 	op, ok := simpleBinOpcode(e.Op)
 	if !ok {
 		return 0, fmt.Errorf("compiler: unsupported BinOp %v", e.Op)
+	}
+	if immOp, imm, ok := immediateForm(e); ok {
+		return fc.emitImmediate(immOp, e.Left, imm, dst)
 	}
 
 	lhs, err := fc.compileExpr(e.Left)
@@ -299,12 +318,12 @@ func (fc *funcCompiler) compileBinOp(e stmt.BinOp) (uint8, error) {
 		fc.regs.freeTemp(lhs)
 	}
 
-	dst, err := fc.regs.allocTemp()
+	out, err := fc.resultReg(dst)
 	if err != nil {
 		return 0, err
 	}
-	fc.emit(bytecode.EncodeABC(op, dst, lhs, rhs))
-	return dst, nil
+	fc.emit(bytecode.EncodeABC(op, out, lhs, rhs))
+	return out, nil
 }
 
 // compileCmp lowers comparison operators using only OpEq, OpLt, OpLe.
@@ -315,7 +334,14 @@ func (fc *funcCompiler) compileBinOp(e stmt.BinOp) (uint8, error) {
 //	Lte → OpLe(a, b)
 //	Gt  → OpLt(b, a)        (operand swap)
 //	Gte → OpLe(b, a)        (operand swap)
-func (fc *funcCompiler) compileCmp(e stmt.BinOp) (uint8, error) {
+func (fc *funcCompiler) compileCmp(e stmt.BinOp, dst *uint8) (uint8, error) {
+	if immOp, imm, ok := immediateForm(e); ok {
+		out, err := fc.emitImmediate(immOp, e.Left, imm, dst)
+		if err == nil && e.Op == stmt.OpNeq {
+			fc.emit(bytecode.EncodeABC(bytecode.OpNot, out, out, 0))
+		}
+		return out, err
+	}
 	left, right := e.Left, e.Right
 	var op bytecode.OpCode
 	negate := false
@@ -353,15 +379,51 @@ func (fc *funcCompiler) compileCmp(e stmt.BinOp) (uint8, error) {
 	if !fc.isPinned(lhs) {
 		fc.regs.freeTemp(lhs)
 	}
-	dst, err := fc.regs.allocTemp()
+	out, err := fc.resultReg(dst)
 	if err != nil {
 		return 0, err
 	}
-	fc.emit(bytecode.EncodeABC(op, dst, lhs, rhs))
+	fc.emit(bytecode.EncodeABC(op, out, lhs, rhs))
 	if negate {
-		fc.emit(bytecode.EncodeABC(bytecode.OpNot, dst, dst, 0))
+		fc.emit(bytecode.EncodeABC(bytecode.OpNot, out, out, 0))
 	}
-	return dst, nil
+	return out, nil
+}
+
+// immediateForm returns the constant-operand opcode for e when its right side
+// is an integer literal that fits in a signed byte (M-VM-OPERAND-FORMS).
+func immediateForm(e stmt.BinOp) (bytecode.OpCode, uint8, bool) {
+	lit, ok := e.Right.(stmt.LitInt)
+	if !ok || lit.Value < math.MinInt8 || lit.Value > math.MaxInt8 {
+		return 0, 0, false
+	}
+	op, ok := immediateOpcodes[e.Op]
+	return op, uint8(int8(lit.Value)), ok
+}
+
+var immediateOpcodes = map[stmt.BinOpKind]bytecode.OpCode{
+	stmt.OpAdd: bytecode.OpAddI, stmt.OpSub: bytecode.OpSubI, stmt.OpMul: bytecode.OpMulI,
+	stmt.OpDiv: bytecode.OpDivI, stmt.OpMod: bytecode.OpModI,
+	stmt.OpBitAnd: bytecode.OpBandI, stmt.OpShl: bytecode.OpShlI, stmt.OpShr: bytecode.OpShrI,
+	stmt.OpEq: bytecode.OpEqI, stmt.OpNeq: bytecode.OpEqI, // NEQ adds a NOT
+	stmt.OpLt: bytecode.OpLtI, stmt.OpLte: bytecode.OpLeI, stmt.OpGt: bytecode.OpGtI, stmt.OpGte: bytecode.OpGeI,
+}
+
+// emitImmediate compiles left and emits op with constant operand imm.
+func (fc *funcCompiler) emitImmediate(op bytecode.OpCode, left stmt.Expr, imm uint8, dst *uint8) (uint8, error) {
+	lhs, err := fc.compileExpr(left)
+	if err != nil {
+		return 0, err
+	}
+	if !fc.isPinned(lhs) {
+		fc.regs.freeTemp(lhs)
+	}
+	out, err := fc.resultReg(dst)
+	if err != nil {
+		return 0, err
+	}
+	fc.emit(bytecode.EncodeABC(op, out, lhs, imm))
+	return out, nil
 }
 
 func isCmpOp(k stmt.BinOpKind) bool {

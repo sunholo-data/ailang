@@ -116,6 +116,28 @@ const (
 	// opcodes to keep existing IDs stable.
 	OpBuiltinCallExt // R[A] = BuiltinTable[256+B](R[A+1..A+C])              (ABC)
 
+	// Integer operations with a small constant operand (M-VM-OPERAND-FORMS).
+	// imm is C read as a signed byte, -128..127.
+	OpAddI  // R[A] = R[B] + imm (ABC)
+	OpSubI  // R[A] = R[B] - imm (ABC)
+	OpMulI  // R[A] = R[B] * imm (ABC)
+	OpDivI  // R[A] = R[B] / imm (ABC)
+	OpModI  // R[A] = R[B] % imm (ABC)
+	OpBandI // R[A] = R[B] & imm (ABC)
+	OpShlI  // R[A] = R[B] << imm (ABC)
+	OpShrI  // R[A] = R[B] >> imm, sign-filling (ABC)
+	OpEqI   // R[A] = R[B] == imm (ABC)
+	OpLtI   // R[A] = R[B] < imm (ABC)
+	OpLeI   // R[A] = R[B] <= imm (ABC)
+	OpGtI   // R[A] = R[B] > imm (ABC)
+	OpGeI   // R[A] = R[B] >= imm (ABC)
+
+	// Calls to a prototype known at compile time (M-VM-OPERAND-FORMS). C
+	// indexes the caller's NestedProtos; the callee captures nothing. Arguments
+	// and result use the same registers as OpCall, but R[A] is not read.
+	OpCallDirect     // R[A] = NestedProtos[C](R[A+1..A+B])                (ABC)
+	OpTailCallDirect // return NestedProtos[C](R[A+1..A+B])                (ABC)
+
 	// Sentinel — bound the opcode space for tests and disassemblers.
 	opCount
 )
@@ -174,6 +196,36 @@ func (op OpCode) String() string {
 		return "JUMP_IF_FALSE"
 	case OpCall:
 		return "CALL"
+	case OpCallDirect:
+		return "CALL_DIRECT"
+	case OpTailCallDirect:
+		return "TAIL_CALL_DIRECT"
+	case OpAddI:
+		return "ADD_I"
+	case OpSubI:
+		return "SUB_I"
+	case OpMulI:
+		return "MUL_I"
+	case OpDivI:
+		return "DIV_I"
+	case OpModI:
+		return "MOD_I"
+	case OpBandI:
+		return "BAND_I"
+	case OpShlI:
+		return "SHL_I"
+	case OpShrI:
+		return "SHR_I"
+	case OpEqI:
+		return "EQ_I"
+	case OpLtI:
+		return "LT_I"
+	case OpLeI:
+		return "LE_I"
+	case OpGtI:
+		return "GT_I"
+	case OpGeI:
+		return "GE_I"
 	case OpTailCall:
 		return "TAIL_CALL"
 	case OpReturn:
@@ -286,6 +338,47 @@ func (i Instruction) String() string {
 	case OpMove, OpNeg, OpNot, OpBnot, OpGetTag, OpTailCall:
 		return fmt.Sprintf("%s r%d, r%d", op, i.A(), i.B())
 	default:
+		if _, _, ok := op.ImmBase(); ok {
+			return fmt.Sprintf("%s r%d, r%d, %d", op, i.A(), i.B(), i.Imm())
+		}
 		return fmt.Sprintf("%s r%d, r%d, r%d", op, i.A(), i.B(), i.C())
 	}
+}
+
+// Imm returns C as a signed byte, the constant operand of the *I opcodes.
+func (i Instruction) Imm() int64 { return int64(int8(i.C())) }
+
+// ImmBase maps an opcode with a constant operand to the register form it
+// abbreviates, with swap set when the constant is the left operand there
+// (GT_I and GE_I are LT and LE with the operands exchanged).
+func (op OpCode) ImmBase() (base OpCode, swap, ok bool) {
+	switch op {
+	case OpAddI:
+		return OpAdd, false, true
+	case OpSubI:
+		return OpSub, false, true
+	case OpMulI:
+		return OpMul, false, true
+	case OpDivI:
+		return OpDiv, false, true
+	case OpModI:
+		return OpMod, false, true
+	case OpBandI:
+		return OpBand, false, true
+	case OpShlI:
+		return OpShl, false, true
+	case OpShrI:
+		return OpShr, false, true
+	case OpEqI:
+		return OpEq, false, true
+	case OpLtI:
+		return OpLt, false, true
+	case OpLeI:
+		return OpLe, false, true
+	case OpGtI:
+		return OpLt, true, true
+	case OpGeI:
+		return OpLe, true, true
+	}
+	return 0, false, false
 }

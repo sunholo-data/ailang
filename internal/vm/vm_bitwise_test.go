@@ -85,7 +85,7 @@ func checkBitwiseOpcodes(t *testing.T, proto *bytecode.FuncPrototype, want []str
 // TST-BITOP-01
 func TestCompileBitwiseOperatorOpcodes(t *testing.T) {
 	_, img := compileBitwiseModule(t)
-	checkBitwiseOpcodes(t, bitwisePrototype(t, img, "combined"), []string{"BAND", "SHL", "BXOR"})
+	checkBitwiseOpcodes(t, bitwisePrototype(t, img, "combined"), []string{"BAND", "SHL_I", "BXOR"})
 }
 
 // TST-BITOP-03

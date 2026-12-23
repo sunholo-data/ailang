@@ -168,12 +168,12 @@ func TestCompile_TailCall_Countdown(t *testing.T) {
 	proto := img.Prototypes[0]
 	hasTailCall := false
 	for _, inst := range proto.Instructions {
-		if inst.Op() == bytecode.OpTailCall {
+		if inst.Op() == bytecode.OpTailCallDirect {
 			hasTailCall = true
 		}
 	}
 	if !hasTailCall {
-		t.Errorf("countdown: expected OpTailCall, got instructions:")
+		t.Errorf("countdown: expected OpTailCallDirect, got instructions:")
 		for i, inst := range proto.Instructions {
 			t.Logf("  %2d: %s", i, inst)
 		}

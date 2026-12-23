@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
-	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/effects"
 	ailerrors "github.com/sunholo-data/ailang/internal/errors"
 )
@@ -13,40 +12,6 @@ import (
 // DefaultMaxStack is the default live-frame limit, matching the evaluator's
 // default recursion ceiling. The backends count depth differently.
 const DefaultMaxStack = 10000
-
-// VMError is a runtime error from the VM. It carries the source location of
-// the faulting instruction (when available) and the instruction itself for
-// debug.
-type VMError struct {
-	Msg      string
-	Func     string
-	File     string
-	Line     int
-	IP       int
-	OpString string
-	// Cause is the error the instruction failed with, when there was one
-	// (an arithmetic fault, a builtin or eval-interop error). Unwrap exposes
-	// it, so a typed error such as RT001's *errors.DivByZeroError stays
-	// reachable with errors.As through the VM frame (#1449).
-	Cause error
-}
-
-// Unwrap returns the underlying cause, or nil.
-func (e *VMError) Unwrap() error { return e.Cause }
-
-func (e *VMError) Error() string {
-	loc := ""
-	switch {
-	case e.File != "" && e.Line > 0:
-		loc = fmt.Sprintf("%s:%d", e.File, e.Line)
-	case e.Line > 0:
-		loc = fmt.Sprintf("line %d", e.Line)
-	}
-	if loc != "" {
-		return fmt.Sprintf("vm: %s (in %s at %s, ip %d, op %s)", e.Msg, core.DisplayFuncName(e.Func), loc, e.IP, e.OpString)
-	}
-	return fmt.Sprintf("vm: %s (in %s at ip %d, op %s)", e.Msg, core.DisplayFuncName(e.Func), e.IP, e.OpString)
-}
 
 // ErrStackOverflow is returned when the call stack exceeds MaxStack frames.
 var ErrStackOverflow = errors.New("vm: stack overflow")
@@ -143,6 +108,9 @@ func setBool(dst *bytecode.Value, b bool) {
 // run is the dispatch loop. It executes from the given frame until a
 // top-level RETURN unwinds the stack to nothing, then returns the result.
 func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
+	var cond bool     // result of a comparison, for the compared label
+	var condReg uint8 // and its register
+loop:
 	for {
 		if frame.IP < 0 || frame.IP >= len(frame.Proto.Instructions) {
 			return bytecode.Value{}, vm.errAt(frame, "instruction pointer out of range", bytecode.Instruction(0))
@@ -257,9 +225,8 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 			// Value.Equal which is for dedup.
 			lhs, rhs := &frame.Regs[inst.B()], &frame.Regs[inst.C()]
 			if lhs.Tag == bytecode.TagInt && rhs.Tag == bytecode.TagInt {
-				setBool(&frame.Regs[inst.A()], lhs.Int == rhs.Int)
-				frame.IP++
-				continue
+				cond, condReg = lhs.Int == rhs.Int, inst.A()
+				goto compared
 			}
 			eq, err := runtimeEqChecked(*lhs, *rhs)
 			if err != nil {
@@ -271,19 +238,150 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 		case bytecode.OpLt, bytecode.OpLe:
 			lhs, rhs := &frame.Regs[inst.B()], &frame.Regs[inst.C()]
 			if lhs.Tag == bytecode.TagInt && rhs.Tag == bytecode.TagInt {
-				b := lhs.Int < rhs.Int
+				cond, condReg = lhs.Int < rhs.Int, inst.A()
 				if op == bytecode.OpLe {
-					b = lhs.Int <= rhs.Int
+					cond = lhs.Int <= rhs.Int
 				}
-				setBool(&frame.Regs[inst.A()], b)
-				frame.IP++
-				continue
+				goto compared
 			}
 			res, err := compare(op, *lhs, *rhs)
 			if err != nil {
 				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 			}
 			frame.Regs[inst.A()] = bytecode.NewBool(res)
+			frame.IP++
+
+		// --- Constant operand --------------------------------------------
+
+		case bytecode.OpAddI:
+			if src := &frame.Regs[inst.B()]; src.Tag == bytecode.TagInt {
+				setInt(&frame.Regs[inst.A()], src.Int+inst.Imm())
+				frame.IP++
+				continue
+			}
+			if err := vm.immediateSlow(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
+			frame.IP++
+
+		case bytecode.OpSubI:
+			if src := &frame.Regs[inst.B()]; src.Tag == bytecode.TagInt {
+				setInt(&frame.Regs[inst.A()], src.Int-inst.Imm())
+				frame.IP++
+				continue
+			}
+			if err := vm.immediateSlow(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
+			frame.IP++
+
+		case bytecode.OpMulI:
+			if src := &frame.Regs[inst.B()]; src.Tag == bytecode.TagInt {
+				setInt(&frame.Regs[inst.A()], src.Int*inst.Imm())
+				frame.IP++
+				continue
+			}
+			if err := vm.immediateSlow(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
+			frame.IP++
+
+		case bytecode.OpDivI:
+			if src := &frame.Regs[inst.B()]; src.Tag == bytecode.TagInt && inst.C() != 0 {
+				setInt(&frame.Regs[inst.A()], src.Int/inst.Imm())
+				frame.IP++
+				continue
+			}
+			if err := vm.immediateSlow(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
+			frame.IP++
+
+		case bytecode.OpModI:
+			if src := &frame.Regs[inst.B()]; src.Tag == bytecode.TagInt && inst.C() != 0 {
+				setInt(&frame.Regs[inst.A()], src.Int%inst.Imm())
+				frame.IP++
+				continue
+			}
+			if err := vm.immediateSlow(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
+			frame.IP++
+
+		case bytecode.OpBandI:
+			if src := &frame.Regs[inst.B()]; src.Tag == bytecode.TagInt {
+				setInt(&frame.Regs[inst.A()], src.Int&inst.Imm())
+				frame.IP++
+				continue
+			}
+			if err := vm.immediateSlow(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
+			frame.IP++
+
+		case bytecode.OpShlI, bytecode.OpShrI:
+			if src := &frame.Regs[inst.B()]; src.Tag == bytecode.TagInt && inst.C() < 64 {
+				n := src.Int >> inst.C()
+				if op == bytecode.OpShlI {
+					n = src.Int << inst.C()
+				}
+				setInt(&frame.Regs[inst.A()], n)
+				frame.IP++
+				continue
+			}
+			if err := vm.immediateSlow(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
+			frame.IP++
+
+		case bytecode.OpEqI:
+			if src := &frame.Regs[inst.B()]; src.Tag == bytecode.TagInt {
+				cond, condReg = src.Int == inst.Imm(), inst.A()
+				goto compared
+			}
+			if err := vm.immediateSlow(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
+			frame.IP++
+
+		case bytecode.OpLtI:
+			if src := &frame.Regs[inst.B()]; src.Tag == bytecode.TagInt {
+				cond, condReg = src.Int < inst.Imm(), inst.A()
+				goto compared
+			}
+			if err := vm.immediateSlow(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
+			frame.IP++
+
+		case bytecode.OpLeI:
+			if src := &frame.Regs[inst.B()]; src.Tag == bytecode.TagInt {
+				cond, condReg = src.Int <= inst.Imm(), inst.A()
+				goto compared
+			}
+			if err := vm.immediateSlow(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
+			frame.IP++
+
+		case bytecode.OpGtI:
+			if src := &frame.Regs[inst.B()]; src.Tag == bytecode.TagInt {
+				cond, condReg = src.Int > inst.Imm(), inst.A()
+				goto compared
+			}
+			if err := vm.immediateSlow(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
+			frame.IP++
+
+		case bytecode.OpGeI:
+			if src := &frame.Regs[inst.B()]; src.Tag == bytecode.TagInt {
+				cond, condReg = src.Int >= inst.Imm(), inst.A()
+				goto compared
+			}
+			if err := vm.immediateSlow(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
 			frame.IP++
 
 		// --- Logic -------------------------------------------------------
@@ -351,16 +449,9 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 			// register slot (matching the convention OpReturn uses) and the
 			// caller's IP advances past the CALL.
 			if calleeProto.EvalOnly {
-				if vm.Interop == nil {
-					return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("CALL: %s is evaluator-only (%s) but no interop bridge is wired", core.DisplayFuncName(calleeProto.Name), core.DisplayFuncName(calleeProto.EvalReason)), inst)
-				}
-				args := make([]bytecode.Value, argCount)
-				for i := 0; i < argCount; i++ {
-					args[i] = frame.Regs[int(inst.A())+1+i]
-				}
-				result, err := vm.Interop.CallEvalFunc(calleeProto.Name, args)
+				result, err := vm.callEvalOnly(frame, calleeProto, inst)
 				if err != nil {
-					return bytecode.Value{}, vm.errWrap(frame, "CALL via eval interop: ", err, inst)
+					return bytecode.Value{}, err
 				}
 				frame.Regs[inst.A()] = result
 				frame.IP++
@@ -406,16 +497,9 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 				if err != nil {
 					return bytecode.Value{}, vm.errWrap(frame, "TAIL_CALL: ", err, inst)
 				}
-				vm.Stack = vm.Stack[:len(vm.Stack)-1]
-				caller := frame.Caller
-				if caller != nil {
-					caller.Regs[frame.ReturnReg] = result
-				}
-				vm.releaseFrame(frame)
-				if caller == nil {
+				if frame = vm.returnValue(frame, result); frame == nil {
 					return result, nil
 				}
-				frame = caller
 				continue
 			}
 			if int(calleeProto.NumParams) != argCount {
@@ -425,29 +509,13 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 			// then return the result through the current frame, just as if
 			// the function had run inline.
 			if calleeProto.EvalOnly {
-				if vm.Interop == nil {
-					return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("TAIL_CALL: %s is evaluator-only (%s) but no interop bridge is wired", core.DisplayFuncName(calleeProto.Name), core.DisplayFuncName(calleeProto.EvalReason)), inst)
-				}
-				args := make([]bytecode.Value, argCount)
-				for i := 0; i < argCount; i++ {
-					args[i] = frame.Regs[int(inst.A())+1+i]
-				}
-				result, err := vm.Interop.CallEvalFunc(calleeProto.Name, args)
+				result, err := vm.callEvalOnly(frame, calleeProto, inst)
 				if err != nil {
-					return bytecode.Value{}, vm.errWrap(frame, "TAIL_CALL via eval interop: ", err, inst)
+					return bytecode.Value{}, err
 				}
-				// Pop the current frame and write the result to the caller's
-				// return register, mirroring OpReturn's path.
-				vm.Stack = vm.Stack[:len(vm.Stack)-1]
-				caller := frame.Caller
-				if caller != nil {
-					caller.Regs[frame.ReturnReg] = result
-				}
-				vm.releaseFrame(frame)
-				if caller == nil {
+				if frame = vm.returnValue(frame, result); frame == nil {
 					return result, nil
 				}
-				frame = caller
 				continue
 			}
 			// A framed function compiles its tail calls as CALL + RETURN, so
@@ -459,6 +527,61 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 			// moves them to the front and zeroes the rest (frame.go).
 			frame.resetForTailCall(calleeProto, int(inst.A())+1, argCount, closure.Captures)
 			// Frame stack depth does NOT grow — that's the whole point.
+			if calleeProto.Frame != nil {
+				if err := vm.enterFrameModes(frame); err != nil {
+					return bytecode.Value{}, vm.errWrap(frame, "TAIL_CALL: ", err, inst)
+				}
+			}
+
+		case bytecode.OpCallDirect:
+			calleeProto, err := vm.directCallee(frame, inst)
+			if err != nil {
+				return bytecode.Value{}, err
+			}
+			if calleeProto.EvalOnly {
+				result, err := vm.callEvalOnly(frame, calleeProto, inst)
+				if err != nil {
+					return bytecode.Value{}, err
+				}
+				frame.Regs[inst.A()] = result
+				frame.IP++
+				continue
+			}
+			if len(vm.Stack) >= vm.MaxStack {
+				return bytecode.Value{}, ErrStackOverflow
+			}
+			frame.IP++ // resume after the call
+			newF := vm.acquireFrame(calleeProto, inst.A(), frame)
+			for i, base := 0, int(inst.A())+1; i < int(inst.B()); i++ {
+				newF.Regs[i] = frame.Regs[base+i]
+			}
+			vm.Stack = append(vm.Stack, newF)
+			frame = newF
+			if calleeProto.Frame != nil {
+				if err := vm.enterFrameModes(frame); err != nil {
+					return bytecode.Value{}, vm.errWrap(frame, "CALL: ", err, inst)
+				}
+			}
+
+		case bytecode.OpTailCallDirect:
+			calleeProto, err := vm.directCallee(frame, inst)
+			if err != nil {
+				return bytecode.Value{}, err
+			}
+			if calleeProto.EvalOnly {
+				result, err := vm.callEvalOnly(frame, calleeProto, inst)
+				if err != nil {
+					return bytecode.Value{}, err
+				}
+				if frame = vm.returnValue(frame, result); frame == nil {
+					return result, nil
+				}
+				continue
+			}
+			if frame.modes != nil {
+				return bytecode.Value{}, vm.errAt(frame, "TAIL_CALL from a frame holding a pushed "+frame.modes.String()+" frame (compiler bug)", inst)
+			}
+			frame.resetForTailCall(calleeProto, int(inst.A())+1, int(inst.B()), nil)
 			if calleeProto.Frame != nil {
 				if err := vm.enterFrameModes(frame); err != nil {
 					return bytecode.Value{}, vm.errWrap(frame, "TAIL_CALL: ", err, inst)
@@ -534,62 +657,14 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 			frame.IP++
 
 		case bytecode.OpMakeRecord:
-			// Layout: A=dst register, B=value register base, C=field count.
-			// Field names are read from the C immediately following pseudo
-			// LOAD_CONST instructions, whose Bx field is the local constant
-			// index of the (string) field name. This mirrors the CLOSURE +
-			// pseudo-MOVE pattern used for captures.
-			valueBase, count := int(inst.B()), int(inst.C())
-			fields := make([]bytecode.RecordField, count)
-			for i := 0; i < count; i++ {
-				nameInst := frame.Proto.Instructions[frame.IP+1+i]
-				if nameInst.Op() != bytecode.OpLoadConst {
-					return bytecode.Value{}, vm.errAt(frame, "MAKE_RECORD: expected pseudo-LOAD_CONST for field name", nameInst)
-				}
-				nameVal, ok := frame.Proto.LookupConstant(int(nameInst.Bx()), vm.Image)
-				if !ok || nameVal.Tag != bytecode.TagString {
-					return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("MAKE_RECORD: bad field-name constant at local index %d", nameInst.Bx()), nameInst)
-				}
-				fields[i] = bytecode.RecordField{
-					Name:  nameVal.AsString(),
-					Value: frame.Regs[valueBase+i],
-				}
+			if err := vm.makeRecord(frame, inst); err != nil {
+				return bytecode.Value{}, err
 			}
-			frame.Regs[inst.A()] = bytecode.NewRecord(fields)
-			frame.IP += 1 + count
 
 		case bytecode.OpUpdateRecord:
-			base := frame.Regs[inst.B()]
-			if base.Tag != bytecode.TagRecord {
-				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("UPDATE_RECORD: base is %s, not Record", base.Tag), inst)
+			if err := vm.updateRecord(frame, inst); err != nil {
+				return bytecode.Value{}, err
 			}
-			count := int(inst.C())
-			fields := append([]bytecode.RecordField(nil), base.AsRecord()...)
-			for i := 0; i < count; i++ {
-				nameInst := frame.Proto.Instructions[frame.IP+1+i]
-				if nameInst.Op() != bytecode.OpLoadConst {
-					return bytecode.Value{}, vm.errAt(frame, "UPDATE_RECORD: expected pseudo-LOAD_CONST for field name", nameInst)
-				}
-				nameVal, ok := frame.Proto.LookupConstant(int(nameInst.Bx()), vm.Image)
-				if !ok || nameVal.Tag != bytecode.TagString {
-					return bytecode.Value{}, vm.errAt(frame, "UPDATE_RECORD: bad field-name constant", nameInst)
-				}
-				name := nameVal.AsString()
-				value := frame.Regs[int(inst.A())+1+i]
-				replaced := false
-				for j := range fields {
-					if fields[j].Name == name {
-						fields[j].Value = value
-						replaced = true
-						break
-					}
-				}
-				if !replaced {
-					fields = append(fields, bytecode.RecordField{Name: name, Value: value})
-				}
-			}
-			frame.Regs[inst.A()] = bytecode.NewRecord(fields)
-			frame.IP += 1 + count
 
 		case bytecode.OpCons:
 			head := frame.Regs[inst.B()]
@@ -628,38 +703,16 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 			frame.IP++
 
 		case bytecode.OpGetIndex:
-			lst := frame.Regs[inst.B()]
-			idxV := frame.Regs[inst.C()]
-			if lst.Tag != bytecode.TagList {
-				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("GET_INDEX on %s", lst.Tag), inst)
+			if err := vm.getIndex(frame, inst); err != nil {
+				return bytecode.Value{}, err
 			}
-			if idxV.Tag != bytecode.TagInt {
-				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("GET_INDEX with %s index", idxV.Tag), inst)
-			}
-			elems := lst.AsList()
-			i := int(idxV.Int)
-			if i < 0 || i >= len(elems) {
-				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("GET_INDEX: %d out of range [0,%d)", i, len(elems)), inst)
-			}
-			frame.Regs[inst.A()] = elems[i]
-			frame.IP++
 
 		// --- ADT ---------------------------------------------------------
 
 		case bytecode.OpMakeADT:
-			tag := int(inst.B())
-			count := int(inst.C())
-			fields := make([]bytecode.Value, count)
-			for i := 0; i < count; i++ {
-				fields[i] = frame.Regs[int(inst.A())+1+i]
+			if err := vm.makeADT(frame, inst); err != nil {
+				return bytecode.Value{}, err
 			}
-			nameInst := frame.Proto.Instructions[frame.IP+1]
-			ctor, ok := frame.Proto.LookupConstant(int(nameInst.Bx()), vm.Image)
-			if nameInst.Op() != bytecode.OpLoadConst || !ok || ctor.Tag != bytecode.TagString {
-				return bytecode.Value{}, vm.errAt(frame, "MAKE_ADT: expected pseudo-LOAD_CONST for constructor name", nameInst)
-			}
-			frame.Regs[inst.A()] = bytecode.NewADT(tag, ctor.AsString(), fields)
-			frame.IP += 2
 
 		case bytecode.OpGetTag:
 			v := frame.Regs[inst.B()]
@@ -727,4 +780,19 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 			return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("unknown opcode %d", op), inst)
 		}
 	}
+
+compared:
+	// An integer comparison. Nearly every one feeds a JUMP_IF_FALSE, so take
+	// that branch now and save a dispatch. The Bool is stored either way.
+	setBool(&frame.Regs[condReg], cond)
+	frame.IP++
+	if code := frame.Proto.Instructions; frame.IP < len(code) {
+		if next := code[frame.IP]; next.Op() == bytecode.OpJumpIfFalse && next.A() == condReg {
+			frame.IP++
+			if !cond {
+				frame.IP += next.SBx()
+			}
+		}
+	}
+	goto loop
 }

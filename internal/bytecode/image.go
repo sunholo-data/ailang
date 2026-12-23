@@ -228,7 +228,7 @@ func (img *BytecodeImage) ValidatePrototype(protoIdx int) error {
 		}
 		// A TAIL_CALL would replace the frame and drop the pushed modes
 		// before the callee runs; the VM refuses it at run time too.
-		if p.Frame != nil && inst.Op() == OpTailCall {
+		if p.Frame != nil && (inst.Op() == OpTailCall || inst.Op() == OpTailCallDirect) {
 			return fmt.Errorf("bytecode: proto %q (idx %d): ip %d: TAIL_CALL in a function holding a %s frame", p.Name, protoIdx, ip, p.Frame)
 		}
 	}
@@ -310,6 +310,24 @@ func (img *BytecodeImage) validateInstruction(p *FuncPrototype, protoIdx, ip int
 			return err
 		}
 		return checkReg(inst.C(), "rhs")
+	case OpAddI, OpSubI, OpMulI, OpDivI, OpModI, OpBandI, OpShlI, OpShrI,
+		OpEqI, OpLtI, OpLeI, OpGtI, OpGeI:
+		if err := checkReg(inst.A(), "dest"); err != nil {
+			return err
+		}
+		return checkReg(inst.B(), "lhs") // C is a constant, not a register
+	case OpCallDirect, OpTailCallDirect:
+		if high := uint16(inst.A()) + uint16(inst.B()); high >= uint16(p.NumRegs) {
+			return fmt.Errorf("bytecode: %s: call args overflow registers (high=%d, NumRegs=%d)", loc(), high, p.NumRegs)
+		}
+		if err := checkProto(uint16(inst.C())); err != nil {
+			return err
+		}
+		callee := img.Prototypes[p.NestedProtos[inst.C()]]
+		if callee.NumParams != inst.B() || callee.NumCaptures != 0 {
+			return fmt.Errorf("bytecode: %s: %s takes %d args and %d captures, got %d args", loc(), callee.Name, callee.NumParams, callee.NumCaptures, inst.B())
+		}
+		return nil
 	case OpGetField:
 		// A=dest register, B=record register, C=sorted field index (NOT a register).
 		if err := checkReg(inst.A(), "dest"); err != nil {

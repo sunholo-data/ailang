@@ -146,8 +146,19 @@ func TestOpCount_Stable(t *testing.T) {
 	if OpMatchFail != 35 || OpBand != 36 {
 		t.Errorf("opcode IDs changed: MATCH_FAIL=%d BAND=%d, want 35 and 36", OpMatchFail, OpBand)
 	}
-	const expected = 44 // appended seven integer bitwise opcodes + OpBuiltinCallExt
+	if OpBuiltinCallExt != 43 || OpAddI != 44 || OpTailCallDirect != 58 {
+		t.Errorf("opcode IDs changed: BUILTIN_CALL_EXT=%d ADD_I=%d TAIL_CALL_DIRECT=%d", OpBuiltinCallExt, OpAddI, OpTailCallDirect)
+	}
+	const expected = 59 // appended 13 constant-operand opcodes and two direct calls
 	if OpCount() != expected {
 		t.Errorf("OpCount() = %d, expected %d — if you added an opcode, update this test and bump bytecode format version", OpCount(), expected)
+	}
+}
+
+// A constant operand prints as its signed value, not as a register.
+func TestInstructionString_Immediate(t *testing.T) {
+	minus := int8(-3)
+	if got := EncodeABC(OpAddI, 2, 0, uint8(minus)).String(); got != "ADD_I r2, r0, -3" {
+		t.Errorf("ADD_I prints %q", got)
 	}
 }

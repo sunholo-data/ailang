@@ -27,13 +27,17 @@ import (
 
 // compileStmts compiles a statement list with no trailing return expression.
 func (fc *funcCompiler) compileStmts(stmts []stmt.Stmt) error {
-	return fc.compileStmtsWithRet(stmts, nil)
+	_, err := fc.compileStmtsWithRet(stmts, nil)
+	return err
 }
 
 // compileStmtsWithRet compiles a statement list followed by an optional
 // trailing return expression, releasing dead local VarDecl registers back to
 // the allocator's free list once their last use in stmts has been compiled.
-func (fc *funcCompiler) compileStmtsWithRet(stmts []stmt.Stmt, ret stmt.Expr) error {
+// It returns the return expression to compile next, which may differ from ret:
+// an argument temporary can move out of stmts and into it (fold_args.go).
+func (fc *funcCompiler) compileStmtsWithRet(stmts []stmt.Stmt, ret stmt.Expr) (stmt.Expr, error) {
+	stmts, ret = foldArgTemps(stmts, ret)
 	deadAfter := computeDeadAfter(stmts, ret)
 	var declRegs []uint8
 	var declValid []bool
@@ -59,7 +63,7 @@ func (fc *funcCompiler) compileStmtsWithRet(stmts []stmt.Stmt, ret stmt.Expr) er
 		d, ok := stmts[i].(stmt.VarDecl)
 		if !ok || len(d.RecGroup) == 0 {
 			if err := fc.compileStmt(stmts[i]); err != nil {
-				return err
+				return nil, err
 			}
 			if ok && deadAfter != nil {
 				if reg, found := fc.locals.topReg(d.Name); found {
@@ -82,16 +86,16 @@ func (fc *funcCompiler) compileStmtsWithRet(stmts []stmt.Stmt, ret stmt.Expr) er
 			i++
 		}
 		if len(group) != len(d.RecGroup) {
-			return fmt.Errorf("compiler: letrec group %v has %d consecutive bindings, want %d", d.RecGroup, len(group), len(d.RecGroup))
+			return nil, fmt.Errorf("compiler: letrec group %v has %d consecutive bindings, want %d", d.RecGroup, len(group), len(d.RecGroup))
 		}
 		if err := fc.compileRecGroup(group); err != nil {
-			return err
+			return nil, err
 		}
 		for idx := startIdx; idx <= i; idx++ {
 			releaseAt(idx)
 		}
 	}
-	return nil
+	return ret, nil
 }
 
 func sameRecGroup(a, b []string) bool {
@@ -209,7 +213,8 @@ func (fc *funcCompiler) compileRecMember(proto *bytecode.FuncPrototype, lam stmt
 		inner.recCapRegs = append(inner.recCapRegs, r)
 	}
 	body, ret := inlineBodyCtorTemps(lam.Body, lam.Return)
-	if err := inner.compileStmtsWithRet(body, ret); err != nil {
+	ret, err := inner.compileStmtsWithRet(body, ret)
+	if err != nil {
 		return err
 	}
 	if ret != nil {

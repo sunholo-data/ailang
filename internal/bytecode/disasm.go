@@ -168,6 +168,19 @@ func formatInstruction(inst Instruction, ip int, p *FuncPrototype, img *Bytecode
 		}
 		return base
 
+	case OpCallDirect, OpTailCallDirect:
+		base := fmt.Sprintf("%-12s r%d, args=%d, P%d", op, inst.A(), inst.B(), inst.C())
+		if int(inst.C()) < len(p.NestedProtos) {
+			if idx := p.NestedProtos[inst.C()]; idx >= 0 && idx < len(img.Prototypes) {
+				return fmt.Sprintf("%-30s ; %s", base, img.Prototypes[idx].Name)
+			}
+		}
+		return base
+
+	case OpAddI, OpSubI, OpMulI, OpDivI, OpModI, OpBandI, OpShlI, OpShrI,
+		OpEqI, OpLtI, OpLeI, OpGtI, OpGeI:
+		return fmt.Sprintf("%-12s r%d, r%d, %d", op, inst.A(), inst.B(), inst.Imm())
+
 	case OpBuiltinCall:
 		return fmt.Sprintf("BUILTIN_CALL r%d, builtin#%d, argc=%d", inst.A(), inst.Bx(), inst.C())
 	case OpBuiltinCallExt:
@@ -259,7 +272,7 @@ func writesToReg(inst Instruction, r uint8) bool {
 		return false
 	}
 	switch inst.Op() {
-	case OpJump, OpJumpIfFalse, OpReturn, OpCall, OpTailCall:
+	case OpJump, OpJumpIfFalse, OpReturn, OpCall, OpTailCall, OpTailCallDirect:
 		return false
 	}
 	return true

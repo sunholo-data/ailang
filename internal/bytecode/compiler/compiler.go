@@ -344,7 +344,8 @@ func (fc *funcCompiler) compile(fd *stmt.FuncDecl) error {
 
 	// Body statements.
 	body, ret := inlineBodyCtorTemps(fd.Body, fd.Return)
-	if err := fc.compileStmtsWithRet(body, ret); err != nil {
+	ret, err := fc.compileStmtsWithRet(body, ret)
+	if err != nil {
 		return err
 	}
 
