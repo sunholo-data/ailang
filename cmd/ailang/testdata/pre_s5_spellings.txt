@@ -58,7 +58,6 @@ mcp
 messages
 micro-rag
 microrag
-mission
 models
 msg
 observatory
@@ -78,6 +77,7 @@ pkg-docs
 policy-check
 prompt
 publish
+quota
 repl
 replay
 run

@@ -116,7 +116,7 @@ Reachable as `ailang dev <command>` and, unchanged, as `ailang <command>`.
 | `ailang dev select-best` | `ailang select-best` | Pick the best candidate from generated variants |
 | `ailang dev watch` | `ailang watch` | Watch a file for changes and re-run it |
 
-## `ailang ops` — Fleet operations: messages, coordinator, mission, chains, models
+## `ailang ops` — Fleet operations: messages, coordinator, quota, chains, models
 
 Reachable as `ailang ops <command>` and, unchanged, as `ailang <command>`.
 
@@ -134,8 +134,8 @@ Reachable as `ailang ops <command>` and, unchanged, as `ailang <command>`.
 | `ailang ops exec` | `ailang exec` | Unified AI execution for programmatic use |
 | `ailang ops mcp` | `ailang mcp` | Model Context Protocol server operations |
 | `ailang ops messages` | `ailang messages`, `ailang msg` | Agent message plane: list, send, read, ack |
-| `ailang ops mission` | `ailang mission` | Mission registry, iteration, role dispatch and reports |
 | `ailang ops models` | `ailang models` | Model registry: role, source, publish |
+| `ailang ops quota` | `ailang quota` | Subscription quota ledger, provider usage checks, and cloud ration overrides |
 | `ailang ops rig-gate` | `ailang rig-gate` | GPU admission gateway in front of ollama (rig lock lease) |
 | `ailang ops serve-api` | `ailang serve-api` | Serve AILANG exports as REST endpoints; --static sends security headers, --static-header overrides, --no-static-security-headers opts out |
 | `ailang ops storage` | `ailang storage` | Storage plane status (which backend each store resolved to) |

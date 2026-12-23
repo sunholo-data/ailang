@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/ops/mission"
-	"github.com/sunholo-data/ailang/internal/ops/mission/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/quota"
 )
 
 // The OpenAI quorum seat runs on the ChatGPT subscription through `codex exec`
@@ -18,13 +18,13 @@ import (
 
 // codexSeatQuota reads the Codex bucket the seat would spend. A variable so tests
 // never start a codex process.
-var codexSeatQuota = func(now time.Time) mission.CodexQuotaObservation {
+var codexSeatQuota = func(now time.Time) quota.CodexQuotaObservation {
 	home := config.CodexHome()
 	if home == "" {
 		h, _ := os.UserHomeDir()
 		home = filepath.Join(h, ".codex")
 	}
-	return mission.ObserveCodexQuota(home, now)
+	return quota.ObserveCodexQuota(home, now)
 }
 
 // codexSeatReview runs the review. A variable so tests never start a codex process.

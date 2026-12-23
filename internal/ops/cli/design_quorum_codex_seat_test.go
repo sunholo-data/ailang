@@ -5,16 +5,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission"
-	"github.com/sunholo-data/ailang/internal/ops/mission/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/quota"
 )
 
 func stubCodexSeat(t *testing.T, state string) *[]string {
 	t.Helper()
 	origQ, origR := codexSeatQuota, codexSeatReview
 	var calls []string
-	codexSeatQuota = func(time.Time) mission.CodexQuotaObservation {
-		return mission.CodexQuotaObservation{State: state, Reason: "test " + state}
+	codexSeatQuota = func(time.Time) quota.CodexQuotaObservation {
+		return quota.CodexQuotaObservation{State: state, Reason: "test " + state}
 	}
 	codexSeatReview = func(model, _, _ string) *quorum.ReviewerOutcome {
 		calls = append(calls, model)

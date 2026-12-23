@@ -123,7 +123,7 @@ func isGroupName(name string) bool {
 // of its own help.
 var groupSummaries = map[string]string{
 	groupDev:  "Language-development and diagnostic commands",
-	groupOps:  "Fleet operations: messages, coordinator, mission, chains, models",
+	groupOps:  "Fleet operations: messages, coordinator, quota, chains, models",
 	groupEval: "Benchmarks and eval analysis",
 }
 

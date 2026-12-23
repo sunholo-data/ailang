@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission/policy"
+	"github.com/sunholo-data/ailang/internal/ops/policy"
 )
 
 // The shadow report (M-AILANG-LANE-EXECUTOR-SHADOW M7): per-harness outcomes,

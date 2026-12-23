@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission/policy"
+	"github.com/sunholo-data/ailang/internal/ops/policy"
 )
 
 // Write intents (M-COUNTING-HOUSE-DISCIPLINE W1).

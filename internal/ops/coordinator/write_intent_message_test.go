@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
-	"github.com/sunholo-data/ailang/internal/ops/mission/policy"
+	"github.com/sunholo-data/ailang/internal/ops/policy"
 )
 
 // intentForKind builds one intent of each kind, through the constructor the

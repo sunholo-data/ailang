@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission"
+	"github.com/sunholo-data/ailang/internal/ops/quota"
 	storefs "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 
@@ -36,17 +36,17 @@ func stubCodex(t *testing.T, state, reason string) {
 	t.Helper()
 	old := codexQuotaObserve
 	t.Cleanup(func() { codexQuotaObserve = old })
-	codexQuotaObserve = func(string, time.Time) mission.CodexQuotaObservation {
-		return mission.CodexQuotaObservation{State: state, Reason: reason}
+	codexQuotaObserve = func(string, time.Time) quota.CodexQuotaObservation {
+		return quota.CodexQuotaObservation{State: state, Reason: reason}
 	}
 }
 
-func stubAnthropic(t *testing.T, o mission.AnthropicQuotaObservation) *string {
+func stubAnthropic(t *testing.T, o quota.AnthropicQuotaObservation) *string {
 	t.Helper()
 	got := new(string)
 	old := anthropicQuotaObserve
 	t.Cleanup(func() { anthropicQuotaObserve = old })
-	anthropicQuotaObserve = func(token string, _ time.Time) mission.AnthropicQuotaObservation {
+	anthropicQuotaObserve = func(token string, _ time.Time) quota.AnthropicQuotaObservation {
 		*got = token
 		return o
 	}
@@ -100,19 +100,19 @@ func TestCheckCloudRation_Anthropic(t *testing.T) {
 	t.Setenv("AILANG_AUTH_MODE", "")
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-test")
 	noOverride(t)
-	token := stubAnthropic(t, mission.AnthropicQuotaObservation{State: "unknown", Reason: "HTTP 403", Enforced: true})
+	token := stubAnthropic(t, quota.AnthropicQuotaObservation{State: "unknown", Reason: "HTTP 403", Enforced: true})
 	if err := checkCloudRation(t.Context(), "claude", "proj"); err != nil {
 		t.Fatalf("unmeasurable must admit: %v", err)
 	}
 	if *token != "sk-ant-oat01-test" {
 		t.Fatalf("reader got token %q, want the job's CLAUDE_CODE_OAUTH_TOKEN", *token)
 	}
-	stubAnthropic(t, mission.AnthropicQuotaObservation{State: "over", Reason: "over ration", Enforced: true})
+	stubAnthropic(t, quota.AnthropicQuotaObservation{State: "over", Reason: "over ration", Enforced: true})
 	if err := checkCloudRation(t.Context(), "claude", "proj"); err == nil || !strings.Contains(err.Error(), "anthropic ration over") {
 		t.Fatalf("over ration must refuse: %v", err)
 	}
 	// AILANG_ANTHROPIC_RATION=0 (Enforced=false) is honoured like on the rig.
-	stubAnthropic(t, mission.AnthropicQuotaObservation{State: "over", Reason: "over ration", Enforced: false})
+	stubAnthropic(t, quota.AnthropicQuotaObservation{State: "over", Reason: "over ration", Enforced: false})
 	if err := checkCloudRation(t.Context(), "claude", "proj"); err != nil {
 		t.Fatalf("unenforced must admit: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestCheckCloudRation_Anthropic(t *testing.T) {
 // The metered credit lane is not the subscription and is never observed.
 func TestCheckCloudRation_ClaudeCreditLaneSkipped(t *testing.T) {
 	t.Setenv("AILANG_AUTH_MODE", "apikey")
-	stubAnthropic(t, mission.AnthropicQuotaObservation{State: "over", Enforced: true})
+	stubAnthropic(t, quota.AnthropicQuotaObservation{State: "over", Enforced: true})
 	withOverride(t, nil, fmt.Errorf("must not be read"))
 	if err := checkCloudRation(t.Context(), "claude", "proj"); err != nil {
 		t.Fatalf("credit lane: %v", err)

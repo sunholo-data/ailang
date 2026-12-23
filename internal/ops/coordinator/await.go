@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission/policy"
+	"github.com/sunholo-data/ailang/internal/ops/policy"
 )
 
 // Bounded waits (M-COUNTING-HOUSE-DISCIPLINE W6, M10).

@@ -9,7 +9,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/internal/ops/executor/agy"
-	"github.com/sunholo-data/ailang/internal/ops/mission"
+	"github.com/sunholo-data/ailang/internal/ops/quota"
 	storefs "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 
@@ -17,7 +17,7 @@ import (
 //
 // A cloud job on a subscription reads that account's own quota with the credential it
 // just leased, and refuses to clone when the account is over the shared pace line —
-// the same evaluators the rig's mission loops use (`ailang mission quota`). Quota is per
+// the same evaluators the rig's mission loops use (`ailang quota`). Quota is per
 // account, so the rig, attended use and the cloud spend one budget with no shared ledger.
 // This is ADMISSION, not reservation: two starts checking at once can both pass.
 //
@@ -29,7 +29,7 @@ import (
 //	                     2026-11-25), so failing closed would stop all cloud claude work.
 //	                     The gate starts refusing by itself once a token can read usage.
 //
-// An operator overrides a refusal with `ailang mission quota --allow <bucket> --for <d>`:
+// An operator overrides a refusal with `ailang quota --allow <bucket> --for <d>`:
 // a time-boxed Firestore record in the plane's project (storefs.QuotaOverride). It is
 // read only when the ration would refuse, and every admission it causes is logged with
 // who granted it, why, and until when.
@@ -60,9 +60,9 @@ var (
 	// agyQuotaRun reads `agy -p /quota` under a HOME.
 	agyQuotaRun = agy.RunQuota
 	// codexQuotaObserve asks the codex app-server for account rate limits.
-	codexQuotaObserve = mission.ObserveCodexQuota
+	codexQuotaObserve = quota.ObserveCodexQuota
 	// anthropicQuotaObserve reads /api/oauth/usage with one token.
-	anthropicQuotaObserve = mission.ObserveAnthropicQuotaWithToken
+	anthropicQuotaObserve = quota.ObserveAnthropicQuotaWithToken
 	// quotaOverrideLookup reads the bucket's operator override in the plane's project.
 	quotaOverrideLookup = lookupQuotaOverride
 )
@@ -100,7 +100,7 @@ func checkCloudRation(ctx context.Context, provider, project string) error {
 	if ovErr != nil {
 		msg += fmt.Sprintf(" (operator override unreadable: %v)", ovErr)
 	}
-	msg += fmt.Sprintf(". Override from an attended session: ailang mission quota --allow %s --for 1h --reason <why> --project %s --yes", bucket, project)
+	msg += fmt.Sprintf(". Override from an attended session: ailang quota --allow %s --for 1h --reason <why> --project %s --yes", bucket, project)
 	return errors.New(msg)
 }
 
@@ -141,7 +141,7 @@ func observeGoogleRation(ctx context.Context, now time.Time) (rationVerdict, err
 	if errors.Is(runErr, executor.ErrProcessTerminationUnconfirmed) {
 		return rationVerdict{}, runErr
 	}
-	o := mission.EvaluateGoogleQuota(out, runErr, home, pace, now)
+	o := quota.EvaluateGoogleQuota(out, runErr, home, pace, now)
 	return rationVerdict{blocked: o.Blocked(), state: o.State, reason: o.Reason}, nil
 }
 

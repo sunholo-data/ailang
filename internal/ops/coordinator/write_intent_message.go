@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission/policy"
+	"github.com/sunholo-data/ailang/internal/ops/policy"
 )
 
 // Message and comment write intents (M-COUNTING-HOUSE-DISCIPLINE W1 Phase 4,

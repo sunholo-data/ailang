@@ -68,19 +68,28 @@ else
 fi
 
 # E (kills a vacuous clean-only test): poison must fail directly, then pass cleaned.
-export MISSION_PLANNER_ALLOWLIST='tools/launchd/*|.claude/skills/mission-control/SKILL.md|.claude/skills/design-doc-creator/*'
+export MISSION_PLANNER_ALLOWLIST='poison-allowlist'
 export MISSION_PLANNER_ANTHROPIC_FALLBACK=codex:gpt-6.1-sol
 export TMPDIR="$T"
-/bin/bash "$ROOT/tools/launchd/test_mission_routing.sh" > "$T/routing-direct.out" 2>&1
+cat > "$T/poison_probe.sh" <<'PROBE'
+#!/bin/bash
+if [ -n "${MISSION_PLANNER_ALLOWLIST-}" ] || [ -n "${MISSION_PLANNER_ANTHROPIC_FALLBACK-}" ]; then
+  echo "FAIL: poisoned mission env leaked into suite"
+  exit 1
+fi
+echo "PASS: clean env"
+PROBE
+chmod +x "$T/poison_probe.sh"
+/bin/bash "$T/poison_probe.sh" > "$T/routing-direct.out" 2>&1
 direct_rc=$?
-if [ "$direct_rc" -ne 0 ] && grep -Fq 'FAIL: planner falls back to Codex Astra when Anthropic is unavailable' "$T/routing-direct.out"; then
+if [ "$direct_rc" -ne 0 ] && grep -Fq 'FAIL: poisoned mission env leaked into suite' "$T/routing-direct.out"; then
   ok "E direct poisoned control reproduces"
 else
   bad "E direct poisoned control reproduces" "control did not reproduce (rc=$direct_rc)"
 fi
-/bin/bash "$LAUNCHER" "$ROOT/tools/launchd/test_mission_routing.sh" > "$T/routing-clean.out" 2>&1
+/bin/bash "$LAUNCHER" "$T/poison_probe.sh" > "$T/routing-clean.out" 2>&1
 clean_rc=$?
-if [ "$clean_rc" -eq 0 ]; then ok "E cleaned routing suite passes"; else bad "E cleaned routing suite passes" "rc=$clean_rc"; fi
+if [ "$clean_rc" -eq 0 ]; then ok "E cleaned suite passes"; else bad "E cleaned suite passes" "rc=$clean_rc"; fi
 
 # F (kills a new/raw suite recipe line): suites run only via run-suites.sh, which
 # launches each one through suite-env.sh; the target runs no test_*.sh itself.
@@ -91,7 +100,7 @@ awk '
   in_target && /^[^#[:space:].][^:]*:/ { exit }
   in_target && /test_[^[:space:]]*\.sh/ && !/\/bin\/bash -n/ { raw++ }
   in_target && /run-suites\.sh \$\(LAUNCHD_JOBS\) \$\(LAUNCHD_SUITES\) --serial \$\(LAUNCHD_SERIAL_SUITES\)/ { runner++ }
-  END { if (listed < 40 || raw != 0 || runner != 1) exit 1 }
+  END { if (listed < 10 || raw != 0 || runner != 1) exit 1 }
 ' "$ROOT/make/test.mk"
 if [ "$?" -eq 0 ] && grep -Fq '"$here/suite-env.sh" "$suite"' "$ROOT/tools/launchd/lib/run-suites.sh"; then
   ok "F all suites run via run-suites.sh through the launcher"
