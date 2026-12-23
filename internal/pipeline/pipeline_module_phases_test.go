@@ -450,3 +450,214 @@ func TestPipelineModulePhases_MixedVerifiedCachedDependencyAndFreshImporter(t *t
 		t.Fatalf("mixed output = %s, want 6", got)
 	}
 }
+
+// newForcedNilPayloadDeps returns cacheDependencies whose verified load returns
+// (nil, nil) for targetModule — exercising serveFromCache's verified-but-nil
+// payload fallthrough — while counting fresh Core encodes on publication.
+func newForcedNilPayloadDeps(targetModule string, forcedNilLoads, freshEncodes *int) cacheDependencies {
+	return cacheDependencies{
+		stderr: io.Discard,
+		newStore: func(projectDir string) (*CacheStore, error) {
+			store, openErr := NewCacheStore(projectDir)
+			if openErr == nil {
+				encode := store.artifactCodec.encodeCore
+				store.artifactCodec.encodeCore = func(program *core.Program) ([]byte, error) {
+					(*freshEncodes)++
+					return encode(program)
+				}
+			}
+			return store, openErr
+		},
+		loadArtifacts: func(store *CacheStore, moduleID, expectedKey string) (*CachedModule, error) {
+			if moduleID == targetModule {
+				(*forcedNilLoads)++
+				return nil, nil
+			}
+			return store.LoadArtifacts(moduleID, expectedKey)
+		},
+	}
+}
+
+// assertServeFromCacheNilPayloadCountsHit verifies directly on serveFromCache
+// that a verified hit with a nil payload increments cacheHits before returning
+// false, emits no warm SKIP line, and leaves compiledUnits untouched.
+func assertServeFromCacheNilPayloadCountsHit(t *testing.T, root, seedKey string) {
+	t.Helper()
+	var forcedLoads, freshEncodes int
+	deps := newForcedNilPayloadDeps("main", &forcedLoads, &freshEncodes)
+	st := newModulePipelineState(t.Context(), Config{Mode: ModeCheck, DebugCompile: true}, Source{Filename: "main.ail"}, deps, nil)
+	st.compiledUnits = make(map[string]*CompileUnit)
+	st.moduleCache = newCacheRuntime(root, deps)
+
+	var served bool
+	stderr := capturePipelineStderr(func() {
+		served = st.serveFromCache(&loader.LoadedModule{}, &CompileUnit{ID: "main"}, seedKey)
+	})
+	if served {
+		t.Fatal("serveFromCache returned true for a verified hit with nil payload")
+	}
+	if forcedLoads != 1 {
+		t.Fatalf("forced nil-payload load ran %d times, want 1", forcedLoads)
+	}
+	if st.cacheHits != 1 || st.cacheMisses != 0 {
+		t.Fatalf("cache counters = (hits=%d, misses=%d), want (hits=1, misses=0)", st.cacheHits, st.cacheMisses)
+	}
+	if strings.Contains(stderr, "[CACHE] main: SKIP") {
+		t.Fatalf("nil-payload fallthrough emitted warm SKIP diagnostic: %q", stderr)
+	}
+	if st.compiledUnits["main"] != nil {
+		t.Fatal("nil-payload fallthrough stored an unhydrated CompileUnit")
+	}
+}
+
+// TestPipelineModulePhases_VerifiedNilPayloadFallsThroughToFreshCompile freezes
+// serveFromCache's nil-payload guard: when cacheRuntime.load reports a verified
+// manifest hit (verified=true) with a nil CachedModule payload, serveFromCache
+// counts the hit, returns false without panicking or logging SKIP, and
+// compileOneModule falls through to compileFreshModule.
+func TestPipelineModulePhases_VerifiedNilPayloadFallsThroughToFreshCompile(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	cacheRoot := filepath.Join(root, "cache")
+	t.Setenv("AILANG_CACHE_DIR", cacheRoot)
+	if err := os.WriteFile("main.ail", []byte("module main\nexport pure func main() -> int = 7\n"), 0o644); err != nil {
+		t.Fatalf("write source: %v", err)
+	}
+	src := Source{Filename: "main.ail"}
+	if _, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, src, productionCacheDependencies()); err != nil {
+		t.Fatalf("seed compile: %v", err)
+	}
+	manifestPath := filepath.Join(cacheRoot, "compile", "manifest.json")
+	seed := readCacheManifest(t, manifestPath).Entries["main"]
+	if seed == nil {
+		t.Fatal("seed compile published no manifest entry for main")
+	}
+
+	assertServeFromCacheNilPayloadCountsHit(t, root, seed.CacheKey)
+
+	var forcedNilLoads, freshEncodes int
+	deps := newForcedNilPayloadDeps("main", &forcedNilLoads, &freshEncodes)
+	res, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, src, deps)
+	if err != nil {
+		t.Fatalf("fallthrough compile: %v", err)
+	}
+	if forcedNilLoads != 1 {
+		t.Fatalf("forced nil-payload load count = %d, want 1", forcedNilLoads)
+	}
+	if freshEncodes == 0 {
+		t.Fatal("nil-payload cache hit did not fall through to fresh compilation")
+	}
+	if got := executePipelineMain(t, res); got != "7" {
+		t.Fatalf("fallthrough runtime output = %q, want %q", got, "7")
+	}
+}
+
+// newModuleCoreReadCounterDeps wraps NewCacheStore to count verified core.gob
+// opens for targetModule during a warm pipeline run.
+func newModuleCoreReadCounterDeps(targetModule string, coreReads *int) cacheDependencies {
+	return cacheDependencies{
+		stderr: io.Discard,
+		newStore: func(projectDir string) (*CacheStore, error) {
+			store, openErr := NewCacheStore(projectDir)
+			if openErr == nil {
+				open := store.artifactIO.open
+				store.artifactIO.open = func(path string) (artifactReadFile, error) {
+					if filepath.Base(filepath.Dir(path)) == targetModule && filepath.Base(path) == artifactCoreName {
+						(*coreReads)++
+					}
+					return open(path)
+				}
+			}
+			return store, openErr
+		},
+	}
+}
+
+// TestPipelineModulePhases_ModeEvalCrossModuleResolverOrder freezes the run()
+// phase ordering compileAllAndFinalize -> registerResolver -> evaluateAndAssemble.
+// Evaluating a root script whose first declaration calls an imported module's
+// function requires registerResolver to run AFTER compileAllAndFinalize has
+// populated compiledUnits (on both cold compilation and warm cache hydration).
+func TestPipelineModulePhases_ModeEvalCrossModuleResolverOrder(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	t.Setenv("AILANG_CACHE_DIR", filepath.Join(root, "cache"))
+	if err := os.WriteFile("dep.ail", []byte("module dep\nexport pure func base() -> int = 40\n"), 0o644); err != nil {
+		t.Fatalf("write dep.ail: %v", err)
+	}
+	if err := os.WriteFile("main.ail", []byte("module main\nimport dep (base)\nlet x = base() + 2\n"), 0o644); err != nil {
+		t.Fatalf("write main.ail: %v", err)
+	}
+	src := Source{Filename: "main.ail"}
+
+	coldRes, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeEval}, src, productionCacheDependencies())
+	if err != nil {
+		t.Fatalf("cold ModeEval cross-module compile: %v", err)
+	}
+	if coldRes.Value == nil || coldRes.Value.String() != "42" {
+		t.Fatalf("cold ModeEval cross-module value = %v, want 42", coldRes.Value)
+	}
+
+	var depCoreReads int
+	warmRes, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeEval}, src, newModuleCoreReadCounterDeps("dep", &depCoreReads))
+	if err != nil {
+		t.Fatalf("warm ModeEval cross-module compile: %v", err)
+	}
+	if depCoreReads == 0 {
+		t.Fatal("warm ModeEval run did not hydrate dep from verified cache artifacts")
+	}
+	if warmRes.Value == nil || warmRes.Value.String() != "42" {
+		t.Fatalf("warm ModeEval cross-module value = %v, want 42", warmRes.Value)
+	}
+}
+
+// TestPipelineModulePhases_PrepareCacheLookupNilSourceNotCacheable freezes
+// prepareCacheLookup's cacheable=false return for a nil SourceContent snapshot
+// (contrasted against a non-nil empty snapshot) and verifies compileOneModule
+// never enters serveFromCache or emits a debug cache status for that module.
+func TestPipelineModulePhases_PrepareCacheLookupNilSourceNotCacheable(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	t.Setenv("AILANG_CACHE_DIR", filepath.Join(root, "cache"))
+
+	var warnings bytes.Buffer
+	deps := cacheDependencies{newStore: NewCacheStore, stderr: &warnings}
+	st := newModulePipelineState(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "answer.ail"}, deps, nil)
+	st.initEnvironments()
+	st.compiledUnits = make(map[string]*CompileUnit)
+	st.moduleCache = newCacheRuntime(root, deps)
+
+	key, cacheable := st.prepareCacheLookup(&loader.LoadedModule{Path: "answer", SourceContent: nil}, "answer")
+	if cacheable {
+		t.Fatalf("prepareCacheLookup with nil SourceContent returned cacheable=true (key=%q), want false", key)
+	}
+	if key != "" {
+		t.Fatalf("prepareCacheLookup with nil SourceContent returned key=%q, want empty", key)
+	}
+	if !strings.Contains(warnings.String(), "CACHE_SOURCE_UNAVAILABLE module=answer") {
+		t.Fatalf("missing CACHE_SOURCE_UNAVAILABLE diagnostic: %q", warnings.String())
+	}
+
+	empty := ""
+	emptyKey, emptyCacheable := st.prepareCacheLookup(&loader.LoadedModule{Path: "answer", SourceContent: &empty}, "answer")
+	if !emptyCacheable || emptyKey == "" {
+		t.Fatalf("prepareCacheLookup with known-empty source = (%q, %v), want (non-empty, true)", emptyKey, emptyCacheable)
+	}
+
+	if err := os.WriteFile("answer.ail", []byte("module answer\nexport pure func main() -> int = 7\n"), 0o644); err != nil {
+		t.Fatalf("write source: %v", err)
+	}
+	var runWarnings bytes.Buffer
+	runDeps := cacheDependencies{newStore: NewCacheStore, stderr: &runWarnings}
+	dropSnapshot := func(modules map[string]*loader.LoadedModule) {
+		modules["answer"].SourceContent = nil
+	}
+	debugOut := capturePipelineStderr(func() {
+		if _, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck, DebugCompile: true}, Source{Filename: "answer.ail"}, runDeps, dropSnapshot); err != nil {
+			t.Fatalf("compile with nil SourceContent: %v", err)
+		}
+	})
+	if strings.Contains(debugOut, "[CACHE] answer:") {
+		t.Fatalf("nil-SourceContent module entered serveFromCache debug path: %q", debugOut)
+	}
+}

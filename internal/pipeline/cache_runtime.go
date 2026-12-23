@@ -11,16 +11,22 @@ import (
 )
 
 type cacheDependencies struct {
-	newStore func(string) (*CacheStore, error)
-	stderr   io.Writer
+	newStore      func(string) (*CacheStore, error)
+	loadArtifacts func(*CacheStore, string, string) (*CachedModule, error)
+	stderr        io.Writer
 }
 
 func productionCacheDependencies() cacheDependencies {
-	return cacheDependencies{newStore: NewCacheStore, stderr: os.Stderr}
+	return cacheDependencies{
+		newStore:      NewCacheStore,
+		loadArtifacts: (*CacheStore).LoadArtifacts,
+		stderr:        os.Stderr,
+	}
 }
 
 type cacheRuntime struct {
 	store         *CacheStore
+	loadArtifacts func(*CacheStore, string, string) (*CachedModule, error)
 	stderr        io.Writer
 	invalidWarned map[string]bool
 	writeWarned   map[string]bool
@@ -33,7 +39,12 @@ type cacheRuntime struct {
 }
 
 func newCacheRuntime(projectDir string, deps cacheDependencies) *cacheRuntime {
+	loadFn := deps.loadArtifacts
+	if loadFn == nil {
+		loadFn = (*CacheStore).LoadArtifacts
+	}
 	runtime := &cacheRuntime{
+		loadArtifacts: loadFn,
 		stderr:        deps.stderr,
 		invalidWarned: make(map[string]bool),
 		writeWarned:   make(map[string]bool),
@@ -65,7 +76,7 @@ func (runtime *cacheRuntime) load(moduleID, expectedKey string) (*CachedModule, 
 	if !ok {
 		return nil, nil, false
 	}
-	cached, err := runtime.store.LoadArtifacts(moduleID, expectedKey)
+	cached, err := runtime.loadArtifacts(runtime.store, moduleID, expectedKey)
 	if err != nil {
 		runtime.warnInvalid(moduleID, err)
 		return nil, entry, false
