@@ -149,7 +149,10 @@ func TestOpCount_Stable(t *testing.T) {
 	if OpBuiltinCallExt != 43 || OpAddI != 44 || OpTailCallDirect != 58 || OpLoadValue != 59 {
 		t.Errorf("opcode IDs changed: BUILTIN_CALL_EXT=%d ADD_I=%d TAIL_CALL_DIRECT=%d LOAD_VALUE=%d", OpBuiltinCallExt, OpAddI, OpTailCallDirect, OpLoadValue)
 	}
-	const expected = 60 // appended LOAD_VALUE
+	if OpListLen != 60 || OpListTail != 62 {
+		t.Errorf("opcode IDs changed: LIST_LEN=%d LIST_TAIL=%d, want 60 and 62", OpListLen, OpListTail)
+	}
+	const expected = 63 // appended LIST_LEN, LIST_GET, LIST_TAIL
 	if OpCount() != expected {
 		t.Errorf("OpCount() = %d, expected %d — if you added an opcode, update this test and bump bytecode format version", OpCount(), expected)
 	}

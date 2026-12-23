@@ -587,30 +587,9 @@ loop:
 		// --- Closures ----------------------------------------------------
 
 		case bytecode.OpClosure:
-			protoTblIdx := int(inst.Bx())
-			if protoTblIdx >= len(frame.Proto.NestedProtos) {
-				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("nested proto index %d out of range", protoTblIdx), inst)
+			if err := vm.makeClosure(frame, inst); err != nil {
+				return bytecode.Value{}, err
 			}
-			imageIdx := frame.Proto.NestedProtos[protoTblIdx]
-			if imageIdx < 0 || imageIdx >= len(vm.Image.Prototypes) {
-				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("image proto index %d out of range", imageIdx), inst)
-			}
-			innerProto := vm.Image.Prototypes[imageIdx]
-			// Read NumCaptures pseudo-MOVE instructions for capture sources.
-			caps := make([]bytecode.Value, innerProto.NumCaptures)
-			for i := uint8(0); i < innerProto.NumCaptures; i++ {
-				captureInst := frame.Proto.Instructions[frame.IP+1+int(i)]
-				if captureInst.Op() != bytecode.OpMove {
-					return bytecode.Value{}, vm.errAt(frame, "CLOSURE: expected MOVE pseudo-instruction for capture", captureInst)
-				}
-				caps[i] = frame.Regs[captureInst.B()]
-			}
-			if innerProto.NumCaptures == 0 {
-				frame.Regs[inst.A()] = vm.zeroCapClosure(imageIdx, innerProto)
-			} else {
-				frame.Regs[inst.A()] = bytecode.NewClosure(innerProto, caps)
-			}
-			frame.IP += 1 + int(innerProto.NumCaptures)
 
 		case bytecode.OpLoadValue:
 			if err := vm.loadValue(frame, inst); err != nil {
@@ -654,7 +633,33 @@ loop:
 			if tail.Tag != bytecode.TagList {
 				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("CONS: tail is %s, not List", tail.Tag), inst)
 			}
-			frame.Regs[inst.A()] = tail.Obj.(*bytecode.ListObj).Cons(head)
+			frame.Regs[inst.A()] = tail.Cons(head)
+			frame.IP++
+
+		case bytecode.OpListLen:
+			src := &frame.Regs[inst.B()]
+			if src.Tag != bytecode.TagList {
+				if err := vm.listOpSlow(frame, inst); err != nil {
+					return bytecode.Value{}, err
+				}
+				continue
+			}
+			setInt(&frame.Regs[inst.A()], int64(src.ListLen()))
+			frame.IP++
+
+		case bytecode.OpListGet, bytecode.OpListTail:
+			src, n := &frame.Regs[inst.B()], int(inst.C())
+			if src.Tag != bytecode.TagList || n > src.ListLen() || n == src.ListLen() && op == bytecode.OpListGet {
+				if err := vm.listOpSlow(frame, inst); err != nil {
+					return bytecode.Value{}, err
+				}
+				continue
+			}
+			if op == bytecode.OpListTail {
+				frame.Regs[inst.A()] = src.ListTail(n)
+			} else {
+				frame.Regs[inst.A()] = src.View().At(n)
+			}
 			frame.IP++
 
 		case bytecode.OpGetField:

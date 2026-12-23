@@ -141,6 +141,12 @@ const (
 	// A top-level value binding, computed on its first read and kept.
 	OpLoadValue // R[A] = value of NestedProtos[Bx], a function of no arguments (ABx)
 
+	// List matching (M-VM-LIST-PATTERNS): _len, _list_get and _list_tail with
+	// their position, 0..255, in C.
+	OpListLen  // R[A] = length of R[B] (AB)
+	OpListGet  // R[A] = element C of R[B] (ABC)
+	OpListTail // R[A] = R[B] without its first C elements (ABC)
+
 	// Sentinel — bound the opcode space for tests and disassemblers.
 	opCount
 )
@@ -269,6 +275,12 @@ func (op OpCode) String() string {
 		return "EFFECT_CALL"
 	case OpMatchFail:
 		return "MATCH_FAIL"
+	case OpListLen:
+		return "LIST_LEN"
+	case OpListGet:
+		return "LIST_GET"
+	case OpListTail:
+		return "LIST_TAIL"
 	}
 	return fmt.Sprintf("UNKNOWN(%d)", uint8(op))
 }
@@ -340,8 +352,10 @@ func (i Instruction) String() string {
 		return fmt.Sprintf("%s r%d, %+d", op, i.A(), i.SBx())
 	case OpLoadNil, OpReturn:
 		return fmt.Sprintf("%s r%d", op, i.A())
-	case OpMove, OpNeg, OpNot, OpBnot, OpGetTag, OpTailCall:
+	case OpMove, OpNeg, OpNot, OpBnot, OpGetTag, OpTailCall, OpListLen:
 		return fmt.Sprintf("%s r%d, r%d", op, i.A(), i.B())
+	case OpListGet, OpListTail:
+		return fmt.Sprintf("%s r%d, r%d, %d", op, i.A(), i.B(), i.C())
 	default:
 		if _, _, ok := op.ImmBase(); ok {
 			return fmt.Sprintf("%s r%d, r%d, %d", op, i.A(), i.B(), i.Imm())

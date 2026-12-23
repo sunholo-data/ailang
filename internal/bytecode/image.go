@@ -300,7 +300,7 @@ func (img *BytecodeImage) validateInstruction(p *FuncPrototype, protoIdx, ip int
 			return fmt.Errorf("bytecode: %s: global index %d out of range [0,%d)", loc(), inst.Bx(), len(img.Globals))
 		}
 		return nil
-	case OpMove, OpNeg, OpNot, OpBnot, OpGetTag:
+	case OpMove, OpNeg, OpNot, OpBnot, OpGetTag, OpListLen, OpListGet, OpListTail: // C is a position
 		if err := checkReg(inst.A(), "dest"); err != nil {
 			return err
 		}

@@ -195,7 +195,7 @@ func builtinArrayFromList(args []bytecode.Value) (bytecode.Value, error) {
 	if packed, ok := pack(xs); ok {
 		return packed, nil
 	}
-	if !args[0].Obj.(*bytecode.ListObj).Whole() {
+	if !args[0].WholeList() {
 		xs = append([]bytecode.Value{}, xs...)
 	}
 	return bytecode.NewArray(xs), nil

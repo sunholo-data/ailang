@@ -450,18 +450,10 @@ func builtinListTail(args []bytecode.Value) (bytecode.Value, error) {
 	if args[1].Tag != bytecode.TagInt {
 		return bytecode.Value{}, fmt.Errorf("_list_tail: arg 1 must be int, got %s", args[1].Tag)
 	}
-	elems := args[0].AsList()
-	n := int(args[1].Int)
-	if n < 0 {
-		n = 0
-	}
-	if n > len(elems) {
-		n = len(elems)
-	}
+	n := max(0, min(args[1].Int, int64(args[0].ListLen())))
 	// Lists are immutable, so the tail shares the source's backing array: O(1),
-	// which keeps `x :: rest` walks linear (#1827). The capacity cap stops any
-	// future append on the tail from writing into the source.
-	return bytecode.NewList(elems[n:len(elems):len(elems)]), nil
+	// which keeps `x :: rest` walks linear (#1827).
+	return args[0].ListTail(int(n)), nil
 }
 
 // builtinNotBool returns the boolean negation of its argument.

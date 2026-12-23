@@ -6,8 +6,37 @@ import (
 	"github.com/sunholo-data/ailang/internal/bytecode"
 )
 
-// Instructions that build records and variants, split from the dispatch loop.
+// Instructions that build closures, records and variants, split from the dispatch loop.
 // Each one advances frame.IP itself.
+
+// makeClosure runs CLOSURE and steps past its capture sources.
+func (vm *VM) makeClosure(frame *Frame, inst bytecode.Instruction) error {
+	protoTblIdx := int(inst.Bx())
+	if protoTblIdx >= len(frame.Proto.NestedProtos) {
+		return vm.errAt(frame, fmt.Sprintf("nested proto index %d out of range", protoTblIdx), inst)
+	}
+	imageIdx := frame.Proto.NestedProtos[protoTblIdx]
+	if imageIdx < 0 || imageIdx >= len(vm.Image.Prototypes) {
+		return vm.errAt(frame, fmt.Sprintf("image proto index %d out of range", imageIdx), inst)
+	}
+	innerProto := vm.Image.Prototypes[imageIdx]
+	// Read NumCaptures pseudo-MOVE instructions for capture sources.
+	caps := make([]bytecode.Value, innerProto.NumCaptures)
+	for i := uint8(0); i < innerProto.NumCaptures; i++ {
+		captureInst := frame.Proto.Instructions[frame.IP+1+int(i)]
+		if captureInst.Op() != bytecode.OpMove {
+			return vm.errAt(frame, "CLOSURE: expected MOVE pseudo-instruction for capture", captureInst)
+		}
+		caps[i] = frame.Regs[captureInst.B()]
+	}
+	if innerProto.NumCaptures == 0 {
+		frame.Regs[inst.A()] = vm.zeroCapClosure(imageIdx, innerProto)
+	} else {
+		frame.Regs[inst.A()] = bytecode.NewClosure(innerProto, caps)
+	}
+	frame.IP += 1 + int(innerProto.NumCaptures)
+	return nil
+}
 
 // makeRecord runs MAKE_RECORD and steps past its field names.
 func (vm *VM) makeRecord(frame *Frame, inst bytecode.Instruction) error {

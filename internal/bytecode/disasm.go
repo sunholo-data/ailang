@@ -182,9 +182,9 @@ func formatInstruction(inst Instruction, ip int, p *FuncPrototype, img *Bytecode
 		return fmt.Sprintf("%-12s r%d, r%d, %d", op, inst.A(), inst.B(), inst.Imm())
 
 	case OpBuiltinCall:
-		return fmt.Sprintf("BUILTIN_CALL r%d, builtin#%d, argc=%d", inst.A(), inst.Bx(), inst.C())
+		return fmt.Sprintf("BUILTIN_CALL r%d, builtin#%d, argc=%d%s", inst.A(), inst.B(), inst.C(), builtinComment(int(inst.B())))
 	case OpBuiltinCallExt:
-		return fmt.Sprintf("BUILTIN_CALL r%d, builtin#%d, argc=%d", inst.A(), 256+int(inst.B()), inst.C())
+		return fmt.Sprintf("BUILTIN_CALL r%d, builtin#%d, argc=%d%s", inst.A(), 256+int(inst.B()), inst.C(), builtinComment(256+int(inst.B())))
 
 	case OpBuiltinTrap:
 		base := fmt.Sprintf("BUILTIN_TRAP r%d, name#%d", inst.A(), inst.Bx())
@@ -218,7 +218,10 @@ func formatInstruction(inst Instruction, ip int, p *FuncPrototype, img *Bytecode
 	case OpReturn, OpLoadNil:
 		return fmt.Sprintf("%-12s r%d", op, inst.A())
 
-	case OpMove, OpNeg, OpNot, OpBnot, OpGetTag:
+	case OpListGet, OpListTail:
+		return fmt.Sprintf("%-12s r%d, r%d, %d", op, inst.A(), inst.B(), inst.C())
+
+	case OpMove, OpNeg, OpNot, OpBnot, OpGetTag, OpListLen:
 		return fmt.Sprintf("%-12s r%d, r%d", op, inst.A(), inst.B())
 
 	case OpAdd, OpSub, OpMul, OpDiv, OpMod, OpBand, OpBxor, OpBor, OpShl, OpShr, OpUshr,
@@ -226,6 +229,17 @@ func formatInstruction(inst Instruction, ip int, p *FuncPrototype, img *Bytecode
 		return fmt.Sprintf("%-12s r%d, r%d, r%d", op, inst.A(), inst.B(), inst.C())
 	}
 	return inst.String()
+}
+
+// builtinComment names a builtin by its table index.
+func builtinComment(i int) string {
+	if i < len(BuiltinNames) {
+		return " ; " + BuiltinNames[i]
+	}
+	if i -= len(BuiltinNames); i < len(AdaptedBuiltinNames) {
+		return " ; " + AdaptedBuiltinNames[i]
+	}
+	return ""
 }
 
 // lookupCalleeName scans backwards from a CALL/TAIL_CALL instruction to find

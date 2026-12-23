@@ -37,7 +37,7 @@ func TestArrayFromListSharesOnlyWholeLists(t *testing.T) {
 			t.Errorf("%s of a whole list was shared; it pins the longer buffer", op)
 		}
 	}
-	if shares(whole.Obj.(*bytecode.ListObj).Cons(bytecode.NewString("h"))) {
+	if shares(whole.Cons(bytecode.NewString("h"))) {
 		t.Error("cons result was shared; its buffer has spare capacity")
 	}
 	if shares(bytecode.NewList(texts)) {

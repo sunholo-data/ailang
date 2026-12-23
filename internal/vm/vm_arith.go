@@ -85,7 +85,7 @@ func hasClosure(v bytecode.Value) bool {
 	case bytecode.TagClosure:
 		return true
 	case bytecode.TagList:
-		for _, el := range v.Obj.(*bytecode.ListObj).Elems() {
+		for _, el := range v.AsList() {
 			if hasClosure(el) {
 				return true
 			}

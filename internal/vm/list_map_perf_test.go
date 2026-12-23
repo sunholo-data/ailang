@@ -15,18 +15,18 @@ import (
 func TestBytecodeListConsPersistenceBranching(t *testing.T) {
 	base := bytecode.NewList(nil)
 	for i := int64(0); i < 20; i++ {
-		base = base.Obj.(*bytecode.ListObj).Cons(bytecode.NewInt(i))
+		base = base.Cons(bytecode.NewInt(i))
 	}
 	wantBase := make([]int64, len(base.AsList()))
 	for i, e := range base.AsList() {
 		wantBase[i] = e.Int
 	}
 
-	branchA := base.Obj.(*bytecode.ListObj).Cons(bytecode.NewInt(100))
-	branchA = branchA.Obj.(*bytecode.ListObj).Cons(bytecode.NewInt(101))
+	branchA := base.Cons(bytecode.NewInt(100))
+	branchA = branchA.Cons(bytecode.NewInt(101))
 
-	branchB := base.Obj.(*bytecode.ListObj).Cons(bytecode.NewInt(200))
-	branchB = branchB.Obj.(*bytecode.ListObj).Cons(bytecode.NewInt(201))
+	branchB := base.Cons(bytecode.NewInt(200))
+	branchB = branchB.Cons(bytecode.NewInt(201))
 
 	for i, w := range wantBase {
 		if got := base.AsList()[i].Int; got != w {
@@ -47,7 +47,7 @@ func TestBytecodeListConsPersistenceBranching(t *testing.T) {
 func TestBytecodeListConsConcurrentBranching(t *testing.T) {
 	base := bytecode.NewList(nil)
 	for i := int64(0); i < 10; i++ {
-		base = base.Obj.(*bytecode.ListObj).Cons(bytecode.NewInt(i))
+		base = base.Cons(bytecode.NewInt(i))
 	}
 	const workers = 16
 	results := make([]bytecode.Value, workers)
@@ -58,7 +58,7 @@ func TestBytecodeListConsConcurrentBranching(t *testing.T) {
 			defer wg.Done()
 			cur := base
 			for j := int64(0); j < 20; j++ {
-				cur = cur.Obj.(*bytecode.ListObj).Cons(bytecode.NewInt(id*1000 + j))
+				cur = cur.Cons(bytecode.NewInt(id*1000 + j))
 			}
 			results[id] = cur
 		}(int64(w))
@@ -81,7 +81,7 @@ func TestBytecodeListCons50KPerf(t *testing.T) {
 	start := time.Now()
 	acc := bytecode.NewList(nil)
 	for i := int64(0); i < n; i++ {
-		acc = acc.Obj.(*bytecode.ListObj).Cons(bytecode.NewInt(i))
+		acc = acc.Cons(bytecode.NewInt(i))
 	}
 	elapsed := time.Since(start)
 
@@ -90,9 +90,9 @@ func TestBytecodeListCons50KPerf(t *testing.T) {
 		t.Fatalf("unexpected list result: len=%d", len(elems))
 	}
 	if elapsed > 500*time.Millisecond {
-		t.Fatalf("50k bytecode ListObj.Cons took %v, want < 500ms", elapsed)
+		t.Fatalf("50k bytecode list Cons took %v, want < 500ms", elapsed)
 	}
-	t.Logf("50k bytecode ListObj.Cons: %v", elapsed)
+	t.Logf("50k bytecode list Cons: %v", elapsed)
 }
 
 func TestBytecodeMapInsertPersistenceBranching(t *testing.T) {

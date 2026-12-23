@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"unicode"
 
@@ -90,6 +91,9 @@ func (fc *funcCompiler) compileBuiltinCall(e stmt.BuiltinCall) (uint8, error) {
 	if e.Name == "_concat_String" && len(e.Args) == 2 {
 		return fc.compileStringConcatChain(e)
 	}
+	if op, n, ok := listForm(e); ok {
+		return fc.emitImmediate(op, e.Args[0], n, nil, "")
+	}
 	idx, isPure := builtinIndex[e.Name]
 	if !isPure && isLowerPassDictFallback(e.Name) {
 		return 0, fmt.Errorf(
@@ -149,4 +153,24 @@ func (fc *funcCompiler) compileBuiltinCall(e stmt.BuiltinCall) (uint8, error) {
 	// function through the evaluator at call time. That is the correct behavior
 	// until M-BYTECODE-2E wires effectful builtins natively into the VM.
 	return 0, fmt.Errorf("compiler: effectful builtin %q not yet wired (Phase 2E)", e.Name)
+}
+
+// listForm returns the instruction for a builtin call that list patterns lower
+// to, when its position is a constant that fits in a byte.
+func listForm(e stmt.BuiltinCall) (op bytecode.OpCode, n uint8, ok bool) {
+	switch {
+	case e.Name == "_len" && len(e.Args) == 1:
+		return bytecode.OpListLen, 0, true
+	case e.Name == "_list_get" && len(e.Args) == 2:
+		op = bytecode.OpListGet
+	case e.Name == "_list_tail" && len(e.Args) == 2:
+		op = bytecode.OpListTail
+	default:
+		return 0, 0, false
+	}
+	lit, isLit := e.Args[1].(stmt.LitInt)
+	if !isLit || lit.Value < 0 || lit.Value > math.MaxUint8 {
+		return 0, 0, false
+	}
+	return op, uint8(lit.Value), true
 }

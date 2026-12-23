@@ -5,7 +5,6 @@ import (
 	"math"
 	"sort"
 	"strings"
-	"sync/atomic"
 )
 
 // ValueTag identifies the runtime type of a Value.
@@ -85,7 +84,7 @@ type Value struct {
 	Bool bool
 	Int  int64
 	Flt  float64
-	Obj  any // *StringObj, *ListObj, *TupleObj, *RecordObj, *ClosureObj, *ADTObj, *ArrayObj, *BytesObj
+	Obj  any // *StringObj, *listObj, *TupleObj, *RecordObj, *ClosureObj, *ADTObj, *ArrayObj, *BytesObj
 }
 
 // --- Heap object types -------------------------------------------------------
@@ -94,90 +93,6 @@ type Value struct {
 // VM/evaluator boundaries since they cannot be mutated.
 type StringObj struct {
 	S string
-}
-
-// ListObj is a slice-backed list. The design doc (§3.2) leaves the choice of
-// cons-cell vs slice open; Phase 2B uses slices for cache locality and simple
-// listPrependBuf is a shared backing array that grows backwards toward index 0,
-// enabling O(1) amortized persistent Cons without mutating any existing list.
-// Each ListObj pointing into buf exposes Elems = buf[prepIdx:len(buf):len(buf)]
-// (cap == len so appends always reallocate). head claims slot prepIdx-1 via CAS;
-// if another branch already claimed it (or the buffer is full), Cons allocates
-// a fresh doubled buffer and preserves full immutability.
-type listPrependBuf struct {
-	buf  []Value
-	head atomic.Int64
-}
-
-// indexing. Revisit in Phase 2D if benchmarks demand.
-//
-// The storage is private so that every reader goes through Elems or View and
-// none can miss an unwritten range.
-type ListObj struct {
-	elems   []Value
-	prep    *listPrependBuf
-	prepIdx int // slot of elems[0] in prep.buf; wholeStorage when prep is nil and the list owns its buffer
-	rng     *rangeList
-}
-
-// wholeStorage in prepIdx marks a list whose elems is all of its backing array,
-// so an Array may share it without keeping anything larger alive. Only
-// NewWholeList sets it; its absence is always safe and means "copy".
-const wholeStorage = -1
-
-// Whole reports whether the list owns its entire backing array (NewWholeList).
-func (l *ListObj) Whole() bool { return l.prepIdx == wholeStorage }
-
-// Elems returns the elements, building an unwritten range on first use. The
-// slice is shared and must not be modified.
-func (l *ListObj) Elems() []Value {
-	if l.rng != nil {
-		return l.rng.force()
-	}
-	return l.elems
-}
-
-// Cons returns a new List Value with head prepended to l in O(1) amortized time.
-// Never mutates l or any sibling branch sharing l's backing buffer.
-func (l *ListObj) Cons(head Value) Value {
-	if l != nil && l.prep != nil && l.prepIdx > 0 {
-		nextIdx := l.prepIdx - 1
-		if l.prep.head.CompareAndSwap(int64(l.prepIdx), int64(nextIdx)) {
-			buf := l.prep.buf
-			buf[nextIdx] = head
-			return Value{
-				Tag: TagList,
-				Obj: &ListObj{
-					elems:   buf[nextIdx:len(buf):len(buf)],
-					prep:    l.prep,
-					prepIdx: nextIdx,
-				},
-			}
-		}
-	}
-	var old []Value
-	if l != nil {
-		old = l.Elems()
-	}
-	newLen := len(old) + 1
-	newCap := newLen * 2
-	if newCap < 8 {
-		newCap = 8
-	}
-	buf := make([]Value, newCap)
-	start := newCap - newLen
-	buf[start] = head
-	copy(buf[start+1:], old)
-	pb := &listPrependBuf{buf: buf}
-	pb.head.Store(int64(start))
-	return Value{
-		Tag: TagList,
-		Obj: &ListObj{
-			elems:   buf[start:newCap:newCap],
-			prep:    pb,
-			prepIdx: start,
-		},
-	}
 }
 
 // ArrayObj is an immutable Array[a] (M-NUMERICS-VEC-ARRAY M4). Like the
@@ -291,21 +206,6 @@ func Unit() Value { return Value{Tag: TagUnit} }
 // NewString constructs a String value backed by a heap StringObj.
 func NewString(s string) Value {
 	return Value{Tag: TagString, Obj: &StringObj{S: s}}
-}
-
-// NewList constructs a List value from the given elements. The slice is
-// retained as-is — callers must not mutate it after construction.
-func NewList(elems []Value) Value {
-	return Value{Tag: TagList, Obj: &ListObj{elems: elems}}
-}
-
-// NewWholeList is NewList for a slice the caller just allocated at exactly this
-// length and has not shared. Array.fromList may then reuse the storage: list
-// elements and array elements are both immutable, and the capacity is clipped so
-// an append can only reallocate. Never pass a sub-slice: a
-// small array would keep the whole buffer alive.
-func NewWholeList(elems []Value) Value {
-	return Value{Tag: TagList, Obj: &ListObj{elems: elems[:len(elems):len(elems)], prepIdx: wholeStorage}}
 }
 
 // NewArray constructs a boxed Array value. The slice is retained as-is.
@@ -444,17 +344,6 @@ func (v Value) AsString() string {
 	return v.Obj.(*StringObj).S
 }
 
-// AsList returns the underlying slice. Panics if v is not a List. The caller
-// must not mutate the returned slice.
-func (v Value) AsList() []Value { return v.listObj("AsList").Elems() }
-
-func (v Value) listObj(caller string) *ListObj {
-	if v.Tag != TagList {
-		panic(fmt.Sprintf("bytecode: %s called on %s", caller, v.Tag))
-	}
-	return v.Obj.(*ListObj)
-}
-
 // AsTuple returns the underlying slice. Panics if v is not a Tuple.
 func (v Value) AsTuple() []Value {
 	if v.Tag != TagTuple {
@@ -523,7 +412,7 @@ func (v Value) Equal(other Value) bool {
 	case TagString:
 		return v.Obj.(*StringObj).S == other.Obj.(*StringObj).S
 	case TagList:
-		a, b := v.Obj.(*ListObj).Elems(), other.Obj.(*ListObj).Elems()
+		a, b := v.AsList(), other.AsList()
 		if len(a) != len(b) {
 			return false
 		}
@@ -621,7 +510,7 @@ func (v Value) String() string {
 	case TagList:
 		var sb strings.Builder
 		sb.WriteByte('[')
-		for i, e := range v.Obj.(*ListObj).Elems() {
+		for i, e := range v.AsList() {
 			if i > 0 {
 				sb.WriteString(", ")
 			}
