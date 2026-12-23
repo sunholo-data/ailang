@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -27,13 +28,14 @@ type ModuleExecParams struct {
 	NoPrint           bool
 	MaxRecursionDepth int
 
-	// M-BYTECODE-2D M3: bytecode VM dispatch path. When BytecodeMode is set,
-	// ExecuteModuleEntrypoint compiles the entry function (and its module)
-	// to bytecode and runs it on the VM, with an evaluator-bridge for any
-	// function the compiler couldn't lower. PipelineResult must be non-nil
-	// in this mode — the bytecode compile reuses its AST/Core/CoreTI rather
-	// than re-running the pipeline.
-	BytecodeMode   bool
+	// BytecodeMode runs the entry on the VM: ExecuteModuleEntrypoint compiles
+	// the module to bytecode and bridges any function the compiler could not
+	// lower to the evaluator. PipelineResult must then be non-nil: the compile
+	// reuses its AST/Core/CoreTI.
+	BytecodeMode bool
+	// EngineReason and EngineAuto are SelectEngine's Reason and Auto.
+	EngineReason   string
+	EngineAuto     bool
 	StrictBytecode bool
 	Quiet          bool
 	PipelineResult *pipeline.Result
@@ -168,6 +170,7 @@ func ExecuteModuleEntrypoint(rt *runtime.ModuleRuntime, params ModuleExecParams)
 	// dictionary, ADT-shaped) trap back to the evaluator transparently. In
 	// strict mode the bridge is intentionally NOT wired: any call into an
 	// EvalOnly stub becomes a hard VM error so the strict gate fails loudly.
+	engineReason := params.EngineReason
 	if params.BytecodeMode {
 		ranOnVM, vmErr := tryRunEntryViaVM(rt, inst, params, entry, args)
 		if ranOnVM {
@@ -176,13 +179,19 @@ func ExecuteModuleEntrypoint(rt *runtime.ModuleRuntime, params ModuleExecParams)
 		if params.StrictBytecode {
 			return fmt.Errorf("bytecode execution failed: %w", vmErr)
 		}
-		// Not gated on --quiet (run's default): a fallback is a warning, not
-		// a progress line, and a silent one hides lost VM coverage.
-		msg := fmt.Sprintf("%s bytecode path unavailable (%v); falling back to evaluator\n", yellow("⚠"), vmErr)
-		if params.shouldEmitBytecodeWarn(msg) {
+		// Not gated on --quiet (run's default): losing the VM for the whole
+		// program is a warning, not a progress line.
+		msg := fallbackWarning(vmErr)
+		var byFlag traceNeedsEvaluator
+		quiet := params.EngineAuto && errors.As(vmErr, &byFlag)
+		if !quiet && params.shouldEmitBytecodeWarn(msg) {
 			fmt.Fprint(os.Stderr, msg)
 		}
-		// Fall through to evaluator path below.
+		engineReason = vmErr.Error()
+	}
+	recordEngine(rt, EngineEvaluator, engineReason)
+	if !params.Quiet {
+		fmt.Fprintf(os.Stderr, "%s Running %s on the evaluator (%s)\n", green("✓"), params.Filename, engineReason)
 	}
 
 	// Call the entrypoint function

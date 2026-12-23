@@ -47,7 +47,7 @@ const (
 
 func builtinJsonEncode(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__json_encode: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_json_encode: expected 1 arg, got %d", len(args))
 	}
 	var buf strings.Builder
 	if err := vmEncodeJson(args[0], &buf); err != nil {
@@ -58,7 +58,7 @@ func builtinJsonEncode(args []bytecode.Value) (bytecode.Value, error) {
 
 func vmEncodeJson(v bytecode.Value, buf *strings.Builder) error {
 	if v.Tag != bytecode.TagADT {
-		return fmt.Errorf("__json_encode: expected Json ADT, got tag %d", v.Tag)
+		return fmt.Errorf("_json_encode: expected Json ADT, got tag %d", v.Tag)
 	}
 	adt := v.AsADT()
 
@@ -152,7 +152,7 @@ func vmEncodeJson(v bytecode.Value, buf *strings.Builder) error {
 		buf.WriteByte('}')
 
 	default:
-		return fmt.Errorf("__json_encode: unknown Json tag %d", adt.Tag)
+		return fmt.Errorf("_json_encode: unknown Json tag %d", adt.Tag)
 	}
 	return nil
 }
@@ -194,10 +194,10 @@ func vmEscapeString(s string, buf *strings.Builder) {
 
 func builtinJsonDecode(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__json_decode: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_json_decode: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__json_decode: expected string, got tag %d", args[0].Tag)
+		return bytecode.Value{}, fmt.Errorf("_json_decode: expected string, got tag %d", args[0].Tag)
 	}
 	jsonVal, err := eval.DecodeJSON[bytecode.Value](args[0].AsString(), vmJSONSink{})
 	if err != nil {
@@ -265,10 +265,10 @@ func vmResultErr(msg string) bytecode.Value {
 
 func builtinJsonRepair(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__json_repair: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_json_repair: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__json_repair: expected string, got tag %d", args[0].Tag)
+		return bytecode.Value{}, fmt.Errorf("_json_repair: expected string, got tag %d", args[0].Tag)
 	}
 	input := args[0].AsString()
 

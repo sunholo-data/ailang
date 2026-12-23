@@ -1,0 +1,13 @@
+module tests/vm_corpus/programs/recursion_fibonacci_4
+
+pure func fib(n: int) -> int =
+  match n {
+    0 => 0,
+    1 => 1,
+    m => fib(m - 1) + fib(m - 2)
+  }
+
+export func main() -> () ! {IO} {
+  let result = fib(20);
+  println(show(result))
+}

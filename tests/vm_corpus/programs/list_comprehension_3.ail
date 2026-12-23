@@ -1,0 +1,12 @@
+module tests/vm_corpus/programs/list_comprehension_3
+
+import std/io (println)
+import std/list (filter, map, foldl)
+
+export func main() -> () ! {IO} {
+  let nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  let evens = filter(\x. x % 2 == 0, nums);
+  let squared = map(\x. x * x, evens);
+  let total = foldl(func(acc: int, x: int) -> int { acc + x }, 0, squared);
+  println("Sum of squares of evens: ${show(total)}")
+}

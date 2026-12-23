@@ -3,6 +3,7 @@ package vm
 import (
 	"fmt"
 
+	"github.com/sunholo-data/ailang/internal/builtins"
 	"github.com/sunholo-data/ailang/internal/bytecode"
 )
 
@@ -291,7 +292,7 @@ func hofBuiltinArrayAccumulate(caller ClosureCaller, args []bytecode.Value) (byt
 		}
 		v, err := caller.CallClosure(combine, argv.of2(out[i], pair[1]))
 		if err != nil {
-			return bytecode.Value{}, fmt.Errorf("accumulate: combine failed at write %d: %w", j, err)
+			return bytecode.Value{}, builtins.CallbackErr(err, "accumulate: combine failed at write %d", j)
 		}
 		out[i] = v
 	}

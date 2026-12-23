@@ -1,0 +1,44 @@
+module tests/vm_corpus/programs/pattern_matching_complex_3
+import std/io (println)
+
+// 1. Define a Tree type
+type Tree = Leaf(value: int) | Node(left: Tree, value: int, right: Tree)
+
+// Helper function for finding max of three integers, using if/else (guards)
+func max_of_three(a: int, b: int, c: int) -> int =
+  if a >= b && a >= c then a
+  else if b >= a && b >= c then b
+  else c
+
+// 2. Implement tree_sum(tree: Tree) -> int using pattern matching
+func tree_sum(tree: Tree) -> int =
+  match tree {
+    Leaf(v) => v,
+    Node(l, v, r) => tree_sum(l) + v + tree_sum(r)
+  }
+
+// 3. Implement find_max(tree: Tree) -> int with nested patterns and guards
+// The nested patterns are implied by the recursive definition of Tree and the match.
+// The guards are used within the max_of_three helper.
+func find_max(tree: Tree) -> int =
+  match tree {
+    Leaf(v) => v,
+    Node(l, v, r) => {
+      let max_left = find_max(l);
+      let max_right = find_max(r);
+      max_of_three(v, max_left, max_right)
+    }
+  }
+
+// Main function to create the tree and print results
+export func main() -> () ! {IO} {
+  // 4. Create a sample tree: Node(Leaf(1), 5, Node(Leaf(3), 7, Leaf(2)))
+  let sample_tree = Node(Leaf(1), 5, Node(Leaf(3), 7, Leaf(2)));
+
+  let sum_result = tree_sum(sample_tree);
+  let max_result = find_max(sample_tree);
+
+  // 5. Print results
+  println("Sum: ${show(sum_result)}");
+  println("Max: ${show(max_result)}")
+}

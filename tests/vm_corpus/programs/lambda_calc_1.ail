@@ -1,0 +1,31 @@
+module tests/vm_corpus/programs/lambda_calc_1
+import std/io (println)
+
+type Term = TVar(string) | TLam(string, Term) | TApp(Term, Term)
+
+pure func subst(term: Term, v: string, repl: Term) -> Term =
+  match term {
+    TVar(x) => if x == v then repl else TVar(x),
+    TLam(x, body) => if x == v then TLam(x, body) else TLam(x, subst(body, v, repl)),
+    TApp(f, arg) => TApp(subst(f, v, repl), subst(arg, v, repl))
+  }
+
+pure func eval(term: Term) -> Term =
+  match term {
+    TVar(x) => TVar(x),
+    TLam(x, body) => TLam(x, body),
+    TApp(f, arg) => {
+      let f1 = eval(f);
+      let a1 = eval(arg);
+      match f1 {
+        TLam(x, body) => eval(subst(body, x, a1)),
+        _ => TApp(f1, a1)
+      }
+    }
+  }
+
+export func main() -> () ! {IO} {
+  let expr = TApp(TApp(TLam("x", TLam("y", TVar("x"))), TVar("1")), TVar("2"));
+  let result = eval(expr);
+  println(show(result))
+}

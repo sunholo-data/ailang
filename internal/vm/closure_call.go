@@ -35,6 +35,16 @@ func (vm *VM) overApply(closure bytecode.Value, args []bytecode.Value) (bytecode
 	return vm.CallClosure(head, args[n:])
 }
 
+// overApplyCall is overApply for a call the program makes itself. That is an
+// ordinary call to the recursion limit, not a callback, so it cancels the
+// callback CallClosure counts.
+func (vm *VM) overApplyCall(closure bytecode.Value, args []bytecode.Value) (bytecode.Value, error) {
+	vm.callbacks--
+	result, err := vm.overApply(closure, args)
+	vm.callbacks++
+	return result, err
+}
+
 // frameArgs copies the n call arguments that follow the callee slot at base.
 // The copy matters: the nested calls overApply makes must not see a register
 // the current frame later overwrites.
@@ -46,7 +56,8 @@ func frameArgs(frame *Frame, base uint8, n int) []bytecode.Value {
 
 // CallClosure invokes a closure value with the given arguments and returns
 // the result. Used by HOF builtins to call their function arguments.
-// This pushes a new frame onto the VM stack, runs it, and returns.
+// This pushes a new frame onto the VM stack, runs it, and returns. The frame is
+// a callback frame: it does not count towards the recursion limit.
 func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (bytecode.Value, error) {
 	if closure.Tag != bytecode.TagClosure {
 		return bytecode.Value{}, fmt.Errorf("CallClosure: expected closure, got %s", closure.Tag)
@@ -70,8 +81,11 @@ func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (byteco
 		}
 		return vm.Interop.CallEvalFunc(proto.Name, args)
 	}
-	if len(vm.Stack) >= vm.MaxStack {
-		return bytecode.Value{}, ErrStackOverflow
+	// Counted here and not in a wrapper: this runs once per list element.
+	vm.callbacks++
+	if vm.stackFull() {
+		vm.callbacks--
+		return bytecode.Value{}, vm.recursionLimit()
 	}
 	// Push frame with Caller=nil so OpReturn returns the value directly
 	// to vm.run, which returns it to us. The frame comes from the free list
@@ -89,6 +103,7 @@ func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (byteco
 	if err == nil {
 		result, err = vm.run(frame)
 	}
+	vm.callbacks--
 	if err != nil {
 		// Pop the dynamic frames the abandoned frames pushed (frame_mode.go).
 		vm.unwindFrameModes(base, err)

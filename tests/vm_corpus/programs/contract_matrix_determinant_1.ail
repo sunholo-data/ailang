@@ -1,0 +1,38 @@
+module tests/vm_corpus/programs/contract_matrix_determinant_1
+
+-- Function to calculate the determinant of a 2x2 matrix
+-- [[a, b],
+--  [c, d]]
+func det2(a: int, b: int, c: int, d: int) -> int =
+  a * d - b * c
+
+-- Function to calculate the determinant of a 3x3 matrix
+-- [[a, b, c],
+--  [d, e, f],
+--  [g, h, i]]
+func det3(a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: int, i: int) -> int =
+  a * det2(e, f, h, i) - b * det2(d, f, g, i) + c * det2(d, e, g, h)
+
+-- Proof function: Determinant of a 3x3 identity matrix is 1.
+-- This function must always return true.
+func identityDet() -> bool =
+  det3(1, 0, 0,
+       0, 1, 0,
+       0, 0, 1) == 1
+
+-- Proof function: Determinant of a 3x3 matrix with a row of zeros is 0.
+-- This function must always return true.
+-- The arguments a,b,c define the first row, and d,e,f define the third row.
+-- The second row is implicitly all zeros.
+func zeroRowDet(a: int, b: int, c: int, d: int, e: int, f: int) -> bool =
+  det3(a, b, c,
+       0, 0, 0, -- This row is all zeros
+       d, e, f) == 0
+
+export func main() -> () ! {IO} {
+  println(show(det2(3, 8, 4, 6)));
+  println(show(det3(6, 1, 1, 4, -2, 5, 2, 8, 7)));
+  println(show(det3(1, 0, 0, 0, 1, 0, 0, 0, 1)));
+  println(show(identityDet()));
+  println(show(zeroRowDet(3, 5, 7, 2, 4, 6)))
+}

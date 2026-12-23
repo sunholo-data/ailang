@@ -1,0 +1,28 @@
+module tests/vm_corpus/programs/pattern_matching_complex_4
+
+type Tree = Leaf(int) | Node(Tree, int, Tree)
+
+pure func tree_sum(tree: Tree) -> int =
+  match tree {
+    Leaf(v) => v,
+    Node(l, v, r) => tree_sum(l) + v + tree_sum(r)
+  }
+
+pure func find_max(tree: Tree) -> int =
+  match tree {
+    Leaf(v) => v,
+    Node(l, v, r) => {
+      let lmax = find_max(l);
+      let rmax = find_max(r);
+      let subtree_max = if lmax > rmax then lmax else rmax;
+      if v > subtree_max then v else subtree_max
+    }
+  }
+
+export func main() -> () ! {IO} {
+  let sample = Node(Leaf(1), 5, Node(Leaf(3), 7, Leaf(2)));
+  let s = tree_sum(sample);
+  let m = find_max(sample);
+  println("Sum: ${show(s)}");
+  println("Max: ${show(m)}")
+}

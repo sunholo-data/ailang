@@ -1,0 +1,4 @@
+module tests/vm_corpus/errors/bad_shift
+import std/io (println)
+import std/math (shiftRightLogical)
+export func main() -> () ! {IO} { println(show(shiftRightLogical(8, 2))); println(show(shiftRightLogical(8, 0 - 1))) }

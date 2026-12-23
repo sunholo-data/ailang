@@ -1,0 +1,5 @@
+module tests/vm_corpus/errors/recursion_in_callback
+import std/io (println)
+import std/list (map, foldl)
+func outer(n: int) -> int = 1 + foldl(\a b. a + b, 0, map(\x. outer(x), [n + 1]))
+export func main() -> () ! {IO} { println("start"); println(show(outer(0))) }

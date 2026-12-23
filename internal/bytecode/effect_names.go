@@ -33,4 +33,8 @@ var EffectBuiltinNames = []string{
 	// Excludes _zip_xml_scanFold and _zip_xml_scanFoldStep (require FnCallerN).
 	"__zip_listEntries", "__zip_readEntry", "__zip_readEntryBytes",
 	"__zip_createArchive", "__zip_createArchiveWithBytes",
+	// M-VM-DEFAULT: the built-ins that sent most package code to the evaluator.
+	// Append-only, indices 56..63.
+	"__env_getEnv", "__clock_sleep", "__net_httpRequest", "__net_httpRequestBytes",
+	"__debug_log", "__debug_check", "__clock_now", "__env_hasEnv",
 }

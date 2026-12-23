@@ -53,12 +53,12 @@ export func main() -> () ! {IO} = {
 func TestUnbridgeableEdgeFallsBackBeforeEffects(t *testing.T) {
 	source := `module adt_bridge
 import std/io (println)
-import std/debug (log)
+import std/list (takeFlatMap)
 
 type Dir = U | D
 
 func step(d: Dir, n: int) -> int {
-  log("step");
+  let one = takeFlatMap(1, \x. [x], [n]);
   match d {
     U => n,
     D => 0 - n

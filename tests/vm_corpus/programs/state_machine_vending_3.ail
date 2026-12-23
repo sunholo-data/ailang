@@ -1,0 +1,68 @@
+module tests/vm_corpus/programs/state_machine_vending_3
+
+type State = Idle | HasCredit(int) | Dispensing(int)
+type Event = Insert(int) | Select(int) | DispenseDone
+type Result[a] = Ok(a) | Err(string)
+
+pure func showState(state: State) -> string =
+  match state {
+    Idle => "IDLE",
+    HasCredit(n) => "CREDIT(${show(n)})",
+    Dispensing(ch) => "DISPENSING(${show(ch)})"
+  }
+
+pure func showOutcome(outcome: Result[State]) -> string =
+  match outcome {
+    Ok(state) => "ok: ${showState(state)}",
+    Err(reason) => "err: ${reason}"
+  }
+
+pure func selectWithCredit(c: int, code: int) -> Result[State] =
+  match code {
+    1 => if c < 125 then Err("insufficient_funds") else Ok(Dispensing(c - 125)),
+    2 => if c < 75 then Err("insufficient_funds") else Ok(Dispensing(c - 75)),
+    3 => if c < 100 then Err("insufficient_funds") else Ok(Dispensing(c - 100)),
+    _ => Err("unknown_item")
+  }
+
+pure func step(state: State, event: Event) -> Result[State] =
+  match (state, event) {
+    (Idle, Insert(n)) => Ok(HasCredit(n)),
+    (Idle, Select(_)) => Err("no_credit"),
+    (Idle, DispenseDone) => Err("not_dispensing"),
+    (HasCredit(c), Insert(n)) => Ok(HasCredit(c + n)),
+    (HasCredit(c), Select(code)) => selectWithCredit(c, code),
+    (HasCredit(_), DispenseDone) => Err("not_dispensing"),
+    (Dispensing(_), Insert(_)) => Err("busy"),
+    (Dispensing(_), Select(_)) => Err("busy"),
+    (Dispensing(_), DispenseDone) => Ok(Idle)
+  }
+
+func simulate(state: State, events: [Event]) -> () ! {IO} =
+  match events {
+    [] => (),
+    event :: rest => {
+      let outcome = step(state, event);
+      println(showOutcome(outcome));
+      match outcome {
+        Ok(newState) => simulate(newState, rest),
+        Err(_) => simulate(state, rest)
+      }
+    }
+  }
+
+export func main() -> () ! {IO} {
+  let events = [
+    Insert(50),
+    Select(1),
+    Insert(100),
+    Select(1),
+    Insert(50),
+    DispenseDone,
+    Select(2),
+    Insert(100),
+    Select(2),
+    DispenseDone
+  ];
+  simulate(Idle, events)
+}

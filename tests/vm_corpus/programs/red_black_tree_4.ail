@@ -1,0 +1,58 @@
+module tests/vm_corpus/programs/red_black_tree_4
+
+type Color = Red | Black
+
+type RBTree = Empty | Node(Color, RBTree, int, RBTree)
+
+func balance(color: Color, left: RBTree, value: int, right: RBTree) -> RBTree =
+  match color {
+    Black => match left {
+      Node(Red, Node(Red, a, x, b), y, c) =>
+        Node(Red, Node(Black, a, x, b), y, Node(Black, c, value, right)),
+      Node(Red, a, x, Node(Red, b, y, c)) =>
+        Node(Red, Node(Black, a, x, b), y, Node(Black, c, value, right)),
+      _ => match right {
+        Node(Red, Node(Red, b, y, c), z, d) =>
+          Node(Red, Node(Black, left, value, b), y, Node(Black, c, z, d)),
+        Node(Red, b, z, Node(Red, c, w, d)) =>
+          Node(Red, Node(Black, left, value, b), z, Node(Black, c, w, d)),
+        _ => Node(Black, left, value, right)
+      }
+    },
+    Red => Node(Red, left, value, right)
+  }
+
+func insertHelper(x: int, tree: RBTree) -> RBTree =
+  match tree {
+    Empty => Node(Red, Empty, x, Empty),
+    Node(color, left, value, right) =>
+      if x < value then balance(color, insertHelper(x, left), value, right)
+      else if x > value then balance(color, left, value, insertHelper(x, right))
+      else Node(color, left, value, right)
+  }
+
+func insert(x: int, tree: RBTree) -> RBTree =
+  match insertHelper(x, tree) {
+    Node(_, left, value, right) => Node(Black, left, value, right),
+    Empty => Empty
+  }
+
+func inorder(tree: RBTree) -> [int] =
+  match tree {
+    Empty => [],
+    Node(_, left, value, right) => inorder(left) ++ [value] ++ inorder(right)
+  }
+
+export func main() -> () ! {IO} {
+  let t0 = Empty;
+  let t1 = insert(7, t0);
+  let t2 = insert(3, t1);
+  let t3 = insert(18, t2);
+  let t4 = insert(10, t3);
+  let t5 = insert(22, t4);
+  let t6 = insert(8, t5);
+  let t7 = insert(11, t6);
+  let t8 = insert(26, t7);
+  let result = inorder(t8);
+  println(show(result))
+}

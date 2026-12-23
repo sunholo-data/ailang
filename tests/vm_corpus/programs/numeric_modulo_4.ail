@@ -1,0 +1,6 @@
+module tests/vm_corpus/programs/numeric_modulo_4
+import std/io (println)
+
+export func main() -> () ! {IO} {
+  println(show(5 % 3))
+}

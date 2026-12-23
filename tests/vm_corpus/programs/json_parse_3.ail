@@ -1,0 +1,37 @@
+module tests/vm_corpus/programs/json_parse_3
+// DO NOT CHANGE THE MODULE DECLARATION ABOVE!
+// TODO: Add your solution code below
+
+import std/json (decode, asArray, getString, getNumber)
+import std/option (Some, None)
+import std/result (Ok, Err)
+
+func filterAndPrint(items: [Json]) -> () ! {IO} =
+  match items {
+    [] => (),
+    item :: rest => {
+      match getNumber(item, "price") {
+        Some(price) => {
+          if price > 100.0 then {
+            match getString(item, "item") {
+              Some(name) => println(name),
+              None => ()
+            }
+          } else ();
+          filterAndPrint(rest)
+        },
+        None => filterAndPrint(rest)
+      }
+    }
+  }
+
+export func main() -> () ! {IO} {
+  let json = "[{\"item\":\"Laptop\",\"price\":999},{\"item\":\"Mouse\",\"price\":25},{\"item\":\"Monitor\",\"price\":350},{\"item\":\"Cable\",\"price\":12}]";
+  match decode(json) {
+    Ok(parsed) => match asArray(parsed) {
+      Some(items) => filterAndPrint(items),
+      None => ()
+    },
+    Err(_) => ()
+  }
+}

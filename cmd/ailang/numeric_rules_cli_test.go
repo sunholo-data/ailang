@@ -213,7 +213,7 @@ func TestNumericRules_FileWithoutModule(t *testing.T) {
 		"e2.ail": "let k = 3 in (k * 2, k * 0.5)\n",
 	})
 	for _, c := range [][2]string{{"e1.ail", "(3, 3.5, 4.5)"}, {"e2.ail", "(6.0, 1.5)"}} {
-		for _, engine := range [][]string{nil, {"--strict-bytecode"}} {
+		for _, engine := range [][]string{nil, {"--evaluator"}} {
 			args := append(append([]string{"run", "--quiet", "--caps", "IO"}, engine...), c[0])
 			r := ailangIn(t, bin, dir, args...)
 			r.want(t, c[0], 0)

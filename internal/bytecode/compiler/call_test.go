@@ -223,8 +223,8 @@ func TestCompile_NonTailRecursion_OverflowsTightStack(t *testing.T) {
 	machine := vm.NewVM(img)
 	machine.MaxStack = 3
 	_, err = machine.Run(img.Prototypes[0], []bytecode.Value{bytecode.NewInt(50)})
-	if err == nil || !strings.Contains(err.Error(), "stack") {
-		t.Errorf("expected stack overflow, got err=%v", err)
+	if err == nil || !strings.Contains(err.Error(), "RT_REC_003") {
+		t.Errorf("expected RT_REC_003, got err=%v", err)
 	}
 }
 

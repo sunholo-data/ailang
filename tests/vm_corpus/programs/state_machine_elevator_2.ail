@@ -1,0 +1,59 @@
+module tests/vm_corpus/programs/state_machine_elevator_2
+
+import std/io (println)
+
+// 1. Define State and Event Types
+type State = Idle(int) | Moving(int, int) | DoorOpen(int, int)
+type Event = Call(int) | Tick | Arrive
+
+// 3. Implement transition function
+func transition(state: State, event: Event) -> State {
+  match (state, event) {
+    (Idle(floor), Call(target)) => if floor == target then DoorOpen(floor, 3) else Moving(floor, target),
+    (Moving(cur, target), Arrive) => DoorOpen(target, 3),
+    (DoorOpen(floor, timer), Tick) => if timer > 1 then DoorOpen(floor, timer - 1) else Idle(floor),
+    _ => state // Any other combination: return current state unchanged
+  }
+}
+
+// 4. Implement display function
+func display(state: State) -> string {
+  match state {
+    Idle(floor) => "IDLE @ floor ${show(floor)}",
+    Moving(from, to) => "MOVING ${show(from)} -> ${show(to)}",
+    DoorOpen(floor, timer) => "DOOR_OPEN @ floor ${show(floor)} (${show(timer)}sec)"
+  }
+}
+
+// 5. Main simulation
+export func main() -> () ! {IO} {
+  let s0 = Idle(1);
+
+  // Apply Call(5) event
+  let s1 = transition(s0, Call(5));
+  println(display(s1));
+
+  // Apply 2 Tick events
+  let s2 = transition(s1, Tick);
+  println(display(s2));
+  let s3 = transition(s2, Tick);
+  println(display(s3));
+
+  // Apply Arrive event
+  let s4 = transition(s3, Arrive);
+  println(display(s4));
+
+  // Apply 4 Tick events
+  let s5 = transition(s4, Tick);
+  println(display(s5));
+  let s6 = transition(s5, Tick);
+  println(display(s6));
+  let s7 = transition(s6, Tick);
+  println(display(s7));
+  let s8 = transition(s7, Tick);
+  println(display(s8));
+
+  // Apply Call(1) event
+  let s9 = transition(s8, Call(1));
+  println(display(s9));
+}

@@ -1,0 +1,7 @@
+module tests/vm_corpus/programs/simple_print_3
+
+import std/io (print)
+
+export func main() -> () ! {IO} {
+  print("Hello, World!")
+}

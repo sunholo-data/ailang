@@ -1,0 +1,18 @@
+module tests/vm_corpus/programs/fold_reduce_4
+
+func foldl(f: (int, int) -> int, acc: int, xs: [int]) -> int =
+  match xs {
+    [] => acc,
+    x :: rest => foldl(f, f(acc, x), rest)
+  }
+
+export func main() -> () ! {IO} {
+  let nums = [2, 4, 6, 8, 10];
+  let sum = foldl(func(a: int, b: int) -> int { a + b }, 0, nums);
+  let product = foldl(func(a: int, b: int) -> int { a * b }, 1, nums);
+  let maxList = [7, 2, 8, 3, 11, 5, 1];
+  let maximum = foldl(func(a: int, b: int) -> int { if a > b then a else b }, 0, maxList);
+  println("Sum: ${show(sum)}");
+  println("Product: ${show(product)}");
+  println("Max: ${show(maximum)}")
+}

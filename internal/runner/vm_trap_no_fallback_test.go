@@ -230,9 +230,6 @@ func TestVMOpEqTrapsOnClosuresAndPreservesConstantPoolDedup(t *testing.T) {
 				if !strings.Contains(msg, "RT_EQ_001") {
 					t.Fatalf("expected RT_EQ_001 in error, got: %s", msg)
 				}
-				if strings.Contains(msg, "vm: vm:") {
-					t.Fatalf("unexpected doubled 'vm: vm:' prefix in error: %s", msg)
-				}
 			})
 		}
 	}
@@ -240,7 +237,7 @@ func TestVMOpEqTrapsOnClosuresAndPreservesConstantPoolDedup(t *testing.T) {
 
 // TST-RC1-03
 func TestBytecodeRuntimeTrapDoesNotReplayOnEvaluator(t *testing.T) {
-	t.Run("effectful div-by-zero runs side effects once with single vm prefix", func(t *testing.T) {
+	t.Run("effectful div-by-zero runs side effects once with the evaluator's text", func(t *testing.T) {
 		root := t.TempDir()
 		t.Chdir(root)
 		src := `module trap_div
@@ -292,11 +289,8 @@ export func main() -> int ! {IO} {
 		if !strings.Contains(errMsg, "RT001") {
 			t.Fatalf("expected RT001 in error, got: %s", errMsg)
 		}
-		if strings.Contains(errMsg, "vm: vm:") {
-			t.Fatalf("expected single 'vm: ' prefix, got doubled prefix: %s", errMsg)
-		}
-		if !strings.HasPrefix(errMsg, "vm: ") {
-			t.Fatalf("expected error to start with 'vm: ', got: %s", errMsg)
+		if !strings.HasPrefix(errMsg, "execution failed: RT001") {
+			t.Fatalf("expected error to be the evaluator's text, got: %s", errMsg)
 		}
 		if strings.Contains(stderr, "bytecode path unavailable") {
 			t.Fatalf("post-dispatch VM trap must NOT emit fallback warning, got stderr: %s", stderr)
@@ -306,7 +300,7 @@ export func main() -> int ! {IO} {
 		}
 	})
 
-	t.Run("pure div-by-zero before any effect call also does not fall back or double vm prefix", func(t *testing.T) {
+	t.Run("pure div-by-zero before any effect call also does not fall back or change the text", func(t *testing.T) {
 		root := t.TempDir()
 		t.Chdir(root)
 		src := `module pure_div
@@ -346,18 +340,15 @@ export pure func main() -> int = 10 / 0
 			t.Fatal("expected RT001 error, got nil")
 		}
 		errMsg := filepath.ToSlash(runErr.Error())
-		if strings.Contains(errMsg, "vm: vm:") {
-			t.Fatalf("expected single 'vm: ' prefix, got: %s", errMsg)
-		}
-		if !strings.HasPrefix(errMsg, "vm: ") || !strings.Contains(errMsg, "RT001") {
-			t.Fatalf("expected 'vm: RT001...', got: %s", errMsg)
+		if !strings.HasPrefix(errMsg, "execution failed: RT001") || !strings.Contains(errMsg, "RT001") {
+			t.Fatalf("expected the evaluator's RT001 text, got: %s", errMsg)
 		}
 		if strings.Contains(stderr, "bytecode path unavailable") {
 			t.Fatalf("post-dispatch pure VM trap must NOT fall back to evaluator, got stderr: %s", stderr)
 		}
 	})
 
-	t.Run("stack overflow under --bytecode does not fall back or double vm prefix", func(t *testing.T) {
+	t.Run("stack overflow under --bytecode does not fall back or change the text", func(t *testing.T) {
 		root := t.TempDir()
 		t.Chdir(root)
 		src := `module trap_stack
@@ -403,11 +394,10 @@ export func main() -> int ! {IO} {
 			})
 		})
 		if runErr == nil {
-			t.Fatal("expected stack overflow error, got nil")
+			t.Fatal("expected RT_REC_003, got nil")
 		}
-		errMsg := filepath.ToSlash(runErr.Error())
-		if strings.Contains(errMsg, "vm: vm:") {
-			t.Fatalf("expected single 'vm: ' prefix on stack overflow, got: %s", errMsg)
+		if !strings.HasPrefix(runErr.Error(), "execution failed: RT_REC_003: max recursion depth 32 exceeded") {
+			t.Fatalf("want the evaluator's RT_REC_003, got: %v", runErr)
 		}
 		if strings.Contains(stderr, "bytecode path unavailable") {
 			t.Fatalf("stack overflow must NOT fall back to evaluator, got stderr: %s", stderr)

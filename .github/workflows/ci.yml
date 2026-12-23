@@ -713,6 +713,9 @@ jobs:
         make verify-examples 2>&1 | tee examples_output.txt
         exit "${PIPESTATUS[0]}"
 
+    - name: Evaluator and bytecode VM agree (M-VM-DEFAULT)
+      run: make vm-parity
+
     - name: Verify example determinism (traces)
       id: verify-traces
       if: always()  # still print the trace signal even when the gate above is red

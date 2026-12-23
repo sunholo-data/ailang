@@ -143,8 +143,8 @@ func TestDirectCallEdges(t *testing.T) {
 	deep := &bytecode.FuncPrototype{Name: "deep", NumParams: 1, NumRegs: 3, NestedProtos: []int{0}, Instructions: []bytecode.Instruction{
 		bytecode.EncodeABC(bytecode.OpEqI, 1, 0, 0), bytecode.EncodeASBx(bytecode.OpJumpIfFalse, 1, 1), bytecode.EncodeABC(bytecode.OpReturn, 0, 0, 0),
 		bytecode.EncodeABC(bytecode.OpSubI, 2, 0, 1), bytecode.EncodeABC(bytecode.OpCallDirect, 1, 1, 0), bytecode.EncodeABC(bytecode.OpReturn, 1, 0, 0)}}
-	if _, err := runProto(t, deep, []bytecode.Value{i64(2 * DefaultMaxStack)}); !errors.Is(err, ErrStackOverflow) {
-		t.Errorf("deep recursion: %v, want a stack overflow", err)
+	if _, err := runProto(t, deep, []bytecode.Value{i64(2 * DefaultMaxStack)}); !isRecursionLimit(err) {
+		t.Errorf("deep recursion: %v, want RT_REC_003", err)
 	}
 	framed := bytecode.NewImage()
 	deep.Frame = &bytecode.FrameMode{RandMode: "seeded"}

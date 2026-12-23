@@ -1,0 +1,19 @@
+module tests/vm_corpus/programs/fizzbuzz_2
+
+pure func fbStr(n: int) -> string =
+  if n % 15 == 0 then "FizzBuzz"
+  else if n % 3 == 0 then "Fizz"
+  else if n % 5 == 0 then "Buzz"
+  else show(n)
+
+func fizzbuzz(i: int, max: int) -> () ! {IO} =
+  if i > max then ()
+  else {
+    let line = fbStr(i);
+    println(line);
+    fizzbuzz(i + 1, max)
+  }
+
+export func main() -> () ! {IO} {
+  fizzbuzz(1, 100)
+}

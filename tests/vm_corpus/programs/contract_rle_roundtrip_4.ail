@@ -1,0 +1,81 @@
+module tests/vm_corpus/programs/contract_rle_roundtrip_4
+import std/string (chars, repeat)
+
+func takeRun(c: string, xs: [string], n: int) -> (int, [string]) =
+  match xs {
+    [] => (n, []),
+    x :: rest => if x == c then takeRun(c, rest, n + 1) else (n, x :: rest)
+  }
+
+func encodeChars(xs: [string]) -> string =
+  match xs {
+    [] => "",
+    x :: rest =>
+      match takeRun(x, rest, 1) {
+        (n, remaining) => "${n}${x}${encodeChars(remaining)}"
+      }
+  }
+
+func encode(s: string) -> string =
+  let cs = chars(s) in
+  encodeChars(cs)
+
+func isDigit(c: string) -> bool =
+  c == "0" || c == "1" || c == "2" || c == "3" || c == "4" ||
+  c == "5" || c == "6" || c == "7" || c == "8" || c == "9"
+
+func digitValue(c: string) -> int =
+  match c {
+    "0" => 0,
+    "1" => 1,
+    "2" => 2,
+    "3" => 3,
+    "4" => 4,
+    "5" => 5,
+    "6" => 6,
+    "7" => 7,
+    "8" => 8,
+    "9" => 9,
+    _ => 0
+  }
+
+func parseNumber(xs: [string], acc: int) -> (int, [string]) =
+  match xs {
+    [] => (acc, []),
+    x :: rest =>
+      if isDigit(x)
+      then parseNumber(rest, acc * 10 + digitValue(x))
+      else (acc, x :: rest)
+  }
+
+func decodeChars(xs: [string]) -> string =
+  match xs {
+    [] => "",
+    _ =>
+      match parseNumber(xs, 0) {
+        (n, rem) =>
+          match rem {
+            [] => "",
+            c :: rest => "${repeat(c, n)}${decodeChars(rest)}"
+          }
+      }
+  }
+
+func decode(s: string) -> string =
+  let cs = chars(s) in
+  decodeChars(cs)
+
+func roundtrip(s: string) -> bool =
+  decode(encode(s)) == s
+
+func singleCharEncode(s: string) -> string =
+  encode(s)
+
+export func main() -> () ! {IO} {
+  println(encode("aaabbc"));
+  println(encode("xyz"));
+  println(decode("3a2b1c"));
+  println(decode("1x1y1z"));
+  println(show(roundtrip("hello")));
+  println(singleCharEncode("q"))
+}

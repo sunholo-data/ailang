@@ -1,0 +1,10 @@
+module tests/vm_corpus/programs/cli_args_2
+
+import std/io (println)
+import std/string (toUpper)
+
+export func main() -> () ! {IO} {
+  let original = "Hello, AILANG!";
+  let uppercased = toUpper(original);
+  println(uppercased)
+}

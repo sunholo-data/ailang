@@ -1,0 +1,37 @@
+module tests/vm_corpus/programs/fizzbuzz_4
+
+import std/io (println)
+
+-- Pure function to determine FizzBuzz string logic
+-- Includes inline tests (AILANG v0.4.7 feature)
+export pure func getFizzBuzz(n: int) -> string
+  tests [
+    (1, "1"),
+    (3, "Fizz"),
+    (5, "Buzz"),
+    (6, "Fizz"),
+    (10, "Buzz"),
+    (15, "FizzBuzz"),
+    (30, "FizzBuzz"),
+    (98, "98")
+  ]
+{
+  if n % 15 == 0 then "FizzBuzz"
+  else if n % 3 == 0 then "Fizz"
+  else if n % 5 == 0 then "Buzz"
+  else show(n)
+}
+
+-- Recursive loop to print lines 1 to 100
+export func loop(n: int) -> () ! {IO} {
+  if n > 100
+  then ()
+  else {
+    println(getFizzBuzz(n));
+    loop(n + 1)
+  }
+}
+
+export func main() -> () ! {IO} {
+  loop(1)
+}

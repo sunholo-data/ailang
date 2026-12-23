@@ -1,0 +1,91 @@
+module tests/vm_corpus/programs/type_unify_2
+
+type Type = TVar(string) | TInt | TBool | TFunc(Type, Type)
+
+type Subst = [(string, Type)]
+
+type UnifyResult = Success(Subst) | Failure
+
+pure func applyOne(name: string, t: Type, typ: Type) -> Type =
+  match typ {
+    TVar(n) => if n == name then t else TVar(n),
+    TInt => TInt,
+    TBool => TBool,
+    TFunc(a, r) => TFunc(applyOne(name, t, a), applyOne(name, t, r))
+  }
+
+pure func apply(subst: Subst, typ: Type) -> Type =
+  match subst {
+    [] => typ,
+    (name, t) :: rest => apply(rest, applyOne(name, t, typ))
+  }
+
+pure func appendSubst(s1: Subst, s2: Subst) -> Subst =
+  match s1 {
+    [] => s2,
+    p :: rest => p :: appendSubst(rest, s2)
+  }
+
+pure func isVar(t: Type) -> bool =
+  match t {
+    TVar(_) => true,
+    _ => false
+  }
+
+pure func getVarName(t: Type) -> string =
+  match t {
+    TVar(n) => n,
+    _ => ""
+  }
+
+pure func unify(t1: Type, t2: Type) -> UnifyResult =
+  match t1 {
+    TVar(a) => Success([(a, t2)]),
+    TInt => match t2 {
+      TInt => Success([]),
+      TVar(b) => Success([(b, TInt)]),
+      _ => Failure
+    },
+    TBool => match t2 {
+      TBool => Success([]),
+      TVar(b) => Success([(b, TBool)]),
+      _ => Failure
+    },
+    TFunc(a1, r1) => match t2 {
+      TVar(b) => Success([(b, t1)]),
+      TFunc(a2, r2) => match unify(a1, a2) {
+        Failure => Failure,
+        Success(s1) => match unify(apply(s1, r1), apply(s1, r2)) {
+          Failure => Failure,
+          Success(s2) => Success(appendSubst(s1, s2))
+        }
+      },
+      _ => Failure
+    }
+  }
+
+pure func showType(t: Type) -> string =
+  match t {
+    TVar(n) => "TVar(${n})",
+    TInt => "TInt",
+    TBool => "TBool",
+    TFunc(a, r) => "TFunc(${showType(a)}, ${showType(r)})"
+  }
+
+func printSubst(subst: Subst) -> () ! {IO} =
+  match subst {
+    [] => (),
+    (name, t) :: rest => {
+      println("${name} = ${showType(t)}");
+      printSubst(rest)
+    }
+  }
+
+export func main() -> () ! {IO} {
+  let t1 = TFunc(TVar("a"), TInt);
+  let t2 = TFunc(TBool, TVar("b"));
+  match unify(t1, t2) {
+    Failure => println("unification failed"),
+    Success(subst) => printSubst(subst)
+  }
+}

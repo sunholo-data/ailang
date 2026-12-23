@@ -1,0 +1,14 @@
+module tests/vm_corpus/programs/recursion_factorial_2
+
+import std/io (println)
+
+export func factorial(n: int) -> int {
+  if n <= 1
+  then 1
+  else n * factorial(n - 1)
+}
+
+export func main() -> () ! {IO} {
+  let res = factorial(10);
+  println(show(res))
+}

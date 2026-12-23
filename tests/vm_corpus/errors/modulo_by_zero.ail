@@ -1,0 +1,4 @@
+module tests/vm_corpus/errors/modulo_by_zero
+import std/io (println)
+func rest(n: int, by: int) -> int = if n > 0 then n % by else 0
+export func main() -> () ! {IO} { println(show(rest(10, 3))); println(show(rest(10, 0))) }

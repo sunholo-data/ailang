@@ -47,7 +47,7 @@ var (
 
 func builtinXmlNodeKind(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__xml_nodeKind: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_nodeKind: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagADT {
 		// Defensive default matching internal/builtins/xml_query.go:xmlNodeKindImpl.
@@ -69,7 +69,7 @@ func builtinXmlNodeKind(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinXmlGetTag(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__xml_getTag: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_getTag: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagADT {
 		return vmXmlEmptyString, nil
@@ -83,7 +83,7 @@ func builtinXmlGetTag(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinXmlGetChildren(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__xml_getChildren: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_getChildren: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagADT {
 		return vmXmlEmptyList, nil
@@ -97,7 +97,7 @@ func builtinXmlGetChildren(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinXmlGetText(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__xml_getText: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_getText: expected 1 arg, got %d", len(args))
 	}
 	node := args[0]
 	if node.Tag != bytecode.TagADT {
@@ -197,13 +197,13 @@ func vmXmlAttrNameValue(attr bytecode.Value) (name, value string, ok bool) {
 
 func builtinXmlGetAttr(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__xml_getAttr: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_getAttr: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagADT {
 		return vmXmlOptionNone, nil
 	}
 	if args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xml_getAttr: arg 1 must be string")
+		return bytecode.Value{}, fmt.Errorf("_xml_getAttr: arg 1 must be string")
 	}
 	adt := args[0].AsADT()
 	if adt.Tag != xmlNodeTagElement || len(adt.Fields) < 2 || adt.Fields[1].Tag != bytecode.TagList {
@@ -331,10 +331,10 @@ func splitVMXmlQName(tag string) (prefix, local string) {
 
 func builtinXmlFindAll(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__xml_findAll: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_findAll: expected 2 args, got %d", len(args))
 	}
 	if args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xml_findAll: arg 1 must be string")
+		return bytecode.Value{}, fmt.Errorf("_xml_findAll: arg 1 must be string")
 	}
 	var results []bytecode.Value
 	findAllVMRecursive(args[0], parseVMXmlTagQuery(args[1].AsString()), nil, &results)
@@ -368,10 +368,10 @@ func findAllVMRecursive(node bytecode.Value, q vmXmlTagQuery, pm *vmPrefixMap, r
 
 func builtinXmlFindFirst(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__xml_findFirst: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_findFirst: expected 2 args, got %d", len(args))
 	}
 	if args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xml_findFirst: arg 1 must be string")
+		return bytecode.Value{}, fmt.Errorf("_xml_findFirst: arg 1 must be string")
 	}
 	found, ok := findFirstVMRecursive(args[0], parseVMXmlTagQuery(args[1].AsString()), nil)
 	if !ok {
@@ -407,10 +407,10 @@ func findFirstVMRecursive(node bytecode.Value, q vmXmlTagQuery, pm *vmPrefixMap)
 
 func builtinXmlFindAllTexts(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__xml_findAllTexts: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_findAllTexts: expected 2 args, got %d", len(args))
 	}
 	if args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xml_findAllTexts: arg 1 must be string")
+		return bytecode.Value{}, fmt.Errorf("_xml_findAllTexts: arg 1 must be string")
 	}
 	var results []bytecode.Value
 	findAllTextsVMRecursive(args[0], parseVMXmlTagQuery(args[1].AsString()), nil, &results)
@@ -446,13 +446,13 @@ func findAllTextsVMRecursive(node bytecode.Value, q vmXmlTagQuery, pm *vmPrefixM
 
 func builtinXmlFindAllAttrs(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 3 {
-		return bytecode.Value{}, fmt.Errorf("__xml_findAllAttrs: expected 3 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_findAllAttrs: expected 3 args, got %d", len(args))
 	}
 	if args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xml_findAllAttrs: arg 1 must be string")
+		return bytecode.Value{}, fmt.Errorf("_xml_findAllAttrs: arg 1 must be string")
 	}
 	if args[2].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xml_findAllAttrs: arg 2 must be string")
+		return bytecode.Value{}, fmt.Errorf("_xml_findAllAttrs: arg 2 must be string")
 	}
 	var results []bytecode.Value
 	findAllAttrsVMRecursive(args[0], parseVMXmlTagQuery(args[1].AsString()), nil, args[2].AsString(), &results)
@@ -498,7 +498,7 @@ func findAllAttrsVMRecursive(node bytecode.Value, q vmXmlTagQuery, pm *vmPrefixM
 
 func builtinXmlSerialize(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__xml_serialize: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_serialize: expected 1 arg, got %d", len(args))
 	}
 	var buf strings.Builder
 	if err := serializeVMXmlNode(args[0], &buf, 0); err != nil {
@@ -509,7 +509,7 @@ func builtinXmlSerialize(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinXmlSerializeWithDecl(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__xml_serializeWithDecl: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_serializeWithDecl: expected 1 arg, got %d", len(args))
 	}
 	var buf strings.Builder
 	buf.WriteString(`<?xml version="1.0" encoding="UTF-8"?>`)

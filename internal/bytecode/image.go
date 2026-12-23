@@ -54,6 +54,10 @@ type FuncPrototype struct {
 	// a zero entry means "no source line available".
 	LineInfo []int
 
+	// DivPos gives the "file:line:col" of each / and %, by instruction index,
+	// for RT001. Division is the one operator whose failure names a column.
+	DivPos map[int]string
+
 	// File is the source file the function was compiled from. Used together
 	// with LineInfo to format runtime errors as `<file>:<line>`. Empty when
 	// the file is unknown (e.g. hand-built test prototypes).

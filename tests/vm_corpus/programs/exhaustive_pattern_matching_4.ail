@@ -1,0 +1,23 @@
+module tests/vm_corpus/programs/exhaustive_pattern_matching_4
+
+import std/io (println)
+
+type Status = Pending | InProgress | Completed
+
+export func describeStatus(status: Status) -> string {
+  match status {
+    Pending => "Waiting to start",
+    InProgress => "Currently working",
+    Completed => "All done"
+  }
+}
+
+export func main() -> () ! {IO} {
+  let status1 = Pending;
+  let status2 = InProgress;
+  let status3 = Completed;
+
+  println(describeStatus(status1));
+  println(describeStatus(status2));
+  println(describeStatus(status3))
+}

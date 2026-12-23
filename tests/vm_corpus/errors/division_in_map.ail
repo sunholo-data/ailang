@@ -1,0 +1,4 @@
+module tests/vm_corpus/errors/division_in_map
+import std/io (println)
+import std/list (map)
+export func main() -> () ! {IO} = println(show(map(\x. 12 / x, [3, 2, 0])))

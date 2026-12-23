@@ -21,6 +21,7 @@ type Collector struct {
 	startTime time.Time
 	depth     int
 	enabled   bool
+	engine    Engine // reported on module_end
 
 	// retainedBytes tracks the approximate size of the values held in events,
 	// so the retention cap can be expressed in BYTES. Event count is the wrong
@@ -206,6 +207,13 @@ func (c *Collector) RecordModuleStart(name string, caps []string) {
 	c.record(evt)
 }
 
+// SetEngine notes which engine ran the entry function, for module_end.
+func (c *Collector) SetEngine(e Engine) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.engine = e
+}
+
 // RecordModuleEnd records module completion.
 func (c *Collector) RecordModuleEnd(name string, durationNS int64) {
 	if !c.beginRecord(false) {
@@ -219,8 +227,10 @@ func (c *Collector) RecordModuleEnd(name string, durationNS int64) {
 		TraceID:     c.traceID,
 		SpanID:      spanID,
 		Module: &ModuleEvent{
-			Name:       name,
-			DurationNS: durationNS,
+			Name:         name,
+			DurationNS:   durationNS,
+			Engine:       c.engine.Name,
+			EngineReason: c.engine.Reason,
 		},
 	}
 	c.record(evt)

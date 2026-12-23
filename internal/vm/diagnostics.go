@@ -1,15 +1,23 @@
 package vm
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/core"
+	ailerrors "github.com/sunholo-data/ailang/internal/errors"
+	"github.com/sunholo-data/ailang/internal/eval"
 )
 
 // errWrap is errAt for an instruction that failed with err: the message is
 // prefix + err's text and err is kept as the VMError's Cause.
+//
+// A division by zero gets the position the compiler recorded for it.
 func (vm *VM) errWrap(frame *Frame, prefix string, err error, inst bytecode.Instruction) *VMError {
+	if dz, ok := err.(*ailerrors.DivByZeroError); ok && dz.Pos == "" {
+		dz.Pos = frame.Proto.DivPos[frame.IP]
+	}
 	e := vm.errAt(frame, prefix+err.Error(), inst)
 	e.Cause = err
 	return e
@@ -51,16 +59,50 @@ type VMError struct {
 // Unwrap returns the underlying cause, or nil.
 func (e *VMError) Unwrap() error { return e.Cause }
 
+// Error is the text a user or a model sees. It is the evaluator's text for the
+// same failure (M-VM-DEFAULT), followed by the function and line when the
+// message does not already say where it happened. Detail adds the instruction.
 func (e *VMError) Error() string {
-	loc := ""
+	if positioned(e.Cause) {
+		return e.Msg
+	}
+	fn := core.DisplayFuncName(e.Func)
 	switch {
 	case e.File != "" && e.Line > 0:
-		loc = fmt.Sprintf("%s:%d", e.File, e.Line)
+		return fmt.Sprintf("%s (in %s at %s:%d)", e.Msg, fn, e.File, e.Line)
 	case e.Line > 0:
-		loc = fmt.Sprintf("line %d", e.Line)
+		return fmt.Sprintf("%s (in %s at line %d)", e.Msg, fn, e.Line)
 	}
-	if loc != "" {
-		return fmt.Sprintf("vm: %s (in %s at %s, ip %d, op %s)", e.Msg, core.DisplayFuncName(e.Func), loc, e.IP, e.OpString)
-	}
-	return fmt.Sprintf("vm: %s (in %s at ip %d, op %s)", e.Msg, core.DisplayFuncName(e.Func), e.IP, e.OpString)
+	return fmt.Sprintf("%s (in %s)", e.Msg, fn)
 }
+
+// Detail names the faulting instruction, for --verbose.
+func (e *VMError) Detail() string {
+	return fmt.Sprintf("vm: %s stopped at ip %d, op %s", core.DisplayFuncName(e.Func), e.IP, e.OpString)
+}
+
+// positioned reports whether err's own text says where it happened, or needs
+// no position: a frame around it must not add a second one.
+func positioned(err error) bool {
+	var dz *ailerrors.DivByZeroError
+	var mf *ailerrors.MatchFailureError
+	var inner *VMError
+	var limit *eval.RecursionLimitError
+	return errors.As(err, &dz) && dz.Pos != "" || errors.As(err, &mf) && mf.Pos != "" ||
+		errors.As(err, &inner) || errors.As(err, &limit)
+}
+
+// maxCallbacks bounds the callback frames, which MaxStack does not count.
+const maxCallbacks = 10_000
+
+// stackFull reports whether one more call would pass the recursion limit. Like
+// the evaluator it counts neither the entry frame nor the frames of functions
+// a builtin calls, such as map's argument, so both engines stop at the same
+// depth. Callback frames use the Go stack, so they have a bound of their own;
+// the evaluator has none and crashes on endless recursion through callbacks.
+func (vm *VM) stackFull() bool {
+	return len(vm.Stack)-vm.callbacks > vm.MaxStack || vm.callbacks > max(maxCallbacks, vm.MaxStack)
+}
+
+// recursionLimit is RT_REC_003, the evaluator's own error for the same limit.
+func (vm *VM) recursionLimit() error { return &eval.RecursionLimitError{Limit: vm.MaxStack} }

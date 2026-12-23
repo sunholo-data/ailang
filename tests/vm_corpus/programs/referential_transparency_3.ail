@@ -1,0 +1,17 @@
+module tests/vm_corpus/programs/referential_transparency_3
+
+import std/io (println)
+
+export func compute(x: int, y: int) -> int {
+  x * 2 + y
+}
+
+export func main() -> () ! {IO} {
+  let result1 = compute(5, 3);
+  let result2 = compute(5, 3);
+  let result3 = compute(5, 3);
+
+  if result1 == result2 && result2 == result3
+  then println("All results equal: true")
+  else println("All results equal: false")
+}

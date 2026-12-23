@@ -1,0 +1,19 @@
+module tests/vm_corpus/programs/deterministic_list_transform_2
+
+import std/io (println)
+import std/string (join)
+
+export func map[a, b](f: a -> b, xs: [a]) -> [b] {
+  match xs {
+    [] => [],
+    x :: rest => f(x) :: map(f, rest)
+  }
+}
+
+export func main() -> () ! {IO} {
+  let nums = [1, 2, 3, 4, 5];
+  let doubled = map(\x. x * 2, nums);
+  let asStrings = map(show, doubled);
+  let result = join(", ", asStrings);
+  println(result)
+}

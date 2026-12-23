@@ -1,0 +1,7 @@
+module tests/vm_corpus/programs/cli_args_1
+
+import std/io (println)
+
+export func main() -> () ! {IO} {
+  println("AILANG v0.3.21 ready")
+}

@@ -134,6 +134,7 @@ func runFile(filename string, programArgs []string, trace bool, seed int, virtua
 		MaxRecursionDepth:   maxRecursionDepth,
 		BytecodeMode:        bytecodeMode || strictBytecode,
 		StrictBytecode:      strictBytecode,
+		Evaluator:           semanticOpts.Evaluator,
 		Env: runner.EnvFlags{
 			AllowEnv:         allowEnv,
 			AllowEnvFile:     allowEnvFile,

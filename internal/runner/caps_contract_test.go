@@ -182,7 +182,7 @@ export func main() -> () ! {IO, Env} {
 	if rc == 0 || strings.TrimSpace(stdout) != "BEFORE_ENV" {
 		t.Fatalf("bytecode run under --caps IO must fail at getArgs: rc=%d stdout=%q stderr=%q", rc, stdout, stderr)
 	}
-	if !strings.Contains(stderr, "EFFECT_CALL") || !strings.Contains(stderr, "effect 'Env' requires capability") || !strings.Contains(stderr, "Hint: Run with --caps Env,IO") {
-		t.Fatalf("VM EFFECT_CALL error must carry the merged hint, got %q", stderr)
+	if !strings.Contains(stderr, "effect 'Env' requires capability") || !strings.Contains(stderr, "Hint: Run with --caps Env,IO") {
+		t.Fatalf("VM error must carry the merged hint, got %q", stderr)
 	}
 }

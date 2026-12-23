@@ -1,0 +1,50 @@
+module tests/vm_corpus/programs/state_machine_elevator_4
+
+type State = Idle(int) | Moving(int, int) | DoorOpen(int, int)
+type Event = Call(int) | Tick | Arrive
+
+func transition(state: State, event: Event) -> State =
+  match state {
+    Idle(floor) => match event {
+      Call(target) => if target == floor then DoorOpen(floor, 3) else Moving(floor, target),
+      _ => state
+    },
+    Moving(cur, target) => match event {
+      Tick => Moving(cur, target),
+      Arrive => DoorOpen(target, 3),
+      _ => state
+    },
+    DoorOpen(floor, timer) => match event {
+      Tick => if timer > 1 then DoorOpen(floor, timer - 1) else Idle(floor),
+      _ => state
+    }
+  }
+
+func display(state: State) -> string =
+  match state {
+    Idle(floor) => "IDLE @ floor ${show(floor)}",
+    Moving(cur, target) => "MOVING ${show(cur)} -> ${show(target)}",
+    DoorOpen(floor, timer) => "DOOR_OPEN @ floor ${show(floor)} (${show(timer)}sec)"
+  }
+
+export func main() -> () ! {IO} {
+  let s0 = Idle(1);
+  let s1 = transition(s0, Call(5));
+  println(display(s1));
+  let s2 = transition(s1, Tick);
+  println(display(s2));
+  let s3 = transition(s2, Tick);
+  println(display(s3));
+  let s4 = transition(s3, Arrive);
+  println(display(s4));
+  let s5 = transition(s4, Tick);
+  println(display(s5));
+  let s6 = transition(s5, Tick);
+  println(display(s6));
+  let s7 = transition(s6, Tick);
+  println(display(s7));
+  let s8 = transition(s7, Tick);
+  println(display(s8));
+  let s9 = transition(s8, Call(1));
+  println(display(s9))
+}

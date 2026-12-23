@@ -1,0 +1,4 @@
+module tests/vm_corpus/errors/division_in_comparator
+import std/io (println)
+import std/list (sortBy)
+export func main() -> () ! {IO} = println(show(sortBy(\a b. a / (b - b), [2, 1])))

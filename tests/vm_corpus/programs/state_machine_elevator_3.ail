@@ -1,0 +1,52 @@
+module tests/vm_corpus/programs/state_machine_elevator_3
+
+import std/io (println)
+
+type State = Idle(int) | Moving(int, int) | DoorOpen(int, int)
+type Event = Call(int) | Tick | Arrive
+
+func transition(s: State, e: Event) -> State =
+  match s {
+    Idle(floor) => match e {
+      Call(target) => if target == floor then DoorOpen(floor, 3) else Moving(floor, target),
+      Tick => Idle(floor),
+      Arrive => Idle(floor)
+    },
+    Moving(cur, target) => match e {
+      Call(_) => Moving(cur, target),
+      Tick => Moving(cur, target),
+      Arrive => DoorOpen(target, 3)
+    },
+    DoorOpen(floor, timer) => match e {
+      Call(_) => DoorOpen(floor, timer),
+      Tick => if timer > 1 then DoorOpen(floor, timer - 1) else Idle(floor),
+      Arrive => DoorOpen(floor, timer)
+    }
+  }
+
+func display(s: State) -> string =
+  match s {
+    Idle(floor) => "IDLE @ floor ${show(floor)}",
+    Moving(cur, target) => "MOVING ${show(cur)} -> ${show(target)}",
+    DoorOpen(floor, timer) => "DOOR_OPEN @ floor ${show(floor)} (${show(timer)}sec)"
+  }
+
+func step(s: State, e: Event) -> State ! {IO} {
+  let ns = transition(s, e);
+  println(display(ns));
+  ns
+}
+
+export func main() -> () ! {IO} {
+  let s0 = Idle(1);
+  let s1 = step(s0, Call(5));
+  let s2 = step(s1, Tick);
+  let s3 = step(s2, Tick);
+  let s4 = step(s3, Arrive);
+  let s5 = step(s4, Tick);
+  let s6 = step(s5, Tick);
+  let s7 = step(s6, Tick);
+  let s8 = step(s7, Tick);
+  let _ = step(s8, Call(1));
+  ()
+}

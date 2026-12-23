@@ -74,6 +74,7 @@ func markBridgeUnsafeCallers(img *bytecode.BytecodeImage, prog *stmt.Program, fu
 func markEvalOnly(p *bytecode.FuncPrototype, reason string) {
 	p.Instructions = nil
 	p.LineInfo = nil
+	p.DivPos = nil
 	p.Constants = nil
 	p.NestedProtos = nil
 	p.NumRegs = 0

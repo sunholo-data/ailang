@@ -190,6 +190,7 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 			// intact so the bridge can still resolve and call it.
 			proto.Instructions = nil
 			proto.LineInfo = nil
+			proto.DivPos = nil
 			proto.Constants = nil
 			proto.NestedProtos = nil
 			proto.NumRegs = 0
@@ -368,6 +369,17 @@ func (fc *funcCompiler) compile(fd *stmt.FuncDecl) error {
 
 	fc.proto.NumRegs = fc.regs.highWater()
 	return nil
+}
+
+// markDiv records where the next instruction, a / or %, is in the source.
+func (fc *funcCompiler) markDiv(pos string) {
+	if pos == "" {
+		return
+	}
+	if fc.proto.DivPos == nil {
+		fc.proto.DivPos = map[int]string{}
+	}
+	fc.proto.DivPos[len(fc.proto.Instructions)] = pos
 }
 
 // emit appends an instruction to the current prototype. It also pushes the

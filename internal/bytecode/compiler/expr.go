@@ -295,7 +295,7 @@ func (fc *funcCompiler) compileBinOpInto(e stmt.BinOp, dst *uint8) (uint8, error
 		return 0, fmt.Errorf("compiler: unsupported BinOp %v", e.Op)
 	}
 	if immOp, imm, ok := immediateForm(e); ok {
-		return fc.emitImmediate(immOp, e.Left, imm, dst)
+		return fc.emitImmediate(immOp, e.Left, imm, dst, e.Pos)
 	}
 
 	lhs, err := fc.compileExpr(e.Left)
@@ -322,6 +322,7 @@ func (fc *funcCompiler) compileBinOpInto(e stmt.BinOp, dst *uint8) (uint8, error
 	if err != nil {
 		return 0, err
 	}
+	fc.markDiv(e.Pos)
 	fc.emit(bytecode.EncodeABC(op, out, lhs, rhs))
 	return out, nil
 }
@@ -336,7 +337,7 @@ func (fc *funcCompiler) compileBinOpInto(e stmt.BinOp, dst *uint8) (uint8, error
 //	Gte → OpLe(b, a)        (operand swap)
 func (fc *funcCompiler) compileCmp(e stmt.BinOp, dst *uint8) (uint8, error) {
 	if immOp, imm, ok := immediateForm(e); ok {
-		out, err := fc.emitImmediate(immOp, e.Left, imm, dst)
+		out, err := fc.emitImmediate(immOp, e.Left, imm, dst, "")
 		if err == nil && e.Op == stmt.OpNeq {
 			fc.emit(bytecode.EncodeABC(bytecode.OpNot, out, out, 0))
 		}
@@ -410,7 +411,7 @@ var immediateOpcodes = map[stmt.BinOpKind]bytecode.OpCode{
 }
 
 // emitImmediate compiles left and emits op with constant operand imm.
-func (fc *funcCompiler) emitImmediate(op bytecode.OpCode, left stmt.Expr, imm uint8, dst *uint8) (uint8, error) {
+func (fc *funcCompiler) emitImmediate(op bytecode.OpCode, left stmt.Expr, imm uint8, dst *uint8, pos string) (uint8, error) {
 	lhs, err := fc.compileExpr(left)
 	if err != nil {
 		return 0, err
@@ -422,6 +423,7 @@ func (fc *funcCompiler) emitImmediate(op bytecode.OpCode, left stmt.Expr, imm ui
 	if err != nil {
 		return 0, err
 	}
+	fc.markDiv(pos)
 	fc.emit(bytecode.EncodeABC(op, out, lhs, imm))
 	return out, nil
 }

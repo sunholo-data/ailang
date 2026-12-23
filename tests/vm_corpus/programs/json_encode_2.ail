@@ -1,0 +1,17 @@
+module tests/vm_corpus/programs/json_encode_2
+
+import std/json (encode, jo, ja, kv, js, jnum, jb)
+
+export func main() -> () ! {IO} {
+  let json = encode(jo([
+    kv("name", js("Alice")),
+    kv("age", jnum(30.0)),
+    kv("active", jb(true)),
+    kv("hobbies", ja([js("reading"), js("coding"), js("hiking")])),
+    kv("address", jo([
+      kv("city", js("Seattle")),
+      kv("zip", jnum(98101.0))
+    ]))
+  ]));
+  println(json)
+}

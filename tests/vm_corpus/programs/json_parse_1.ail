@@ -1,0 +1,41 @@
+module tests/vm_corpus/programs/json_parse_1
+
+import std/io (println)
+import std/json (decode, asArray, getInt, getString)
+import std/result (Result, Ok, Err)
+import std/option (Option, Some, None)
+import std/list (forEachE)
+
+func processItem(item: Json) -> () ! {IO} {
+  let priceOpt = getInt(item, "price");
+  let nameOpt = getString(item, "item");
+
+  match (priceOpt, nameOpt) {
+    (Some(price), Some(name)) => {
+      if price > 100 then {
+        println(name)
+      } else {
+        ()
+      }
+    },
+    _ => ()
+  }
+}
+
+export func main() -> () ! {IO} {
+  let jsonString = "[{\"item\":\"Laptop\",\"price\":999},{\"item\":\"Mouse\",\"price\":25},{\"item\":\"Monitor\",\"price\":350},{\"item\":\"Cable\",\"price\":12}]";
+
+  match decode(jsonString) {
+    Ok(json) => {
+      match asArray(json) {
+        Some(items) => {
+          forEachE(processItem, items)
+        },
+        None => println("Error: JSON is not an array")
+      }
+    },
+    Err(msg) => {
+      println("Error decoding JSON: ${msg}")
+    }
+  }
+}

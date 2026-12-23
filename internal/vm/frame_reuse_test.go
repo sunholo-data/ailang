@@ -244,8 +244,8 @@ func TestFrameReuseAfterStackOverflow(t *testing.T) {
 	vm := NewVM(fx.img)
 	vm.MaxStack = 50
 	for i := 0; i < 3; i++ {
-		if _, err := vm.Run(fx.rec, nil); !errors.Is(err, ErrStackOverflow) {
-			t.Fatalf("round %d: want ErrStackOverflow, got %v", i, err)
+		if _, err := vm.Run(fx.rec, nil); !isRecursionLimit(err) {
+			t.Fatalf("round %d: want RT_REC_003, got %v", i, err)
 		}
 		got, err := foldl(t, vm, fx.nested, bytecode.NewInt(1), bytecode.NewList([]bytecode.Value{intList(0, 4)}))
 		if err != nil || got.Int != 7 {

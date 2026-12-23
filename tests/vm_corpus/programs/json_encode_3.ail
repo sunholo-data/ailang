@@ -1,0 +1,27 @@
+module tests/vm_corpus/programs/json_encode_3
+import std/io (println)
+import std/json (encode, jo, ja, kv, js, jnum, jb)
+
+export func main() -> () ! {IO} {
+  let dimensions = jo([
+    kv("width", jnum(10.0)),
+    kv("height", jnum(5.0)),
+    kv("depth", jnum(3.0))
+  ]);
+
+  let tags = ja([
+    js("electronics"),
+    js("sale"),
+    js("featured")
+  ]);
+
+  let product = jo([
+    kv("name", js("Gadget")),
+    kv("price", jnum(149.0)),
+    kv("inStock", jb(true)),
+    kv("tags", tags),
+    kv("dimensions", dimensions)
+  ]);
+
+  println(encode(product))
+}

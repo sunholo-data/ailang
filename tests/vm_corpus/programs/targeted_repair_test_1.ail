@@ -1,0 +1,7 @@
+module tests/vm_corpus/programs/targeted_repair_test_1
+
+import std/io (println)
+
+export func main() -> () ! {IO} {
+  println(show(2 + 2))
+}

@@ -94,10 +94,10 @@ func builtinMathPow(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinMathAbsInt(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__math_abs_Int: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_math_abs_Int: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagInt {
-		return bytecode.Value{}, fmt.Errorf("__math_abs_Int: expected int")
+		return bytecode.Value{}, fmt.Errorf("_math_abs_Int: expected int")
 	}
 	v := args[0].Int
 	if v < 0 {
@@ -122,7 +122,7 @@ func builtinModInt(args []bytecode.Value) (bytecode.Value, error) {
 func builtinMathPI(args []bytecode.Value) (bytecode.Value, error) {
 	// PI() takes a unit argument
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__math_PI: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_math_PI: expected 1 arg, got %d", len(args))
 	}
 	return bytecode.NewFloat(math.Pi), nil
 }
@@ -130,7 +130,7 @@ func builtinMathPI(args []bytecode.Value) (bytecode.Value, error) {
 func builtinMathE(args []bytecode.Value) (bytecode.Value, error) {
 	// E() takes a unit argument
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__math_E: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_math_E: expected 1 arg, got %d", len(args))
 	}
 	return bytecode.NewFloat(math.E), nil
 }
@@ -150,10 +150,10 @@ func builtinFloatToInt(args []bytecode.Value) (bytecode.Value, error) {
 // __float_to_int is the numeric.go alias for floatToInt
 func builtinFloatToInt2(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__float_to_int: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_float_to_int: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagFloat {
-		return bytecode.Value{}, fmt.Errorf("__float_to_int: expected float")
+		return bytecode.Value{}, fmt.Errorf("_float_to_int: expected float")
 	}
 	return bytecode.NewInt(int64(args[0].Flt)), nil
 }
@@ -161,10 +161,10 @@ func builtinFloatToInt2(args []bytecode.Value) (bytecode.Value, error) {
 // __int_to_float is the numeric.go alias for intToFloat
 func builtinIntToFloat2(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__int_to_float: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_int_to_float: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagInt {
-		return bytecode.Value{}, fmt.Errorf("__int_to_float: expected int")
+		return bytecode.Value{}, fmt.Errorf("_int_to_float: expected int")
 	}
 	return bytecode.NewFloat(float64(args[0].Int)), nil
 }

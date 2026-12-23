@@ -1,0 +1,3 @@
+module tests/vm_corpus/errors/exit_code
+import std/io (println, exit)
+export func main() -> () ! {IO} { println("leaving"); exit(3); println("not reached") }

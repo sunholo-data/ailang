@@ -155,7 +155,8 @@ func runCommand() {
 	memprofileFlag := fs.String("memprofile", "", "Write memory allocation profile to file (Go pprof format)")
 
 	// M-BYTECODE-VM Phase 2D: bytecode VM execution path
-	bytecodeFlag := fs.Bool("bytecode", false, "Run on the bytecode VM; code the VM cannot compile silently falls back to the evaluator")
+	bytecodeFlag := fs.Bool("bytecode", false, "Run on the bytecode VM; functions the VM cannot compile run on the evaluator, with a warning")
+	evaluatorFlag := fs.Bool("evaluator", false, "Run on the evaluator, never the bytecode VM. Cannot be combined with --bytecode or --strict-bytecode")
 	strictBytecodeFlag := fs.Bool("strict-bytecode", false, "Fail instead of falling back to the evaluator; implies --bytecode")
 
 	// OpenRouter app-attribution flags
@@ -168,6 +169,10 @@ func runCommand() {
 		if err == flag.ErrHelp {
 			exitRunLifetime(0)
 		}
+		exitRunLifetime(2)
+	}
+	if *evaluatorFlag && (*bytecodeFlag || *strictBytecodeFlag) {
+		fmt.Fprintf(os.Stderr, "%s: --evaluator and --bytecode/--strict-bytecode name different engines; pass one\n", red("Error"))
 		exitRunLifetime(2)
 	}
 	explicitQuiet := false
@@ -338,5 +343,6 @@ func runCommand() {
 		exitRunLifetime(1)
 		return
 	}
+	semanticOpts.Evaluator = *evaluatorFlag
 	runFile(filename, programArgs, *traceFlag, *seedFlag, *virtualTime, *jsonFlag, *compactFlag, *quietFlag, *binopShimFlag, *failOnShimFlag, *requireLoweringFlag, *trackInstantiationsFlag, *noMonoFlag, *debugCompileFlag, *strictSyntaxFlagRun, *entryFlag, *argsJSONFlag, *printFlag, *noPrintFlag, *batchFlag, *capsFlag, *maxRecursionDepthFlag, *stdlibPathFlag, *traceLoaderFlag, *strictVersionFlag, *allowEnvFlag, *allowEnvFileFlag, *envFlag, *envSnapshotFlag, *writeEnvSnapshotFlag, aiSetup{Stub: *aiStubFlag, StubFixtures: *aiStubFixturesFlag, Model: *aiModelFlag, NoADC: *aiNoADCFlag, KeyFile: *aiKeyFileFlag, Host: *aiHostFlag, MaxTokens: *aiMaxTokensFlag, ReasoningEffort: *aiReasoningEffortFlag, Timeout: *aiTimeoutFlag, Routes: []string(aiRoutesFlag)}, routingValues, *debugFlag, *relaxModulesFlag, *debugTypesFlag, *debugTypesNodeFlag, *noBudgetsFlag, *budgetReportFlag, *verifyContractsFlag, *emitTraceFlag, *traceTierFlag, *netAllowHTTPFlag, *netAllowDomainsFlag, *netAllowLocalhostFlag, *netAllowMetadataFlag, *netAllowPrivateCIDRsFlag, *netAllowPrivateHostsFlag, *netTimeoutFlag, *streamAllowHTTPFlag, *streamAllowDomainsFlag, *streamAllowLocalhostFlag, *streamMaxMessageFlag, *streamIdleTimeoutFlag, *streamMaxDurationFlag, *processTimeoutFlag, *processAllowlistFlag, *processMaxOutputFlag, *releaseFlag, *bytecodeFlag, *strictBytecodeFlag, *orRefererFlag, *orTitleFlag, *orCategoriesFlag, *fsMaxBytesFlag, *packageDirFlag, *netMaxBytesFlag, semanticOpts)
 }

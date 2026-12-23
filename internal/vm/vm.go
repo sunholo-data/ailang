@@ -1,7 +1,6 @@
 package vm
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
@@ -13,13 +12,13 @@ import (
 // default recursion ceiling. The backends count depth differently.
 const DefaultMaxStack = 10000
 
-// ErrStackOverflow is returned when the call stack exceeds MaxStack frames.
-var ErrStackOverflow = errors.New("vm: stack overflow")
-
 // VM is the bytecode virtual machine state.
 type VM struct {
-	Image    *bytecode.BytecodeImage
-	MaxStack int
+	Image *bytecode.BytecodeImage
+	// callbacks counts the frames on Stack that a builtin's function argument
+	// runs in. They do not count towards MaxStack (stackFull).
+	callbacks int
+	MaxStack  int
 
 	// Effects is the configured host context. Native VM dispatch never uses evaluator fallback.
 	Effects *effects.EffContext
@@ -77,7 +76,7 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 	copy(frame.Regs, args)
 	base := len(vm.Stack)
 	vm.Stack = append(vm.Stack, frame)
-	defer func() { clear(vm.Stack); vm.Stack = vm.Stack[:0] }()
+	defer func() { clear(vm.Stack); vm.Stack, vm.callbacks = vm.Stack[:0], 0 }()
 	if err := vm.enterFrameModes(frame); err != nil {
 		return bytecode.Value{}, &VMError{Msg: err.Error(), Func: proto.Name}
 	}
@@ -433,7 +432,7 @@ loop:
 			}
 			argCount := int(inst.B())
 			if argCount > int(calleeProto.NumParams) {
-				result, err := vm.overApply(callee, frameArgs(frame, inst.A(), argCount))
+				result, err := vm.overApplyCall(callee, frameArgs(frame, inst.A(), argCount))
 				if err != nil {
 					return bytecode.Value{}, vm.errWrap(frame, "CALL: ", err, inst)
 				}
@@ -457,8 +456,8 @@ loop:
 				frame.IP++
 				continue
 			}
-			if len(vm.Stack) >= vm.MaxStack {
-				return bytecode.Value{}, ErrStackOverflow
+			if vm.stackFull() {
+				return bytecode.Value{}, vm.recursionLimit()
 			}
 			// Advance the caller's IP past the CALL before pushing the new
 			// frame so that on RETURN we resume at the next instruction.
@@ -493,7 +492,7 @@ loop:
 			if argCount > int(calleeProto.NumParams) {
 				// Not a frame-reusing tail call: run it nested, then return
 				// its result from this frame exactly as OpReturn does.
-				result, err := vm.overApply(callee, frameArgs(frame, inst.A(), argCount))
+				result, err := vm.overApplyCall(callee, frameArgs(frame, inst.A(), argCount))
 				if err != nil {
 					return bytecode.Value{}, vm.errWrap(frame, "TAIL_CALL: ", err, inst)
 				}
@@ -547,8 +546,8 @@ loop:
 				frame.IP++
 				continue
 			}
-			if len(vm.Stack) >= vm.MaxStack {
-				return bytecode.Value{}, ErrStackOverflow
+			if vm.stackFull() {
+				return bytecode.Value{}, vm.recursionLimit()
 			}
 			frame.IP++ // resume after the call
 			newF := vm.acquireFrame(calleeProto, inst.A(), frame)
@@ -737,7 +736,7 @@ loop:
 			args := frame.Regs[argBase : argBase+argc]
 			result, err := BuiltinTable[builtinIdx](args)
 			if err != nil {
-				return bytecode.Value{}, vm.errWrap(frame, "BUILTIN_CALL: ", err, inst)
+				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 			}
 			frame.Regs[inst.A()] = result
 			frame.IP++
@@ -751,7 +750,7 @@ loop:
 			args := frame.Regs[argBase : argBase+argc]
 			result, err := HOFBuiltinTable[hofIdx](vm, args)
 			if err != nil {
-				return bytecode.Value{}, vm.errWrap(frame, "BUILTIN_CALL_HOF: ", err, inst)
+				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 			}
 			frame.Regs[inst.A()] = result
 			frame.IP++
@@ -760,7 +759,7 @@ loop:
 			argBase := int(inst.A()) + 1
 			result, err := vm.callEffectBuiltin(int(inst.B()), frame.Regs[argBase:argBase+int(inst.C())])
 			if err != nil {
-				return bytecode.Value{}, vm.errWrap(frame, "EFFECT_CALL: ", err, inst)
+				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 			}
 			frame.Regs[inst.A()] = result
 			frame.IP++

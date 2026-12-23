@@ -1,0 +1,18 @@
+module tests/vm_corpus/programs/recursion_factorial_1
+// ⚠️ DO NOT CHANGE THE MODULE DECLARATION ABOVE! ⚠️
+// It MUST match the file path (benchmark/solution.ail)
+// Changing it will cause MOD010 error: "module declaration doesn't match canonical path"
+
+import std/io (println)
+
+// Recursive factorial function
+export func factorial(n: int) -> int {
+  if n <= 1
+  then 1
+  else n * factorial(n - 1)
+}
+
+export func main() -> () ! {IO} {
+  let result = factorial(10);
+  println(show(result))
+}

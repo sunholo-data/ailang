@@ -1,0 +1,91 @@
+module tests/vm_corpus/programs/state_machine_vending_1
+
+import std/io (println)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/list (foldl, forEachE)
+
+-- State (3 variants)
+type State = Idle | HasCredit(int) | Dispensing(int)
+
+-- Event (3 variants)
+type Event = Insert(int) | Select(int) | DispenseDone
+
+-- Item prices
+func price(code: int) -> Option[int] =
+  match code {
+    1 => Some(125), -- Cola
+    2 => Some(75),  -- Chips
+    3 => Some(100), -- Water
+    _ => None
+  }
+
+-- Transition function
+func step(state: State, event: Event) -> Result[State, string] =
+  match (state, event) {
+    (Idle, Insert(n)) => Ok(HasCredit(n)),
+    (Idle, Select(_)) => Err("no_credit"),
+    (Idle, DispenseDone) => Err("not_dispensing"),
+
+    (HasCredit(c), Insert(n)) => Ok(HasCredit(c + n)),
+    (HasCredit(c), Select(code)) =>
+      match price(code) {
+        Some(itemPrice) =>
+          if c < itemPrice then Err("insufficient_funds")
+          else Ok(Dispensing(c - itemPrice)),
+        None => Err("unknown_item")
+      },
+    (HasCredit(_), DispenseDone) => Err("not_dispensing"),
+
+    (Dispensing(_), Insert(_)) => Err("busy"),
+    (Dispensing(_), Select(_)) => Err("busy"),
+    (Dispensing(_), DispenseDone) => Ok(Idle)
+  }
+
+-- Function to display State as a string
+func showState(s: State) -> string =
+  match s {
+    Idle => "IDLE",
+    HasCredit(n) => "CREDIT(${show(n)})",
+    Dispensing(ch) => "DISPENSING(${show(ch)})"
+  }
+
+-- Main simulation
+export func main() -> () ! {IO} {
+  let events = [
+    Insert(50),
+    Select(1),
+    Insert(100),
+    Select(1),
+    Insert(50),
+    DispenseDone,
+    Select(2),
+    Insert(100),
+    Select(2),
+    DispenseDone
+  ];
+
+  let initial_state = Idle;
+  let final_state_and_output = foldl(
+    func(acc: {state: State, outputs: [string]}, event: Event) -> {state: State, outputs: [string]} {
+      let current_state = acc.state;
+      let result = step(current_state, event);
+      match result {
+        Ok(new_state) => {
+          let output_str = "ok: ${showState(new_state)}";
+          {state: new_state, outputs: acc.outputs ++ [output_str]}
+        },
+        Err(reason) => {
+          let output_str = "err: ${reason}";
+          {state: current_state, outputs: acc.outputs ++ [output_str]}
+        }
+      }
+    },
+    {state: initial_state, outputs: []},
+    events
+  );
+
+  let outputs_to_print = final_state_and_output.outputs;
+  -- print each output on a new line
+  forEachE(\s. println(s), outputs_to_print)
+}

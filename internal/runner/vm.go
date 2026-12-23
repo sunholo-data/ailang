@@ -2,10 +2,10 @@ package runner
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
-	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/bytecode"
@@ -171,7 +171,7 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, inst *runtime.ModuleInstance, p
 	if params.PipelineResult == nil {
 		return false, fmt.Errorf("internal: bytecodeMode set but pipelineResult is nil")
 	}
-	if err := vmTraceLabelGuard(rt, params); err != nil {
+	if err := vmTraceGuard(rt, params); err != nil {
 		return false, err
 	}
 
@@ -238,7 +238,9 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, inst *runtime.ModuleInstance, p
 		fmt.Fprintf(os.Stderr, "%s Running %s via bytecode VM\n", green("✓"), params.Filename)
 	}
 
-	if !params.StrictBytecode {
+	// Asked for by name, the VM says which functions it hands over. As the
+	// default it says so only with --verbose, or when it is the whole program.
+	if !params.StrictBytecode && (!params.EngineAuto || !params.Quiet || proto.EvalOnly) {
 		var buf bytes.Buffer
 		WarnEvalOnly(&buf, entry, evalOnly)
 		if msg := buf.String(); msg != "" && params.shouldEmitBytecodeWarn(msg) {
@@ -259,6 +261,15 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, inst *runtime.ModuleInstance, p
 	// a loud VM error.
 	if !params.StrictBytecode {
 		machine.Interop = newBytecodeBridge(rt, inst, rt.GetEvaluator())
+	}
+
+	switch {
+	case proto.EvalOnly:
+		recordEngine(rt, EngineEvaluator, proto.EvalReason)
+	case len(evalOnly) > 0:
+		recordEngine(rt, EngineVM, fmt.Sprintf("%s; %d function(s) on the evaluator", params.EngineReason, len(evalOnly)))
+	default:
+		recordEngine(rt, EngineVM, params.EngineReason)
 	}
 
 	// If the entry itself is EvalOnly the VM adds nothing on top of the
@@ -285,14 +296,14 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, inst *runtime.ModuleInstance, p
 
 	result, err := machine.Run(proto, bcArgs)
 	if err != nil {
-		// PARITY-B4 (#506): Once VM dispatch starts (`machine.Run`), any non-nil
-		// error is a runtime trap (RT001, stack overflow, RT_EQ_001, etc.). Never
-		// fall back and replay side effects on the evaluator, and avoid doubling
-		// the "vm: " prefix already formatted by VMError / ErrStackOverflow.
-		if strings.HasPrefix(err.Error(), "vm: ") {
-			return true, err
+		// PARITY-B4 (#506): once the entry has started, an error is the
+		// program's outcome. Never fall back and repeat its side effects.
+		// The wording is the evaluator's; --verbose adds the instruction.
+		var trap *vm.VMError
+		if !params.Quiet && errors.As(err, &trap) {
+			fmt.Fprintln(os.Stderr, trap.Detail())
 		}
-		return true, fmt.Errorf("vm: %w", err)
+		return true, fmt.Errorf("execution failed: %w", err)
 	}
 	printVMResult(result, params)
 	return true, nil

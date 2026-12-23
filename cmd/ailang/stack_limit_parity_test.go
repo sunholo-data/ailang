@@ -22,13 +22,17 @@ func TestStackLimitPureParity(t *testing.T) {
 		name, depth, limit, wantError string
 	}{
 		{"default", "9000", "", ""},
-		{"small", "200", "50", "overflow"},
+		{"atDefault", "10000", "", ""}, // main tail-calls sum(10000), then 10,000 calls
+		{"pastDefault", "10001", "", "RT_REC_003"},
+		{"atLimit", "50", "50", ""},
+		{"pastLimit", "51", "50", "RT_REC_003"},
+		{"small", "200", "50", "RT_REC_003"},
 		{"raised", "11001", "12000", ""},
 		{"zero", "9000", "0", ""},
 		{"negative", "9000", "-1", ""},
-		{"zeroAbove", "11001", "0", "overflow"},
-		{"negativeAbove", "11001", "-1", "overflow"},
-		{"aboveDefault", "11001", "", "overflow"},
+		{"zeroAbove", "11001", "0", "RT_REC_003"},
+		{"negativeAbove", "11001", "-1", "RT_REC_003"},
+		{"aboveDefault", "11001", "", "RT_REC_003"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var outputs []string
@@ -42,12 +46,8 @@ func TestStackLimitPureParity(t *testing.T) {
 				}
 				out, stderr, code := runWithStdin(t, bin, "", append(args, src)...)
 				if tc.wantError != "" {
-					want := "RT_REC_003"
-					if bytecode {
-						want = "stack overflow"
-					}
-					if code == 0 || !strings.Contains(stderr, want) {
-						t.Errorf("bytecode=%v: exit=%d stdout=%q stderr=%s; want %s", bytecode, code, out, stderr, want)
+					if code == 0 || !strings.Contains(stderr, tc.wantError) {
+						t.Errorf("bytecode=%v: exit=%d stdout=%q stderr=%s; want %s", bytecode, code, out, stderr, tc.wantError)
 					}
 				} else {
 					if code != 0 || strings.TrimSpace(out) != tc.depth {
@@ -149,7 +149,7 @@ export func main() -> () ! {IO} {
 	assertStackLimitFixtureChecks(t, bin, src)
 	out, stderr, code := runWithStdin(t, bin, "", "run", "--relax-modules", "--verbose", "--caps", "IO", "--entry", "main", "--bytecode", src)
 	out = strings.ReplaceAll(out, "\r\n", "\n")
-	if code == 0 || out != "START\n" || !strings.Contains(stderr, "stack overflow") || strings.Contains(stderr, "falling back to evaluator") {
-		t.Errorf("exit=%d stdout=%q stderr=%s; want START once and a loud stack overflow", code, out, stderr)
+	if code == 0 || out != "START\n" || !strings.Contains(stderr, "RT_REC_003") || strings.Contains(stderr, "falling back to evaluator") {
+		t.Errorf("exit=%d stdout=%q stderr=%s; want START once and RT_REC_003", code, out, stderr)
 	}
 }

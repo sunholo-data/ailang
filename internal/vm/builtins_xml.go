@@ -265,16 +265,16 @@ func evalPayloadToBytecode(v eval.Value) (bytecode.Value, error) {
 
 func builtinXmlElement(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 3 {
-		return bytecode.Value{}, fmt.Errorf("__xmlElement: expected 3 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xmlElement: expected 3 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xmlElement: arg 0 must be string")
+		return bytecode.Value{}, fmt.Errorf("_xmlElement: arg 0 must be string")
 	}
 	if args[1].Tag != bytecode.TagList {
-		return bytecode.Value{}, fmt.Errorf("__xmlElement: arg 1 must be list")
+		return bytecode.Value{}, fmt.Errorf("_xmlElement: arg 1 must be list")
 	}
 	if args[2].Tag != bytecode.TagList {
-		return bytecode.Value{}, fmt.Errorf("__xmlElement: arg 2 must be list")
+		return bytecode.Value{}, fmt.Errorf("_xmlElement: arg 2 must be list")
 	}
 	return bytecode.NewADT(xmlNodeTagElement, "Element", []bytecode.Value{
 		args[0], args[1], args[2],
@@ -283,20 +283,20 @@ func builtinXmlElement(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinXmlText(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__xmlText: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xmlText: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xmlText: arg must be string")
+		return bytecode.Value{}, fmt.Errorf("_xmlText: arg must be string")
 	}
 	return bytecode.NewADT(xmlNodeTagText, "Text", []bytecode.Value{args[0]}), nil
 }
 
 func builtinXmlComment(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__xmlComment: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xmlComment: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xmlComment: arg must be string")
+		return bytecode.Value{}, fmt.Errorf("_xmlComment: arg must be string")
 	}
 	return bytecode.NewADT(xmlNodeTagComment, "Comment", []bytecode.Value{args[0]}), nil
 }
@@ -312,10 +312,10 @@ func builtinXmlComment(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinXmlParse(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__xml_parse: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_parse: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xml_parse: arg must be string")
+		return bytecode.Value{}, fmt.Errorf("_xml_parse: arg must be string")
 	}
 	result, err := callEvalBuiltin("_xml_parse", []eval.Value{
 		&eval.StringValue{Value: args[0].AsString()},
@@ -328,16 +328,16 @@ func builtinXmlParse(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinXmlParseElements(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 3 {
-		return bytecode.Value{}, fmt.Errorf("__xml_parseElements: expected 3 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_parseElements: expected 3 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xml_parseElements: arg 0 must be string")
+		return bytecode.Value{}, fmt.Errorf("_xml_parseElements: arg 0 must be string")
 	}
 	if args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xml_parseElements: arg 1 must be string")
+		return bytecode.Value{}, fmt.Errorf("_xml_parseElements: arg 1 must be string")
 	}
 	if args[2].Tag != bytecode.TagInt {
-		return bytecode.Value{}, fmt.Errorf("__xml_parseElements: arg 2 must be int")
+		return bytecode.Value{}, fmt.Errorf("_xml_parseElements: arg 2 must be int")
 	}
 	result, err := callEvalBuiltin("_xml_parseElements", []eval.Value{
 		&eval.StringValue{Value: args[0].AsString()},
@@ -352,13 +352,13 @@ func builtinXmlParseElements(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinXmlParseWithLimit(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__xml_parseWithLimit: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_parseWithLimit: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xml_parseWithLimit: arg 0 must be string")
+		return bytecode.Value{}, fmt.Errorf("_xml_parseWithLimit: arg 0 must be string")
 	}
 	if args[1].Tag != bytecode.TagInt {
-		return bytecode.Value{}, fmt.Errorf("__xml_parseWithLimit: arg 1 must be int")
+		return bytecode.Value{}, fmt.Errorf("_xml_parseWithLimit: arg 1 must be int")
 	}
 	result, err := callEvalBuiltin("_xml_parseWithLimit", []eval.Value{
 		&eval.StringValue{Value: args[0].AsString()},
@@ -377,13 +377,13 @@ func builtinXmlParseWithLimit(args []bytecode.Value) (bytecode.Value, error) {
 func hofBuiltinXmlParseFold(caller ClosureCaller, args []bytecode.Value) (bytecode.Value, error) {
 	var argv callArgs // one buffer for every callback (#1501)
 	if len(args) != 4 {
-		return bytecode.Value{}, fmt.Errorf("__xml_parseFold: expected 4 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_xml_parseFold: expected 4 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xml_parseFold: arg 0 must be string")
+		return bytecode.Value{}, fmt.Errorf("_xml_parseFold: arg 0 must be string")
 	}
 	if args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__xml_parseFold: arg 1 must be string")
+		return bytecode.Value{}, fmt.Errorf("_xml_parseFold: arg 1 must be string")
 	}
 	xmlStr := args[0].AsString()
 	tagName := args[1].AsString()

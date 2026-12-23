@@ -18,11 +18,11 @@ import (
 
 func builtinYamlEncode(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__yaml_encode: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_yaml_encode: expected 1 arg, got %d", len(args))
 	}
 	j, err := vmJsonToEval(args[0])
 	if err != nil {
-		return bytecode.Value{}, fmt.Errorf("__yaml_encode: %w", err)
+		return bytecode.Value{}, fmt.Errorf("_yaml_encode: %w", err)
 	}
 	out, err := builtins.EncodeYAML(j)
 	if err != nil {

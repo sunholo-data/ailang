@@ -1,0 +1,9 @@
+module tests/vm_corpus/programs/inline_tests_4
+
+pure func cube(n: int) -> int tests [(0, 0), (2, 8), (3, 27)] { n * n * n }
+
+pure func isPositive(n: int) -> bool tests [(5, true), (0, false), (-3, false)] { n > 0 }
+
+export func main() -> () ! {IO} {
+  println(show(cube(4)))
+}

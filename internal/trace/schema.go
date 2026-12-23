@@ -68,7 +68,14 @@ type ModuleEvent struct {
 	Name       string   `json:"name"`
 	DurationNS int64    `json:"duration_ns,omitempty"`
 	Caps       []string `json:"caps,omitempty"`
+	// Engine and EngineReason are set on module_end: which engine ran the
+	// entry function, "vm" or "evaluator", and why.
+	Engine       string `json:"engine,omitempty"`
+	EngineReason string `json:"engine_reason,omitempty"`
 }
+
+// Engine names the engine that ran a program and says why.
+type Engine struct{ Name, Reason string }
 
 // FunctionEvent captures function enter/exit.
 type FunctionEvent struct {

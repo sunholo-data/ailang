@@ -1,0 +1,2 @@
+module tests/vm_corpus/programs/numeric_modulo_1
+export func main() -> () ! {IO} = println(show(5 % 3))

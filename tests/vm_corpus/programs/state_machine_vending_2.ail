@@ -1,0 +1,83 @@
+module tests/vm_corpus/programs/state_machine_vending_2
+
+import std/io (println)
+
+type State = Idle | HasCredit(int) | Dispensing(int)
+
+type Event = Insert(int) | Select(int) | DispenseDone
+
+type Result[a] = Ok(a) | Err(string)
+
+pure func getPrice(code: int) -> int =
+  match code {
+    1 => 125,
+    2 => 75,
+    3 => 100,
+    _ => -1
+  }
+
+pure func showState(s: State) -> string =
+  match s {
+    Idle => "IDLE",
+    HasCredit(n) => "CREDIT(${show(n)})",
+    Dispensing(ch) => "DISPENSING(${show(ch)})"
+  }
+
+pure func step(state: State, event: Event) -> Result[State] =
+  match state {
+    Idle => match event {
+      Insert(n) => Ok(HasCredit(n)),
+      Select(_) => Err("no_credit"),
+      DispenseDone => Err("not_dispensing")
+    },
+    HasCredit(c) => match event {
+      Insert(n) => Ok(HasCredit(c + n)),
+      Select(code) => {
+        let price = getPrice(code);
+        if price == -1 then Err("unknown_item")
+        else if c < price then Err("insufficient_funds")
+        else Ok(Dispensing(c - price))
+      },
+      DispenseDone => Err("not_dispensing")
+    },
+    Dispensing(ch) => match event {
+      Insert(_) => Err("busy"),
+      Select(_) => Err("busy"),
+      DispenseDone => Ok(Idle)
+    }
+  }
+
+func runSim(state: State, events: [Event]) -> () ! {IO} {
+  match events {
+    [] => (),
+    e :: rest => {
+      let res = step(state, e);
+      match res {
+        Ok(next) => {
+          println("ok: ${showState(next)}");
+          runSim(next, rest)
+        },
+        Err(msg) => {
+          println("err: ${msg}");
+          runSim(state, rest)
+        }
+      }
+    }
+  }
+}
+
+export func main() -> () ! {IO} {
+  let events = [
+    Insert(50),
+    Select(1),
+    Insert(100),
+    Select(1),
+    Insert(50),
+    DispenseDone,
+    Select(2),
+    Insert(100),
+    Select(2),
+    DispenseDone
+  ];
+  runSim(Idle, events)
+}

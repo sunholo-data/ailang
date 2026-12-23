@@ -71,7 +71,7 @@ func mapFromListWithImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value
 		}
 		v, err := ctx.FnCallerN(args[0], []eval.Value{entry.Value, tuple.Elements[1]})
 		if err != nil {
-			return nil, callbackErr(err, "map_from_list_with: combine failed at element %d", i)
+			return nil, CallbackErr(err, "map_from_list_with: combine failed at element %d", i)
 		}
 		entry.Value = v // entry was made above, so no other value sees this write
 	}

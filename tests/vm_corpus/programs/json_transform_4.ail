@@ -1,0 +1,53 @@
+module tests/vm_corpus/programs/json_transform_4
+import std/json (decode, getInt, getNumber, getString, asArray)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/list (filter, map)
+import std/math (intToFloat)
+
+func extractOrders(items: [Json]) -> [{item: string, total: float}] =
+  match items {
+    [] => [],
+    it :: rest => {
+      let maybeItem = getString(it, "item");
+      let maybeQty = getInt(it, "qty");
+      let maybePrice = getNumber(it, "price");
+      match maybeItem {
+        Some(itemName) => match maybeQty {
+          Some(qty) => match maybePrice {
+            Some(price) => {
+              let total = intToFloat(qty) * price;
+              {item: itemName, total: total} :: extractOrders(rest)
+            },
+            None => extractOrders(rest)
+          },
+          None => extractOrders(rest)
+        },
+        None => extractOrders(rest)
+      }
+    }
+  }
+
+func printOrders(orders: [{item: string, total: float}]) -> () ! {IO} =
+  match orders {
+    [] => (),
+    o :: rest => {
+      println("${o.item}: ${show(o.total)}");
+      printOrders(rest)
+    }
+  }
+
+export func main() -> () ! {IO} {
+  let jsonStr = "[{\"id\":1,\"item\":\"apple\",\"qty\":5,\"price\":1.50},{\"id\":2,\"item\":\"banana\",\"qty\":3,\"price\":0.75},{\"id\":3,\"item\":\"orange\",\"qty\":8,\"price\":2.00}]";
+  match decode(jsonStr) {
+    Ok(parsed) => match asArray(parsed) {
+      Some(items) => {
+        let orders = extractOrders(items);
+        let filtered = filter(\o. o.total > 5.0, orders);
+        printOrders(filtered)
+      },
+      None => println("Not an array")
+    },
+    Err(e) => println("Parse error: ${e}")
+  }
+}

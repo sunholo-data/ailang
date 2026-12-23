@@ -1,0 +1,32 @@
+module tests/vm_corpus/programs/fold_reduce_2
+
+import std/io (println)
+
+-- Generic foldl implementation using recursion
+func foldl(f: (a, b) -> a, acc: a, xs: [b]) -> a =
+  match xs {
+    [] => acc,
+    x :: rest => foldl(f, f(acc, x), rest)
+  }
+
+export func main() -> () ! {IO} {
+  let nums = [2, 4, 6, 8, 10];
+  
+  -- Compute sum using foldl
+  let sumVal = foldl(func(acc: int, x: int) -> int { acc + x }, 0, nums);
+  
+  -- Compute product using foldl
+  let prodVal = foldl(func(acc: int, x: int) -> int { acc * x }, 1, nums);
+  
+  -- Compute max of the list
+  let maxNums = [7, 2, 8, 3, 11, 5, 1];
+  let maxVal = match maxNums {
+    [] => 0,
+    h :: t => foldl(func(acc: int, x: int) -> int { if x > acc then x else acc }, h, t)
+  };
+
+  -- Print results
+  println("Sum: ${show(sumVal)}");
+  println("Product: ${show(prodVal)}");
+  println("Max: ${show(maxVal)}")
+}

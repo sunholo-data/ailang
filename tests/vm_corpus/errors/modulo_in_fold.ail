@@ -1,0 +1,4 @@
+module tests/vm_corpus/errors/modulo_in_fold
+import std/io (println)
+import std/list (foldl)
+export func main() -> () ! {IO} = println(show(foldl(\acc x. acc % x, 100, [7, 0])))

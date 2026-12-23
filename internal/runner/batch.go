@@ -156,6 +156,7 @@ func ExecuteBatchItem(ctx context.Context, result pipeline.Result, input string,
 	// recompiled per item because CompileBytecodeFromResult is cheap
 	// relative to per-item runtime setup; a shared-image optimization is
 	// tracked for a follow-up.
+	choice := SelectEngine(opts, defaultToVM)
 	execParams := ModuleExecParams{
 		Filename:          opts.Filename,
 		Iface:             result.Interface,
@@ -165,7 +166,9 @@ func ExecuteBatchItem(ctx context.Context, result pipeline.Result, input string,
 		Print:             opts.Print,
 		NoPrint:           opts.NoPrint,
 		MaxRecursionDepth: opts.MaxRecursionDepth,
-		BytecodeMode:      opts.BytecodeMode,
+		BytecodeMode:      choice.Engine == EngineVM,
+		EngineReason:      choice.Reason,
+		EngineAuto:        choice.Auto,
 		StrictBytecode:    opts.StrictBytecode,
 		Quiet:             opts.Quiet,
 		PipelineResult:    &result,

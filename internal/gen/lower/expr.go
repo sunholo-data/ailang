@@ -49,16 +49,16 @@ func lowerExpr(e core.CoreExpr, cti types.CoreTypeInfo) stmt.Expr {
 		return lowerLambda(e, cti)
 
 	case *core.App:
-		return lowerApp(e, cti)
+		return withDivPos(lowerApp(e, cti), e)
 
 	case *core.BinOp:
-		return lowerBinOp(e, cti)
+		return withDivPos(lowerBinOp(e, cti), e)
 
 	case *core.UnOp:
 		return lowerUnOp(e, cti)
 
 	case *core.Intrinsic:
-		return lowerIntrinsic(e, cti)
+		return withDivPos(lowerIntrinsic(e, cti), e)
 
 	case *core.If:
 		// If used as an expression (produces a value).
@@ -109,7 +109,7 @@ func lowerExpr(e core.CoreExpr, cti types.CoreTypeInfo) stmt.Expr {
 		return LowerMatchExpr(e, cti)
 
 	case *core.DictApp:
-		return lowerDictApp(e, cti)
+		return withDivPos(lowerDictApp(e, cti), e)
 
 	case *core.DictRef:
 		// Dictionary reference — erase to a no-op.

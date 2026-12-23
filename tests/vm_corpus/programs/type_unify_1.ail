@@ -1,0 +1,65 @@
+module tests/vm_corpus/programs/type_unify_1
+import std/option (Option, Some, None)
+
+type Type = TVar(string) | TInt | TBool | TFunc(Type, Type)
+
+pure func lookupSubst(subst: [(string, Type)], name: string) -> Option[Type] =
+  match subst {
+    [] => None,
+    (n, t) :: rest => if n == name then Some(t) else lookupSubst(rest, name)
+  }
+
+pure func apply(subst: [(string, Type)], t: Type) -> Type =
+  match t {
+    TVar(a) => match lookupSubst(subst, a) {
+      Some(t2) => t2,
+      None => TVar(a)
+    },
+    TInt => TInt,
+    TBool => TBool,
+    TFunc(a, r) => TFunc(apply(subst, a), apply(subst, r))
+  }
+
+pure func unify(t1: Type, t2: Type) -> Option[[(string, Type)]] =
+  match (t1, t2) {
+    (TInt, TInt) => Some([]),
+    (TBool, TBool) => Some([]),
+    (TVar(a), t) => Some([(a, t)]),
+    (t, TVar(a)) => Some([(a, t)]),
+    (TFunc(a1, r1), TFunc(a2, r2)) => match unify(a1, a2) {
+      Some(s1) => match unify(r1, r2) {
+        Some(s2) => Some(s1 ++ s2),
+        None => None
+      },
+      None => None
+    },
+    _ => None
+  }
+
+pure func typeToString(t: Type) -> string =
+  match t {
+    TVar(a) => "TVar(${a})",
+    TInt => "TInt",
+    TBool => "TBool",
+    TFunc(a, r) => "TFunc(${typeToString(a)}, ${typeToString(r)})"
+  }
+
+export func main() -> () ! {IO} {
+  let t1 = TFunc(TVar("a"), TInt);
+  let t2 = TFunc(TBool, TVar("b"));
+  match unify(t1, t2) {
+    Some(subst) => {
+      let sa = match lookupSubst(subst, "a") {
+        Some(t) => typeToString(t),
+        None => "?"
+      };
+      let sb = match lookupSubst(subst, "b") {
+        Some(t) => typeToString(t),
+        None => "?"
+      };
+      println("a = ${sa}");
+      println("b = ${sb}")
+    },
+    None => println("fail")
+  }
+}

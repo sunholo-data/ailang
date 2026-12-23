@@ -1,0 +1,13 @@
+module tests/vm_corpus/programs/deterministic_list_transform_1
+
+import std/io (println)
+import std/list (map)
+import std/string (join)
+
+export func main() -> () ! {IO} {
+  let numbers = [1, 2, 3, 4, 5];
+  let doubled = map(\x. x * 2, numbers);
+  let stringified = map(show, doubled);
+  let result = join(", ", stringified);
+  println(result)
+}

@@ -42,7 +42,7 @@ checks the VM's output against the evaluator's.
 
 | Command | Engine | When the VM cannot compile a function |
 |---|---|---|
-| `ailang run file.ail` | Evaluator | Not applicable |
+| `ailang run file.ail` | Evaluator | Not applicable. `--evaluator` asks for it by name |
 | `ailang run --bytecode file.ail` | VM | That function runs on the evaluator through a bridge, and a warning names it on stderr |
 | `ailang run --strict-bytecode file.ail` | VM only | The run fails before it starts, with [`BC001`](/docs/reference/errors/bc001) |
 
@@ -77,8 +77,8 @@ All three print `832040`.
 
 ## When a function falls back
 
-The VM compiles almost everything: 186 of the 205 runnable examples in the repository run
-natively. A function it cannot compile is marked *evaluator-only*. For example, a record
+The VM compiles almost everything: 200 of the 227 runnable examples in the repository that
+have a module line and a repeatable output run entirely on it. A function it cannot compile is marked *evaluator-only*. For example, a record
 literal with 300 fields needs more than the 256 registers one instruction can address:
 
 ```text
@@ -92,13 +92,20 @@ Stdout is unchanged; only the warning on stderr tells you part of the program ra
 evaluator. Under `--strict-bytecode` the same program fails with `BC001`. The
 [`BC001` page](/docs/reference/errors/bc001) lists the reasons and their fixes.
 
-Two features run only on the evaluator:
+Three things run only on the evaluator:
 
 - **Runtime contracts.** `--verify-contracts` with `--bytecode` is refused with `CTR004`
   (exit 2). Drop one of the two flags. Static verification with `ailang check --verify` is
   not affected.
 - **Tracing labelled values.** A traced program that uses labelled values such as
-  `string<secret>` falls back to the evaluator.
+  `string<secret>` falls back to the evaluator. So does `--trace-tier deep`, because only
+  the evaluator records every function call.
+- **Files without a `module` line.** `--bytecode` runs them on the evaluator and says so;
+  `--strict-bytecode` refuses them.
+
+Error messages are the same on both engines. Where the evaluator gives no position, the VM adds
+the function and line, and `--verbose` also names the instruction. A trace says which engine ran
+in the `engine` and `engine_reason` fields of its `module_end` event.
 
 ## Looking at the bytecode
 

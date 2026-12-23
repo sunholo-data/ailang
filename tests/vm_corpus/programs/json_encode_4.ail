@@ -1,0 +1,25 @@
+module tests/vm_corpus/programs/json_encode_4
+
+import std/json (encode, jo, ja, kv, js, jnum, jb)
+
+export func main() -> () ! {IO} {
+  let productJson = jo([
+    kv("name", js("Gadget")),
+    kv("price", jnum(149.0)),
+    kv("inStock", jb(true)),
+    kv("tags", ja([
+      js("electronics"),
+      js("sale"),
+      js("featured")
+    ])),
+    kv("dimensions", jo([
+      kv("width", jnum(10.0)),
+      kv("height", jnum(5.0)),
+      kv("depth", jnum(3.0))
+    ]))
+  ]);
+
+  let jsonString = encode(productJson);
+
+  println(jsonString)
+}

@@ -1,0 +1,5 @@
+module tests/vm_corpus/errors/array_in_callback
+import std/io (println)
+import std/list (map)
+import std/array as A
+export func main() -> () ! {IO} { let a = #[1, 2]; println(show(map(\i. A.get(a, i), [0, 1, 5]))) }

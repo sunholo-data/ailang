@@ -1,0 +1,27 @@
+module tests/vm_corpus/programs/list_comprehension_4
+
+func myFilter(xs: [int], pred: int -> bool) -> [int] =
+  match xs {
+    [] => [],
+    x :: rest => if pred(x) then x :: myFilter(rest, pred) else myFilter(rest, pred)
+  }
+
+func myMap(xs: [int], f: int -> int) -> [int] =
+  match xs {
+    [] => [],
+    x :: rest => f(x) :: myMap(rest, f)
+  }
+
+func myFold(xs: [int], acc: int, f: int -> int -> int) -> int =
+  match xs {
+    [] => acc,
+    x :: rest => myFold(rest, f(acc)(x), f)
+  }
+
+export func main() -> () ! {IO} {
+  let nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  let evens = myFilter(nums, \x. x % 2 == 0);
+  let squares = myMap(evens, \x. x * x);
+  let total = myFold(squares, 0, \a. \b. a + b);
+  println("Sum of squares of evens: ${show(total)}")
+}

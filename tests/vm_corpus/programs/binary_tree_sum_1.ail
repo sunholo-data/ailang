@@ -1,0 +1,22 @@
+module tests/vm_corpus/programs/binary_tree_sum_1
+
+import std/io (println)
+
+type Tree = Leaf(int) | Node(Tree, int, Tree)
+
+export func treeSum(t: Tree) -> int {
+  match t {
+    Leaf(v) => v,
+    Node(l, v, r) => treeSum(l) + v + treeSum(r)
+  }
+}
+
+export func main() -> () ! {IO} {
+  let tree = Node(
+    Node(Leaf(1), 3, Leaf(4)),
+    5,
+    Node(Leaf(10), 8, Leaf(0))
+  );
+  let sum = treeSum(tree);
+  println(show(sum))
+}

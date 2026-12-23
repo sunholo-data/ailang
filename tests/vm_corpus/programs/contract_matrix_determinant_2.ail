@@ -1,0 +1,31 @@
+module tests/vm_corpus/programs/contract_matrix_determinant_2
+
+import std/io (println)
+
+export func det2(a: int, b: int, c: int, d: int) -> int ! {} {
+  a * d - b * c
+}
+
+export func det3(a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: int, i: int) -> int ! {} {
+  a * det2(e, f, h, i) - b * det2(d, f, g, i) + c * det2(d, e, g, h)
+}
+
+export func identityDet() -> bool ! {}
+ensures { result == true }
+{
+  det3(1, 0, 0, 0, 1, 0, 0, 0, 1) == 1
+}
+
+export func zeroRowDet(a: int, b: int, c: int, d: int, e: int, f: int) -> bool ! {}
+ensures { result == true }
+{
+  det3(0, 0, 0, a, b, c, d, e, f) == 0
+}
+
+export func main() -> () ! {IO} {
+  println(show(det2(3, 8, 4, 6)));
+  println(show(det3(6, 1, 1, 4, -2, 5, 2, 8, 7)));
+  println(show(det3(1, 0, 0, 0, 1, 0, 0, 0, 1)));
+  println(show(identityDet()));
+  println(show(zeroRowDet(3, 5, 7, 2, 4, 6)))
+}

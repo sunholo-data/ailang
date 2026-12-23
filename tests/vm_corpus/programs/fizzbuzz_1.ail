@@ -1,0 +1,17 @@
+module tests/vm_corpus/programs/fizzbuzz_1
+import std/io (println)
+
+func fizzbuzz(n: int) -> string =
+  if n % 15 == 0 then "FizzBuzz"
+  else if n % 3 == 0 then "Fizz"
+  else if n % 5 == 0 then "Buzz"
+  else show(n)
+
+func loop(n: int) -> () ! {IO} =
+  if n > 100 then ()
+  else {
+    println(fizzbuzz(n));
+    loop(n + 1)
+  }
+
+export func main() -> () ! {IO} = loop(1)

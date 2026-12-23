@@ -1,0 +1,7 @@
+module tests/vm_corpus/programs/float_eq_3
+
+import std/io (println)
+
+export func main() -> () ! {IO} {
+  println(show(0.0 == 0.0))
+}

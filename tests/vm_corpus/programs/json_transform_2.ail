@@ -1,0 +1,46 @@
+module tests/vm_corpus/programs/json_transform_2
+import std/io (println)
+import std/json (Json, decode, asArray, getString, getInt, getNumber)
+import std/option (Option, Some, None)
+import std/result (Ok, Err)
+import std/math (intToFloat)
+import std/list (filter, forEachE)
+
+func parseOrder(j: Json) -> Option[{item: string, total: float}] =
+  match getString(j, "item") {
+    Some(item) => match getInt(j, "qty") {
+      Some(qty) => match getNumber(j, "price") {
+        Some(price) => {
+          let total = intToFloat(qty) * price;
+          Some({item: item, total: total})
+        },
+        None => None
+      },
+      None => None
+    },
+    None => None
+  }
+
+func collectOrders(items: [Json]) -> [{item: string, total: float}] =
+  match items {
+    [] => [],
+    j :: rest => match parseOrder(j) {
+      Some(o) => o :: collectOrders(rest),
+      None => collectOrders(rest)
+    }
+  }
+
+export func main() -> () ! {IO} {
+  let json = "[{\"id\":1,\"item\":\"apple\",\"qty\":5,\"price\":1.50},{\"id\":2,\"item\":\"banana\",\"qty\":3,\"price\":0.75},{\"id\":3,\"item\":\"orange\",\"qty\":8,\"price\":2.00}]";
+  match decode(json) {
+    Ok(parsed) => match asArray(parsed) {
+      Some(items) => {
+        let orders = collectOrders(items);
+        let filtered = filter(\o. o.total > 5.0, orders);
+        forEachE(\o. println("${o.item}: ${show(o.total)}"), filtered)
+      },
+      None => println("Invalid JSON")
+    },
+    Err(e) => println("Parse error: ${e}")
+  }
+}

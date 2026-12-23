@@ -1,0 +1,19 @@
+module tests/vm_corpus/programs/binary_tree_sum_3
+
+export type Tree = Leaf(int) | Branch(Tree, int, Tree)
+
+export func treeSum(tree: Tree) -> int =
+  match tree {
+    Leaf(n) => n,
+    Branch(left, n, right) => treeSum(left) + n + treeSum(right)
+  }
+
+export func main() -> () ! {IO} {
+  let tree = Branch(
+    Branch(Leaf(1), 3, Leaf(4)),
+    5,
+    Branch(Leaf(0), 8, Leaf(10))
+  );
+  let sum = treeSum(tree);
+  println(show(sum))
+}

@@ -27,6 +27,13 @@ verify-examples: build ## Verify examples in examples/runnable/ (CI gate — fai
 		if [ "$$mrc" != "0" ]; then echo "❌ verify-examples: manifest statistics/modules/coverage validation failed (exit $$mrc)"; exit $$mrc; fi; \
 		echo "✅ verify-examples: all examples pass and manifest is in sync"
 
+.PHONY: vm-parity vm-parity-update
+vm-parity: build ## Both engines give the same output, exit code and error text on every example and tests/vm_corpus (~30s)
+	@go run ./tools/vm-parity --bin bin/ailang
+
+vm-parity-update: build ## Rewrite tests/vm_corpus/exceptions.json after a program had to leave the VM; review the diff
+	@go run ./tools/vm-parity --bin bin/ailang --write
+
 # Gate self-test: guard the CALL-SITE, not just the helper (env-forward lesson).
 # Drops a deliberately-broken fixture into examples/runnable/, runs the verifier
 # the same way the gate does, and asserts (a) non-zero exit AND (b) both report

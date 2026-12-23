@@ -1,0 +1,15 @@
+module tests/vm_corpus/programs/gcd_lcm_2
+
+pure func gcd(a: int, b: int) -> int =
+  match b {
+    0 => a,
+    _ => gcd(b, a % b)
+  }
+
+pure func lcm(a: int, b: int) -> int =
+  (a * b) / gcd(a, b)
+
+export func main() -> () ! {IO} {
+  println(show(gcd(48, 18)));
+  println(show(lcm(48, 18)))
+}

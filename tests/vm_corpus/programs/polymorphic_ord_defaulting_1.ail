@@ -1,0 +1,31 @@
+module tests/vm_corpus/programs/polymorphic_ord_defaulting_1
+
+import std/io (println)
+import std/list (sortBy, take)
+
+func cmpDescInt(a: int, b: int) -> int = b - a
+
+func cmpDescStr(a: string, b: string) -> int {
+  if a > b then -1 else if a < b then 1 else 0
+}
+
+func top3[a](xs: [a], cmp: (a, a) -> int) -> [a] = take(3, sortBy(cmp, xs))
+
+func printInts(xs: [int]) -> () ! {IO} =
+  match xs {
+    [] => (),
+    x :: rest => { println(show(x)); printInts(rest) }
+  }
+
+func printStrs(xs: [string]) -> () ! {IO} =
+  match xs {
+    [] => (),
+    x :: rest => { println(x); printStrs(rest) }
+  }
+
+export func main() -> () ! {IO} {
+  printInts(top3([5, 2, 8, 1, 9, 3, 7], cmpDescInt));
+  printStrs(top3(["pear", "apple", "kiwi", "fig", "plum"], cmpDescStr));
+  printInts(top3([2, 2], cmpDescInt));
+  printInts(top3([42], cmpDescInt))
+}

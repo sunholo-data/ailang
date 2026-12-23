@@ -59,7 +59,7 @@ func arith(op bytecode.OpCode, lhs, rhs bytecode.Value) (bytecode.Value, error) 
 }
 
 // VMTrapError is a coded VM runtime trap (e.g., RT_EQ_001). When wrapped by
-// VM.errWrap, VMError.Error() prefixes "vm: " once without doubling.
+// VM.errWrap, VMError adds where it happened.
 type VMTrapError struct {
 	Code    string
 	Message string

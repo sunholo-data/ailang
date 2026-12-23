@@ -1,0 +1,13 @@
+module tests/vm_corpus/programs/recursion_fibonacci_2
+
+import std/io (println)
+
+export func fib(n: int) -> int {
+  if n < 2
+  then n
+  else fib(n - 1) + fib(n - 2)
+}
+
+export func main() -> () ! {IO} {
+  println(show(fib(20)))
+}

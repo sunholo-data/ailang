@@ -117,7 +117,7 @@ func listPredicateIndex(name string, ctx *effects.EffContext, args []eval.Value)
 	for i, elem := range list.Elements {
 		val, err := ctx.FnCaller(args[0], elem)
 		if err != nil {
-			return 0, callbackErr(err, "%s: callback error at index %d", name, i)
+			return 0, CallbackErr(err, "%s: callback error at index %d", name, i)
 		}
 		b, ok := val.(*eval.BoolValue)
 		if !ok {
@@ -162,7 +162,7 @@ func listFoldrImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, erro
 		var err error
 		acc, err = ctx.FnCallerN(fn, []eval.Value{list.Elements[i], acc})
 		if err != nil {
-			return nil, callbackErr(err, "_list_foldr: callback error at index %d", i)
+			return nil, CallbackErr(err, "_list_foldr: callback error at index %d", i)
 		}
 	}
 	return acc, nil
@@ -181,7 +181,7 @@ func listMapAccumLImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, 
 	for i, elem := range list.Elements {
 		val, err := ctx.FnCallerN(fn, []eval.Value{state, elem})
 		if err != nil {
-			return nil, callbackErr(err, "_list_mapAccumL: callback error at index %d", i)
+			return nil, CallbackErr(err, "_list_mapAccumL: callback error at index %d", i)
 		}
 		pair, ok := val.(*eval.TupleValue)
 		if !ok || len(pair.Elements) != 2 {

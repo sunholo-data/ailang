@@ -1,0 +1,25 @@
+module tests/vm_corpus/programs/balanced_parens_1
+
+import std/string (chars)
+import std/list (foldl)
+
+pure func checkBalance(cs: [string], counter: int) -> bool =
+  match cs {
+    [] => counter == 0,
+    c :: rest =>
+      if c == "(" then checkBalance(rest, counter + 1)
+      else if c == ")" then
+        if counter <= 0 then false
+        else checkBalance(rest, counter - 1)
+      else checkBalance(rest, counter)
+  }
+
+pure func isBalanced(s: string) -> bool =
+  checkBalance(chars(s), 0)
+
+export func main() -> () ! {IO} {
+  println(show(isBalanced("(())")));
+  println(show(isBalanced("(()")));
+  println(show(isBalanced("())()")));
+  println(show(isBalanced("()(())")))
+}

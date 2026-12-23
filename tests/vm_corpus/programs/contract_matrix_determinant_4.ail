@@ -1,0 +1,53 @@
+module tests/vm_corpus/programs/contract_matrix_determinant_4
+
+// Computes the determinant of a 2x2 matrix:
+// | a b |
+// | c d |
+// Formula: ad - bc
+pure func det2(a: int, b: int, c: int, d: int) -> int {
+  a * d - b * c
+}
+
+// Computes the determinant of a 3x3 matrix using cofactor expansion:
+// | a b c |
+// | d e f |
+// | g h i |
+// Formula: a*det(e,f,h,i) - b*det(d,f,g,i) + c*det(d,e,g,h)
+pure func det3(a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: int, i: int) -> int {
+  let det_a = a * det2(e, f, h, i);
+  let det_b = b * det2(d, f, g, i);
+  let det_c = c * det2(d, e, g, h);
+  det_a - det_b + det_c
+}
+
+// Proves that the determinant of the 3x3 identity matrix is 1.
+pure func identityDet() -> bool ! {}
+ensures { result == true }
+{
+  det3(1, 0, 0, 0, 1, 0, 0, 0, 1) == 1
+}
+
+// Proves that a 3x3 matrix with a zero row has a determinant of 0.
+// We construct a matrix with the middle row as zeros using the provided arguments.
+pure func zeroRowDet(a: int, b: int, c: int, d: int, e: int, f: int) -> bool ! {}
+ensures { result == true }
+{
+  det3(a, b, c, 0, 0, 0, d, e, f) == 0
+}
+
+export func main() -> () ! {IO} {
+  // Calculate determinant of a 2x2 matrix
+  println(show(det2(3, 8, 4, 6)));
+
+  // Calculate determinant of a 3x3 matrix
+  println(show(det3(6, 1, 1, 4, -2, 5, 2, 8, 7)));
+
+  // Calculate determinant of the identity matrix
+  println(show(det3(1, 0, 0, 0, 1, 0, 0, 0, 1)));
+
+  // Run the proof function for the identity matrix
+  println(show(identityDet()));
+
+  // Run the proof function for a matrix with a zero row
+  println(show(zeroRowDet(3, 5, 7, 2, 4, 6)));
+}

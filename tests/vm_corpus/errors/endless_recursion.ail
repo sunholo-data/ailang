@@ -1,0 +1,4 @@
+module tests/vm_corpus/errors/endless_recursion
+import std/io (println)
+func count(n: int) -> int = 1 + count(n + 1)
+export func main() -> () ! {IO} { println("start"); println(show(count(0))) }

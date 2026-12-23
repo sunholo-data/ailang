@@ -56,7 +56,7 @@ func arrayAccumulateImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value
 		}
 		v, err := ctx.FnCallerN(combine, []eval.Value{out[i], t.Elements[1]})
 		if err != nil {
-			return nil, callbackErr(err, "accumulate: combine failed at write %d", j)
+			return nil, CallbackErr(err, "accumulate: combine failed at write %d", j)
 		}
 		out[i] = v
 	}

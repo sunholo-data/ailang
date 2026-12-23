@@ -70,7 +70,7 @@ func (vm *VM) callEvalOnly(frame *Frame, proto *bytecode.FuncPrototype, inst byt
 	}
 	result, err := vm.Interop.CallEvalFunc(proto.Name, frameArgs(frame, inst.A(), int(inst.B())))
 	if err != nil {
-		return bytecode.Value{}, vm.errWrap(frame, inst.Op().String()+" via eval interop: ", err, inst)
+		return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 	}
 	return result, nil
 }

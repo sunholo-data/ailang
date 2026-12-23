@@ -1,0 +1,4 @@
+module tests/vm_corpus/errors/division_by_zero
+import std/io (println)
+func half(n: int, by: int) -> int = n / by
+export func main() -> () ! {IO} { println("start"); println(show(half(10, 0))) }

@@ -1,0 +1,22 @@
+module tests/vm_corpus/programs/fizzbuzz_3
+
+import std/io (println)
+
+export func fizzBuzz(n: int) -> () ! {IO} {
+  if n > 100
+  then ()
+  else {
+    if n % 15 == 0
+    then println("FizzBuzz")
+    else if n % 3 == 0
+    then println("Fizz")
+    else if n % 5 == 0
+    then println("Buzz")
+    else println(show(n));
+    fizzBuzz(n + 1)
+  }
+}
+
+export func main() -> () ! {IO} {
+  fizzBuzz(1)
+}

@@ -1,0 +1,7 @@
+module tests/vm_corpus/programs/print_missing_effect_1
+
+import std/io (print)
+
+export func main() -> () ! {IO} {
+  print("Hello!")
+}

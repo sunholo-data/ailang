@@ -22,20 +22,20 @@ import (
 
 func builtinStrLen(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__str_len: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_len: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_len: expected string, got %s", args[0].Tag)
+		return bytecode.Value{}, fmt.Errorf("_str_len: expected string, got %s", args[0].Tag)
 	}
 	return bytecode.NewInt(int64(utf8.RuneCountInString(args[0].AsString()))), nil
 }
 
 func builtinStrCompare(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__str_compare: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_compare: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString || args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_compare: expected strings")
+		return bytecode.Value{}, fmt.Errorf("_str_compare: expected strings")
 	}
 	a, b := args[0].AsString(), args[1].AsString()
 	result := int64(0)
@@ -49,20 +49,20 @@ func builtinStrCompare(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStrEq(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__str_eq: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_eq: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString || args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_eq: expected strings")
+		return bytecode.Value{}, fmt.Errorf("_str_eq: expected strings")
 	}
 	return bytecode.NewBool(args[0].AsString() == args[1].AsString()), nil
 }
 
 func builtinStrFind(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__str_find: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_find: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString || args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_find: expected strings")
+		return bytecode.Value{}, fmt.Errorf("_str_find: expected strings")
 	}
 	haystack, needle := args[0].AsString(), args[1].AsString()
 	byteIdx := strings.Index(haystack, needle)
@@ -80,13 +80,13 @@ func builtinStrFind(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStrSlice(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 3 {
-		return bytecode.Value{}, fmt.Errorf("__str_slice: expected 3 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_slice: expected 3 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_slice: arg 0 must be string")
+		return bytecode.Value{}, fmt.Errorf("_str_slice: arg 0 must be string")
 	}
 	if args[1].Tag != bytecode.TagInt || args[2].Tag != bytecode.TagInt {
-		return bytecode.Value{}, fmt.Errorf("__str_slice: args 1,2 must be int")
+		return bytecode.Value{}, fmt.Errorf("_str_slice: args 1,2 must be int")
 	}
 	str := args[0].AsString()
 	start, end := int(args[1].Int), int(args[2].Int)
@@ -129,30 +129,30 @@ func builtinStrSlice(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStrTrim(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__str_trim: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_trim: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_trim: expected string")
+		return bytecode.Value{}, fmt.Errorf("_str_trim: expected string")
 	}
 	return bytecode.NewString(strings.TrimSpace(args[0].AsString())), nil
 }
 
 func builtinStrUpper(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__str_upper: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_upper: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_upper: expected string")
+		return bytecode.Value{}, fmt.Errorf("_str_upper: expected string")
 	}
 	return bytecode.NewString(strings.ToUpper(args[0].AsString())), nil
 }
 
 func builtinStrLower(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__str_lower: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_lower: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_lower: expected string")
+		return bytecode.Value{}, fmt.Errorf("_str_lower: expected string")
 	}
 	return bytecode.NewString(strings.ToLower(args[0].AsString())), nil
 }
@@ -161,10 +161,10 @@ func builtinStrLower(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStrSplit(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__str_split: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_split: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString || args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_split: expected strings")
+		return bytecode.Value{}, fmt.Errorf("_str_split: expected strings")
 	}
 	parts := strings.Split(args[0].AsString(), args[1].AsString())
 	elems := make([]bytecode.Value, len(parts))
@@ -176,10 +176,10 @@ func builtinStrSplit(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStrChars(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__str_chars: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_chars: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_chars: expected string")
+		return bytecode.Value{}, fmt.Errorf("_str_chars: expected string")
 	}
 	runes := []rune(args[0].AsString())
 	elems := make([]bytecode.Value, len(runes))
@@ -191,20 +191,20 @@ func builtinStrChars(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStrJoin(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__str_join: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_join: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagList {
-		return bytecode.Value{}, fmt.Errorf("__str_join: arg 0 must be list")
+		return bytecode.Value{}, fmt.Errorf("_str_join: arg 0 must be list")
 	}
 	if args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_join: arg 1 must be string")
+		return bytecode.Value{}, fmt.Errorf("_str_join: arg 1 must be string")
 	}
 	elems := args[0].AsList()
 	sep := args[1].AsString()
 	parts := make([]string, len(elems))
 	for i, e := range elems {
 		if e.Tag != bytecode.TagString {
-			return bytecode.Value{}, fmt.Errorf("__str_join: element %d not a string", i)
+			return bytecode.Value{}, fmt.Errorf("_str_join: element %d not a string", i)
 		}
 		parts[i] = e.AsString()
 	}
@@ -213,10 +213,10 @@ func builtinStrJoin(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStrWords(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__str_words: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_words: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_words: expected string")
+		return bytecode.Value{}, fmt.Errorf("_str_words: expected string")
 	}
 	words := strings.Fields(args[0].AsString())
 	elems := make([]bytecode.Value, len(words))
@@ -228,19 +228,19 @@ func builtinStrWords(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStrSplitAny(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__str_splitAny: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_splitAny: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_splitAny: arg 0 must be string")
+		return bytecode.Value{}, fmt.Errorf("_str_splitAny: arg 0 must be string")
 	}
 	if args[1].Tag != bytecode.TagList {
-		return bytecode.Value{}, fmt.Errorf("__str_splitAny: arg 1 must be list")
+		return bytecode.Value{}, fmt.Errorf("_str_splitAny: arg 1 must be list")
 	}
 	delimList := args[1].AsList()
 	delimRunes := make(map[rune]bool)
 	for _, d := range delimList {
 		if d.Tag != bytecode.TagString {
-			return bytecode.Value{}, fmt.Errorf("__str_splitAny: delimiter must be string")
+			return bytecode.Value{}, fmt.Errorf("_str_splitAny: delimiter must be string")
 		}
 		for _, r := range d.AsString() {
 			delimRunes[r] = true
@@ -260,30 +260,30 @@ func builtinStrSplitAny(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStrStartsWith(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__str_startsWith: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_startsWith: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString || args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_startsWith: expected strings")
+		return bytecode.Value{}, fmt.Errorf("_str_startsWith: expected strings")
 	}
 	return bytecode.NewBool(strings.HasPrefix(args[0].AsString(), args[1].AsString())), nil
 }
 
 func builtinStrEndsWith(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__str_endsWith: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_endsWith: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString || args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_endsWith: expected strings")
+		return bytecode.Value{}, fmt.Errorf("_str_endsWith: expected strings")
 	}
 	return bytecode.NewBool(strings.HasSuffix(args[0].AsString(), args[1].AsString())), nil
 }
 
 func builtinStrStartsWithIC(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__str_startsWithIC: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_startsWithIC: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString || args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_startsWithIC: expected strings")
+		return bytecode.Value{}, fmt.Errorf("_str_startsWithIC: expected strings")
 	}
 	s, prefix := args[0].AsString(), args[1].AsString()
 	if len(prefix) > len(s) {
@@ -296,23 +296,23 @@ func builtinStrStartsWithIC(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStrReplace(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 3 {
-		return bytecode.Value{}, fmt.Errorf("__str_replace: expected 3 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_replace: expected 3 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString || args[1].Tag != bytecode.TagString || args[2].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_replace: expected strings")
+		return bytecode.Value{}, fmt.Errorf("_str_replace: expected strings")
 	}
 	return bytecode.NewString(strings.ReplaceAll(args[0].AsString(), args[1].AsString(), args[2].AsString())), nil
 }
 
 func builtinStrReplaceMany(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__str_replaceMany: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_replaceMany: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_replaceMany: arg 0 must be string")
+		return bytecode.Value{}, fmt.Errorf("_str_replaceMany: arg 0 must be string")
 	}
 	if args[1].Tag != bytecode.TagList {
-		return bytecode.Value{}, fmt.Errorf("__str_replaceMany: arg 1 must be list")
+		return bytecode.Value{}, fmt.Errorf("_str_replaceMany: arg 1 must be list")
 	}
 	s := args[0].AsString()
 	pairs := args[1].AsList()
@@ -322,14 +322,14 @@ func builtinStrReplaceMany(args []bytecode.Value) (bytecode.Value, error) {
 	oldNew := make([]string, 0, len(pairs)*2)
 	for i, p := range pairs {
 		if p.Tag != bytecode.TagTuple {
-			return bytecode.Value{}, fmt.Errorf("__str_replaceMany: element %d must be tuple", i)
+			return bytecode.Value{}, fmt.Errorf("_str_replaceMany: element %d must be tuple", i)
 		}
 		t := p.AsTuple()
 		if len(t) != 2 {
-			return bytecode.Value{}, fmt.Errorf("__str_replaceMany: element %d must be 2-tuple", i)
+			return bytecode.Value{}, fmt.Errorf("_str_replaceMany: element %d must be 2-tuple", i)
 		}
 		if t[0].Tag != bytecode.TagString || t[1].Tag != bytecode.TagString {
-			return bytecode.Value{}, fmt.Errorf("__str_replaceMany: element %d must contain strings", i)
+			return bytecode.Value{}, fmt.Errorf("_str_replaceMany: element %d must contain strings", i)
 		}
 		oldNew = append(oldNew, t[0].AsString(), t[1].AsString())
 	}
@@ -341,44 +341,44 @@ func builtinStrReplaceMany(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStrCharAt(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__str_charAt: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_charAt: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_charAt: arg 0 must be string")
+		return bytecode.Value{}, fmt.Errorf("_str_charAt: arg 0 must be string")
 	}
 	if args[1].Tag != bytecode.TagInt {
-		return bytecode.Value{}, fmt.Errorf("__str_charAt: arg 1 must be int")
+		return bytecode.Value{}, fmt.Errorf("_str_charAt: arg 1 must be int")
 	}
 	str := args[0].AsString()
 	idx := int(args[1].Int)
 	r, ok := runeAt(str, idx)
 	if !ok {
-		return bytecode.Value{}, fmt.Errorf("__str_charAt: index %d out of bounds for string of length %d", idx, utf8.RuneCountInString(str))
+		return bytecode.Value{}, fmt.Errorf("_str_charAt: index %d out of bounds for string of length %d", idx, utf8.RuneCountInString(str))
 	}
 	return bytecode.NewString(string(r)), nil
 }
 
 func builtinStrCharCode(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__str_charCode: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_charCode: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_charCode: expected string")
+		return bytecode.Value{}, fmt.Errorf("_str_charCode: expected string")
 	}
 	str := args[0].AsString()
 	r, size := utf8.DecodeRuneInString(str)
 	if size == 0 || size != len(str) {
-		return bytecode.Value{}, fmt.Errorf("__str_charCode: expected single-character string, got %d characters", utf8.RuneCountInString(str))
+		return bytecode.Value{}, fmt.Errorf("_str_charCode: expected single-character string, got %d characters", utf8.RuneCountInString(str))
 	}
 	return bytecode.NewInt(int64(r)), nil
 }
 
 func builtinStrFromCharCode(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__str_fromCharCode: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_fromCharCode: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagInt {
-		return bytecode.Value{}, fmt.Errorf("__str_fromCharCode: expected int")
+		return bytecode.Value{}, fmt.Errorf("_str_fromCharCode: expected int")
 	}
 	n := args[0].Int
 	if n < 0 || n > utf8.MaxRune || !utf8.ValidRune(rune(n)) {
@@ -391,10 +391,10 @@ func builtinStrFromCharCode(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStrDecodeQP(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__str_decodeQP: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_str_decodeQP: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__str_decodeQP: expected string")
+		return bytecode.Value{}, fmt.Errorf("_str_decodeQP: expected string")
 	}
 	s := args[0].AsString()
 	var buf strings.Builder
@@ -442,10 +442,10 @@ func builtinStrDecodeQP(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinEscapeXml(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__escapeXml: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_escapeXml: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__escapeXml: expected string")
+		return bytecode.Value{}, fmt.Errorf("_escapeXml: expected string")
 	}
 	return bytecode.NewString(html.EscapeString(args[0].AsString())), nil
 }
@@ -454,20 +454,20 @@ func builtinEscapeXml(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStringIntToStr(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__string_intToStr: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_string_intToStr: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagInt {
-		return bytecode.Value{}, fmt.Errorf("__string_intToStr: expected int")
+		return bytecode.Value{}, fmt.Errorf("_string_intToStr: expected int")
 	}
 	return bytecode.NewString(strconv.FormatInt(args[0].Int, 10)), nil
 }
 
 func builtinStringFloatToStr(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__string_floatToStr: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_string_floatToStr: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagFloat {
-		return bytecode.Value{}, fmt.Errorf("__string_floatToStr: expected float")
+		return bytecode.Value{}, fmt.Errorf("_string_floatToStr: expected float")
 	}
 	return bytecode.NewString(strconv.FormatFloat(args[0].Flt, 'g', -1, 64)), nil
 }
@@ -484,10 +484,10 @@ const (
 
 func builtinStringToInt(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__stringToInt: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_stringToInt: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__stringToInt: expected string")
+		return bytecode.Value{}, fmt.Errorf("_stringToInt: expected string")
 	}
 	n, err := strconv.ParseInt(args[0].AsString(), 10, 64)
 	if err != nil {
@@ -498,10 +498,10 @@ func builtinStringToInt(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinStringToFloat(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__stringToFloat: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_stringToFloat: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("__stringToFloat: expected string")
+		return bytecode.Value{}, fmt.Errorf("_stringToFloat: expected string")
 	}
 	s := args[0].AsString()
 	// Reject underscores — Go's ParseFloat accepts them silently

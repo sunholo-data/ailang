@@ -1,0 +1,25 @@
+module tests/vm_corpus/programs/adt_option_1
+
+import std/io (println)
+
+type Option[a] = Some(a) | None
+
+export func safeDivide(a: float, b: float) -> Option[float] {
+  if b == 0.0
+  then None
+  else Some(a / b)
+}
+
+export func printResult(result: Option[float]) -> () ! {IO} {
+  match result {
+    Some(v) => println(concat_String("Result: ", show(v))),
+    None => println("Error: Division by zero")
+  }
+}
+
+export func main() -> () ! {IO} {
+  let r1 = safeDivide(10.0, 2.0);
+  printResult(r1);
+  let r2 = safeDivide(10.0, 0.0);
+  printResult(r2)
+}

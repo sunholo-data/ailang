@@ -84,7 +84,7 @@ func strFoldCharsImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, e
 		charVal := &eval.StringValue{Value: string(r)}
 		acc, err = ctx.FnCallerN(fn, []eval.Value{acc, charVal})
 		if err != nil {
-			return nil, callbackErr(err, "_str_foldChars: callback error at byte offset %d", i)
+			return nil, CallbackErr(err, "_str_foldChars: callback error at byte offset %d", i)
 		}
 	}
 	return acc, nil

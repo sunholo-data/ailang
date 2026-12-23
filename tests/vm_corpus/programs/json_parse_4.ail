@@ -1,0 +1,44 @@
+module tests/vm_corpus/programs/json_parse_4
+
+import std/json (Json, decode, asArray, getString, getInt)
+import std/option (Some, None)
+import std/result (Ok, Err)
+
+pure func isExpensive(product: Json) -> bool =
+  match getInt(product, "price") {
+    Some(price) => price > 100,
+    None => false
+  }
+
+pure func filterExpensive(items: [Json]) -> [Json] =
+  match items {
+    [] => [],
+    item :: rest =>
+      if isExpensive(item) then item :: filterExpensive(rest) else filterExpensive(rest)
+  }
+
+func printNames(items: [Json]) -> () ! {IO} =
+  match items {
+    [] => (),
+    item :: rest => {
+      match getString(item, "item") {
+        Some(name) => println(name),
+        None => ()
+      };
+      printNames(rest)
+    }
+  }
+
+export func main() -> () ! {IO} {
+  let jsonText = "[{\"item\":\"Laptop\",\"price\":999},{\"item\":\"Mouse\",\"price\":25},{\"item\":\"Monitor\",\"price\":350},{\"item\":\"Cable\",\"price\":12}]";
+  match decode(jsonText) {
+    Ok(parsed) => match asArray(parsed) {
+      Some(items) => {
+        let expensiveItems = filterExpensive(items);
+        printNames(expensiveItems)
+      },
+      None => println("Not an array")
+    },
+    Err(msg) => println("Parse error: ${msg}")
+  }
+}

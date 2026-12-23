@@ -1,0 +1,31 @@
+module tests/vm_corpus/programs/mini_interpreter_3
+
+type Expr = Num(int) | Var(string) | Add(Expr, Expr) | Mul(Expr, Expr) | Let(string, Expr, Expr)
+type Binding = Binding(string, int)
+
+pure func lookup(name: string, env: [Binding]) -> int =
+  match env {
+    [] => 0,
+    Binding(n, v) :: rest => if name == n then v else lookup(name, rest)
+  }
+
+pure func eval(expr: Expr, env: [Binding]) -> int =
+  match expr {
+    Num(n) => n,
+    Var(name) => lookup(name, env),
+    Add(left, right) => eval(left, env) + eval(right, env),
+    Mul(left, right) => eval(left, env) * eval(right, env),
+    Let(name, e1, e2) => {
+      let value = eval(e1, env);
+      eval(e2, Binding(name, value) :: env)
+    }
+  }
+
+export func main() -> () ! {IO} {
+  let program =
+    Let("x", Num(5),
+      Let("y", Add(Var("x"), Num(3)),
+        Mul(Var("x"), Var("y"))));
+  let result = eval(program, []);
+  println(show(result))
+}

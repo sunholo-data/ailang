@@ -1,0 +1,48 @@
+module tests/vm_corpus/programs/contract_rle_roundtrip_1
+import std/string (chars, stringToInt, repeat)
+
+func encodeGroups(cs: [string]) -> string =
+  match cs {
+    [] => "",
+    c :: rest => encodeHelper(c, 1, rest)
+  }
+
+func encodeHelper(current: string, count: int, rest: [string]) -> string =
+  match rest {
+    [] => "${show(count)}${current}",
+    c :: remaining =>
+      if c == current
+        then encodeHelper(current, count + 1, remaining)
+        else "${show(count)}${current}${encodeHelper(c, 1, remaining)}"
+  }
+
+pure func encode(s: string) -> string = encodeGroups(chars(s))
+
+func decodeHelper(cs: [string], countStr: string, result: string) -> string =
+  match cs {
+    [] => result,
+    c :: rest =>
+      match stringToInt(c) {
+        Some(_) => decodeHelper(rest, "${countStr}${c}", result),
+        None =>
+          match stringToInt(countStr) {
+            Some(n) => decodeHelper(rest, "", "${result}${repeat(c, n)}"),
+            None => decodeHelper(rest, "", result)
+          }
+      }
+  }
+
+pure func decode(s: string) -> string = decodeHelper(chars(s), "", "")
+
+pure func roundtrip(s: string) -> bool = decode(encode(s)) == s
+
+pure func singleCharEncode(c: string) -> bool = encode(c) == "1${c}"
+
+export func main() -> () ! {IO} {
+  println(encode("aaabbc"));
+  println(encode("xyz"));
+  println(decode("3a2b1c"));
+  println(decode("1x1y1z"));
+  println(show(roundtrip("hello")));
+  println(show(singleCharEncode("q")))
+}

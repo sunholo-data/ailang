@@ -1,0 +1,12 @@
+module tests/vm_corpus/programs/gcd_lcm_1
+
+func gcd(a: int, b: int) -> int =
+  if b == 0 then a else gcd(b, a % b)
+
+func lcm(a: int, b: int) -> int =
+  (a * b) / gcd(a, b)
+
+export func main() -> () ! {IO} {
+  println(show(gcd(48, 18)));
+  println(show(lcm(48, 18)))
+}

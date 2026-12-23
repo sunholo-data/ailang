@@ -1,0 +1,29 @@
+module tests/vm_corpus/programs/list_comprehension_1
+
+pure func filterInts(pred: int -> bool, xs: [int]) -> [int] =
+  match xs {
+    [] => [],
+    x :: rest => if pred(x) then x :: filterInts(pred, rest) else filterInts(pred, rest)
+  }
+
+pure func mapInts(f: int -> int, xs: [int]) -> [int] =
+  match xs {
+    [] => [],
+    x :: rest => f(x) :: mapInts(f, rest)
+  }
+
+pure func sumInts(xs: [int]) -> int =
+  match xs {
+    [] => 0,
+    x :: rest => x + sumInts(rest)
+  }
+
+export func main() -> () ! {IO} {
+  let nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  let isEven = \n. n % 2 == 0;
+  let square = \n. n * n;
+  let evens = filterInts(isEven, nums);
+  let squaredEvens = mapInts(square, evens);
+  let result = sumInts(squaredEvens);
+  println("Sum of squares of evens: ${result}")
+}

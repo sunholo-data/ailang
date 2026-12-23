@@ -1,0 +1,19 @@
+module tests/vm_corpus/programs/binary_tree_sum_4
+
+type Tree = Empty | Leaf(int) | Branch(Tree, int, Tree)
+
+func treeSum(t: Tree) -> int =
+  match t {
+    Empty => 0,
+    Leaf(v) => v,
+    Branch(left, val, right) => treeSum(left) + val + treeSum(right)
+  }
+
+export func main() -> () ! {IO} {
+  let tree = Branch(
+    Branch(Leaf(1), 3, Leaf(4)),
+    5,
+    Branch(Empty, 8, Leaf(10))
+  );
+  println(show(treeSum(tree)))
+}

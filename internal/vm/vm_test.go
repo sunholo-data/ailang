@@ -1,7 +1,6 @@
 package vm
 
 import (
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -367,7 +366,7 @@ func TestVM_TailCall_Bounded(t *testing.T) {
 }
 
 func TestVM_StackOverflow(t *testing.T) {
-	// Recursive (non-tail) infinite call must hit ErrStackOverflow.
+	// Recursive (non-tail) infinite call must hit the recursion limit.
 	img := bytecode.NewImage()
 	rec := &bytecode.FuncPrototype{Name: "rec", NumRegs: 2, NumParams: 0}
 	recIdx := img.AddPrototype(rec)
@@ -384,8 +383,8 @@ func TestVM_StackOverflow(t *testing.T) {
 	vm := NewVM(img)
 	vm.MaxStack = 50
 	_, err := vm.Run(rec, nil)
-	if !errors.Is(err, ErrStackOverflow) {
-		t.Errorf("expected ErrStackOverflow, got %v", err)
+	if !isRecursionLimit(err) {
+		t.Errorf("expected RT_REC_003, got %v", err)
 	}
 }
 

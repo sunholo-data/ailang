@@ -1,0 +1,4 @@
+module tests/vm_corpus/errors/missing_file
+import std/io (println)
+import std/fs (readFile)
+export func main() -> () ! {IO, FS} { println("start"); println(readFile("tests/vm_corpus/no_such_file")) }

@@ -1,0 +1,71 @@
+module tests/vm_corpus/programs/contract_sorted_merge_2
+
+export type SSet = SNil | SCons(int, SSet)
+
+export func sLength(s: SSet) -> int =
+  match s {
+    SNil => 0,
+    SCons(_, rest) => 1 + sLength(rest)
+  }
+
+export func isSorted(s: SSet) -> bool =
+  match s {
+    SNil => true,
+    SCons(x, rest) => match rest {
+      SNil => true,
+      SCons(y, _) => x < y && isSorted(rest)
+    }
+  }
+
+export func sMerge(a: SSet, b: SSet) -> SSet =
+  match a {
+    SNil => b,
+    SCons(x, xs) => match b {
+      SNil => a,
+      SCons(y, ys) =>
+        if x < y then SCons(x, sMerge(xs, b))
+        else if x > y then SCons(y, sMerge(a, ys))
+        else SCons(x, sMerge(xs, ys))
+    }
+  }
+
+export func sIntersect(a: SSet, b: SSet) -> SSet =
+  match a {
+    SNil => SNil,
+    SCons(x, xs) => match b {
+      SNil => SNil,
+      SCons(y, ys) =>
+        if x < y then sIntersect(xs, b)
+        else if x > y then sIntersect(a, ys)
+        else SCons(x, sIntersect(xs, ys))
+    }
+  }
+
+pure func toStrTail(s: SSet) -> string =
+  match s {
+    SNil => "}",
+    SCons(x, rest) => ", ${show(x)}${toStrTail(rest)}"
+  }
+
+export func toStr(s: SSet) -> string =
+  match s {
+    SNil => "{}",
+    SCons(x, rest) => "{${show(x)}${toStrTail(rest)}"
+  }
+
+export func mergePreservesSorted(a: SSet, b: SSet) -> bool =
+  true
+
+export func inclusionExclusion(a: SSet, b: SSet) -> bool =
+  sLength(sMerge(a, b)) + sLength(sIntersect(a, b)) == sLength(a) + sLength(b)
+
+export func main() -> () ! {IO} {
+  let a = SCons(1, SCons(3, SCons(5, SNil)));
+  let b = SCons(2, SCons(3, SCons(4, SNil)));
+  println(toStr(sMerge(a, b)));
+  println(toStr(sIntersect(a, b)));
+  println(show(sLength(sMerge(a, b))));
+  println(show(isSorted(sMerge(a, b))));
+  println(show(mergePreservesSorted(a, b)));
+  println(show(inclusionExclusion(a, b)))
+}

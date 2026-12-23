@@ -491,10 +491,10 @@ func builtinIntToFloat(args []bytecode.Value) (bytecode.Value, error) {
 // also handles tuples and strings.
 func builtinListLength(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__list_length: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_list_length: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagList {
-		return bytecode.Value{}, fmt.Errorf("__list_length: arg must be list, got %s", args[0].Tag)
+		return bytecode.Value{}, fmt.Errorf("_list_length: arg must be list, got %s", args[0].Tag)
 	}
 	return bytecode.NewInt(int64(args[0].View().Len())), nil
 }

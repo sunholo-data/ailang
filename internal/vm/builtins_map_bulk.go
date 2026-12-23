@@ -2,6 +2,7 @@ package vm
 
 import (
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/builtins"
 	"github.com/sunholo-data/ailang/internal/bytecode"
 )
 
@@ -85,7 +86,7 @@ func hofBuiltinMapFromListWith(caller ClosureCaller, args []bytecode.Value) (byt
 		}
 		entry.Value, err = caller.CallClosure(args[0], argv.of2(entry.Value, pair[1]))
 		if err != nil {
-			return bytecode.Value{}, fmt.Errorf("map_from_list_with: combine failed at element %d: %w", i, err)
+			return bytecode.Value{}, builtins.CallbackErr(err, "map_from_list_with: combine failed at element %d", i)
 		}
 		entries[k] = entry
 	}

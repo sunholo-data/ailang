@@ -1,0 +1,73 @@
+module tests/vm_corpus/programs/contract_sorted_merge_3
+
+type SortedSet = SNil | SCons(int, SortedSet)
+
+pure func sLength(s: SortedSet) -> int =
+  match s {
+    SNil => 0,
+    SCons(_, rest) => 1 + sLength(rest)
+  }
+
+pure func isSorted(s: SortedSet) -> bool =
+  match s {
+    SNil => true,
+    SCons(_, SNil) => true,
+    SCons(x, SCons(y, rest)) => x < y && isSorted(SCons(y, rest))
+  }
+
+pure func sMerge(a: SortedSet, b: SortedSet) -> SortedSet =
+  match a {
+    SNil => b,
+    SCons(x, restA) => match b {
+      SNil => a,
+      SCons(y, restB) =>
+        if x < y then SCons(x, sMerge(restA, b))
+        else if x > y then SCons(y, sMerge(a, restB))
+        else SCons(x, sMerge(restA, restB))
+    }
+  }
+
+pure func sIntersect(a: SortedSet, b: SortedSet) -> SortedSet =
+  match a {
+    SNil => SNil,
+    SCons(x, restA) => match b {
+      SNil => SNil,
+      SCons(y, restB) =>
+        if x < y then sIntersect(restA, b)
+        else if x > y then sIntersect(a, restB)
+        else SCons(x, sIntersect(restA, restB))
+    }
+  }
+
+pure func toStr(s: SortedSet) -> string =
+  match s {
+    SNil => "[]",
+    SCons(x, rest) => toStrHelper(s)
+  }
+
+pure func toStrHelper(s: SortedSet) -> string =
+  match s {
+    SNil => "]",
+    SCons(x, SNil) => "${show(x)}]",
+    SCons(x, rest) => "${show(x)}, ${toStrHelper(rest)}"
+  }
+
+pure func toStrFull(s: SortedSet) -> string =
+  "[${toStrHelper(s)}"
+
+pure func mergePreservesSorted(a: SortedSet, b: SortedSet) -> bool =
+  isSorted(sMerge(a, b))
+
+pure func inclusionExclusion(a: SortedSet, b: SortedSet) -> bool =
+  sLength(sMerge(a, b)) + sLength(sIntersect(a, b)) == sLength(a) + sLength(b)
+
+export func main() -> () ! {IO} {
+  let a = SCons(1, SCons(3, SCons(5, SNil)));
+  let b = SCons(2, SCons(3, SCons(4, SNil)));
+  println(toStrFull(sMerge(a, b)));
+  println(toStrFull(sIntersect(a, b)));
+  println(show(sLength(sMerge(a, b))));
+  println(show(isSorted(sMerge(a, b))));
+  println(show(mergePreservesSorted(a, b)));
+  println(show(inclusionExclusion(a, b)))
+}

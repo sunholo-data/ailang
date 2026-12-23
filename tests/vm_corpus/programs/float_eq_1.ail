@@ -1,0 +1,6 @@
+module tests/vm_corpus/programs/float_eq_1
+
+export func main() -> () ! {IO} {
+  let result = 0.0 == 0.0;
+  println(show(result))
+}

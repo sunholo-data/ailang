@@ -13,28 +13,28 @@ import (
 
 func builtinListNth(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__list_nth: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_list_nth: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagList {
-		return bytecode.Value{}, fmt.Errorf("__list_nth: arg 0 must be list")
+		return bytecode.Value{}, fmt.Errorf("_list_nth: arg 0 must be list")
 	}
 	if args[1].Tag != bytecode.TagInt {
-		return bytecode.Value{}, fmt.Errorf("__list_nth: arg 1 must be int")
+		return bytecode.Value{}, fmt.Errorf("_list_nth: arg 1 must be int")
 	}
 	elems := args[0].AsList()
 	i := int(args[1].Int)
 	if i < 0 || i >= len(elems) {
-		return bytecode.Value{}, fmt.Errorf("__list_nth: index %d out of range [0,%d)", i, len(elems))
+		return bytecode.Value{}, fmt.Errorf("_list_nth: index %d out of range [0,%d)", i, len(elems))
 	}
 	return elems[i], nil
 }
 
 func builtinListMember(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__list_member: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_list_member: expected 2 args, got %d", len(args))
 	}
 	if args[1].Tag != bytecode.TagList {
-		return bytecode.Value{}, fmt.Errorf("__list_member: arg 1 must be list")
+		return bytecode.Value{}, fmt.Errorf("_list_member: arg 1 must be list")
 	}
 	elem := args[0]
 	for _, v := range args[1].AsList() {
@@ -51,10 +51,10 @@ func builtinListMember(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinListDedup(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 1 {
-		return bytecode.Value{}, fmt.Errorf("__list_dedup: expected 1 arg, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_list_dedup: expected 1 arg, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagList {
-		return bytecode.Value{}, fmt.Errorf("__list_dedup: expected list")
+		return bytecode.Value{}, fmt.Errorf("_list_dedup: expected list")
 	}
 	elems := args[0].AsList()
 	result := make([]bytecode.Value, 0, len(elems))
@@ -79,10 +79,10 @@ func builtinListDedup(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinListDifference(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__list_difference: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_list_difference: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagList || args[1].Tag != bytecode.TagList {
-		return bytecode.Value{}, fmt.Errorf("__list_difference: expected lists")
+		return bytecode.Value{}, fmt.Errorf("_list_difference: expected lists")
 	}
 	xs := args[0].AsList()
 	ys := args[1].AsList()
@@ -108,10 +108,10 @@ func builtinListDifference(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinListIntersect(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__list_intersect: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_list_intersect: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagList || args[1].Tag != bytecode.TagList {
-		return bytecode.Value{}, fmt.Errorf("__list_intersect: expected lists")
+		return bytecode.Value{}, fmt.Errorf("_list_intersect: expected lists")
 	}
 	xs := args[0].AsList()
 	ys := args[1].AsList()
@@ -133,10 +133,10 @@ func builtinListIntersect(args []bytecode.Value) (bytecode.Value, error) {
 
 func builtinListUnion(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
-		return bytecode.Value{}, fmt.Errorf("__list_union: expected 2 args, got %d", len(args))
+		return bytecode.Value{}, fmt.Errorf("_list_union: expected 2 args, got %d", len(args))
 	}
 	if args[0].Tag != bytecode.TagList || args[1].Tag != bytecode.TagList {
-		return bytecode.Value{}, fmt.Errorf("__list_union: expected lists")
+		return bytecode.Value{}, fmt.Errorf("_list_union: expected lists")
 	}
 	xs := args[0].AsList()
 	ys := args[1].AsList()

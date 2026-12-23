@@ -1,0 +1,36 @@
+module tests/vm_corpus/programs/json_transform_1
+
+import std/io (println)
+import std/json (decode, asArray, getString, getInt, getNumber, Json)
+import std/option (Some, None)
+import std/result (Ok, Err)
+import std/math (intToFloat)
+
+export func main() -> () ! {IO} {
+  let raw = "[{\"id\":1,\"item\":\"apple\",\"qty\":5,\"price\":1.50},{\"id\":2,\"item\":\"banana\",\"qty\":3,\"price\":0.75},{\"id\":3,\"item\":\"orange\",\"qty\":8,\"price\":2.00}]";
+  match decode(raw) {
+    Ok(json) => match asArray(json) {
+      Some(orders) => processOrders(orders),
+      None => println("Error: Input is not a JSON array")
+    },
+    Err(e) => println("JSON Parse Error: ${e}")
+  }
+}
+
+func processOrders(orders: [Json]) -> () ! {IO} =
+  match orders {
+    [] => (),
+    o :: rest => {
+      let item = match getString(o, "item") { Some(s) => s, None => "unknown" };
+      let qty = match getInt(o, "qty") { Some(q) => q, None => 0 };
+      let price = match getNumber(o, "price") { Some(p) => p, None => 0.0 };
+      let total = intToFloat(qty) * price;
+      
+      if total > 5.0 then {
+        println("${item}: ${show(total)}");
+        processOrders(rest)
+      } else {
+        processOrders(rest)
+      }
+    }
+  }

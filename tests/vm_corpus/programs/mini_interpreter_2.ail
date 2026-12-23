@@ -1,0 +1,35 @@
+module tests/vm_corpus/programs/mini_interpreter_2
+
+type Expr = 
+    Num(int) 
+  | Var(string) 
+  | Add(Expr, Expr) 
+  | Mul(Expr, Expr) 
+  | Let(string, Expr, Expr)
+
+type EnvEntry = {name: string, value: int}
+
+func lookup(name: string, env: [EnvEntry]) -> int =
+  match env {
+    [] => 0,
+    entry :: rest => if entry.name == name then entry.value else lookup(name, rest)
+  }
+
+func eval(expr: Expr, env: [EnvEntry]) -> int =
+  match expr {
+    Num(n) => n,
+    Var(name) => lookup(name, env),
+    Add(e1, e2) => eval(e1, env) + eval(e2, env),
+    Mul(e1, e2) => eval(e1, env) * eval(e2, env),
+    Let(name, e1, e2) => {
+      let val = eval(e1, env);
+      let newEnv = {name: name, value: val} :: env;
+      eval(e2, newEnv)
+    }
+  }
+
+export func main() -> () ! {IO} {
+  let ast = Let("x", Num(5), Let("y", Add(Var("x"), Num(3)), Mul(Var("x"), Var("y"))));
+  let result = eval(ast, []);
+  println(show(result))
+}

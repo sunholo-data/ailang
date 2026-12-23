@@ -1,0 +1,16 @@
+module tests/vm_corpus/programs/gcd_lcm_3
+// DO NOT CHANGE THE MODULE DECLARATION ABOVE!
+// TODO: Add your solution code below
+
+pure func gcd(a: int, b: int) -> int =
+  if b == 0 then a else gcd(b, a % b)
+
+pure func lcm(a: int, b: int) -> int =
+  (a * b) / gcd(a, b)
+
+export func main() -> () ! {IO} {
+  let g = gcd(48, 18);
+  let l = lcm(48, 18);
+  println(show(g));
+  println(show(l))
+}

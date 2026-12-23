@@ -277,6 +277,7 @@ type BinOp struct {
 	Op    BinOpKind
 	Left  Expr
 	Right Expr
+	Pos   string // "file:line:col", set for / and % only (RT001 reports it)
 }
 
 func (BinOp) expr() {}

@@ -1,0 +1,15 @@
+module tests/vm_corpus/programs/inline_tests_1
+
+import std/io (println)
+
+pure func square(n: int) -> int tests [(0, 0), (5, 25), (-3, 9)] {
+  n * n
+}
+
+pure func isEven(n: int) -> bool tests [(0, true), (1, false), (4, true)] {
+  n % 2 == 0
+}
+
+export func main() -> () ! {IO} {
+  println(show(square(7)))
+}

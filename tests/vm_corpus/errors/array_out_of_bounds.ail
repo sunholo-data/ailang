@@ -1,0 +1,4 @@
+module tests/vm_corpus/errors/array_out_of_bounds
+import std/io (println)
+import std/array as A
+export func main() -> () ! {IO} { let a = #[1, 2, 3]; println(show(A.get(a, 2))); println(show(A.get(a, 3))) }

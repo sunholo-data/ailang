@@ -1,0 +1,70 @@
+module tests/vm_corpus/programs/contract_rle_roundtrip_2
+
+import std/io (println)
+import std/string (chars, stringToInt, length)
+import std/list (length as listLength)
+
+export func encodeHelper(cs: [string], current: string, count: int) -> string {
+  match cs {
+    [] => if count == 0 then "" else "${show(count)}${current}",
+    c :: rest =>
+      if count == 0 then encodeHelper(rest, c, 1)
+      else if c == current then encodeHelper(rest, current, count + 1)
+      else "${show(count)}${current}${encodeHelper(rest, c, 1)}"
+  }
+}
+
+export func encode(s: string) -> string {
+  encodeHelper(chars(s), "", 0)
+}
+
+export func parseCount(cs: [string], acc: int) -> {count: int, rest: [string]} {
+  match cs {
+    [] => {count: acc, rest: []},
+    c :: rest => {
+      let isDigit = c == "0" || c == "1" || c == "2" || c == "3" || c == "4" || c == "5" || c == "6" || c == "7" || c == "8" || c == "9";
+      if isDigit then {
+        let d = match stringToInt(c) { Some(n) => n, None => 0 };
+        parseCount(rest, acc * 10 + d)
+      } else {count: acc, rest: cs}
+    }
+  }
+}
+
+export func repeatChar(c: string, n: int) -> string {
+  if n <= 0 then "" else "${c}${repeatChar(c, n - 1)}"
+}
+
+export func decodeHelper(cs: [string]) -> string {
+  match cs {
+    [] => "",
+    _ :: _ => {
+      let parsed = parseCount(cs, 0);
+      match parsed.rest {
+        [] => "",
+        ch :: rest2 => "${repeatChar(ch, parsed.count)}${decodeHelper(rest2)}"
+      }
+    }
+  }
+}
+
+export func decode(s: string) -> string {
+  decodeHelper(chars(s))
+}
+
+export func roundtrip(s: string) -> bool {
+  decode(encode(s)) == s
+}
+
+export func singleCharEncode(s: string) -> string {
+  encode(s)
+}
+
+export func main() -> () ! {IO} {
+  println(encode("aaabbc"));
+  println(encode("xyz"));
+  println(decode("3a2b1c"));
+  println(decode("1x1y1z"));
+  println(show(roundtrip("hello")));
+  println(singleCharEncode("q"))
+}

@@ -1,0 +1,62 @@
+module tests/vm_corpus/programs/red_black_tree_3
+
+import std/io (println)
+
+type Color = Red | Black
+
+type RBTree =
+  | Empty
+  | Node(Color, RBTree, int, RBTree)
+
+export func balance(c: Color, l: RBTree, v: int, r: RBTree) -> RBTree =
+  match (c, l, v, r) {
+    (Black, Node(Red, Node(Red, a, x, b), y, c1), z, d) =>
+      Node(Red, Node(Black, a, x, b), y, Node(Black, c1, z, d)),
+    (Black, Node(Red, a, x, Node(Red, b, y, c1)), z, d) =>
+      Node(Red, Node(Black, a, x, b), y, Node(Black, c1, z, d)),
+    (Black, a1, x1, Node(Red, Node(Red, b, y, c1), z, d)) =>
+      Node(Red, Node(Black, a1, x1, b), y, Node(Black, c1, z, d)),
+    (Black, a1, x1, Node(Red, b, y, Node(Red, c1, z, d))) =>
+      Node(Red, Node(Black, a1, x1, b), y, Node(Black, c1, z, d)),
+    _ =>
+      Node(c, l, v, r)
+  }
+
+export func ins(x: int, t: RBTree) -> RBTree =
+  match t {
+    Empty => Node(Red, Empty, x, Empty),
+    Node(c, l, v, r) =>
+      if x < v
+      then balance(c, ins(x, l), v, r)
+      else if x > v
+      then balance(c, l, v, ins(x, r))
+      else Node(c, l, v, r)
+  }
+
+export func insert(x: int, t: RBTree) -> RBTree =
+  match ins(x, t) {
+    Empty => Empty,
+    Node(_, l, v, r) => Node(Black, l, v, r)
+  }
+
+export func inorder(t: RBTree) -> [int] =
+  match t {
+    Empty => [],
+    Node(_, l, v, r) => {
+      let leftVals = inorder(l);
+      let rightVals = inorder(r);
+      leftVals ++ [v] ++ rightVals
+    }
+  }
+
+export func insertAll(xs: [int], t: RBTree) -> RBTree =
+  match xs {
+    [] => t,
+    x :: rest => insertAll(rest, insert(x, t))
+  }
+
+export func main() -> () ! {IO} {
+  let values = [7, 3, 18, 10, 22, 8, 11, 26];
+  let tree = insertAll(values, Empty);
+  println(show(inorder(tree)))
+}

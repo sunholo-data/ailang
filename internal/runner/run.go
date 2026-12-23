@@ -74,6 +74,7 @@ type Options struct {
 	Caps              string
 	MaxRecursionDepth int
 	BytecodeMode      bool
+	Evaluator         bool // --evaluator: never use the VM
 	StrictBytecode    bool
 
 	// Effects
@@ -342,7 +343,17 @@ func Run(ctx context.Context, opts Options) (status int) {
 		fmt.Fprintf(os.Stderr, "%s: %s\n", red("Error"), noExportsEntryError(&result, entry))
 		return 1
 	} else {
-		// Non-module mode - print result if evaluated by pipeline (ModeEval)
+		// Non-module mode - print result if evaluated by pipeline (ModeEval).
+		// Only the evaluator runs such a script, so a request for the VM by
+		// name is refused or answered with the usual fallback line.
+		const why = "a file without a module line runs on the evaluator"
+		if opts.StrictBytecode {
+			fmt.Fprintf(os.Stderr, "%s: --strict-bytecode: %s; add a module line and an exported main\n", red("Error"), why)
+			return 1
+		}
+		if opts.BytecodeMode {
+			fmt.Fprint(os.Stderr, fallbackWarning(why))
+		}
 		PrintNonModuleResult(result.Value, opts.Print, opts.NoPrint)
 	}
 
@@ -701,6 +712,7 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 
 	// Execute module entrypoint
 	moduleStartTime := time.Now()
+	choice := SelectEngine(opts, defaultToVM)
 	execParams := ModuleExecParams{
 		Filename:          opts.Filename,
 		Iface:             result.Interface,
@@ -710,7 +722,9 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 		Print:             opts.Print,
 		NoPrint:           opts.NoPrint,
 		MaxRecursionDepth: opts.MaxRecursionDepth,
-		BytecodeMode:      opts.BytecodeMode,
+		BytecodeMode:      choice.Engine == EngineVM,
+		EngineReason:      choice.Reason,
+		EngineAuto:        choice.Auto,
 		StrictBytecode:    opts.StrictBytecode,
 		Quiet:             quiet,
 		PipelineResult:    &result,

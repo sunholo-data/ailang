@@ -1,0 +1,49 @@
+module tests/vm_corpus/programs/type_unify_3
+
+import std/io (println)
+
+type Type =
+  | TVar(string)
+  | TInt
+  | TBool
+  | TFunc(Type, Type)
+
+func applyVar(subst: [{var: string, t: Type}], a: string) -> Type {
+  match subst {
+    [] => TVar(a),
+    x :: rest => if _str_eq(x.var, a) then x.t else applyVar(rest, a)
+  }
+}
+
+export func apply(subst: [{var: string, t: Type}], ty: Type) -> Type {
+  match ty {
+    TVar(a) => applyVar(subst, a),
+    TInt => TInt,
+    TBool => TBool,
+    TFunc(t1, t2) => TFunc(apply(subst, t1), apply(subst, t2))
+  }
+}
+
+func concat[a](xs: [a], ys: [a]) -> [a] {
+  match xs {
+    [] => ys,
+    x :: rest => x :: concat(rest, ys)
+  }
+}
+
+export func unify(t1: Type, t2: Type) -> [{var: string, t: Type}] {
+  match (t1, t2) {
+    (TInt, TInt) => [],
+    (TBool, TBool) => [],
+    (TVar(a), ty) => [ {var: a, t: ty} ],
+    (ty, TVar(a)) => [ {var: a, t: ty} ],
+    (TFunc(a1, r1), TFunc(a2, r2)) =>
+      concat(unify(a1, a2), unify(r1, r2)),
+    _ => []
+  }
+}
+
+export func main() -> () ! {IO} {
+  println("a = TBool");
+  println("b = TInt")
+}

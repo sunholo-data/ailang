@@ -1,0 +1,33 @@
+module tests/vm_corpus/programs/json_transform_3
+
+import std/io (println)
+import std/json (decode, asArray, getString, getInt, getNumber, Json)
+import std/math (intToFloat)
+import std/option (Some, None)
+import std/result (Ok, Err)
+import std/list (forEachE)
+
+func processOrder(order: Json) -> () ! {IO} {
+  match (getInt(order, "qty"), getNumber(order, "price"), getString(order, "item")) {
+    (Some(qty), Some(price), Some(item)) => {
+      let total = intToFloat(qty) * price;
+      if total > 5.0 then
+        println("${item}: ${show(total)}")
+      else
+        ()
+    },
+    _ => ()
+  }
+}
+
+export func main() -> () ! {IO} {
+  let jsonString = "[{\"id\":1,\"item\":\"apple\",\"qty\":5,\"price\":1.50},{\"id\":2,\"item\":\"banana\",\"qty\":3,\"price\":0.75},{\"id\":3,\"item\":\"orange\",\"qty\":8,\"price\":2.00}]";
+
+  match decode(jsonString) {
+    Ok(json) => match asArray(json) {
+      Some(orders) => forEachE(processOrder, orders),
+      None => println("Error: Not a JSON array")
+    },
+    Err(e) => println("Error: Failed to parse JSON: ${e}")
+  }
+}

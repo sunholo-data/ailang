@@ -1,0 +1,4 @@
+module tests/vm_corpus/errors/budget_exceeded
+import std/io (println)
+func twice(s: string) -> () ! {IO @limit=1} { println(s); println(s) }
+export func main() -> () ! {IO} = twice("hello")

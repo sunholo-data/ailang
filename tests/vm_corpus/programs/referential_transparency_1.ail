@@ -1,0 +1,20 @@
+module tests/vm_corpus/programs/referential_transparency_1
+
+import std/io (println)
+
+// Pure function: no side effects, no randomness, no hidden state
+export func compute(x: int, y: int) -> int {
+  x * 2 + y
+}
+
+export func main() -> () ! {IO} {
+  let result1 = compute(5, 3);
+  let result2 = compute(5, 3);
+  let result3 = compute(5, 3);
+
+  let allEqual = result1 == result2 && result2 == result3;
+
+  if allEqual
+  then println("All results equal: true")
+  else println("All results equal: false")
+}

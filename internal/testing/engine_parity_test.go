@@ -185,8 +185,8 @@ test "500 deep" {
   sumTo(500) == 125250
 }
 `)
-	if r := runEngine(t, path, true, true, 100); r.FailedTests != 1 || !strings.Contains(r.Tests[0].Error, "stack overflow") {
-		t.Errorf("strict VM with limit 100: failed=%d error=%q; want a stack overflow", r.FailedTests, r.Tests[0].Error)
+	if r := runEngine(t, path, true, true, 100); r.FailedTests != 1 || !strings.Contains(r.Tests[0].Error, "RT_REC_003") {
+		t.Errorf("strict VM with limit 100: failed=%d error=%q; want RT_REC_003", r.FailedTests, r.Tests[0].Error)
 	}
 	if r := runEngine(t, path, true, true, 1000); r.PassedTests != 1 {
 		t.Errorf("strict VM with limit 1000: %+v; want a pass", r.Tests)

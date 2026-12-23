@@ -196,7 +196,7 @@ func qi(x, n) = (x + 1, n / 0)
 export func main() -> () ! {IO} = println(show(qi(2.5, 3)))
 `})
 	for _, engine := range []string{"--strict-bytecode", "--bytecode"} {
-		r := ailangIn(t, bin, dir, "run", "--quiet", engine, "--caps", "IO", "--entry", "main", "e3.ail")
+		r := ailangIn(t, bin, dir, "run", "--verbose", engine, "--caps", "IO", "--entry", "main", "e3.ail")
 		if !strings.Contains(r.out, "e3.qi ") || strings.Contains(r.out, "$num") {
 			t.Errorf("%s: want the error to name e3.qi, got:\n%s", engine, r.out)
 		}
