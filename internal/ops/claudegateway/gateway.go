@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/sunholo-data/ailang/internal/modelreg"
 	"github.com/sunholo-data/ailang/internal/ops/creditbudget"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 const AccountID = "anthropic-api-credits"

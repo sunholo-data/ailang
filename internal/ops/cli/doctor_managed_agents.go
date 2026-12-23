@@ -8,8 +8,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
-	_ "github.com/sunholo-data/ailang/internal/ops/executor/managed_agents"
+	"github.com/sunholo-data/ailang/pkg/executor"
+	_ "github.com/sunholo-data/ailang/pkg/executor/managed_agents"
 )
 
 // RunDoctorManagedAgents verifies the Vertex AI Managed Agents API is reachable

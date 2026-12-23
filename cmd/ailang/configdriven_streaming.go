@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/ai/configdriven"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/pkg/ai/configdriven"
 )
 
 // init registers the AI.streamCall and AI.callStream effect operations.

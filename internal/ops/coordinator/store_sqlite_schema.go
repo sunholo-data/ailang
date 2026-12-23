@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/simhash"
+	"github.com/sunholo-data/ailang/pkg/simhash"
 )
 
 // Versioned migrations for coordinator.db.

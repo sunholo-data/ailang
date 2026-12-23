@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/pkg"
-	"github.com/sunholo-data/ailang/internal/pkgmsg"
+	"github.com/sunholo-data/ailang/pkg/pkgmsg"
 )
 
 // Command is one route through the CLI dispatch table.

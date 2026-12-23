@@ -4,8 +4,8 @@ import (
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/ops/executor/agy"
-	"github.com/sunholo-data/ailang/internal/ops/executor/codex"
+	"github.com/sunholo-data/ailang/pkg/executor/agy"
+	"github.com/sunholo-data/ailang/pkg/executor/codex"
 )
 
 // codexCredentialSpec: a cloud codex job runs on the ChatGPT SUBSCRIPTION (Mark,

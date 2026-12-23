@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // Standard-mode rows are priced by bucket: fresh input, cache reads and cache

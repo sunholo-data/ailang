@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/embed"
+	"github.com/sunholo-data/ailang/pkg/embed"
 )
 
 const budgetModulePath = "internal/dashboard_transforms/budget_checker"

@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/trace"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // TestStreamingAISpan_SameShapeAsNonStreaming verifies M-AI-STREAMING-HELPER

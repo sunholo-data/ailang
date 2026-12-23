@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/statedir"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 const (

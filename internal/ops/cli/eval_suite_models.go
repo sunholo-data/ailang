@@ -5,8 +5,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // resolveEvalModelList determines the model list for an eval-suite run from the

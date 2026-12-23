@@ -9,12 +9,12 @@ import (
 	"time"
 
 	envcfg "github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/internal/telemetry"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/browser"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/browser/auth"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/browser/browserbase"
 	localbrowser "github.com/sunholo-data/ailang/pkg/evalsuite/browser/local"
+	"github.com/sunholo-data/ailang/pkg/executor"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"

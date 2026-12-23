@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/statedir"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 // Paths locates the per-user state tree for quota ledgers and provider

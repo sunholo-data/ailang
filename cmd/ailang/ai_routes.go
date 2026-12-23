@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ai"
-	"github.com/sunholo-data/ailang/internal/ai/factory"
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/ai"
+	"github.com/sunholo-data/ailang/pkg/ai/factory"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // aiRouteSpec is a parsed --ai-route <provider>=<model> flag entry (#1536).

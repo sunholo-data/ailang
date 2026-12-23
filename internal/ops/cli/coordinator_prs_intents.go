@@ -8,8 +8,8 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
-	"github.com/sunholo-data/ailang/internal/ops/policy"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
+	"github.com/sunholo-data/ailang/pkg/policy/intent"
 )
 
 // Merging an approved task's PR is a merge_pr write intent

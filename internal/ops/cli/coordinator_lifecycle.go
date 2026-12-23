@@ -13,8 +13,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ai"
-	"github.com/sunholo-data/ailang/internal/ai/factory"
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 	"github.com/sunholo-data/ailang/internal/ops/dispatch/cloudrun"
@@ -23,6 +21,8 @@ import (
 	"github.com/sunholo-data/ailang/internal/ops/storage"
 	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 	otelplatform "github.com/sunholo-data/ailang/internal/platform/otel"
+	"github.com/sunholo-data/ailang/pkg/ai"
+	"github.com/sunholo-data/ailang/pkg/ai/factory"
 )
 
 func coordinatorStart(args []string) error {

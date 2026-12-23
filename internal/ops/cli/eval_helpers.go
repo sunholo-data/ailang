@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/pkg/ai"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
 

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/policy"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
+	"github.com/sunholo-data/ailang/pkg/policy/intent"
 )
 
 // PR write intents (M-COUNTING-HOUSE-DISCIPLINE W1 Phase 2, M4).

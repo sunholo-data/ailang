@@ -3,7 +3,7 @@ package dashboard_transforms
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/embed"
+	"github.com/sunholo-data/ailang/pkg/embed"
 )
 
 // BudgetConfig mirrors the AILANG type

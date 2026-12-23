@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - 'pkg/evalsuite/eval_harness/**'
-      - 'internal/ops/executor/**'
+      - 'pkg/executor/**'
       - 'tools/pi-extensions/maintenance*'
       - 'tools/pi-extensions/sandbox/**'
       - 'cmd/ailang/eval_suite*'

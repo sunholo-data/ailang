@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // M-AGENT-AILANG-ONLY-EXECUTION M4: the registry's tool_policy is what the

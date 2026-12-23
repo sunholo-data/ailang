@@ -30,7 +30,7 @@ cd "$REPO" || exit 1
 
 build_placement_models(){
   local out_yml="$P7C/models.placement.yml"
-  python3 -I - "$REPO/internal/modelreg/models.yml" "$out_yml" "$MODEL_NAME" <<'EOF' || die "models.placement.yml generation failed"
+  python3 -I - "$REPO/pkg/modelreg/models.yml" "$out_yml" "$MODEL_NAME" <<'EOF' || die "models.placement.yml generation failed"
 import re, sys
 src, out, name = sys.argv[1:4]
 s = open(src).read()

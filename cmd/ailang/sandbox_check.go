@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/fileguard"
+	"github.com/sunholo-data/ailang/pkg/fileguard"
 )
 
 // sandboxCheckCommand implements `ailang sandbox-check <path>`.

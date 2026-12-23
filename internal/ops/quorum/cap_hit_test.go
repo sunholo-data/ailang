@@ -1,11 +1,11 @@
 package quorum
 
 import (
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 func cappedModel() *modelreg.ModelConfig {

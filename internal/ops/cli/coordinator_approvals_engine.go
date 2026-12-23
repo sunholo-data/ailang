@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"sync"
 
-	ailembed "github.com/sunholo-data/ailang/internal/embed"
 	"github.com/sunholo-data/ailang/internal/eval"
+	ailembed "github.com/sunholo-data/ailang/pkg/embed"
 )
 
 // The authority DECISION runs in AILANG; this file is only the shell that

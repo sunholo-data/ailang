@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/simhash"
 	"github.com/sunholo-data/ailang/internal/telemetry"
+	"github.com/sunholo-data/ailang/pkg/simhash"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"

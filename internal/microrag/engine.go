@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/statedir"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 // EnvEnabled is the master eval-toggle env var (0/1). Default: enabled.

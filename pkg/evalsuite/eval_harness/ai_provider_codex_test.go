@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
-	"github.com/sunholo-data/ailang/internal/ai/openai"
+	"github.com/sunholo-data/ailang/pkg/ai"
+	"github.com/sunholo-data/ailang/pkg/ai/openai"
 )
 
 func TestProviderAdapterCodexRouting(t *testing.T) {

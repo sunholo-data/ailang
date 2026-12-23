@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/sqliteopen"
+	"github.com/sunholo-data/ailang/pkg/sqliteopen"
 )
 
 // MissionStopAttestation records an operator assertion, not inferred process death.

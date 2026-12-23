@@ -14,7 +14,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/check"
 	"github.com/sunholo-data/ailang/internal/pkg"
-	"github.com/sunholo-data/ailang/internal/pkgmsg"
+	"github.com/sunholo-data/ailang/pkg/pkgmsg"
 )
 
 // `ailang pkg checkpoint` (M-PKG-PARALLEL-AGENTS C2) publishes an immutable,

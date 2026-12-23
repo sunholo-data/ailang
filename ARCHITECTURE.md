@@ -167,21 +167,19 @@ behavioral dependency on the evaluator. If `embed` ever re-exports its own
 `Value` alias, `eval` should be added back to the deny-list.
 
 <!-- BEGIN GENERATED: language closure (scripts/gen_architecture_closure.sh) -->
-### Language closure (generated 2026-12-23 @ fa7fd38c7)
+### Language closure (generated 2026-12-23 @ 4a0cd833d)
 
 What `ailang run / check / fmt / prompt / repl` link, measured with `go list -deps`
-over the language roots. **65** of the internal packages are in the closure; the
-full binary links **145**. The gate is `internal/diag/closure_test.go`; the numbers
+over the language roots. **59** of the internal packages are in the closure; the
+full binary links **113**. The gate is `internal/diag/closure_test.go`; the numbers
 are banked by `make simplicity-metrics`. Regenerate this section with
 `scripts/gen_architecture_closure.sh` (CI runs it with `--check`).
 
 **Language roots** (`tools/simplicity_metrics.sh` LANGUAGE_ROOTS):
 `internal/pipeline` `internal/eval` `internal/effects` `internal/builtins` `internal/format` `internal/repl` `internal/prompt` `internal/loader` `internal/link` `internal/lsp` `internal/vm` `internal/smt` 
 
-**In the closure** (65 packages):
+**In the closure** (59 packages):
 
-- `internal/ai`
-- `internal/ai/ollama/wire`
 - `internal/ast`
 - `internal/builtins`
 - `internal/bytecode`
@@ -192,7 +190,6 @@ are banked by `make simplicity-metrics`. Regenerate this section with
 - `internal/elaborate`
 - `internal/errors`
 - `internal/eval`
-- `internal/fileguard`
 - `internal/format`
 - `internal/gitexec`
 - `internal/iface`
@@ -219,9 +216,7 @@ are banked by `make simplicity-metrics`. Regenerate this section with
 - `internal/runtime`
 - `internal/schema`
 - `internal/secrets`
-- `internal/simhash`
 - `internal/smt`
-- `internal/statedir`
 - `internal/stdlibhistory`
 - `internal/stdlibindex`
 - `internal/stdlibroot`
@@ -243,7 +238,6 @@ are banked by `make simplicity-metrics`. Regenerate this section with
 - `internal/types/exhaust`
 - `internal/types/traverse`
 - `internal/verification`
-- `internal/version`
 - `internal/vm`
 
 **Must never be reached from the roots** — platform packages:

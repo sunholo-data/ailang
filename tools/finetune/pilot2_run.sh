@@ -30,7 +30,7 @@ mark(){ date -u +%FT%TZ > "$STATE/$1.done"; log "STAGE $1 DONE"; }
 die(){ log "FATAL: $*"; exit 1; }
 
 cd "$REPO" || exit 1
-export AILANG_MODELS_PATH="$REPO/internal/modelreg/models.yml"
+export AILANG_MODELS_PATH="$REPO/pkg/modelreg/models.yml"
 export AILANG_OLLAMA_HTTP_TIMEOUT_SEC=1800
 HELD=$(python3 -I -c "import json;h=json.load(open('tools/finetune/heldout.json'));print(','.join(h['core']+h['stretch']))")
 

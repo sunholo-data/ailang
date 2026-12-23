@@ -24,7 +24,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
 	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
-	"github.com/sunholo-data/ailang/internal/statedir"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 // Mode is a plane value: local, gcp or hybrid. It is config.Plane under the

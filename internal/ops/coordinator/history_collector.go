@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
-	"github.com/sunholo-data/ailang/internal/pkg"
+	pkg "github.com/sunholo-data/ailang/pkg/pkgmeta"
 )
 
 // CollectVersionHistory builds a VersionHistory by aggregating existing data sources:

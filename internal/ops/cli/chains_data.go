@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
-	"github.com/sunholo-data/ailang/internal/sqliteopen"
-	"github.com/sunholo-data/ailang/internal/statedir"
+	"github.com/sunholo-data/ailang/pkg/sqliteopen"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 // coordinatorDBWarned remembers which coordinator.db paths have already been

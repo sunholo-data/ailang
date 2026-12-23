@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/internal/testutil"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // The agy cloud credential uses the same rotating-credential machinery as codex

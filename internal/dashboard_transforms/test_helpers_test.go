@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/embed"
+	"github.com/sunholo-data/ailang/pkg/embed"
 )
 
 // findProjectRoot walks up from the current directory looking for the std/ directory

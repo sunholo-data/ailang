@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/sunholo-data/ailang/internal/pkg"
+	pkg "github.com/sunholo-data/ailang/pkg/pkgmeta"
 )
 
 // ScheduleCascadeUpdate determines the execution order for packages affected by

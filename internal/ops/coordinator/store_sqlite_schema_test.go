@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/simhash"
+	"github.com/sunholo-data/ailang/pkg/simhash"
 )
 
 // retiredASCIISimhash is the coordinator's pre-S3 fingerprint, copied from

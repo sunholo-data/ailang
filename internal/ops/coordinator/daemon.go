@@ -17,8 +17,8 @@ import (
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
-	"github.com/sunholo-data/ailang/internal/statedir"
 	"github.com/sunholo-data/ailang/internal/telemetry"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 	traceAttribute "go.opentelemetry.io/otel/attribute"
 )
 

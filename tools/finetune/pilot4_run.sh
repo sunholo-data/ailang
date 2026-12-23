@@ -131,7 +131,7 @@ EOF
 # Traced lanes exist only in pilot-4's own models file: they route through the trace proxy
 # (pi provider ollama-trace -> :11437), so they never belong in the repo registry.
 trace_models(){
-  "$PY" -I - "$REPO/internal/modelreg/models.yml" "$P4/models.trace.yml" <<'EOF'
+  "$PY" -I - "$REPO/pkg/modelreg/models.yml" "$P4/models.trace.yml" <<'EOF'
 import re,sys
 src,out=sys.argv[1],sys.argv[2]; s=open(src).read()
 add=""

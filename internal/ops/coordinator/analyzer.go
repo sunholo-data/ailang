@@ -4,7 +4,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sunholo-data/ailang/internal/simhash"
+	"github.com/sunholo-data/ailang/pkg/simhash"
 )
 
 // TaskAnalyzer analyzes and classifies tasks

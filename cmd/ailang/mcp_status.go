@@ -20,7 +20,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/mcp_client"
 	"github.com/sunholo-data/ailang/internal/prompt"
-	versionpkg "github.com/sunholo-data/ailang/internal/version"
+	versionpkg "github.com/sunholo-data/ailang/pkg/version"
 )
 
 func runMCPCommand() {

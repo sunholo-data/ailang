@@ -10,7 +10,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/prompt"
-	versionpkg "github.com/sunholo-data/ailang/internal/version"
+	versionpkg "github.com/sunholo-data/ailang/pkg/version"
 )
 
 // runPrompt handles the 'ailang prompt' command

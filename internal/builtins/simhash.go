@@ -5,8 +5,8 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
-	"github.com/sunholo-data/ailang/internal/simhash"
 	"github.com/sunholo-data/ailang/internal/types"
+	"github.com/sunholo-data/ailang/pkg/simhash"
 )
 
 // SimHash builtin functions for AILANG (M-DX15 Semantic Caching MVP).

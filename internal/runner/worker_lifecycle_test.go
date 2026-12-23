@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/pipeline"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 type runnerOwnedWorker struct {

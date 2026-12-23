@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/embed"
+	"github.com/sunholo-data/ailang/pkg/embed"
 )
 
 func repoRoot(t *testing.T) string {

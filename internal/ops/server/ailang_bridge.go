@@ -7,8 +7,8 @@ import (
 	"log"
 	"sync"
 
-	"github.com/sunholo-data/ailang/internal/embed"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/pkg/embed"
 )
 
 // AILANGBridge runs the dashboard's transforms, which are written in AILANG.

@@ -3,11 +3,11 @@ package quorum
 import (
 	"encoding/json"
 	"errors"
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // stubCaller is a JSONCaller test double: it returns a canned raw JSON string

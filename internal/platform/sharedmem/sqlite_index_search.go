@@ -7,7 +7,7 @@ import (
 	"sort"
 
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/simhash"
+	"github.com/sunholo-data/ailang/pkg/simhash"
 )
 
 func (idx *SQLiteSharedIndex) FindSimilarSimHash(namespace string, hash int64, topK, maxScan int, mode effects.DeterminismMode) []effects.SearchResult {

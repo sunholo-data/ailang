@@ -83,7 +83,7 @@ print(",".join(b))
 EOF
   ) || die "train_benchmarks validation failed"
 
-  python3 -I - "$REPO/internal/modelreg/models.yml" "$P7C/models.onpolicy.yml" "pi-gemma4-12b-g2b-op-trace" "$SRC_MODEL" <<'EOF' || die "models.onpolicy.yml failed"
+  python3 -I - "$REPO/pkg/modelreg/models.yml" "$P7C/models.onpolicy.yml" "pi-gemma4-12b-g2b-op-trace" "$SRC_MODEL" <<'EOF' || die "models.onpolicy.yml failed"
 import re, sys
 src, out, lane, name = sys.argv[1:5]
 s = open(src).read()

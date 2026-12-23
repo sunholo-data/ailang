@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 func parseUsage(raw json.RawMessage, outputRequired bool) (modelreg.ClaudeUsage, error) {

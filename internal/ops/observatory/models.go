@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/statedir"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 // errNoDatabasePath is what an empty database path opens to.

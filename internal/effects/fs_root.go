@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/sunholo-data/ailang/internal/fileguard"
+	"github.com/sunholo-data/ailang/pkg/fileguard"
 )
 
 // M-EXECUTOR-POLICY-HARDENING M1 — root-anchored filesystem operations.

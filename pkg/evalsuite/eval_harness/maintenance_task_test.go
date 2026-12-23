@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 func TestMaintenanceTaskBuilderFreezesRegistryAndPrompt(t *testing.T) {

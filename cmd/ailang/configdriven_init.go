@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/clikit"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 type ManifestSource = clikit.ManifestSource

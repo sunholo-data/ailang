@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ai"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/ai"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // M-EVAL-HIDDEN-TESTS. See design_docs/implemented/v0_55_0/m-eval-hidden-tests.md.

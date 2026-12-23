@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/sqliteopen"
+	"github.com/sunholo-data/ailang/pkg/sqliteopen"
 )
 
 // Schema defines the SQLite database schema for the collaboration hub.

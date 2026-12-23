@@ -17,7 +17,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/effects"
 )
 
-const debugFixture = "internal/embed/testdata/debug_structured"
+const debugFixture = "testdata/debug_structured"
 
 // captureStderr swaps os.Stderr (the sink's raw writer) AND the standard
 // logger's output (the sink's decorated writer) for the duration of fn.
@@ -63,9 +63,10 @@ func newDebugTestServer(t *testing.T, effCtx *effects.EffContext) *Server {
 		t.Fatalf("resolving repo root: %v", err)
 	}
 	t.Setenv("AILANG_STDLIB_PATH", filepath.Join(root, "std"))
-	srv := New(root, Config{EffCtx: effCtx})
+	embedRoot := filepath.Join(root, "pkg", "embed")
+	srv := New(embedRoot, Config{EffCtx: effCtx})
 	t.Cleanup(func() { _ = srv.Close() })
-	if err := srv.LoadModules([]string{filepath.Join(root, debugFixture+".ail")}); err != nil {
+	if err := srv.LoadModules([]string{filepath.Join(embedRoot, debugFixture+".ail")}); err != nil {
 		t.Fatalf("LoadModules: %v", err)
 	}
 	return srv
@@ -160,10 +161,11 @@ func TestServeAPI_ConcurrentRequestsKeepTheirOwnDebugLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("AILANG_STDLIB_PATH", filepath.Join(root, "std"))
-	srv := New(root, Config{EffCtx: effects.NewEffContext(nil)})
+	embedRoot := filepath.Join(root, "pkg", "embed")
+	srv := New(embedRoot, Config{EffCtx: effects.NewEffContext(nil)})
 	t.Cleanup(func() { _ = srv.Close() })
-	const module = "internal/embed/testdata/debug_concurrent"
-	if err := srv.LoadModules([]string{filepath.Join(root, module+".ail")}); err != nil {
+	const module = "testdata/debug_concurrent"
+	if err := srv.LoadModules([]string{filepath.Join(embedRoot, module+".ail")}); err != nil {
 		t.Fatalf("LoadModules: %v", err)
 	}
 

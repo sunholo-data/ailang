@@ -8,7 +8,7 @@ import (
 	"math"
 
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/sqliteopen"
+	"github.com/sunholo-data/ailang/pkg/sqliteopen"
 )
 
 type SQLiteSharedIndex struct {

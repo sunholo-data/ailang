@@ -6,15 +6,15 @@ import (
 	"os"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 	// Import to trigger init() registration for all executor packages
-	_ "github.com/sunholo-data/ailang/internal/ops/executor/agy"
-	_ "github.com/sunholo-data/ailang/internal/ops/executor/claude"
-	_ "github.com/sunholo-data/ailang/internal/ops/executor/codex"
-	_ "github.com/sunholo-data/ailang/internal/ops/executor/managed_agents"
-	_ "github.com/sunholo-data/ailang/internal/ops/executor/motoko"
-	_ "github.com/sunholo-data/ailang/internal/ops/executor/opencode"
-	_ "github.com/sunholo-data/ailang/internal/ops/executor/pi"
+	_ "github.com/sunholo-data/ailang/pkg/executor/agy"
+	_ "github.com/sunholo-data/ailang/pkg/executor/claude"
+	_ "github.com/sunholo-data/ailang/pkg/executor/codex"
+	_ "github.com/sunholo-data/ailang/pkg/executor/managed_agents"
+	_ "github.com/sunholo-data/ailang/pkg/executor/motoko"
+	_ "github.com/sunholo-data/ailang/pkg/executor/opencode"
+	_ "github.com/sunholo-data/ailang/pkg/executor/pi"
 )
 
 // ExecutorProvider wraps any executor.Executor as a coordinator Provider.

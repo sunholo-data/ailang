@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // startMockAIHost starts a Unix domain socket NDJSON mock AI host server and

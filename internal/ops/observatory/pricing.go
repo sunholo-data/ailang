@@ -7,7 +7,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // M-V1-SIMPLIFY-S3 M2 (2026-09-15): the observatory prices tokens through

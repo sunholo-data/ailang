@@ -12,7 +12,7 @@
 #      (Item 1 fault 3b: never /tmp so motoko session_*.jsonl tool results persist).
 #   2. Acquires rig.lock (`symbiosis-staleness-gate`) with operator yield enabled.
 #   3. Runs 2 x 12 = 24 Held-Out Core (`tools/finetune/heldout.json` `.core`)
-#      through `motoko-ailang-12b` (`internal/modelreg/models.yml`).
+#      through `motoko-ailang-12b` (`pkg/modelreg/models.yml`).
 #   4. Archives every newly produced `$MOTOKO_REPO/.motoko/logfile/session_*.jsonl`
 #      into `<out>/motoko_sessions/`, imports each via `ailang chains import-motoko`,
 #      and writes `<out>/motoko_sessions/manifest.json`.

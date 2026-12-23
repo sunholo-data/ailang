@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/fileguard"
+	"github.com/sunholo-data/ailang/pkg/fileguard"
 )
 
 // The file operations. Each goes through the sandbox root handle; the

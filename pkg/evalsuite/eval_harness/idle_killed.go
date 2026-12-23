@@ -1,6 +1,6 @@
 package eval_harness
 
-import "github.com/sunholo-data/ailang/internal/ops/executor"
+import "github.com/sunholo-data/ailang/pkg/executor"
 
 // CarryFailedRunSpend copies what a failed run really spent — wall time,
 // tokens, money, turns — onto its banked row. It is spend, not a grade: the

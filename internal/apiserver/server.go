@@ -28,10 +28,10 @@ import (
 	"github.com/fsnotify/fsnotify"
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/embed"
 	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/platform/originpolicy"
+	"github.com/sunholo-data/ailang/pkg/embed"
 )
 
 // DefaultMaxUploadSize is the default maximum upload size (50MB).

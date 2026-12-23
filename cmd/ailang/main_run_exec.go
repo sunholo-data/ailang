@@ -9,7 +9,6 @@ import (
 
 	"runtime/debug"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/iface"
@@ -17,6 +16,7 @@ import (
 	otelplatform "github.com/sunholo-data/ailang/internal/platform/otel"
 	"github.com/sunholo-data/ailang/internal/runner"
 	"github.com/sunholo-data/ailang/internal/telemetry"
+	"github.com/sunholo-data/ailang/pkg/ai"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	oteltrace "go.opentelemetry.io/otel/trace"

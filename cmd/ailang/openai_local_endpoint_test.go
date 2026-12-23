@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/effects"
+	"github.com/sunholo-data/ailang/pkg/ai"
 	eval_harness "github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
 

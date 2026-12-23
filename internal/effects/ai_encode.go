@@ -1,8 +1,8 @@
 package effects
 
 import (
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // encodeStreamChunk converts a Go ai.StreamChunk variant into the matching

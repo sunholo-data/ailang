@@ -10,8 +10,8 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
-	"github.com/sunholo-data/ailang/internal/statedir"
 	"github.com/sunholo-data/ailang/internal/strutil"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 // traceHierarchyCommand shows span hierarchy from the local observatory database

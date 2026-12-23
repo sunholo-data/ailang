@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/embed"
+	"github.com/sunholo-data/ailang/pkg/embed"
 )
 
 // a2aHeartbeat bounds the silence on an open stream, so a proxy or the

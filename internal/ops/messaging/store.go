@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/statedir"
 	"github.com/sunholo-data/ailang/internal/telemetry"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 // messagingTracer is the OpenTelemetry tracer for messaging instrumentation.

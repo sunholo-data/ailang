@@ -1,7 +1,7 @@
 ---
 paths:
   - "internal/ops/coordinator/**"
-  - "internal/ops/executor/**"
+  - "pkg/executor/**"
   - "internal/ops/server/**"
   - "internal/ops/cli/coordinator*"
 ---

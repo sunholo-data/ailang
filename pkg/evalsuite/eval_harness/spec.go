@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness/langreg"
+	"github.com/sunholo-data/ailang/pkg/executor"
 	"gopkg.in/yaml.v3"
 )
 

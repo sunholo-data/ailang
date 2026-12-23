@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // ClaudeReviewerID is the roster id of the Anthropic seat. It is not a

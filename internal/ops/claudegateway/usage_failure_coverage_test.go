@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
 	"github.com/sunholo-data/ailang/internal/ops/creditbudget"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // A response that cannot prove its charge must retain the entire reservation,

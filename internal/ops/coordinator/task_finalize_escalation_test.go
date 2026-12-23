@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ops/policy"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
+	"github.com/sunholo-data/ailang/pkg/policy/intent"
 )
 
 // TST-CHD-09 (coordinator half): a completion the job reported as failed WITH

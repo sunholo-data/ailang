@@ -15,9 +15,9 @@ import (
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/gitexec"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/internal/ops/policytool"
 	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // The shadow grade job (M-AILANG-LANE-EXECUTOR-SHADOW M5, design layer 1):

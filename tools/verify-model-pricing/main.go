@@ -157,7 +157,7 @@ type finding struct {
 }
 
 func main() {
-	ymlPath := flag.String("yml", "internal/modelreg/models.yml", "path to models.yml")
+	ymlPath := flag.String("yml", "pkg/modelreg/models.yml", "path to models.yml")
 	asJSON := flag.Bool("json", false, "emit findings as JSON")
 	strict := flag.Bool("strict", false, "also fail when a slug no longer resolves on the API")
 	flag.Parse()

@@ -4,8 +4,8 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // TestMakeOkStepResult_MessageMatchesDeclaredType is the regression test for

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // The GetEffective* accessors: what an agent ACTUALLY runs with once

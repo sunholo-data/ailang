@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"sync"
 
-	ailembed "github.com/sunholo-data/ailang/internal/embed"
+	ailembed "github.com/sunholo-data/ailang/pkg/embed"
 )
 
 const policyModule = "internal/dashboard_transforms/rig_admission"

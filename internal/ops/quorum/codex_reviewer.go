@@ -26,8 +26,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
-	"github.com/sunholo-data/ailang/internal/ops/executor/codex"
+	"github.com/sunholo-data/ailang/pkg/executor"
+	"github.com/sunholo-data/ailang/pkg/executor/codex"
 )
 
 // CodexReviewerPrefix marks a roster id that runs through the subscription codex

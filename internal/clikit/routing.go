@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/types"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // RoutingFlagSet holds pointers to the --routing-* CLI flags.

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/policy"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 // startPolicyWorker allocates only after the caller has set up all pipes

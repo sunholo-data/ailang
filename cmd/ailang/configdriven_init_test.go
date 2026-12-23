@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/pkg"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // makeSpec returns a minimal valid AIProviderSpec for tests.

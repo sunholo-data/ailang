@@ -40,7 +40,7 @@ GOFMT := $(GOCMD) fmt
 GOVET := $(GOCMD) vet
 
 # Build flags
-LDFLAGS := -ldflags "-X github.com/sunholo-data/ailang/internal/version.Version=$(VERSION) -X github.com/sunholo-data/ailang/internal/version.Commit=$(COMMIT) -X github.com/sunholo-data/ailang/internal/version.BuildTime=$(BUILD_TIME)"
+LDFLAGS := -ldflags "-X github.com/sunholo-data/ailang/pkg/version.Version=$(VERSION) -X github.com/sunholo-data/ailang/pkg/version.Commit=$(COMMIT) -X github.com/sunholo-data/ailang/pkg/version.BuildTime=$(BUILD_TIME)"
 
 # Colors and symbols (for pretty output)
 GREEN := \033[0;32m
@@ -372,21 +372,21 @@ pi-assets:
 	@for f in .pi/extensions/*.ts .pi/extensions/README.md; do \
 		[ -f "$$f" ] && cp "$$f" internal/ops/cli/pi_assets/ || true; \
 	done
-	@mkdir -p internal/ops/executor/pi/profile_assets
-	@cp .pi/extensions/ailang-exec.ts .pi/extensions/ailang-lsp-lite.ts .pi/extensions/examples-search.ts internal/ops/executor/pi/profile_assets/
-	@cp tools/pi-extensions/eval-shell-guard.ts tools/pi-extensions/maintenance-fence.ts tools/pi-extensions/maintenance-sandbox.mjs internal/ops/executor/pi/profile_assets/
-	@echo "pi_assets synced from .pi/extensions (+ the ailang_only extensions into internal/ops/executor/pi/profile_assets)"
+	@mkdir -p pkg/executor/pi/profile_assets
+	@cp .pi/extensions/ailang-exec.ts .pi/extensions/ailang-lsp-lite.ts .pi/extensions/examples-search.ts pkg/executor/pi/profile_assets/
+	@cp tools/pi-extensions/eval-shell-guard.ts tools/pi-extensions/maintenance-fence.ts tools/pi-extensions/maintenance-sandbox.mjs pkg/executor/pi/profile_assets/
+	@echo "pi_assets synced from .pi/extensions (+ the ailang_only extensions into pkg/executor/pi/profile_assets)"
 
 ## verify-pi-assets: drift-check embedded pi assets against .pi/extensions (M-DX-PI-HARNESS Distribution v2)
 verify-pi-assets: verify-maintenance-assets
 	@diff -rq -x '.*' .pi/extensions internal/ops/cli/pi_assets 2>/dev/null || \
 		{ echo "DRIFT: internal/ops/cli/pi_assets is stale vs .pi/extensions — run 'make pi-assets'"; exit 1; }
-	@for f in ailang-exec.ts ailang-lsp-lite.ts examples-search.ts; do cmp -s .pi/extensions/$$f internal/ops/executor/pi/profile_assets/$$f || \
-		{ echo "DRIFT: internal/ops/executor/pi/profile_assets/$$f is stale vs .pi/extensions — run 'make pi-assets'"; exit 1; }; done
-	@cmp -s tools/pi-extensions/eval-shell-guard.ts internal/ops/executor/pi/profile_assets/eval-shell-guard.ts || \
-		{ echo "DRIFT: internal/ops/executor/pi/profile_assets/eval-shell-guard.ts is stale vs tools/pi-extensions — run 'make pi-assets'"; exit 1; }
+	@for f in ailang-exec.ts ailang-lsp-lite.ts examples-search.ts; do cmp -s .pi/extensions/$$f pkg/executor/pi/profile_assets/$$f || \
+		{ echo "DRIFT: pkg/executor/pi/profile_assets/$$f is stale vs .pi/extensions — run 'make pi-assets'"; exit 1; }; done
+	@cmp -s tools/pi-extensions/eval-shell-guard.ts pkg/executor/pi/profile_assets/eval-shell-guard.ts || \
+		{ echo "DRIFT: pkg/executor/pi/profile_assets/eval-shell-guard.ts is stale vs tools/pi-extensions — run 'make pi-assets'"; exit 1; }
 
 # Maintenance containment assets are trusted controller code, not workspace discovery.
 verify-maintenance-assets:
-	@for f in maintenance-fence.ts maintenance-sandbox.mjs; do cmp -s tools/pi-extensions/$$f internal/ops/executor/pi/profile_assets/$$f || \
+	@for f in maintenance-fence.ts maintenance-sandbox.mjs; do cmp -s tools/pi-extensions/$$f pkg/executor/pi/profile_assets/$$f || \
 		{ echo "DRIFT: maintenance containment asset $$f — run make pi-assets"; exit 1; }; done

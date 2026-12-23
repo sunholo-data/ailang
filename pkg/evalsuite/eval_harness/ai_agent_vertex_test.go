@@ -3,8 +3,8 @@ package eval_harness
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai/gemini"
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/ai/gemini"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // A Google row's gcp_project / gcp_location decide the project a STANDARD-mode

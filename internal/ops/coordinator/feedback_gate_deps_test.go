@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ops/feedbackgate"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // These tests cover the M-FEEDBACK-GATE-CLOUD-ADAPTER wiring: the deps-

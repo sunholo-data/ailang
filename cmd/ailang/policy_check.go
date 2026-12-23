@@ -9,7 +9,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/loader"
 	"github.com/sunholo-data/ailang/internal/pipeline"
-	"github.com/sunholo-data/ailang/internal/policy"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 // policyCheckOutput is the stable JSON shape of `ailang policy-check`.

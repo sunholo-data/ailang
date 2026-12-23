@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // TaskType represents the category of a task

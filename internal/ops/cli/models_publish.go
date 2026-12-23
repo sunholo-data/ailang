@@ -8,7 +8,7 @@ import (
 	"cloud.google.com/go/storage"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // M-MODEL-REGISTRY-SINGLE-SOURCE M4b (decision D5, ratified by Mark 2026-08-27).

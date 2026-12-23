@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // Only the single GPU serializes agent rows now. motoko's fixed port 8080 was

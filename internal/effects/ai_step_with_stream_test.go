@@ -20,8 +20,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // captureFnCaller is a test mock of EffContext.FnCaller. It records each

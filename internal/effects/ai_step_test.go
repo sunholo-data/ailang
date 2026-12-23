@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/trace"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // fakeStepHandler is a controllable AIHandler for Step-path testing.

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // ErrorCategoryNonAgentic: the executor returned a 0-shot answer — one turn,

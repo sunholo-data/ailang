@@ -381,7 +381,7 @@ class TestBaseModelEntryGate(unittest.TestCase):
             self.assertEqual(len(eval_calls1), 2, "Expected 2 sequential solo eval-suite runs (incumbent + candidate)")
             self.assertIn("motoko-local-gemma4-12b", eval_calls1[0]["args"])
             self.assertIn("motoko-local-inkling-2-mini", eval_calls1[1]["args"])
-            self.assertTrue(eval_calls1[0]["AILANG_MODELS_PATH"].endswith("internal/modelreg/models.yml"))
+            self.assertTrue(eval_calls1[0]["AILANG_MODELS_PATH"].endswith("pkg/modelreg/models.yml"))
 
             # Verify durable session archival + combined_trials.json 32k cap detection + banked reports
             self.assertTrue(os.path.isfile(os.path.join(inc_dir, "motoko_sessions", "manifest.json")))

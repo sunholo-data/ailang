@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/pkgmsg"
+	"github.com/sunholo-data/ailang/pkg/pkgmsg"
 )
 
 const reexportOriginBody = "export type Color = Red | Blue(int)\n" +

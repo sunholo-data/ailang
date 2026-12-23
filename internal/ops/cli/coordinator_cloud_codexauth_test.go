@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/ops/executor/codex"
+	"github.com/sunholo-data/ailang/pkg/executor/codex"
 	"os"
 	"path/filepath"
 	"strings"

@@ -3,7 +3,7 @@ package runner
 import (
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/embedder"
+	"github.com/sunholo-data/ailang/pkg/embedder"
 )
 
 // ConfigureEmbedder resolves an operator's embedding provider before execution.

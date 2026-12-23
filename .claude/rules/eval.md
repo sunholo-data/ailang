@@ -3,7 +3,7 @@ paths:
   - "pkg/evalsuite/**"
   - "benchmarks/**"
   - "eval_results/**"
-  - "internal/modelreg/**"
+  - "pkg/modelreg/**"
 ---
 
 # Evaluation Suite Rules

@@ -6,7 +6,7 @@ package riglock
 import (
 	"net/http"
 
-	"github.com/sunholo-data/ailang/internal/riglease"
+	"github.com/sunholo-data/ailang/pkg/riglease"
 )
 
 // LeaseHeader is the header the rig gateway reads first (internal/riggate).

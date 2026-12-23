@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/browser"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/browser/auth"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 const evalAuthState = `{"cookies":[{"name":"sid","value":"EVAL-SESSION-TOKEN"}],"origins":[]}`

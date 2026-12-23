@@ -3,7 +3,7 @@ package eval_harness
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // M-ANTHROPIC-CACHE-HIT-RATE M2 — the D3 default-ON policy and its guards.

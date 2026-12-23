@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"github.com/google/uuid"
 	ailangconfig "github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/modelreg"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 	"strings"
 	"time"
 )

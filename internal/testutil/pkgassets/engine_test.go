@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/embed"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/pkg/embed"
 )
 
 // Exercise the public entrypoint used by MCP/A2A with the shared offline fixture.

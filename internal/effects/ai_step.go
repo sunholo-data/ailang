@@ -21,8 +21,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // errResultPrefix is the trace-event result-string prefix for op failures.

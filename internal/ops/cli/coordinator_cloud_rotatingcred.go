@@ -17,8 +17,8 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/credentiallease"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	storefs "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // Rotating subscription credentials on the cloud plane.

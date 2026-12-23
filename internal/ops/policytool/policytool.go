@@ -26,8 +26,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/fileguard"
-	"github.com/sunholo-data/ailang/internal/policy"
+	"github.com/sunholo-data/ailang/pkg/fileguard"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 // Request is one tool call. Op selects the handler; the other fields are

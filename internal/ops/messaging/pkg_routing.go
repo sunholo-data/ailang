@@ -6,7 +6,7 @@ package messaging
 import (
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/pkgmsg"
+	"github.com/sunholo-data/ailang/pkg/pkgmsg"
 )
 
 type (

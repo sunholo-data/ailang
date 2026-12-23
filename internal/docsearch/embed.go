@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/embedder"
-	"github.com/sunholo-data/ailang/internal/simhash"
+	"github.com/sunholo-data/ailang/pkg/embedder"
+	"github.com/sunholo-data/ailang/pkg/simhash"
 )
 
 // EmbeddingCache stores document embeddings with model versioning

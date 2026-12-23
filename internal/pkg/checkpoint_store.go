@@ -15,7 +15,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/config"
 	ailerrors "github.com/sunholo-data/ailang/internal/errors"
-	"github.com/sunholo-data/ailang/internal/statedir"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 // The checkpoint store (M-PKG-PARALLEL-AGENTS C2, ruling D3: a separate

@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/policy"
 	"github.com/sunholo-data/ailang/internal/proctree"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 // M-EXECUTOR-POLICY-HARDENING M3 (D5) — the supervisor around a policy run.

@@ -5,8 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // costFakeExecutor returns a canned Result without running anything. Embedding
