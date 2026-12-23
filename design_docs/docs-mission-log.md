@@ -2029,3 +2029,15 @@ World returned no run IDs for the four long commands. Short runs passed
 runner could not create temporary files. Direct checks reported no errors
 for 20 of 39 attempted examples and diagnostics for 19, including unresolved
 standard library builtins. Removed generated changes. Git unavailable.
+
+## 34 — 2026-12-23 — docs-15 prompt redirects (World, pending verification)
+
+The active prompt was v0.16.21, but the site's version aliases stopped at
+v0.16.20. Derive the active alias and stable v0.16.x aliases from
+`prompts/versions.json`. Comparing the routes before and after preserved
+all 24 old URLs and added v0.16.19 and v0.16.21. No snapshot pages added.
+
+World returned no run IDs for any of the four long jobs. Short runs passed
+29 benchmark tests on retry. Sync and build timed out. The example runner
+reported 39 failures and 9 skips with temporary file creation denied.
+Removed generated changes. The episode profile has no Git commit command.
