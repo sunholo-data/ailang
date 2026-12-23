@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/sunholo-data/ailang/internal/config"
 )
 
 // opsAbsentCommands lists every Internal-tier and message-plane command
@@ -126,6 +128,10 @@ func findOpsBinary(selfExe string) (string, bool) {
 }
 
 func delegateOrExit(label string, forwardArgs []string) {
+	if from := config.DelegatedFrom(); from != "" {
+		fmt.Fprintf(os.Stderr, "ailang %s: delegation loop blocked (%s=%s)\n", label, config.EnvDelegatedFrom, from)
+		os.Exit(2)
+	}
 	selfExe, _ := os.Executable()
 	if opsPath, ok := findOpsBinary(selfExe); ok {
 		execOpsBinary(opsPath, forwardArgs)

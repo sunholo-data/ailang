@@ -113,7 +113,19 @@ func TestOpsDelegate_EndToEnd(t *testing.T) {
 		t.Fatalf("expected message naming ailang-ops, got %q", absentOut)
 	}
 
-	// 2. Place stub ailang-ops beside ailang and verify delegation for
+	// 2. Ping-pong loop guard: AILANG_DELEGATED_FROM already set -> exit 2 immediately.
+	loopCmd := exec.Command(langBin, "messages", "list")
+	loopCmd.Env = []string{"PATH=" + t.TempDir(), "AILANG_DELEGATED_FROM=ailang-ops"}
+	loopOut, loopErr := loopCmd.CombinedOutput()
+	loopExit, ok := loopErr.(*exec.ExitError)
+	if !ok || loopExit.ExitCode() != 2 {
+		t.Fatalf("expected exit code 2 on delegation loop, got %v; output=%q", loopErr, loopOut)
+	}
+	if !strings.Contains(string(loopOut), "AILANG_DELEGATED_FROM") {
+		t.Fatalf("expected message naming AILANG_DELEGATED_FROM, got %q", loopOut)
+	}
+
+	// 3. Place stub ailang-ops beside ailang and verify delegation for
 	//    top-level, grouped (`ops`, `dev`), `help`, exit-code forwarding,
 	//    and `ailang version`.
 	opsStub := filepath.Join(binDir, "ailang-ops")

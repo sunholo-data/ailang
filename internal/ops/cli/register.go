@@ -5,8 +5,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/clikit"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/clikit"
 	"github.com/sunholo-data/ailang/pkg/ai"
 	"github.com/sunholo-data/ailang/pkg/executor"
 	"github.com/sunholo-data/ailang/pkg/feedbackhook"
