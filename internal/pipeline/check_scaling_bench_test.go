@@ -140,9 +140,6 @@ func BenchmarkCheckScaling(b *testing.B) {
 // TestCheckScaling2903 guards against regressions of the O(n²) `ailang check`
 // latency cliff on large float/record-heavy modules (#2903).
 func TestCheckScaling2903(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping scaling regression test in -short")
-	}
 	prev := types.SetEnvVarCrossCheck(false)
 	defer types.SetEnvVarCrossCheck(prev)
 	t.Setenv("AILANG_NO_CACHE", "1")
