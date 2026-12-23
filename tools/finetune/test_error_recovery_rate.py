@@ -638,7 +638,7 @@ class TestErrorRecoveryRate(unittest.TestCase):
 
     def test_real_motoko_executor_testdata_session(self):
         real_session = os.path.abspath(os.path.join(
-            HERE, "..", "..", "internal", "executor", "motoko", "testdata", "session_motoko_main_success.jsonl"
+            HERE, "..", "..", "internal", "ops", "executor", "motoko", "testdata", "session_motoko_main_success.jsonl"
         ))
         self.assertTrue(os.path.isfile(real_session))
         steps, model = err.parse_motoko_all(real_session)
@@ -653,6 +653,195 @@ class TestErrorRecoveryRate(unittest.TestCase):
         self.assertEqual(st["verify_calls"], 2)
         self.assertEqual(st["failing_verify_calls"], 0)
         self.assertEqual(st["total_exposures"], 0)
+
+    def test_world_acp_opencode_12b_streaming_coalescing_and_world_envelopes(self):
+        acp_fixture = os.path.join(HERE, "testdata", "world_acp_opencode_12b.transcript.jsonl")
+        self.assertTrue(os.path.isfile(acp_fixture))
+        steps, info = err.parse_acp_all(acp_fixture)
+        self.assertEqual(info["episode"], "pkgpar-w2-s1")
+        self.assertEqual(info["preset"], "pkgpar-chess-12b")
+        self.assertEqual(info["model"], "ollama/marked/ailang-gemma-4-12b:v1.1.0")
+        stratum = err.normalize_stratum(info["model"], acp_fixture)
+        self.assertEqual(stratum, "ailang-12b-v1.1.0")
+
+        report = err.aggregate_sessions([(stratum, acp_fixture, steps)], min_exposures=1)
+        st = report["strata"]["ailang-12b-v1.1.0"]
+        self.assertEqual(st["episodes"], 1)
+        self.assertEqual(st["passing_episodes"], 1)
+        # Verifies: tc_2_check_fail (IMP010), tc_5_check_ok (OK), tc_6_verify_ce (UNCODED), tc_8_verify_ok (OK).
+        # Excluded: tc_0_prompt (`ailang-cli {op: "prompt"}`) and tc_3_refused_edit (`refused`).
+        self.assertEqual(st["verify_calls"], 4)
+        self.assertEqual(st["failing_verify_calls"], 2)
+        self.assertEqual(st["total_exposures"], 2)
+
+        by_code = {r["code"]: r for r in st["eligible"]}
+        self.assertEqual(by_code["IMP010"]["exposures"], 1)
+        self.assertEqual(by_code["IMP010"]["recovered_next"], 1)
+        self.assertEqual(by_code["IMP010"]["passed_next"], 1)
+        self.assertEqual(by_code["UNCODED"]["exposures"], 1)
+        self.assertEqual(by_code["UNCODED"]["recovered_next"], 1)
+        self.assertEqual(by_code["UNCODED"]["passed_next"], 1)
+        self.assertIn("contract counterexample in parseSan", st["uncoded_subgroups"][0]["signature"])
+
+    def test_world_acp_agy_call_mcp_tool_and_abandoned_episode(self):
+        agy_fixture = os.path.join(HERE, "testdata", "world_acp_agy_abandoned.transcript.jsonl")
+        self.assertTrue(os.path.isfile(agy_fixture))
+        with open(agy_fixture) as fh:
+            auto_steps, auto_model = err.parse_jsonl_lines_auto(fh)
+        self.assertEqual(err.normalize_stratum(auto_model, agy_fixture), "claude-opus")
+
+        report = err.aggregate_sessions([("claude-opus", agy_fixture, auto_steps)], min_exposures=1)
+        st = report["strata"]["claude-opus"]
+        self.assertEqual(st["episodes"], 1)
+        self.assertEqual(st["passing_episodes"], 0)
+        self.assertEqual(st["failing_episodes"], 1)
+        self.assertEqual(st["verify_calls"], 1)
+        self.assertEqual(st["failing_verify_calls"], 1)
+        row = st["eligible"][0]
+        self.assertEqual(row["code"], "MOD006")
+        self.assertEqual(row["recovered_next"], 0)
+        self.assertEqual(row["abandoned"], 1)
+
+    def test_world_acp_attended_launch_quarantine_and_override(self):
+        gov_fixture = os.path.join(HERE, "testdata", "world_acp_opencode_12b.transcript.jsonl")
+        with tempfile.TemporaryDirectory() as td:
+            with open(gov_fixture) as src, open(os.path.join(td, "pkgpar-w2-s1.transcript.jsonl"), "w") as dst:
+                dst.write(src.read())
+
+            attended_path = os.path.join(td, "launch-20261223-private.transcript.jsonl")
+            with open(attended_path, "w") as fh:
+                fh.write(json.dumps({
+                    "type": "episode_start",
+                    "episode": "launch-20261223-private",
+                    "model": "claude-opus-4-6",
+                    "preset": "interactive",
+                    "attended": True,
+                }) + "\n")
+                fh.write(json.dumps({
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "session/prompt",
+                    "params": {"sessionId": "s_priv", "prompt": [{"type": "text", "text": "Private session"}]},
+                }) + "\n")
+                fh.write(json.dumps({
+                    "jsonrpc": "2.0",
+                    "method": "session/update",
+                    "params": {"sessionId": "s_priv", "update": {
+                        "sessionUpdate": "tool_call",
+                        "toolCallId": "p1",
+                        "name": "ailang-check",
+                        "status": "completed",
+                        "rawInput": {"path": "private.ail"},
+                        "rawOutput": {
+                            "error_count": 1,
+                            "errors": [{"code": "TC007", "file": "private.ail", "message": "SECRET_PRIVATE_EXCERPT_TOKEN"}],
+                            "ok": True,
+                            "passed": False,
+                            "world": {"plan": "sha256:priv"},
+                        },
+                    }},
+                }) + "\n")
+
+            out_md = os.path.join(td, "quarantined.md")
+            out_json = os.path.join(td, "quarantined.json")
+            rc = err.main([
+                "--acp-glob", os.path.join(td, "*.transcript.jsonl"),
+                "--min-exposures", "1",
+                "--out-md", out_md,
+                "--out-json", out_json,
+            ])
+            self.assertEqual(rc, 0)
+            with open(out_json) as fh:
+                q_data = json.load(fh)
+            self.assertEqual(q_data["skipped_attended_episodes"], 1)
+            self.assertNotIn("claude-opus", q_data["strata"])
+            self.assertNotIn("SECRET_PRIVATE_EXCERPT_TOKEN", json.dumps(q_data))
+            with open(out_md) as fh:
+                q_md = fh.read()
+            self.assertIn("Attended World episodes quarantined", q_md)
+
+            out_inc_json = os.path.join(td, "included.json")
+            rc2 = err.main([
+                "--acp-glob", os.path.join(td, "*.transcript.jsonl"),
+                "--include-attended-episodes",
+                "--min-exposures", "1",
+                "--out-md", os.path.join(td, "included.md"),
+                "--out-json", out_inc_json,
+            ])
+            self.assertEqual(rc2, 0)
+            with open(out_inc_json) as fh:
+                inc_data = json.load(fh)
+            self.assertNotIn("skipped_attended_episodes", inc_data)
+            self.assertIn("claude-opus", inc_data["strata"])
+            self.assertEqual(inc_data["strata"]["claude-opus"]["eligible"][0]["code"], "TC007")
+
+    def test_claude_world_pilot_mcp_tools(self):
+        with tempfile.TemporaryDirectory() as td:
+            cl_path = os.path.join(td, "world_pilot_claude.jsonl")
+            with open(cl_path, "w") as fh:
+                fh.write(json.dumps({
+                    "type": "user",
+                    "message": {"role": "user", "content": "Implement game/game.ail through World MCP"},
+                }) + "\n")
+                fh.write(json.dumps({
+                    "type": "assistant",
+                    "message": {"model": "claude-opus-4-6", "content": [
+                        {"type": "tool_use", "id": "w1", "name": "mcp__world__ailang-write", "input": {
+                            "path": "game/game.ail",
+                            "content": "module chess/game/game\nexport pure func f() -> int = \"bad\"\n",
+                        }},
+                        {"type": "tool_use", "id": "c1", "name": "mcp__world__ailang-check", "input": {
+                            "path": "game/game.ail",
+                        }},
+                    ]},
+                }) + "\n")
+                fh.write(json.dumps({
+                    "type": "user",
+                    "message": {"content": [
+                        {"type": "tool_result", "tool_use_id": "w1", "content": "{\"ok\":true,\"world\":{\"plan\":\"sha256:1\"}}"},
+                        {"type": "tool_result", "tool_use_id": "c1", "content": json.dumps({
+                            "error_count": 1,
+                            "errors": [{"code": "TC001", "file": "game/game.ail", "message": "type mismatch: int vs string"}],
+                            "ok": True,
+                            "passed": False,
+                            "world": {"plan": "sha256:2"},
+                        })},
+                    ]},
+                }) + "\n")
+                fh.write(json.dumps({
+                    "type": "assistant",
+                    "message": {"model": "claude-opus-4-6", "content": [
+                        {"type": "tool_use", "id": "e1", "name": "mcp__world__ailang-edit", "input": {
+                            "path": "game/game.ail",
+                            "old_text": "\"bad\"",
+                            "new_text": "1",
+                        }},
+                        {"type": "tool_use", "id": "c2", "name": "mcp__world__ailang-check", "input": {
+                            "path": "game/game.ail",
+                        }},
+                    ]},
+                }) + "\n")
+                fh.write(json.dumps({
+                    "type": "user",
+                    "message": {"content": [
+                        {"type": "tool_result", "tool_use_id": "e1", "content": "{\"ok\":true,\"world\":{\"plan\":\"sha256:3\"}}"},
+                        {"type": "tool_result", "tool_use_id": "c2", "content": json.dumps({
+                            "error_count": 0,
+                            "errors": [],
+                            "ok": True,
+                            "passed": True,
+                            "world": {"plan": "sha256:4"},
+                        })},
+                    ]},
+                }) + "\n")
+
+            steps = err.parse_claude(cl_path)
+            report = err.aggregate_sessions([("claude-opus", cl_path, steps)], min_exposures=1)
+            st = report["strata"]["claude-opus"]
+            self.assertEqual(st["episodes"], 1)
+            self.assertEqual(st["verify_calls"], 2)
+            self.assertEqual(st["eligible"][0]["code"], "TC001")
+            self.assertEqual(st["eligible"][0]["recovered_next"], 1)
 
 
 if __name__ == "__main__":

@@ -105,6 +105,7 @@ python3 tools/finetune/error_recovery_rate.py \
   --motoko-glob "$HOME/dev/mk-*/.motoko/logfile/*.jsonl" \
   --pi-glob "$HOME/.pi/agent/sessions/*/*.jsonl" \
   --claude-glob "$HOME/.claude/projects/*/*.jsonl" \
+  --acp-glob "$HOME/.ailang/world/sessions/*.transcript.jsonl" \
   --min-exposures 5 \
   --out-md design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md \
   --out-json .ailang/state/symbiosis/error_recovery_baseline.json

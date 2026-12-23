@@ -90,11 +90,11 @@ Constraints found while checking:
 
 ---
 
+## STATUS 2026-12-23 — Iteration 6: Landed Queue Item 7 World episode labelled-data spec (`m-symbiosis-world-episode-data-source.md`, Clauses 2 & 3), Z3-verified `D-6` AILANG row-eligibility/privacy/held-out module (`tools/symbiosis_world_data/*.ail`, `1/1` Z3 proved, `15/15` AILANG + Go tests passing), and uniform World ACP `session/update` transcript support in `tools/finetune/error_recovery_rate.py` (`--acp-glob`, streaming `tool_call_update` coalescing, attended `launch-*` quarantine, and fix for World `ailang-check` `ok:true` vs `passed:false`/`errors` JSON unpacking; `17/17` Python tests passing). Verified live in World that PR #1024 tools (`episode-summary`, `workspace-checkpoint*`) and `AILANG v1.5.0` interpreter are now active on the daemon. Host ACP transcript recovery rates UNMEASURED in World (`D-5`) — awaiting `[ATTENDED-RUN]` (or `mission-world` preset-scoped `Workspace.Read` in `episodes:preset=...`). Next: queue item 9a (`[NEXT]` — port `ai_contract_linter.py` to AILANG under `D-6` against committed fixtures).
+
 ## STATUS 2026-12-18 — Iteration 5: Landed Clause 5 untrained base-model watch manifest (`symbiosis_base_candidates.json`), controlled Motoko/standard untrained registry lanes (`motoko-local-inkling-2-mini`, `ollama-inkling-2-mini`, `motoko-local-gemma4-12b` in `models.yml`), pure-AILANG 4-gate entry & `anchor_v1` anchored-ELO analyzer (`tools/symbiosis_base_watch/*.ail`, `D-6`; matches Go `FitFromTrialsAnchored` within `< 0.1` ELO, closing `eval-elo`'s unanchored `--agent` gap), and durable rig runner (`base_model_entry_gate.sh`, `4/4` Python + Go tests passing). Hardware fit/shape verified from banked specs (`GREEN`: `~22 GB <= 50 GB`, `3.4B <= 8B` active); live Ollama prefix-cache re-probe, MLX looped-MoE LoRA check, and solo Motoko Held-Out Core ELO delta UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run. Next: queue item 7 (`[NEXT]` — World episodes as a labelled data source + ACP transcript parser).
 
 ## STATUS 2026-12-18 — Iteration 4: Landed Clause 1 three-version release manifest (`ailang_12b_releases.json` + `build_model_card.py` + `publish_ailang_12b.sh`), durable non-`/tmp` motoko session archival + `chains import-motoko` (`staleness_gate.sh`, `run_g2d_motoko.sh`), and AILANG path-filtered staleness gate (`tools/symbiosis_staleness/*.ail`, `D-6`; Go + 8 new Python tests passing; `internal/embed` base-path bug filed to `ailang-core-triage`). Paired staleness delta UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run on `v1.0.0...origin/dev`. Next: queue item 4 (`[NEXT]` — clause 5 Inkling 2 Mini untrained entry check).
-
-## STATUS 2026-12-17 — Iteration 3: Fixed all 3 Clause 3 analyzer faults (`marked/ailang-*` tag stratification, motoko v2 `ext_tool`/`ailang_check`/`BashExec {cmd,args}` verification + `WriteFile` refusal exclusion, and `pilot7d` call-only eval row accounting; 13/13 unit tests passing via `py-test-file`). Recovery rates UNMEASURED in World (`D-5`) — awaiting `[ATTENDED-RUN]` on host transcripts and `[GPU-NEEDED]` fresh Held-Out Core run with durable motoko logs. Next: queue item 3 (`[NEXT]` — clause 1 staleness gate + durable log banking).
 
 ## Background: what has been measured (2026-12-15)
 
@@ -479,19 +479,64 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
      how much cross-package work collapses into verified single-file synthesis without weight changes.
 6. `[GPU-NEEDED]` **One compiler-graded self-training round**: clause 2, large. Generate tasks, sample the 12B on
    the rig at no cost, filter with the compiler, retrain, and run a paired eval.
-7. [NEXT] **World episodes as a labelled data source**: clauses 2 and 3, small design first. Specify what one
+7. `[ATTENDED-RUN]` **World episodes as a labelled data source**: clauses 2 and 3, small design first. Specify what one
    episode record gives a training or recovery row (proposal, verdict, error code, receipts, the
    PR #1024 episode summary, the ACP transcript), and which World grant lets the loop read it.
    Episodes can hold Mark's work too: excerpts stay off git until reviewed, the same rule as item 1.
    Extend the clause 3 analyzer to read the ACP transcript format.
-8. **12B package swarm on World `host/swarm`**: clause 4, medium, `[GPU-NEEDED]`. Run the existing
+   - *2026-12-23 (Iteration 6)*: Landed full Clause 2/3 World episode data spec, `D-6` AILANG row-eligibility
+     & privacy module, and uniform ACP transcript parser (no host transcripts read in World per `D-5`):
+     1. **Live World daemon verification (`sched-20261223t132318z-ae284306`, `v1.5.0`)**: confirmed PR #1024
+        MCP tools (`episode-summary`, `workspace-checkpoint`, `workspace-checkpoint-diff`, `workspace-restore`)
+        and `AILANG v1.5.0` (`7e86a51`) are now active on the running daemon (resolving Iteration 4's `v1.0.0`
+        profile pin note). Discovered via live `ailang-check` calls that World MCP check responses return
+        `{"ok": true, "passed": false, "error_count": N, "errors": [{"code": "...", "file": "...", "message": "..."}], "world": ...}`
+        where `ok: true` is the broker effect status and `passed: false` + `errors` is the compiler verdict
+        (unlike Motoko's `{ok, diagnostics}`).
+     2. **Design & grant specification**: [m-symbiosis-world-episode-data-source.md](planned/v1_1_0/m-symbiosis-world-episode-data-source.md)
+        defines the 6 episode surfaces (proposal, checker/Z3/test verdict, broker SHA-256 receipts + pinned
+        `interpreter_version`, PR #1024 `episode-summary` triage manifest, ACP `session/update` JSONL stream,
+        and `world/task-outcome/v1`), the derived `world/symbiosis-recovery-row/v1` and
+        `world/symbiosis-training-row/v1` (`verified_synthesis` + `compiler_guided_repair`) schemas, and the
+        narrow World grant to request from `mission-world`: `Workspace.Read` in scope
+        `episodes:preset=pkgpar-*,ple-*,ailang-eval-*,symbiosis-*` (excluding attended `launch-*` sessions).
+     3. **Z3-verified `D-6` AILANG rules**: `tools/symbiosis_world_data/{rules,rules_test}.ail` +
+        `world_data_test.go` (`1/1` Z3 contract proved in `5.7 ms` via `ailang-verify`, `15/15` AILANG
+        inline/property tests + Go `heldout.json` sync test passing) enforces `Generator != judge`, sealed
+        Held-Out Core/Stretch/Retired exclusion (`25` tasks), and attended-episode quarantine.
+     4. **Clause 3 ACP & World MCP analyzer extension**: `tools/finetune/error_recovery_rate.py` adds
+        `parse_acp_all` / `--acp-glob` / `--include-attended-episodes` (coalescing streaming
+        `tool_call` + `tool_call_update` frames by `toolCallId`, quarantining `launch-*`/interactive episodes
+        by default, mapping `mcp__world__*`, `mcp__ailang-world_world__*`, `ailang-*`, and AGY `call_mcp_tool`,
+        and unpacking World `ailang-check` `{passed, errors}` + `ailang-verify` `ailang.verification-evidence/v1`),
+        plus committed fixtures `tools/finetune/testdata/world_acp_opencode_12b.transcript.jsonl` and
+        `world_acp_agy_abandoned.transcript.jsonl` and `internal/ops/executor/motoko` path fix (`17/17` tests
+        passing via `py-test-file`). **World ACP recovery rates on host sessions remain UNMEASURED in World (`D-5`).**
+   - **Exact host command (`[ATTENDED-RUN]`, no GPU)**:
+     ```bash
+     python3 tools/finetune/error_recovery_rate.py \
+       --eval-dir eval_results/finetune-pilot5 \
+       --eval-dir "$HOME/models/finetune/pilot7d" \
+       --motoko-glob "$HOME/dev/mk-*/.motoko/logfile/*.jsonl" \
+       --pi-glob "$HOME/.pi/agent/sessions/*/*.jsonl" \
+       --claude-glob "$HOME/.claude/projects/*/*.jsonl" \
+       --acp-glob "$HOME/.ailang/world/sessions/*.transcript.jsonl" \
+       --min-exposures 5 \
+       --out-md design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md \
+       --out-json .ailang/state/symbiosis/error_recovery_baseline.json
+     ```
+     Expected output: folds governed World ACP `<episode>.transcript.jsonl` sessions (`pkgpar-*`, `ple-*`,
+     `sched-*`, `eval-*`) into the stratified per-error-code recovery report while automatically quarantining
+     attended `launch-*` episodes (`skipped_attended_episodes` reported in JSON/Markdown; keep outputs off git
+     until private Claude Code excerpts are reviewed).
+8. `[GPU-NEEDED]` **12B package swarm on World `host/swarm`**: clause 4, medium. Run the existing
    pkg-swarm 12B pilot as a `world/swarm/v1` spec: agy or Claude for the hard packages, AILANG 12B
    through `opencode acp` on ollama for packages under about 1,350 ELO. Record model, prompt and
    harness versions with each result (clause 1). Then replay the same plan with a second worker model
-   for a paired comparison. Starting the swarm on the live daemon is attended, and needs the daemon
-   reinstalled (PR #1023).
-9. **Compiler- & Z3-refereed semantic contract linter (`ai_contract_linter`)**: clauses 2 and 4,
-   medium. `AILANG 12B` (`marked/ailang-gemma-4-12b:nvfp4`, `Best-of-2`) proposes `requires`/`ensures`
+   for a paired comparison. Starting the swarm on the live daemon is attended *(2026-12-23 note:
+   daemon upgrade to `v1.5.0` + PR #1024 tools confirmed live in `sched-20261223t132318z-ae284306`)*.
+9. [NEXT] **Compiler- & Z3-refereed semantic contract linter (`ai_contract_linter`)**: clauses 2 and 4,
+   medium *(non-GPU sub-item `(a)` `D-6` AILANG port against committed fixtures is next in World; live `:nvfp4` eval uplift `(b)` is `[GPU-NEEDED]`)*. `AILANG 12B` (`marked/ailang-gemma-4-12b:nvfp4`, `Best-of-2`) proposes `requires`/`ensures`
    contracts and boundary `tests [...]` for uncontracted exported pure functions; `ailang check --verify`
    (Z3), `ailang test`, and a Z3 body-mutation non-vacuity check filter proposals to `0%` false-positive
    noise.

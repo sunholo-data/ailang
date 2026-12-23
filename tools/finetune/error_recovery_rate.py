@@ -57,7 +57,91 @@ def is_ail(p: object) -> bool:
     return isinstance(p, str) and p.endswith(".ail")
 
 
+def _map_world_mcp_tool(
+    name: Optional[str],
+    inp: Optional[dict],
+    cwd: Optional[str] = None,
+) -> Optional[Tuple[str, dict]]:
+    """Map World MCP tools (`mcp__world__*`, `mcp__ailang-world_world__*`, `ailang-*`, or AGY `call_mcp_tool`)."""
+    if not name:
+        return None
+    a = inp if isinstance(inp, dict) else {}
+
+    # Unwrap AGY lazy MCP dispatcher: call_mcp_tool({ServerName, ToolName, Arguments})
+    if name in ("call_mcp_tool", "mcp_call"):
+        inner_tool = a.get("ToolName") or a.get("tool_name") or a.get("tool")
+        inner_args = a.get("Arguments") if isinstance(a.get("Arguments"), dict) else (
+            a.get("arguments") if isinstance(a.get("arguments"), dict) else {}
+        )
+        if isinstance(inner_tool, str) and inner_tool.strip():
+            return _map_world_mcp_tool(inner_tool.strip(), inner_args, cwd)
+        return None
+
+    stripped = name.strip()
+    m_mcp = re.match(r"^mcp__[^_].*?__([A-Za-z0-9_.-]+)$", stripped)
+    if m_mcp:
+        stripped = m_mcp.group(1)
+    elif stripped.startswith("world_") or stripped.startswith("world/"):
+        stripped = stripped[6:]
+    elif stripped.startswith("ailang-world_world:"):
+        stripped = stripped.split(":", 1)[1]
+
+    base = stripped.replace("_", "-").lower()
+    if base == "ailang-read":
+        out_a = {"path": relpath(a.get("path"), cwd)}
+        if a.get("offset"):
+            out_a["offset"] = a["offset"]
+        if a.get("limit"):
+            out_a["limit"] = a["limit"]
+        return "read", out_a
+    if base == "ailang-write":
+        return "write", {"path": relpath(a.get("path"), cwd), "content": a.get("content", "")}
+    if base == "ailang-edit":
+        old = a.get("old_text") if "old_text" in a else (a.get("oldText") or a.get("old_string") or "")
+        new = a.get("new_text") if "new_text" in a else (a.get("newText") or a.get("new_string") or "")
+        return "edit", {
+            "path": relpath(a.get("path"), cwd),
+            "edits": [{"oldText": str(old or ""), "newText": str(new or "")}],
+        }
+    if base in ("ailang-check", "ailang-verify"):
+        p = relpath(a.get("path", ""), cwd) or ""
+        verb = "verify" if base == "ailang-verify" else "check"
+        return "ailang_check", {"path": p, "command": f"ailang {verb} {p}".strip()}
+    if base == "ailang-run":
+        p = relpath(a.get("path", ""), cwd) or ""
+        return "ailang_run", {"path": p, "command": f"ailang run {p}".strip()}
+    if base == "ailang-cli":
+        op = str(a.get("op") or "").strip()
+        target = relpath(a.get("path") or a.get("package") or "", cwd) or ""
+        raw_args = a.get("args")
+        extra = " ".join(str(x) for x in raw_args if x is not None) if isinstance(raw_args, list) else ""
+        cmd = " ".join(x for x in ("ailang", op, extra, target) if x).strip()
+        return "bash", {"command": cmd}
+    if base == "workspace-exec":
+        cmd_id = str(a.get("command") or "").strip()
+        raw_args = a.get("args")
+        extra = " ".join(str(x) for x in raw_args if x is not None) if isinstance(raw_args, list) else ""
+        return "bash", {"command": f"workspace-exec {cmd_id} {extra}".strip()}
+    if base in (
+        "ailang-delete",
+        "builtins-search",
+        "examples-search",
+        "episode-summary",
+        "workspace-list",
+        "workspace-search",
+        "workspace-checkpoint",
+        "workspace-checkpoint-diff",
+        "workspace-restore",
+        "workspace-read-image",
+    ):
+        return "read", {"path": relpath(a.get("path"), cwd)}
+    return None
+
+
 def map_claude(name: Optional[str], inp: dict, cwd: Optional[str]):
+    world_mp = _map_world_mcp_tool(name, inp, cwd)
+    if world_mp is not None:
+        return world_mp
     if name == "Bash":
         return "bash", {"command": inp.get("command", "")}
     if name == "Read":
@@ -85,6 +169,9 @@ def map_claude(name: Optional[str], inp: dict, cwd: Optional[str]):
 
 def map_pi(name: Optional[str], a: Optional[dict]):
     a = a or {}
+    world_mp = _map_world_mcp_tool(name, a, None)
+    if world_mp is not None:
+        return world_mp
     if name in ("bash", "read", "write"):
         return name, a
     if name == "edit":
@@ -112,6 +199,9 @@ def map_pi(name: Optional[str], a: Optional[dict]):
 
 def map_motoko(name: Optional[str], a: Optional[dict]):
     a = a or {}
+    world_mp = _map_world_mcp_tool(name, a, None)
+    if world_mp is not None:
+        return world_mp
     if name in ("BashExec", "Bash", "Exec"):
         raw_cmd = a.get("cmd") or a.get("command") or ""
         raw_args = a.get("args")
@@ -288,7 +378,19 @@ EDIT_TOOL_NAMES = frozenset({
     "WriteFile", "EditFile", "EditDecl", "Write", "Edit", "CreateFile",
     "StrReplace", "ReplaceInFile", "MultiEdit",
     "write", "edit", "ailang_write", "ailang_edit",
+    "ailang-write", "ailang-edit",
     "world_ailang-write", "world_ailang-edit",
+    "mcp__world__ailang-write", "mcp__world__ailang-edit",
+    "mcp__ailang-world_world__ailang-write", "mcp__ailang-world_world__ailang-edit",
+})
+
+WORLD_VERIFY_TOOL_NAMES = frozenset({
+    "ailang_check", "ailang-check", "world_ailang-check",
+    "mcp__world__ailang-check", "mcp__ailang-world_world__ailang-check",
+    "ailang_verify", "ailang-verify", "world_ailang-verify",
+    "mcp__world__ailang-verify", "mcp__ailang-world_world__ailang-verify",
+    "ailang_run", "ailang-run", "world_ailang-run",
+    "mcp__world__ailang-run", "mcp__ailang-world_world__ailang-run",
 })
 
 WILSON_Z_95 = 1.959963984540054
@@ -494,7 +596,18 @@ def is_write_or_edit_refusal(output: str, meta: Optional[dict] = None) -> bool:
         return True
     if re.search(r"EditFile:\s*`?old`?\s+matched\s+(?:0\s+occurrences|\d+\s+places)", text, flags=re.I):
         return True
-    if re.search(r"\b(?:no-op edit|oldText\s*===\s*newText|old_string not found|exact match not found)\b", text, flags=re.I):
+    if re.search(
+        r"\b(?:no-op edit|oldText\s*===\s*newText|old_string not found|old_text not found|does not contain old_text|exact match not found)\b",
+        text,
+        flags=re.I,
+    ):
+        return True
+    if (
+        meta
+        and meta.get("acp_status") == "failed"
+        and "ailang check:" not in text
+        and not meta.get("typecheck")
+    ):
         return True
     if (
         re.search(r"\b(?:Operation not permitted|Permission denied|Read-only file system)\b", text, flags=re.I)
@@ -536,8 +649,42 @@ def extract_inline_edit_check(output: str, meta: Optional[dict] = None) -> Optio
     return f"ailang check: {first_line}".strip()
 
 
+def _unpack_verification_evidence(ev: dict, parts: List[str], is_error: bool) -> Tuple[List[str], bool, Optional[bool]]:
+    """Unpack `ailang.verification-evidence/v1` JSON emitted by `ailang verify` / World `ailang-verify`."""
+    outcome = str(ev.get("outcome") or "").strip().lower()
+    ce = ev.get("counterexample") if isinstance(ev.get("counterexample"), int) else 0
+    z3_errs = ev.get("errors") if isinstance(ev.get("errors"), int) else 0
+    comp_errs = ev.get("compile_errors") if isinstance(ev.get("compile_errors"), list) else []
+
+    if comp_errs:
+        out_parts = [str(item).strip() for item in comp_errs if str(item).strip()]
+        return out_parts or parts, True, False
+
+    if ce > 0 or outcome == "counterexample":
+        ce_parts: List[str] = []
+        for r in ev.get("results") or []:
+            if isinstance(r, dict) and str(r.get("status") or "").lower() == "counterexample":
+                fn = str(r.get("function") or "<fn>").strip()
+                reason = str(r.get("reason") or "contract refuted by Z3").strip()
+                ce_parts.append(f"Error: contract counterexample in {fn}: {reason}")
+        if not ce_parts:
+            ce_parts.append("Error: contract counterexample in module")
+        return ce_parts, True, False
+
+    if z3_errs > 0 or outcome in ("error", "not_run") or is_error:
+        err_parts: List[str] = []
+        for r in ev.get("results") or []:
+            if isinstance(r, dict) and str(r.get("status") or "").lower() == "error":
+                fn = str(r.get("function") or "<fn>").strip()
+                reason = str(r.get("reason") or "verification error").strip()
+                err_parts.append(f"Error: verification error in {fn}: {reason}")
+        return (err_parts or parts or ["Error: verification failed"]), True, False
+
+    return ["ailang verify: OK"], False, True
+
+
 def _unpack_structured_check_output(output: str, is_error: bool, meta: Optional[dict] = None) -> Tuple[str, bool, Optional[bool]]:
-    """Unpack JSON envelopes returned by `ailang_check` / `ailang policy-tool` (`{ok, diagnostics, stdout, stderr}`)."""
+    """Unpack JSON envelopes returned by Motoko `ailang_check` or World MCP `ailang-check`/`ailang-verify`/`ailang-cli`."""
     text = _strip_microrag_tail(output or "")
     ok_flag: Optional[bool] = (meta or {}).get("ok") if isinstance((meta or {}).get("ok"), bool) else None
     diag_list = (meta or {}).get("diagnostics") if isinstance((meta or {}).get("diagnostics"), list) else None
@@ -549,12 +696,57 @@ def _unpack_structured_check_output(output: str, is_error: bool, meta: Optional[
         except ValueError:
             d = None
         if isinstance(d, dict):
-            if isinstance(d.get("ok"), bool):
+            is_world_envelope = isinstance(d.get("world"), dict)
+
+            # In World MCP responses (`{"ok": true, "passed": false, "errors": [...]}`),
+            # `ok` is the broker transport/effect verdict while `passed` is the compiler verdict.
+            if isinstance(d.get("passed"), bool):
+                ok_flag = d["passed"]
+                if d["passed"] is False:
+                    is_error = True
+            elif is_world_envelope:
+                if d.get("ok") is False:
+                    ok_flag = False
+                    is_error = True
+            elif isinstance(d.get("ok"), bool):
                 ok_flag = d["ok"]
-            if isinstance(d.get("diagnostics"), list):
-                diag_list = d["diagnostics"]
+
+            if isinstance(d.get("error_count"), int) and d["error_count"] > 0:
+                is_error = True
+                ok_flag = False
+            if d.get("timed_out") is True:
+                is_error = True
+                ok_flag = False
             if isinstance(d.get("exit_code"), int) and d["exit_code"] != 0:
                 is_error = True
+                if ok_flag is True and is_world_envelope:
+                    ok_flag = False
+
+            combined_diags: List[object] = []
+            if isinstance(d.get("diagnostics"), list):
+                combined_diags.extend(d["diagnostics"])
+            elif isinstance(diag_list, list):
+                combined_diags.extend(diag_list)
+            if isinstance(d.get("errors"), list):
+                combined_diags.extend(d["errors"])
+            if combined_diags:
+                diag_list = combined_diags
+
+            if d.get("evidence_schema") == "ailang.verification-evidence/v1":
+                ev_parts, is_error, ok_flag = _unpack_verification_evidence(d, [], is_error)
+                return "\n".join(ev_parts), is_error, ok_flag
+
+            raw_stdout = d.get("stdout")
+            if isinstance(raw_stdout, str) and raw_stdout.strip().startswith("{") and "evidence_schema" in raw_stdout:
+                try:
+                    inner_ev = json.loads(raw_stdout.strip())
+                except ValueError:
+                    inner_ev = None
+                if isinstance(inner_ev, dict) and inner_ev.get("evidence_schema") == "ailang.verification-evidence/v1":
+                    stderr_parts = [d["stderr"].strip()] if isinstance(d.get("stderr"), str) and d["stderr"].strip() else []
+                    ev_parts, is_error, ok_flag = _unpack_verification_evidence(inner_ev, stderr_parts, is_error)
+                    return "\n".join(ev_parts), is_error, ok_flag
+
             parts: List[str] = []
             for k in ("stdout", "stderr", "error", "message", "content"):
                 v = d.get(k)
@@ -658,6 +850,502 @@ def _infer_model_from_jsonl(path: str) -> Optional[str]:
     except OSError:
         return None
     return None
+
+
+def _unwrap_acp_frame(d: dict) -> dict:
+    """Unwrap optional World JSONL transport wrapper (`{ts, episode, msg|event|rpc: {...}}`)."""
+    for k in ("msg", "event", "rpc", "payload"):
+        inner = d.get(k)
+        if isinstance(inner, dict) and (
+            "method" in inner
+            or "sessionUpdate" in inner
+            or "update" in inner
+            or "jsonrpc" in inner
+        ):
+            return inner
+    return d
+
+
+def _extract_acp_update(d: dict) -> Optional[dict]:
+    """Extract the `update` object from an ACP `session/update` frame (raw or unwrapped)."""
+    f = _unwrap_acp_frame(d)
+    if f.get("method") == "session/update" and isinstance(f.get("params"), dict):
+        upd = f["params"].get("update")
+        if isinstance(upd, dict) and isinstance(upd.get("sessionUpdate"), str):
+            return upd
+    if isinstance(f.get("update"), dict) and isinstance(f["update"].get("sessionUpdate"), str):
+        return f["update"]
+    if isinstance(f.get("sessionUpdate"), str):
+        return f
+    return None
+
+
+def is_acp_objects(objs: Sequence[dict]) -> bool:
+    """Return True if JSONL objects follow the ACP `session/prompt` / `session/update` schema."""
+    for d in objs:
+        if not isinstance(d, dict):
+            continue
+        if _extract_acp_update(d) is not None:
+            return True
+        f = _unwrap_acp_frame(d)
+        if f.get("method") in ("session/prompt", "session/new", "session/request_permission"):
+            return True
+    return False
+
+
+def is_attended_world_episode(
+    episode_id: str,
+    preset: str = "",
+    explicit_attended: bool = False,
+    path: str = "",
+) -> bool:
+    """Return True when a World episode represents an attended/interactive session (`launch-*`).
+
+    Per Queue Item 7 & Item 1's privacy rule, attended sessions can hold Mark's private work
+    and are quarantined from `--acp-glob` unless `--include-attended-episodes` is passed.
+    """
+    if explicit_attended:
+        return True
+    pr = (preset or "").strip().lower()
+    if pr in ("interactive", "attended"):
+        return True
+    for cand in (episode_id, os.path.basename(path or "")):
+        c = (cand or "").strip().lower()
+        if c.startswith(("launch-", "attended-", "interactive-")):
+            return True
+    return False
+
+
+def _coerce_dict(val: object) -> dict:
+    if isinstance(val, dict):
+        return dict(val)
+    if isinstance(val, str) and val.strip().startswith("{"):
+        try:
+            parsed = json.loads(val.strip())
+            if isinstance(parsed, dict):
+                return parsed
+        except ValueError:
+            pass
+    return {}
+
+
+def map_acp(
+    name: Optional[str],
+    title: Optional[str],
+    kind: Optional[str],
+    raw_input: Optional[dict],
+    locations: Optional[Sequence[dict]] = None,
+    diffs: Optional[Sequence[dict]] = None,
+    cwd: Optional[str] = None,
+) -> Optional[Tuple[str, dict]]:
+    """Map an ACP `tool_call` (merged with `tool_call_update` fields) to canonical step tool args."""
+    inp = dict(raw_input or {})
+    loc_path: Optional[str] = None
+    for loc in locations or []:
+        if isinstance(loc, dict) and isinstance(loc.get("path"), str) and loc["path"].strip():
+            loc_path = loc["path"].strip()
+            break
+    diff_list = [df for df in (diffs or []) if isinstance(df, dict)]
+    if not inp.get("path") and not inp.get("file_path"):
+        if diff_list and isinstance(diff_list[0].get("path"), str) and diff_list[0]["path"].strip():
+            inp["path"] = diff_list[0]["path"].strip()
+        elif loc_path:
+            inp["path"] = loc_path
+
+    # 1. Try World MCP tool names or harness tool names (`name`, `toolName`, or first token of `title`).
+    candidates: List[str] = []
+    for c in (name, title):
+        if isinstance(c, str) and c.strip():
+            s = c.strip()
+            candidates.append(s)
+            first_tok = s.split()[0].strip("`:,")
+            if first_tok and first_tok != s:
+                candidates.append(first_tok)
+
+    for cand in candidates:
+        w = _map_world_mcp_tool(cand, inp, cwd)
+        if w is not None:
+            # Enrich edit payload from ACP `diff` blocks if `rawInput` lacked old/new text.
+            if w[0] == "edit" and diff_list:
+                ed = w[1].get("edits") or []
+                if not ed or (not ed[0].get("oldText") and not ed[0].get("newText")):
+                    w[1]["edits"] = [
+                        {
+                            "oldText": str(df.get("oldText") or ""),
+                            "newText": str(df.get("newText") or ""),
+                        }
+                        for df in diff_list
+                    ]
+                if not w[1].get("path") and diff_list[0].get("path"):
+                    w[1]["path"] = relpath(str(diff_list[0]["path"]), cwd)
+            return w
+        for mapper in (
+            lambda n: map_claude(n, inp, cwd),
+            lambda n: map_pi(n, inp),
+            lambda n: map_motoko(n, inp),
+        ):
+            mp = mapper(cand)
+            if mp is not None and mp[0] != "ext_other":
+                return mp
+
+    # 2. ACP `diff` content block or `kind == "edit"` fallback.
+    k_low = (kind or "").strip().lower()
+    target_path = relpath(inp.get("path") or inp.get("file_path") or loc_path, cwd)
+    if diff_list:
+        d_path = relpath(str(diff_list[0].get("path") or target_path or ""), cwd)
+        return "edit", {
+            "path": d_path,
+            "edits": [
+                {"oldText": str(df.get("oldText") or ""), "newText": str(df.get("newText") or "")}
+                for df in diff_list
+            ],
+        }
+    if k_low == "edit" and target_path:
+        if "content" in inp and not any(x in inp for x in ("old_text", "oldText", "old_string", "edits")):
+            return "write", {"path": target_path, "content": str(inp.get("content") or "")}
+        return "edit", {
+            "path": target_path,
+            "edits": [{
+                "oldText": str(inp.get("old_text") or inp.get("oldText") or inp.get("old_string") or ""),
+                "newText": str(inp.get("new_text") or inp.get("newText") or inp.get("new_string") or ""),
+            }],
+        }
+    if k_low in ("read", "search") and target_path:
+        return "read", {"path": target_path}
+
+    # 3. ACP `kind == "execute"` or command-bearing `title` (e.g. `ailang check san/san.ail`).
+    cmd_str = str(inp.get("command") or inp.get("cmd") or "").strip()
+    if isinstance(inp.get("args"), list) and cmd_str:
+        cmd_str = " ".join([cmd_str] + [str(x) for x in inp["args"] if x is not None]).strip()
+    if not cmd_str and isinstance(title, str) and VERIFY_RE.search(title):
+        cmd_str = title.strip()
+    if cmd_str and (k_low in ("execute", "") or VERIFY_RE.search(cmd_str)):
+        return "bash", {"command": cmd_str}
+
+    return None
+
+
+def _extract_acp_prompt_text(prompt_field: object) -> str:
+    if isinstance(prompt_field, str):
+        return strip_meta(prompt_field)
+    if isinstance(prompt_field, list):
+        chunks: List[str] = []
+        for b in prompt_field:
+            if isinstance(b, dict):
+                if isinstance(b.get("text"), str):
+                    chunks.append(b["text"])
+                elif isinstance(b.get("content"), dict) and isinstance(b["content"].get("text"), str):
+                    chunks.append(b["content"]["text"])
+            elif isinstance(b, str):
+                chunks.append(b)
+        return strip_meta("\n".join(chunks))
+    return ""
+
+
+def _ingest_acp_tool_content(state: dict, content_field: object) -> None:
+    """Merge ACP `ToolCallContent[]` (`content`, `diff`, `terminal`) into coalesced call state."""
+    if isinstance(content_field, str) and content_field.strip():
+        if content_field not in state["text_chunks"]:
+            state["text_chunks"].append(content_field)
+        return
+    if not isinstance(content_field, list):
+        return
+    for item in content_field:
+        if not isinstance(item, dict):
+            continue
+        itype = item.get("type")
+        if itype == "diff":
+            sig = (item.get("path"), item.get("oldText"), item.get("newText"))
+            if sig not in state["diff_sigs"]:
+                state["diff_sigs"].add(sig)
+                state["diffs"].append(item)
+        elif itype == "content" and isinstance(item.get("content"), dict):
+            txt = item["content"].get("text")
+            if isinstance(txt, str) and txt and txt not in state["text_chunks"]:
+                state["text_chunks"].append(txt)
+        elif isinstance(item.get("text"), str) and item["text"]:
+            if item["text"] not in state["text_chunks"]:
+                state["text_chunks"].append(item["text"])
+        elif isinstance(item.get("output"), str) and item["output"]:
+            if item["output"] not in state["text_chunks"]:
+                state["text_chunks"].append(item["output"])
+
+
+def _finalize_acp_tool_state(state: dict, cwd: Optional[str]) -> Tuple[Optional[dict], Optional[tuple]]:
+    """Build `(mapped_call, tool_step)` from a coalesced ACP `tool_call` + `tool_call_update` record."""
+    cid = state["id"]
+    mapped = map_acp(
+        name=state.get("name"),
+        title=state.get("title"),
+        kind=state.get("kind"),
+        raw_input=state.get("raw_input"),
+        locations=state.get("locations"),
+        diffs=state.get("diffs"),
+        cwd=cwd,
+    )
+    call_obj = None if mapped is None else {"id": cid, "name": mapped[0], "args": mapped[1]}
+
+    status = str(state.get("status") or "").strip().lower()
+    raw_out = state.get("raw_output")
+    has_result = (
+        status in ("completed", "failed")
+        or raw_out is not None
+        or bool(state["text_chunks"])
+    )
+    if not has_result:
+        return call_obj, None
+
+    meta: dict = {"acp_status": status or None}
+    out_str = ""
+    is_err = status == "failed"
+
+    if isinstance(raw_out, dict):
+        if raw_out.get("denied_by_policy") or raw_out.get("refused"):
+            meta["denied_by_policy"] = bool(raw_out.get("denied_by_policy"))
+            meta["refused"] = raw_out.get("refused")
+        if isinstance(raw_out.get("passed"), bool) and raw_out["passed"] is False:
+            is_err = True
+        if isinstance(raw_out.get("exit_code"), int) and raw_out["exit_code"] != 0:
+            is_err = True
+        out_str = json.dumps(raw_out)
+    elif isinstance(raw_out, str) and raw_out.strip():
+        out_str = raw_out
+    if state["text_chunks"]:
+        joined_txt = "\n".join(state["text_chunks"]).strip()
+        if not out_str:
+            out_str = joined_txt
+        elif joined_txt and joined_txt not in out_str and not out_str.lstrip().startswith("{"):
+            out_str = f"{out_str}\n{joined_txt}".strip()
+
+    return call_obj, ("tool", cid, out_str, is_err, meta)
+
+
+def _parse_acp_events(objs: Iterable[dict], initial_label: str) -> Tuple[List[tuple], dict]:
+    """Parse World ACP `session/prompt` + `session/update` JSONL records into canonical steps.
+
+    Coalesces all streaming `tool_call` and `tool_call_update` notifications sharing a `toolCallId`
+    and emits them in invocation order so streaming updates never double-count edits or verifies.
+    """
+    steps: List[tuple] = []
+    info: dict = {
+        "model": None,
+        "episode": "",
+        "preset": "",
+        "agent": "",
+        "attended": False,
+        "interpreter_version": "",
+    }
+    cwd: Optional[str] = None
+    user_chunk_buf: List[str] = []
+    agent_chunk_buf: List[str] = []
+    call_order: List[str] = []
+    call_states: Dict[str, dict] = {}
+    emitted_cids: set = set()
+
+    def _flush_user_chunks() -> None:
+        if user_chunk_buf:
+            txt = strip_meta("".join(user_chunk_buf))
+            user_chunk_buf.clear()
+            if txt:
+                steps.append(("user", txt))
+
+    def _flush_agent_text() -> str:
+        if not agent_chunk_buf:
+            return ""
+        txt = "".join(agent_chunk_buf).strip()
+        agent_chunk_buf.clear()
+        return txt
+
+    def _emit_call(cid: str) -> None:
+        if cid in emitted_cids or cid not in call_states:
+            return
+        emitted_cids.add(cid)
+        if not any(s[0] == "user" for s in steps):
+            steps.append(("user", initial_label))
+        call_obj, tool_step = _finalize_acp_tool_state(call_states[cid], cwd)
+        txt = _flush_agent_text()
+        if call_obj is not None or txt:
+            steps.append(("assistant", txt, [call_obj] if call_obj is not None else []))
+        if tool_step is not None and call_obj is not None:
+            steps.append(tool_step)
+
+    def _drain_ready_prefix() -> None:
+        while call_order:
+            head_cid = call_order[0]
+            if head_cid in emitted_cids:
+                call_order.pop(0)
+                continue
+            st = call_states.get(head_cid, {})
+            if str(st.get("status") or "").lower() in ("completed", "failed"):
+                call_order.pop(0)
+                _emit_call(head_cid)
+            else:
+                break
+
+    def _drain_all_calls() -> None:
+        while call_order:
+            cid = call_order.pop(0)
+            _emit_call(cid)
+        txt = _flush_agent_text()
+        if txt:
+            if not any(s[0] == "user" for s in steps):
+                steps.append(("user", initial_label))
+            steps.append(("assistant", txt, []))
+
+    for raw_d in objs:
+        if not isinstance(raw_d, dict):
+            continue
+        for src in (raw_d, raw_d.get("meta") if isinstance(raw_d.get("meta"), dict) else {}, _unwrap_acp_frame(raw_d)):
+            if not isinstance(src, dict):
+                continue
+            if info["model"] is None:
+                info["model"] = _extract_model_from_obj(src)
+                params_m = (src.get("params") or {}).get("model") if isinstance(src.get("params"), dict) else None
+                if info["model"] is None and isinstance(params_m, str) and params_m.strip():
+                    info["model"] = params_m.strip()
+            if not info["episode"]:
+                for ek in ("episode", "episodeId", "episode_id"):
+                    if isinstance(src.get(ek), str) and src[ek].strip():
+                        info["episode"] = src[ek].strip()
+                        break
+            if not info["preset"] and isinstance(src.get("preset"), str) and src["preset"].strip():
+                info["preset"] = src["preset"].strip()
+            if not info["agent"] and isinstance(src.get("agent"), str) and src["agent"].strip():
+                info["agent"] = src["agent"].strip()
+            if not info["interpreter_version"] and isinstance(src.get("interpreter_version"), str):
+                info["interpreter_version"] = src["interpreter_version"].strip()
+            if src.get("attended") is True or str(src.get("mode") or "").lower() == "attended":
+                info["attended"] = True
+            if isinstance(src.get("cwd"), str) and src["cwd"].strip():
+                cwd = src["cwd"].strip()
+            params = src.get("params") if isinstance(src.get("params"), dict) else None
+            if params and isinstance(params.get("cwd"), str) and params["cwd"].strip():
+                cwd = params["cwd"].strip()
+
+        frame = _unwrap_acp_frame(raw_d)
+
+        # 1. Explicit user turn (`session/prompt` request).
+        if frame.get("method") == "session/prompt" and isinstance(frame.get("params"), dict):
+            _flush_user_chunks()
+            _drain_all_calls()
+            ptxt = _extract_acp_prompt_text(frame["params"].get("prompt"))
+            steps.append(("user", ptxt or initial_label))
+            continue
+
+        # 2. Turn completion (`result.stopReason`).
+        res_obj = frame.get("result") if isinstance(frame.get("result"), dict) else None
+        if res_obj and "stopReason" in res_obj:
+            _flush_user_chunks()
+            _drain_all_calls()
+            continue
+
+        # 3. Streaming `session/update`.
+        upd = _extract_acp_update(raw_d)
+        if upd is None:
+            if raw_d.get("type") in ("user_prompt", "prompt") and isinstance(raw_d.get("content"), str):
+                _flush_user_chunks()
+                _drain_all_calls()
+                steps.append(("user", strip_meta(raw_d["content"]) or initial_label))
+            continue
+
+        su = upd.get("sessionUpdate")
+        if su == "user_message_chunk":
+            _drain_all_calls()
+            c_blk = upd.get("content")
+            if isinstance(c_blk, dict) and isinstance(c_blk.get("text"), str):
+                user_chunk_buf.append(c_blk["text"])
+            elif isinstance(c_blk, str):
+                user_chunk_buf.append(c_blk)
+            continue
+
+        _flush_user_chunks()
+
+        if su == "agent_message_chunk":
+            c_blk = upd.get("content")
+            if isinstance(c_blk, dict) and isinstance(c_blk.get("text"), str):
+                agent_chunk_buf.append(c_blk["text"])
+            elif isinstance(c_blk, str):
+                agent_chunk_buf.append(c_blk)
+        elif su in ("tool_call", "tool_call_update"):
+            cid = str(upd.get("toolCallId") or upd.get("id") or "").strip()
+            if not cid:
+                continue
+            st = call_states.get(cid)
+            if st is None:
+                st = {
+                    "id": cid,
+                    "name": None,
+                    "title": None,
+                    "kind": None,
+                    "status": "pending",
+                    "raw_input": {},
+                    "raw_output": None,
+                    "locations": [],
+                    "diffs": [],
+                    "diff_sigs": set(),
+                    "text_chunks": [],
+                }
+                call_states[cid] = st
+                call_order.append(cid)
+
+            meta_u = upd.get("_meta") if isinstance(upd.get("_meta"), dict) else {}
+            for nk in ("name", "toolName", "tool"):
+                nv = upd.get(nk) or meta_u.get(nk)
+                if isinstance(nv, str) and nv.strip():
+                    st["name"] = nv.strip()
+                    break
+            if isinstance(upd.get("title"), str) and upd["title"].strip():
+                st["title"] = upd["title"].strip()
+            if isinstance(upd.get("kind"), str) and upd["kind"].strip():
+                st["kind"] = upd["kind"].strip()
+            if isinstance(upd.get("status"), str) and upd["status"].strip():
+                st["status"] = upd["status"].strip()
+
+            merged_in = _coerce_dict(upd.get("rawInput") if "rawInput" in upd else upd.get("input"))
+            if merged_in:
+                st["raw_input"].update(merged_in)
+            if isinstance(upd.get("locations"), list) and upd["locations"]:
+                st["locations"] = upd["locations"]
+            if "rawOutput" in upd and upd["rawOutput"] is not None:
+                st["raw_output"] = upd["rawOutput"]
+            if "content" in upd and upd["content"] is not None:
+                _ingest_acp_tool_content(st, upd["content"])
+
+            _drain_ready_prefix()
+
+    _flush_user_chunks()
+    _drain_all_calls()
+    return steps, info
+
+
+def parse_acp_all(path: str) -> Tuple[List[tuple], dict]:
+    """Parse a World ACP `<episode>.transcript.jsonl` file into `(steps, metadata)`."""
+    base = os.path.basename(path)
+    ep_guess = re.sub(r"\.(?:transcript\.)?jsonl$", "", base)
+
+    def _iter_objs():
+        with open(path, errors="replace") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(d, dict):
+                    yield d
+
+    steps, info = _parse_acp_events(_iter_objs(), f"world-acp:{ep_guess}")
+    if not info.get("episode"):
+        info["episode"] = ep_guess
+    return steps, info
+
+
+def parse_acp(path: str) -> List[tuple]:
+    """Parse a World ACP transcript JSONL file, returning canonical steps."""
+    steps, _ = parse_acp_all(path)
+    return steps
 
 
 def _parse_motoko_result_entry(r: dict) -> Tuple[Optional[str], str, bool, dict]:
@@ -795,6 +1483,11 @@ def parse_jsonl_lines_auto(lines: Iterable[str]) -> Tuple[List[tuple], Optional[
         if model:
             break
 
+    # Detect World ACP (`session/prompt` / `session/update`) format
+    if is_acp_objects(parsed_objs):
+        steps, acp_info = _parse_acp_events(parsed_objs, "acp-transcript")
+        return steps, (model or acp_info.get("model"))
+
     # Detect motoko format
     types = {d.get("type") for d in parsed_objs}
     if types & {"native_tool_calls", "native_tool_results", "ext_tool_calls", "ext_tool_results", "dp7_verifier_rejected"}:
@@ -898,7 +1591,7 @@ def parse_call_only_transcript(transcript: str) -> dict:
                 edit_calls += 1
                 if tool in ("WriteFile", "EditFile", "EditDecl"):
                     inline_check_edit_calls += 1
-        elif tool in ("ailang_check", "world_ailang-check", "ailang_verify", "world_ailang-verify", "ailang_run", "world_ailang-run"):
+        elif tool in WORLD_VERIFY_TOOL_NAMES:
             explicit_verify_calls += 1
         elif tool in ("BashExec", "Bash", "Exec", "bash"):
             # Match either `{"args":["run",...],"cmd":"ailang"}` or `{"command":"ailang check ..."}`.
@@ -971,7 +1664,7 @@ def _extract_call_only_eval_row(r: dict, path: str, root_dir: str) -> Optional[d
         edit_calls = sum(cnt for tool, cnt in hist.items() if tool in EDIT_TOOL_NAMES)
         est_verify_calls = sum(
             cnt for tool, cnt in hist.items()
-            if tool in ("ailang_check", "world_ailang-check", "ailang_verify", "world_ailang-verify", "ailang_run", "world_ailang-run")
+            if tool in WORLD_VERIFY_TOOL_NAMES
         )
 
     rel = os.path.relpath(path, root_dir)
@@ -1475,6 +2168,7 @@ def aggregate_sessions(
     min_exposures: int = 5,
     max_excerpts: int = DEFAULT_MAX_EXCERPTS,
     call_only_rows: Optional[Sequence[dict]] = None,
+    skipped_attended_episodes: int = 0,
 ) -> dict:
     """Aggregate recovery statistics stratified by model (never pooling models)."""
     strata: Dict[str, dict] = {}
@@ -1549,10 +2243,13 @@ def aggregate_sessions(
             entry["call_only_eval"] = co_summary
         result_strata[stratum] = entry
 
-    return {
+    out_report = {
         "min_exposures": min_exposures,
         "strata": result_strata,
     }
+    if skipped_attended_episodes > 0:
+        out_report["skipped_attended_episodes"] = skipped_attended_episodes
+    return out_report
 
 
 # ---------- Markdown rendering ----------
@@ -1581,6 +2278,13 @@ def render_markdown(report: dict, primary_stratum: str = "ailang-12b-v1.1.0") ->
         f"- **Minimum exposures for routing**: `n >= {min_exp}`",
         "- **Anti-survivorship-bias**: includes both passing and failing/abandoned episodes.",
         "- **Metric**: `recovered_next` = next verification after >=1 `.ail` edit no longer emits `code` (abandonment = 0).",
+    ]
+    if report.get("skipped_attended_episodes"):
+        lines.append(
+            f"- **Attended World episodes quarantined (off-report)**: `{report['skipped_attended_episodes']}` "
+            "(pass `--include-attended-episodes` during attended review only; keep unreviewed excerpts off git)."
+        )
+    lines += [
         "",
         "## Strata Summary",
         "",
@@ -1734,6 +2438,27 @@ def collect_sessions_and_call_only(
             if steps:
                 sessions.append((normalize_stratum(inferred, p), p, steps))
 
+    skipped_attended = 0
+    include_attended = bool(getattr(args, "include_attended_episodes", False))
+    for pattern in getattr(args, "acp_glob", None) or []:
+        for p in sorted(glob.glob(os.path.expanduser(pattern))):
+            try:
+                steps, acp_info = parse_acp_all(p)
+            except OSError:
+                continue
+            if is_attended_world_episode(
+                episode_id=str(acp_info.get("episode") or ""),
+                preset=str(acp_info.get("preset") or ""),
+                explicit_attended=bool(acp_info.get("attended")),
+                path=p,
+            ) and not include_attended:
+                skipped_attended += 1
+                continue
+            if steps:
+                inferred = acp_info.get("model") or _infer_model_from_jsonl(p)
+                sessions.append((normalize_stratum(inferred, p), p, steps))
+
+    setattr(args, "_skipped_attended_episodes", skipped_attended)
     return sessions, call_only_rows
 
 
@@ -1757,6 +2482,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--motoko-glob", action="append", default=[], help="Glob for motoko session JSONL files")
     ap.add_argument("--pi-glob", action="append", default=[], help="Glob for pi session JSONL files")
     ap.add_argument("--claude-glob", action="append", default=[], help="Glob for Claude Code session JSONL files")
+    ap.add_argument(
+        "--acp-glob",
+        action="append",
+        default=[],
+        help="Glob for uniform World ACP `<episode>.transcript.jsonl` files (`session/update` stream)",
+    )
+    ap.add_argument(
+        "--include-attended-episodes",
+        action="store_true",
+        help="Include attended/interactive World ACP episodes (`launch-*`); keep outputs off git until reviewed",
+    )
     ap.add_argument("--min-exposures", type=int, default=5, help="Minimum exposures for routing eligibility (default: 5)")
     ap.add_argument("--primary-stratum", default="ailang-12b-v1.1.0", help="Primary model stratum to list first")
     ap.add_argument("--out-md", default="", help="Path to write Markdown report")
@@ -1771,6 +2507,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         sessions,
         min_exposures=args.min_exposures,
         call_only_rows=call_only_rows,
+        skipped_attended_episodes=int(getattr(args, "_skipped_attended_episodes", 0)),
     )
     md = render_markdown(report, primary_stratum=args.primary_stratum)
 
