@@ -5,6 +5,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/pcoll"
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
@@ -500,7 +501,7 @@ func mapFromListImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, erro
 		return nil, fmt.Errorf("map_from_list: expected List, got %T", args[0])
 	}
 	// Build mutably inside this single call, then return immutable
-	entries := make(map[string]*eval.MapEntry, len(list.Elements))
+	entries := make([]pcoll.Entry[*eval.MapEntry], 0, len(list.Elements))
 	for i, elem := range list.Elements {
 		tuple, ok := elem.(*eval.TupleValue)
 		if !ok {
@@ -513,12 +514,12 @@ func mapFromListImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, erro
 		if err != nil {
 			return nil, fmt.Errorf("map_from_list: element %d: %w", i, err)
 		}
-		entries[canonKey] = &eval.MapEntry{
+		entries = append(entries, pcoll.Entry[*eval.MapEntry]{Key: canonKey, Val: &eval.MapEntry{
 			Key:   tuple.Elements[0],
 			Value: tuple.Elements[1],
-		}
+		}})
 	}
-	return eval.NewMapFromGoMap(entries), nil
+	return eval.NewMapFromEntries(entries), nil
 }
 
 // ============================================================================

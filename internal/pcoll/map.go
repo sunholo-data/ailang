@@ -1,7 +1,5 @@
 package pcoll
 
-import "sort"
-
 // Map is a persistent, immutable ordered map keyed by canonical string keys.
 //
 // Backed by a persistent AVL tree: Lookup, Set, and Delete are O(log n) and
@@ -122,28 +120,11 @@ func (m Map[V]) Equal(other Map[V], eq func(a, b V) bool) bool {
 // FromGoMap builds a perfectly balanced Map from a Go map in O(n log n) time
 // with exactly one node allocation per entry.
 func FromGoMap[V any](entries map[string]V) Map[V] {
-	n := len(entries)
-	if n == 0 {
-		return Map[V]{}
+	es := make([]Entry[V], 0, len(entries))
+	for k, v := range entries {
+		es = append(es, Entry[V]{Key: k, Val: v})
 	}
-	keys := make([]string, 0, n)
-	for k := range entries {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	root := buildBalancedFromGoMap(keys, entries, 0, n)
-	return Map[V]{root: root, size: n}
-}
-
-func buildBalancedFromGoMap[V any](keys []string, entries map[string]V, lo, hi int) *mapNode[V] {
-	if lo >= hi {
-		return nil
-	}
-	mid := lo + (hi-lo)/2
-	left := buildBalancedFromGoMap(keys, entries, lo, mid)
-	right := buildBalancedFromGoMap(keys, entries, mid+1, hi)
-	k := keys[mid]
-	return newMapNode(k, entries[k], left, right)
+	return FromEntries(es)
 }
 
 // --- AVL internals -----------------------------------------------------------

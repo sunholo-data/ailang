@@ -146,7 +146,7 @@ func TestStructuredKeyMapCrossesBridge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bc.AsMap().ForEach(func(k string, e bytecode.MapEntry) bool {
+	bc.AsMap().ForEach(func(k string, e *bytecode.MapEntry) bool {
 		recomputed, err := bytecode.MapKey(e.Key)
 		if err != nil || recomputed != k {
 			t.Fatalf("VM recomputes a different key for %s: %q vs carried %q (%v)", e.Key, recomputed, k, err)

@@ -60,14 +60,14 @@ func toVMForShow(t testing.TB, v eval.Value) bytecode.Value {
 		}
 		return bytecode.NewRecord(fields)
 	case *eval.MapValue:
-		entries := make(map[string]bytecode.MapEntry, x.Size())
+		entries := make(map[string]*bytecode.MapEntry, x.Size())
 		x.ForEach(func(_ string, e *eval.MapEntry) bool {
 			k := toVMForShow(t, e.Key)
 			enc, err := bytecode.MapKey(k)
 			if err != nil {
 				t.Fatalf("VM map key %s: %v", eval.Show(e.Key), err)
 			}
-			entries[enc] = bytecode.MapEntry{Key: k, Value: toVMForShow(t, e.Value)}
+			entries[enc] = &bytecode.MapEntry{Key: k, Value: toVMForShow(t, e.Value)}
 			return true
 		})
 		return bytecode.NewMap(entries)

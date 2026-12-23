@@ -309,6 +309,12 @@ func NewMapFromGoMap(entries map[string]*MapEntry) *MapValue {
 	return &MapValue{tree: pcoll.FromGoMap(entries)}
 }
 
+// NewMapFromEntries builds a MapValue from entries by canonical key, the last of
+// each key winning. It reorders entries.
+func NewMapFromEntries(entries []pcoll.Entry[*MapEntry]) *MapValue {
+	return &MapValue{tree: pcoll.FromEntries(entries)}
+}
+
 func (m *MapValue) Type() string { return "map" }
 
 func (m *MapValue) String() string {
