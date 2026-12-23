@@ -34,7 +34,7 @@ check06: ; @bash scripts/check_pi_wire_budget.sh
 check07: ; @bash scripts/check_protocol_closure.sh
 check08: ; @bash scripts/check_skills.sh
 check09: ; @bash scripts/check_tmpfile_hygiene.sh
-check10: ; @bash scripts/mission_decisions.sh
+check10: ; @bash scripts/check_context_docs.sh
 check11: ; @bash scripts/test_check_autoclose.sh
 check12: ; @bash scripts/test_check_changelog.sh
 check13: ; @bash scripts/test_check_git_exec.sh
