@@ -194,17 +194,25 @@ func runBenchmarksParallel(ctx context.Context, jobs []Job, seed int64, outputDi
 				cyan(j.Benchmark), green(j.Model), j.Language, condLabel)
 
 			// Run the benchmark
-			success, err := runSingleBenchmarkFn(ctx, j.Model, j.Benchmark, j.Language, j.Condition, j.Trial, seed, outputDir, timeout, selfRepair, promptVersion, agentConfig, taskID, evalChain, onCost)
+			var trialValidity *eval_harness.Validity
+			runCtx := withTrialValiditySink(ctx, &trialValidity)
+			success, err := runSingleBenchmarkFn(runCtx, j.Model, j.Benchmark, j.Language, j.Condition, j.Trial, seed, outputDir, timeout, selfRepair, promptVersion, agentConfig, taskID, evalChain, onCost)
 
-			results[idx] = SuiteResult{
+			res := SuiteResult{
 				BenchmarkID: j.Benchmark,
 				Language:    j.Language,
 				Model:       j.Model,
 				Success:     success,
 				Error:       err,
+				Validity:    trialValidity,
 			}
+			results[idx] = res
 
-			if success {
+			if !res.IsValid() && err == nil && !success {
+				fmt.Printf("  %s Skipped (%s)\n", yellow("⊘"), res.InvalidReason())
+			} else if !res.IsValid() && success {
+				fmt.Printf("  %s Quarantined (%s)\n", yellow("⚠"), res.InvalidReason())
+			} else if success {
 				fmt.Printf("  %s Completed\n", green("✓"))
 				mu.Lock()
 				failureCount = 0 // Reset failure count on success

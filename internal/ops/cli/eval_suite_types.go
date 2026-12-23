@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
@@ -18,6 +19,53 @@ type SuiteResult struct {
 	Model       string
 	Success     bool
 	Error       error
+	// Validity carries the banked RunMetrics.Validity marker (nil or Valid:true =
+	// valid measurement; Valid:false = non-measurement such as mode_incompatible,
+	// harness_error, config_mismatch, treatment_unproven). Excluded from suite
+	// pass/fail aggregates so unmeasured trials never land as model failures or passes.
+	Validity *eval_harness.Validity
+}
+
+// IsValid reports whether this trial is a valid measurement that counts toward
+// suite pass/fail aggregates. Mirrors eval_harness.RunMetrics.IsValid: nil
+// Validity means valid.
+func (r SuiteResult) IsValid() bool {
+	return r.Validity == nil || r.Validity.Valid
+}
+
+// InvalidReason returns Validity.Reason when the result is invalid, or "" when valid.
+func (r SuiteResult) InvalidReason() string {
+	if r.IsValid() {
+		return ""
+	}
+	if r.Validity.Reason == "" {
+		return eval_harness.ReasonHarnessError
+	}
+	return r.Validity.Reason
+}
+
+type trialValiditySinkKey struct{}
+
+// withTrialValiditySink attaches a per-trial Validity sink to ctx so
+// runSingleBenchmark and runSingleBenchmarkAgent can report the banked row's
+// post-backstop Validity to runBenchmarksParallel without changing
+// runSingleBenchmarkFn's signature.
+func withTrialValiditySink(ctx context.Context, dst **eval_harness.Validity) context.Context {
+	return context.WithValue(ctx, trialValiditySinkKey{}, dst)
+}
+
+// recordTrialValidity stores a defensive copy of v into the trial's Validity
+// sink on ctx, if one is attached.
+func recordTrialValidity(ctx context.Context, v *eval_harness.Validity) {
+	if ctx == nil || v == nil {
+		return
+	}
+	dst, ok := ctx.Value(trialValiditySinkKey{}).(**eval_harness.Validity)
+	if !ok || dst == nil {
+		return
+	}
+	cp := *v
+	*dst = &cp
 }
 
 // Job represents a single benchmark task
