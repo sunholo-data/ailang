@@ -30,13 +30,16 @@ const (
 	AuthHomeWrite            = pkg.AuthHomeWrite
 	AuthNetwork              = pkg.AuthNetwork
 	OperatorRemedy           = pkg.OperatorRemedy
+	ManifestFile             = pkg.ManifestFile
 )
 
 // Manifest, lockfile, registry, and authority functions.
 var (
+	FindManifest             = pkg.FindManifest
 	LoadManifest             = pkg.LoadManifest
 	LoadManifestFile         = pkg.LoadManifestFile
 	LoadLockFile             = pkg.LoadLockFile
+	NewPackageLoader         = pkg.NewPackageLoader
 	NewRegistryClient        = pkg.NewRegistryClient
 	BumpSemver               = pkg.BumpSemver
 	ParseRepositoryURL       = pkg.ParseRepositoryURL

@@ -17,6 +17,7 @@ const (
 	EnvXDGDataHome       = "XDG_DATA_HOME"
 	EnvAppData           = "APPDATA"
 	EnvCheckpointRoot    = "AILANG_CHECKPOINT_ROOT"
+	EnvDelegatedFrom     = "AILANG_DELEGATED_FROM"
 )
 
 var pathVars = []Var{
@@ -35,7 +36,11 @@ var pathVars = []Var{
 	{EnvXDGDataHome, "", AreaPaths, "XDG data base on Linux/BSD; the installed stdlib lives under it (else ~/.local/share)."},
 	{EnvAppData, "", AreaPaths, "Windows application-data base; the installed stdlib lives under it."},
 	{EnvCheckpointRoot, "", AreaPaths, "Root of the package checkpoint store (<root>/<checkout-id>/<vendor>/<name>/); unset means <state dir>/checkpoints. Must lie outside every package directory, or a checkpoint would change the hash it is keyed by."},
+	{EnvDelegatedFrom, "", AreaPaths, "1-hop loop guard set by ailang or ailang-ops before exec-delegating a command to its companion binary; refuses a second hop with exit code 2."},
 }
+
+// DelegatedFrom returns AILANG_DELEGATED_FROM, "" when unset.
+func DelegatedFrom() string { return get(EnvDelegatedFrom) }
 
 // CheckpointRoot returns AILANG_CHECKPOINT_ROOT, "" when unset.
 func CheckpointRoot() string { return get(EnvCheckpointRoot) }

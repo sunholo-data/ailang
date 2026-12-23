@@ -24,10 +24,10 @@ build-lang: prepare-embed ## Build language-only ailang binary (-tags ailang_lan
 	$(GOBUILD) -tags ailang_lang $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY) ./cmd/ailang
 	@echo "Build complete: $(BUILD_DIR)/$(BINARY)"
 
-build-ops: prepare-embed ## Build full ailang-ops binary to bin/
+build-ops: ## Build standalone ops-only ailang-ops binary to bin/
 	@echo "Building $(BINARY_OPS)..."
 	@mkdir -p $(BUILD_DIR)
-	$(GOBUILD) $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY_OPS) ./cmd/ailang
+	$(GOBUILD) $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY_OPS) ./cmd/ailang-ops
 	@echo "Build complete: $(BUILD_DIR)/$(BINARY_OPS)"
 
 build-eval: ## Build standalone public eval CLI (cmd/ailang-eval) to bin/
@@ -52,7 +52,7 @@ install: prepare-embed ## Install ailang + ailang-ops to GOPATH/bin + ~/.local/b
 	@echo "Installing $(BINARY) (-tags ailang_lang) and $(BINARY_OPS)..."
 	@mkdir -p "$$(go env GOPATH)/bin"
 	$(GOBUILD) -tags ailang_lang $(LDFLAGS) -o "$$(go env GOPATH)/bin/$(BINARY)" ./cmd/ailang
-	$(GOBUILD) $(LDFLAGS) -o "$$(go env GOPATH)/bin/$(BINARY_OPS)" ./cmd/ailang
+	$(GOBUILD) $(LDFLAGS) -o "$$(go env GOPATH)/bin/$(BINARY_OPS)" ./cmd/ailang-ops
 	@$(SIGN_LOCAL)
 	@echo "$(GREEN)$(CHECKMARK) Installed to $$(go env GOPATH)/bin/{$(BINARY),$(BINARY_OPS)}$(RESET)"
 	@# Symlink into ~/.local/bin for tools like opencode that use a sanitized
@@ -79,7 +79,7 @@ install: prepare-embed ## Install ailang + ailang-ops to GOPATH/bin + ~/.local/b
 quick-install: prepare-embed ## Quick install ailang + ailang-ops (GOPATH/bin + ~/.local/bin symlinks)
 	@mkdir -p "$$(go env GOPATH)/bin"
 	@$(GOBUILD) -tags ailang_lang $(LDFLAGS) -o "$$(go env GOPATH)/bin/$(BINARY)" ./cmd/ailang
-	@$(GOBUILD) $(LDFLAGS) -o "$$(go env GOPATH)/bin/$(BINARY_OPS)" ./cmd/ailang
+	@$(GOBUILD) $(LDFLAGS) -o "$$(go env GOPATH)/bin/$(BINARY_OPS)" ./cmd/ailang-ops
 	@$(SIGN_LOCAL)
 	@mkdir -p ~/.local/bin
 	@ln -sf "$$(go env GOPATH)/bin/$(BINARY)" ~/.local/bin/$(BINARY)

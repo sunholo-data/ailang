@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/sunholo-data/ailang/internal/config"
 )
 
 // opsAbsentCommands lists every Internal-tier and message-plane command
@@ -126,6 +128,10 @@ func findOpsBinary(selfExe string) (string, bool) {
 }
 
 func delegateOrExit(label string, forwardArgs []string) {
+	if from := config.DelegatedFrom(); from != "" {
+		fmt.Fprintf(os.Stderr, "ailang %s: delegation loop blocked (%s=%s)\n", label, config.EnvDelegatedFrom, from)
+		os.Exit(2)
+	}
 	selfExe, _ := os.Executable()
 	if opsPath, ok := findOpsBinary(selfExe); ok {
 		execOpsBinary(opsPath, forwardArgs)
@@ -171,7 +177,15 @@ func checkOpsAbsentHelp(args []string) bool {
 // opsBinaryVersionLine probes ailang-ops --version (with a tight timeout) so
 // `ailang version` makes mismatched ailang / ailang-ops pairs visible
 // (M-V1-SIMPLIFICATION-PROGRAM Phase 3b).
+//
+// Guards against mutual recursion: if AILANG_DELEGATED_FROM is already set
+// (e.g. we were probed by ailang-ops --version), skip probing back, and always
+// tag the child with AILANG_DELEGATED_FROM=ailang so the companion won't probe
+// us in return.
 func opsBinaryVersionLine() string {
+	if config.DelegatedFrom() != "" {
+		return ""
+	}
 	selfExe, _ := os.Executable()
 	opsPath, ok := findOpsBinary(selfExe)
 	if !ok {
@@ -179,7 +193,9 @@ func opsBinaryVersionLine() string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, opsPath, "--version").Output()
+	cmd := exec.CommandContext(ctx, opsPath, "--version")
+	cmd.Env = append(os.Environ(), config.EnvDelegatedFrom+"=ailang")
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}

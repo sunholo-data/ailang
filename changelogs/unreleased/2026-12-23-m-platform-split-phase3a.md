@@ -1,0 +1,7 @@
+### Changed
+- **M-PLATFORM-SPLIT Stage 3A**: Prepared `sunholo-data/ailang` for clean multi-module extraction of `ailang-ops` while keeping the public language, compiler, runtime, and evaluation suite self-contained:
+  - Re-homed language/developer tools (`internal/astedit`, `internal/bestof`, `internal/microrag`, plus `ast-edit`, `select-best`, `cache`/`brain`, `doctor`, and `micro-rag` commands) into the language binary (`-tags ailang_lang`, 65 MB).
+  - Promoted the public evaluation suite (`pkg/evalsuite`) with a standalone `cmd/ailang-eval` CLI (`make build-eval`) and decoupled `eval_analysis` from Observatory via `ChainSummaryReader`.
+  - Promoted 14 curated Go library packages + `pkg/executor` (with fail-loud `pkg/riglease.Acquirer` injection) + `pkg/pkgmeta` + `serveapi.RegisterFeedbackTool` under `pkg/` and `serveapi/` with zero ops-only GCP/Firebase/Envoy module leakage.
+  - Split `internal/ops/opsconfig`, stateless `internal/ops/opskit/...`, and `internal/ops/opstest` so `internal/ops/...` and standalone `cmd/ailang-ops` have **0** direct `internal/*` imports across `GOOS={linux,darwin,windows}` (enforced in CI by `TestOpsHasZeroInternalImports`).
+  - Added standalone `cmd/ailang-ops` binary with bidirectional 1-hop `AILANG_DELEGATED_FROM` loop guard, two-binary shared-`HOME` contract tests, and dual pre-tag extraction smoke proofs (`scripts/verify_phase3_extraction.sh`).
