@@ -4,7 +4,7 @@
 
 - Concise routing index: https://ailang.sunholo.com/llms.txt
 - Active prompt: v0.16.21
-- Last updated: 2026-12-20T21:15:04Z
+- Last updated: 2026-12-23T08:58:04Z
 
 ---
 
@@ -35,7 +35,7 @@
 
 AILANG is a purely functional, effect-typed language designed as a **deterministic execution substrate** for AI-generated code. Every construct has deterministic semantics that can be reflected, verified, and serialized.
 
-**[Documentation](https://ailang.sunholo.com/)** | **[Examples](https://ailang.sunholo.com/docs/examples)** | **[Live Demos](https://www.sunholo.com/ailang-demos/)** | **[Vision](https://ailang.sunholo.com/docs/vision)** | **[Benchmarks](https://ailang.sunholo.com/docs/benchmarks/performance)** | **[AILANG 12B Model](https://ailang.sunholo.com/docs/benchmarks/os-model-leaderboard#ailang-12b-v100-fine-tune-short-prompt--parallel-swarm-benchmark)**
+**[Documentation](https://ailang.sunholo.com/)** | **[Examples](https://ailang.sunholo.com/docs/examples)** | **[Live Demos](https://www.sunholo.com/ailang-demos/)** | **[Vision](https://ailang.sunholo.com/docs/vision)** | **[Benchmarks](https://ailang.sunholo.com/docs/benchmarks/performance)** | **[Local Models](https://ailang.sunholo.com/docs/models)**
 
 ---
 
@@ -87,15 +87,25 @@ Codex reads this repository's [`AGENTS.md`](AGENTS.md) automatically, whether or
 not the plugin is installed. The plugin adds the reusable AILANG skills and MCP
 tools; `AGENTS.md` supplies repository-specific workflows and guardrails.
 
-### With Local Open-Weight Models (AILANG 12B)
+### With Local Open-Weight Models (AILANG 12B & Stock Qwen4 35B-A3B)
 
-**AILANG 12B** (`v1.0.0`, Apache 2.0) is an open-weight local model fine-tuned on compiler- and Z3-verified AILANG code, based on Gemma 4 12B (*Gemma is a trademark of Google LLC*). Internalizing AILANG's syntax, effect system, and contract conventions compresses the teaching prompt `13×` (`27,000 → 2,000` tokens via `ailang prompt --version ft-compact-v1`) while keeping native vision, audio, tool-calling, and thinking intact — reaching `1,686` Coding Agent ELO at `3.3×–4.7×` faster local wall-clock and scaling `3.23×` across `4` parallel `16k`-context streams in `29 GB` unified memory:
+AILANG publishes Apache 2.0 open-weight models fine-tuned on compiler- and Z3-verified AILANG code — and only ships fine-tuned weights when they beat the untrained base on our zero-leak Held-Out 24 suite:
+
+| Model | Status | Base | Hardware / VRAM | Local Speed | Zero-Leak Held-Out Score |
+|---|---|---|---|---|---|
+| **[AILANG 12B (`v1.1.0`)](https://ailang.sunholo.com/docs/models/ailang-12b)** | **Live Fine-Tune** | Gemma 4 12B *(dense, `2k` `ft-compact-v1`)* | `16–24 GB` laptop (MLX `7.3 GB` / `:nvfp4`) · `32 GB+` (`13 GB` Ollama) | `33.5` (`mxfp8`) / `48.9 tok/s` (`nvfp4`) | **`75.0%`** Held-Out Core (Motoko) · **`1,686`** Agent ELO (`pi`) |
+| **[Qwen4 35B-A3B (Tier-2)](https://ailang.sunholo.com/docs/models/ailang-35b-a3b)** | **Stock Base Recommended** *(SFT parked)* | Qwen4 35B-A3B MoE *(`3B` active, `Ollama >= 0.40.21`)* | `32 GB+` Apple Silicon / `24 GB+` GPU (**`21–23 GB`** VRAM @ `4×128k`, NVMe) | **`84.6 tok/s`** 1-stream · **`104.1 tok/s`** `4×` | **`87.5%` (`21/24`)** Held-Out 24 · **`2,270`** Agent ELO ([3-round SFT field notes](https://ailang.sunholo.com/docs/finetuning/qwen4-35b-a3b)) |
+
+*Gemma is a trademark of Google LLC.*
 
 ```bash
-# 32 GB+ Mac / Linux GPU (>=16 GB VRAM) via Ollama (16k context & compact AILANG prompt preloaded)
+# AILANG 12B (v1.1.0) — 32 GB+ Mac / >=16 GB GPU via Ollama (16k context & compact prompt preloaded)
 ollama run marked/ailang-gemma-4-12b "Write an AILANG module with a pure mergeSort(xs: [int]) -> [int] function and print mergeSort([38, 27, 43, 3, 9, 82, 10])."
 
-# 16–24 GB Apple Silicon laptop via mlx_lm.server (7.3 GiB 4-bit base + 525 MB BF16 LoRA = 7.4–8.9 GB peak RAM; enable_thinking=true required)
+# AILANG 12B (v1.1.0) — 4-bit nvfp4 tag (~48.9 tok/s on M4 Max, smaller memory footprint)
+ollama run marked/ailang-gemma-4-12b:nvfp4
+
+# AILANG 12B (v1.1.0) — 16–24 GB Apple Silicon laptop via mlx_lm.server (7.3 GiB 4-bit base + 525 MB BF16 LoRA; enable_thinking=true required)
 HF_HUB_DISABLE_XET=1 hf download Sunholo/ailang-gemma-4-12b-mlx-4bit --include "lora/*" "ft-compact-v1.md" --local-dir ./ailang-12b-lora
 mlx_lm.server --model mlx-community/gemma-4-12b-it-4bit --adapter-path ./ailang-12b-lora/lora --chat-template-args '{"enable_thinking": true}' --port 8080
 
@@ -103,10 +113,10 @@ mlx_lm.server --model mlx-community/gemma-4-12b-it-4bit --adapter-path ./ailang-
 OLLAMA_NUM_PARALLEL=4 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
 ```
 
-- **Ollama Hub (`32 GB+` Macs / `>=16 GB` VRAM, `-q mxfp8`, `16k` ctx preloaded):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b)
-- **Hugging Face (BF16 multimodal + LoRA + `Modelfile`):** [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b)
-- **Hugging Face (Apple Silicon MLX — `11.4 GiB` fused for `32 GB+` Macs + `lora/` for `7.3 GiB` on `16–24 GB` Macs):** [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit)
-- **Benchmarks & Swarm ELO Routing:** [Local Model Leaderboard](https://ailang.sunholo.com/docs/benchmarks/os-model-leaderboard) · [Parallel Throughput & Package Swarms](https://ailang.sunholo.com/docs/finetuning/parallel-swarms)
+- **Model Guides & Use Cases:** [Local Models Overview](https://ailang.sunholo.com/docs/models) · [AILANG 12B](https://ailang.sunholo.com/docs/models/ailang-12b) · [Tier-2 Qwen4 35B-A3B Study](https://ailang.sunholo.com/docs/finetuning/qwen4-35b-a3b)
+- **Ollama Hub (`AILANG 12B v1.1.0`, `mxfp8` + `:nvfp4`):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b)
+- **Hugging Face (`AILANG 12B v1.1.0`):** [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b) (BF16 + LoRA + `Modelfile`) · [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit) (Apple Silicon MLX)
+- **Benchmarks & Engineering Log:** [Local Model Leaderboard](https://ailang.sunholo.com/docs/benchmarks/os-model-leaderboard) · [Parallel Throughput & Package Swarms](https://ailang.sunholo.com/docs/finetuning/parallel-swarms) · [Fine-Tuning Research Log](https://ailang.sunholo.com/docs/finetuning)
 
 ### What the Agent Package Provides
 
@@ -1207,7 +1217,7 @@ See [Effects](/docs/reference/effects) for how the capability system works, [Mod
 |---|---|---|
 | `std/list` | Functional list operations: `map`, `filter`, `filterMap`, `partition`, `foldl`, `find`, `findIndex`, `any`, `all`, `enumerate`, `take`, `drop`, `takeWhile`, `dropWhile`, `span`, `chunk`, `groupBy`, `sortBy`, `flatMap`, `zipWith`, plus effectful `*E` combinators ([list_combinators.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/list_combinators.ail)) | — |
 | `std/array` | O(1) indexed arrays; `set`/`append` copy the array (O(n)), so build with `fromList`/`updateMany` ([bulk_build_cost_model.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/bulk_build_cost_model.ail)). `Array[float]` is stored unboxed (8 B/element) with native kernels `dot`, `axpy`, `scale`, `add`, `sub`, `mul`, `sum`, `argmax` (equal lengths required); `updateMany`/`scatterAdd`/`accumulate(arr, writes, combine)` batch many writes into one copy ([difference_array_accumulate.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/difference_array_accumulate.ail)); `encodeF64LE`/`decodeF64LE` (exact) and `encodeF32LE`/`decodeF32LE` (lossy) binary codecs. `get`/`set` out of bounds are errors | — |
-| `std/map` | O(1) key-value lookup backed by Go hashmaps (`M.Map[k, v]`): `empty`, `insert`, `lookup`, `getOrElse`, `member`, `remove`, `update`, `mapValues`, `filter`, `keys`, `values`, `fromList`, `toList`. Keys: int, string, bool, float, unit, and tuples/records/ADT constructors of those; `insert`/`remove`/`update` copy (O(n)). Example: [map_tuple_record_keys.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/map_tuple_record_keys.ail) | — |
+| `std/map` | Immutable maps, stored as balanced trees (`M.Map[k, v]`): `empty`, `insert`, `lookup`, `getOrElse`, `member`, `remove`, `update`, `mapValues`, `filter`, `keys`, `values`, `fromList`, `fromListWith` (count or group repeated keys), `toList`. Keys: int, string, bool, float, unit, and tuples/records/ADT constructors of those; `lookup`/`insert`/`remove`/`update` are O(log n). Example: [map_tuple_record_keys.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/map_tuple_record_keys.ail) | — |
 | `std/set` | Immutable sets (`Set[a]` or qualified `S.Set[a]`): `member` O(1), `insert`/`remove` O(n) copy today, `union`/`intersect`/`difference` in one bulk build. Elements take every Map key kind, e.g. a visited `S.Set[(int, int, Dir)]`. Examples: [visited_set_bfs.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/visited_set_bfs.ail), [cycle_detection_visited_set.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/cycle_detection_visited_set.ail) | — |
 | `std/string` | Length, substring, trim, split, replace, case; `indexOf`, `stripPrefix`, `stripSuffix`, `padLeft`, `padRight`, `lines`, `unlines`; `formatFixed(x, decimals)` for bounded fixed-decimal reports | — |
 | `std/regex` | Linear-time (RE2) regex: match, find, replace, split ([example](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/regex_basics.ail)) | — |
@@ -2488,7 +2498,7 @@ This follows the same carve-outs as Rust 1.0 ("we reserve the right to fix compi
 
 | Area | Stable | Experimental | Internal | Source of truth |
 |------|-------:|-------------:|---------:|-----------------|
-| Stdlib modules | 17 | 32 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
+| Stdlib modules | 17 | 34 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
 | CLI commands | 19 | 28 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
 | Package surface | 12 | 10 | 1 | `internal/pkg` manifest + lockfile code |
 | Hosted MCP tools | 24 | 4 | 0 | `mcp_tools/`, `executor_tools/`, `executor_oauth/`, built-in `submit_feedback` |
@@ -2534,7 +2544,7 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 | `std/datetime` | Pure date and time operations | 4 examples |
 | `std/set` | Immutable sets with deterministic order | ⚠ close call — newer (3 examples, 1 benchmark), but its surface mirrors `std/map` |
 
-### Experimental stdlib (32)
+### Experimental stdlib (34)
 
 | Module | Purpose | Why Experimental |
 |--------|---------|------------------|
@@ -2550,6 +2560,8 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 | `std/crypto` | Cryptographic operations | ⚠ close call — security-sensitive, tiered conservatively |
 | `std/jwt` | JWT parsing and verification | ⚠ close call — security-sensitive |
 | `std/regex` | Linear-time (RE2) regex | RE2 subset; the `RegexMatch` record shape may change |
+| `std/jsonschema` | Pure JSON Schema Draft 2020-12 validator (`compile`, `validate`, `isValid`, `formatErrors`) | new in v1.2.0; Draft 2020-12 subset, depends on Experimental `std/regex` |
+| `std/numeric` | Pure numerical, dense linear algebra, financial, and statistics helpers (`interp1d`, `lookupBin`, `matmul`, `solveLinear`, `npv`, `crf`, `irr`, `quantile`, `trapezoid`) | new in v1.4.2; surface may evolve before promoting to Stable |
 | `std/xml` | XML parsing and querying | ⚠ close call — the format surface may change |
 | `std/yaml` | YAML to the `std/json` `Json` ADT | format surface; first-document-only semantics may widen |
 | `std/html` | HTML5 parsing | the format surface may change |
@@ -4108,6 +4120,7 @@ import std/embedding (dot, cosine, magnitude, normalize, scale, add_vectors, axp
 import std/array (make, fromList, toList, get, getOpt, set, length, dot, axpy, scale, add, sub, mul, sum, argmax, updateMany, scatterAdd, encodeF64LE, decodeF64LE)
 import std/string (split, chars, trim, stringToInt, stringToFloat, contains, find, indexOf, stripPrefix, stripSuffix, padLeft, padRight, lines, unlines, substring, intToStr, floatToStr, join, startsWith, endsWith, length, toUpper, toLower, compare, repeat)
 import std/math (floatToInt, intToFloat, floor, ceil, round, sqrt, pow, absFloat, absInt, minInt, maxInt, clampInt)
+import std/numeric (clampFloat, lerp, interp1d, lookupBin, dot, matvec, transpose, matmul, solveLinear, npv, crf, irr, mean, variance, sampleVariance, stdDev, median, quantile, trapezoid)
 import std/ai (call, callJson, callJsonSimple)
 import std/sem (make_frame_at, store_frame, load_frame, update_frame)
 import std/option (Option, Some, None)
@@ -4224,6 +4237,12 @@ func demoCombinators() -> int ! {IO} {
 - `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)` - Inverse trig
 - `exp(x)`, `log(x)`, `log10(x)` - Exponential and logarithm (natural + base-10)
 - `PI() -> float`, `E() -> float` - Constants (note: CALL them with `()` — they're nullary functions, not bindings)
+
+**Numerical & engineering functions** (std/numeric) — pure-AILANG (works on Eval, `--strict-bytecode`, and Z3; import qualified if also importing `std/array`/`std/embedding` `dot`):
+- *Interpolation & bins*: `clampFloat(x, lo, hi) -> float`, `lerp(a, b, t) -> float`, `interp1d(xs, ys, x) -> Option[float]` (clamped at endpoints), `lookupBin(edges, values, x) -> Option[float]` (`N+1` boundaries `[e_i, e_{i+1})` or `N` ascending thresholds)
+- *Small dense linear algebra* (`[float]` / `[[float]]`): `dot(a, b) -> Option[float]`, `matvec(m, v) -> Option[[float]]`, `transpose(m) -> [[float]]`, `matmul(a, b) -> Option[[[float]]]`, `solveLinear(a, b) -> Option[[float]]` (Gaussian elimination with partial pivoting)
+- *Financial engineering*: `npv(rate, cashflows) -> float`, `crf(rate, n) -> Option[float]` (capital recovery factor; handles `rate == 0.0`), `irr(cashflows) -> Option[float]`
+- *Summary stats & integration*: `mean(xs)`, `variance(xs)`, `sampleVariance(xs)`, `stdDev(xs)`, `median(xs)`, `quantile(xs, q)` (`q` in `[0, 1]`), `trapezoid(xs, ys)` — all return `Option[float]`
 
 **Bytes functions** (std/bytes) — pure binary data operations:
 - `fromString(s) -> bytes` - UTF-8 encode string to bytes
