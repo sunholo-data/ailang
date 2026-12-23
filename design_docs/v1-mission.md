@@ -4957,6 +4957,18 @@ between events. (c) A caller's own short wait also reaches the handler as `Strea
 drop stderr and take no working folder or environment, unlike `execWith`. **Done when** one call serves keys, a model
 stream and a tool process with no polling, and returns what it collected.
 
+**[NEXT] [ohmyailang-DEMAND] m-verify-validate-counterexample — `ailang verify` can report VIOLATION for a contract that
+holds** (P1, bug; reported to `ailang-core` 2026-12-23). Z3 4.16.0 returns an invalid model for a `(Seq String)` query and
+`verify` prints it as a counterexample. The emitted SMT-LIB is right: `z3 model_validate=true` says "an invalid model was
+generated", and the same query over `(Seq Int)` is `unsat`. An agent that trusts it will change correct code. Repro:
+`ensures { drop(length(before) + length(new), result) == after }` on `(before ++ new) ++ after`, all `[string]`.
+**Done when** a counterexample is checked before it is reported, and one that doesn't hold gives inconclusive.
+
+**[NEXT] [ohmyailang-DEMAND] m-ai-tool-call-delta — `std/ai` does not stream tool-call arguments** (P2, feature). The comment
+on `AIStreamEvent` already lists `ToolCallDelta` as Phase 2. Most of a coding agent's code arrives in tool arguments, so a
+harness that stops a reply when it breaks a rule cannot act until the call is complete. **Done when** each argument piece
+arrives as an event with its call's index, id and name, and the final `StepResult` is unchanged.
+
 **[PARKED] [ohmyailang-DEMAND] m-stream-loop-strict-bytecode — an event loop over `std/stream` cannot run under
 `--strict-bytecode`** (P3; triage doc in PR #2946, which recommends folding it into `m-vm-default` Phase 3). Unpark with
 that phase.
