@@ -515,6 +515,19 @@ jobs:
     - name: Issue autoclose gate self-test
       run: make test-check-autoclose
 
+    # M-PLATFORM-SPLIT Stage 3B temporary freeze: blocks uncoordinated edits to
+    # ops/deploy trees copied at v1.6.0-rc.1 into private sunholo-data/ailang-ops
+    # until Stage 3C-2 prunes them.
+    - name: Check Stage 3B ops-path freeze
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        jq -r '.pull_request.title // "", .pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/stage3b-pr-text"
+        bash scripts/check_stage3b_freeze.sh \
+          "${{ github.event.pull_request.base.sha }}" \
+          "${{ github.event.pull_request.head.sha }}" \
+          "$RUNNER_TEMP/stage3b-pr-text"
+
     - name: Referenced-path gate self-test
       run: make test-check-referenced-paths
 
