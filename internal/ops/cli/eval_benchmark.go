@@ -128,6 +128,7 @@ func runSingleBenchmark(ctx context.Context, model, benchmarkID, lang, condition
 		if logErr := logger.Log(skipMetrics); logErr != nil {
 			benchSpan.RecordError(logErr)
 		}
+		recordTrialValidity(ctx, skipMetrics.Validity)
 		benchSpan.SetAttributes(attribute.Bool("benchmark.skipped_mode_incompatible", true))
 		benchSpan.SetStatus(codes.Ok, "skipped_mode_incompatible")
 		return false, nil
@@ -285,6 +286,7 @@ func runSingleBenchmark(ctx context.Context, model, benchmarkID, lang, condition
 			apiErrorMetrics.LLMWallMs = pe.WallMS
 		}
 		_ = logger.Log(apiErrorMetrics) // Best effort - don't fail on logging error
+		recordTrialValidity(ctx, apiErrorMetrics.Validity)
 
 		// M-EVAL-CHAINS: Record failure in chain stage (standard mode)
 		if evalChain != nil && stageID != "" {
@@ -315,6 +317,7 @@ func runSingleBenchmark(ctx context.Context, model, benchmarkID, lang, condition
 		benchSpan.SetStatus(codes.Error, "failed to save result")
 		return false, fmt.Errorf("failed to save result: %w", err)
 	}
+	recordTrialValidity(ctx, metrics.Validity)
 	if onCost != nil {
 		onCost(metrics.CostUSD)
 	}

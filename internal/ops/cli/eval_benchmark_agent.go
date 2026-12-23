@@ -206,6 +206,7 @@ func runSingleBenchmarkAgent(ctx context.Context, benchSpan trace.Span, spec *ev
 		}
 		eval_harness.MarkIdleKilled(apiErrorMetrics, result)
 		_ = logger.Log(apiErrorMetrics) // Best effort - don't fail on logging error
+		recordTrialValidity(ctx, apiErrorMetrics.Validity)
 
 		// M-EVAL-CHAINS: Record failure in chain stage
 		if evalChain != nil && stageID != "" {
@@ -393,6 +394,7 @@ func runSingleBenchmarkAgent(ctx context.Context, benchSpan trace.Span, spec *ev
 		benchSpan.SetStatus(codes.Error, "failed to save result")
 		return false, fmt.Errorf("failed to save result: %w", err)
 	}
+	recordTrialValidity(ctx, metrics.Validity)
 	if onCost != nil {
 		onCost(metrics.CostUSD)
 	}

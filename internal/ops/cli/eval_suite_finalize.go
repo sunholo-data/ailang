@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
@@ -32,50 +34,98 @@ type suiteSummaryParams struct {
 	cohortManifest *CohortManifest
 }
 
+var (
+	completeEvalTaskFn   = completeEvalTask
+	broadcastEvalEventFn = func(msg *messaging.InboxMessage) { go broadcastEvalEvent(msg) }
+)
+
+// formatInvalidReasons renders a deterministic "reason=count, ..." summary.
+func formatInvalidReasons(byReason map[string]int) string {
+	keys := make([]string, 0, len(byReason))
+	for k := range byReason {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, fmt.Sprintf("%s=%d", k, byReason[k]))
+	}
+	return strings.Join(parts, ", ")
+}
+
 // finalizeSuiteRun reports results, emits completion events, updates Observatory
 // chain metrics, and marks the eval task as complete. It is called after
 // runBenchmarksParallel returns in the direct (non-queue) execution path.
 func finalizeSuiteRun(p suiteSummaryParams) {
 	successCount := 0
 	failCount := 0
+	invalidCount := 0
+	invalidByReason := make(map[string]int)
 	for _, r := range p.results {
+		if !r.IsValid() {
+			invalidCount++
+			invalidByReason[r.InvalidReason()]++
+			continue
+		}
 		if r.Success {
 			successCount++
 		} else {
 			failCount++
 		}
 	}
-	// actualRuns is the real denominator: counts actual results, not the
-	// pre-trial estimate stored in p.totalRuns (which omits trialsToRun).
-	actualRuns := successCount + failCount
-	if actualRuns == 0 {
-		actualRuns = 1 // guard against divide-by-zero on empty result set
+	// ranCount is the valid-measurement denominator: Validity-invalid rows
+	// (mode_incompatible, harness_error, config_mismatch, treatment_unproven,
+	// etc.) were never valid measurements and must be excluded from every
+	// pass/fail aggregate (M-EVAL-STANDARD-MODE-INPUT-FILES-GAP).
+	ranCount := successCount + failCount
+	passRate := 0.0
+	if ranCount > 0 {
+		passRate = float64(successCount) / float64(ranCount) * 100
 	}
+	allModeIncompatible := invalidCount > 0 && invalidByReason[eval_harness.ReasonModeIncompatible] == invalidCount
+	harnessAllInvalid := ranCount == 0 && invalidCount > 0 && !allModeIncompatible
+	reasonSummary := formatInvalidReasons(invalidByReason)
 
 	// Record suite results on span
 	p.suiteSpan.SetAttributes(
 		attribute.Int("eval.success_count", successCount),
 		attribute.Int("eval.fail_count", failCount),
+		attribute.Int("eval.invalid_count", invalidCount),
 		attribute.Int64("eval.duration_ms", p.duration.Milliseconds()),
-		attribute.Float64("eval.success_rate", float64(successCount)/float64(actualRuns)*100),
+		attribute.Float64("eval.success_rate", passRate),
 	)
-	if failCount > 0 {
-		p.suiteSpan.SetStatus(codes.Error, fmt.Sprintf("%d/%d runs failed", failCount, actualRuns))
-	} else {
+	switch {
+	case failCount > 0:
+		p.suiteSpan.SetStatus(codes.Error, fmt.Sprintf("%d/%d runs failed", failCount, ranCount))
+	case harnessAllInvalid:
+		p.suiteSpan.SetStatus(codes.Error, fmt.Sprintf("0 valid measurements (%d invalid: %s)", invalidCount, reasonSummary))
+	case ranCount == 0 && allModeIncompatible:
+		p.suiteSpan.SetStatus(codes.Ok, fmt.Sprintf("0 valid measurements (%d mode-incompatible skipped)", invalidCount))
+	default:
 		p.suiteSpan.SetStatus(codes.Ok, "all benchmarks passed")
 	}
 
 	fmt.Println()
-	if successCount+failCount == 0 {
+	switch {
+	case ranCount == 0 && invalidCount == 0:
 		// No jobs executed (e.g. --skip-existing skipped every already-banked combo).
 		// Not a failure — say so plainly instead of "Success: 0/1 (0.0%)".
 		fmt.Printf("%s No new jobs — all combinations already banked (nothing to run)\n", green("✓"))
 		fmt.Printf("Duration: %s\n", p.duration.Round(time.Second))
-	} else {
+	case ranCount == 0 && allModeIncompatible:
+		fmt.Printf("%s No valid measurements — %d skipped (%s)\n", yellow("⊘"), invalidCount, reasonSummary)
+		fmt.Printf("Duration: %s\n", p.duration.Round(time.Second))
+	case ranCount == 0:
+		fmt.Printf("%s No valid measurements — %d invalid (%s)\n", red("✗"), invalidCount, reasonSummary)
+		fmt.Printf("Duration: %s\n", p.duration.Round(time.Second))
+	default:
 		fmt.Printf("%s Benchmark suite complete!\n", green("✓"))
 		fmt.Printf("Duration: %s\n", p.duration.Round(time.Second))
-		fmt.Printf("Success: %d/%d (%.1f%%)\n", successCount, actualRuns, float64(successCount)/float64(actualRuns)*100)
-		fmt.Printf("Failed:  %d/%d\n", failCount, actualRuns)
+		fmt.Printf("Success: %d/%d (%.1f%%)\n", successCount, ranCount, passRate)
+		fmt.Printf("Failed:  %d/%d\n", failCount, ranCount)
+		if invalidCount > 0 {
+			fmt.Printf("Invalid: %d excluded (%s)\n", invalidCount, reasonSummary)
+		}
 	}
 	fmt.Println()
 
@@ -126,18 +176,17 @@ func finalizeSuiteRun(p suiteSummaryParams) {
 
 	// Create "Suite Completed" message for event queue visibility.
 	if p.evalStore != nil {
-		// ranCount is the REAL number of jobs that executed (successCount+failCount),
-		// distinct from actualRuns which is clamped to 1 above for div-by-zero safety.
-		// A run where ranCount==0 means NO jobs actually executed — e.g. a rolling
-		// rotation chunk run with --skip-existing where every (model,benchmark,lang,
-		// trial) combo was already banked. That is NOT a failure ("nothing new to do"),
-		// but reporting it as "0/1 passed (0.0%)" produced false-alarm 0%-pass
-		// notifications flooding the controlplane inbox. Emit a distinct, non-alarming
-		// "no-op" status for that case instead.
-		ranCount := successCount + failCount
+		// ranCount is the number of VALID measurements (successCount+failCount).
+		// Validity-invalid rows are never counted in failed/total/success_rate, and
+		// any excluded invalid rows are disclosed via invalid_excluded/invalid_reasons.
+		// When ranCount==0:
+		//   - invalidCount==0: --skip-existing skipped every already-banked combo ("no-op")
+		//   - allModeIncompatible: direct --benchmarks hit mode guards ("skipped", no fake pass rate)
+		//   - harnessAllInvalid: every trial failed to measure ("invalid", fail loudly, no fake pass rate)
 		var status, title string
 		var completePayload map[string]interface{}
-		if ranCount == 0 {
+		switch {
+		case ranCount == 0 && invalidCount == 0:
 			status = "no-op"
 			title = "Eval Suite: no new jobs (all skipped — already banked)"
 			completePayload = map[string]interface{}{
@@ -149,19 +198,54 @@ func finalizeSuiteRun(p suiteSummaryParams) {
 				"skipped":      true,
 				"duration_sec": p.duration.Seconds(),
 			}
-		} else {
+		case ranCount == 0 && allModeIncompatible:
+			status = "skipped"
+			title = fmt.Sprintf("Eval Suite skipped: 0 valid measurements (%d mode-incompatible excluded)", invalidCount)
+			completePayload = map[string]interface{}{
+				"task_id":          p.taskID,
+				"status":           status,
+				"success":          0,
+				"failed":           0,
+				"total":            0,
+				"skipped":          true,
+				"invalid_excluded": invalidCount,
+				"invalid_reasons":  invalidByReason,
+				"duration_sec":     p.duration.Seconds(),
+			}
+		case ranCount == 0:
+			status = "invalid"
+			title = fmt.Sprintf("Eval Suite invalid: 0 valid measurements (%d invalid excluded: %s)", invalidCount, reasonSummary)
+			completePayload = map[string]interface{}{
+				"task_id":          p.taskID,
+				"status":           status,
+				"success":          0,
+				"failed":           0,
+				"total":            0,
+				"invalid_excluded": invalidCount,
+				"invalid_reasons":  invalidByReason,
+				"duration_sec":     p.duration.Seconds(),
+			}
+		default:
 			status = "completed"
 			if failCount > 0 {
 				status = "partial"
 			}
-			title = fmt.Sprintf("Eval Suite %s: %d/%d passed (%.1f%%)", status, successCount, ranCount, float64(successCount)/float64(ranCount)*100)
+			if invalidCount > 0 {
+				title = fmt.Sprintf("Eval Suite %s: %d/%d passed (%.1f%%, %d invalid excluded)", status, successCount, ranCount, passRate, invalidCount)
+			} else {
+				title = fmt.Sprintf("Eval Suite %s: %d/%d passed (%.1f%%)", status, successCount, ranCount, passRate)
+			}
 			completePayload = map[string]interface{}{
 				"task_id":      p.taskID,
 				"success":      successCount,
 				"failed":       failCount,
 				"total":        ranCount,
 				"duration_sec": p.duration.Seconds(),
-				"success_rate": float64(successCount) / float64(ranCount) * 100,
+				"success_rate": passRate,
+			}
+			if invalidCount > 0 {
+				completePayload["invalid_excluded"] = invalidCount
+				completePayload["invalid_reasons"] = invalidByReason
 			}
 		}
 		payloadBytes, _ := json.Marshal(completePayload)
@@ -177,22 +261,24 @@ func finalizeSuiteRun(p suiteSummaryParams) {
 		}
 		if err := p.evalStore.InsertInboxMessageWithContext(p.ctx, completeMsg); err == nil {
 			// Broadcast to dashboard via HTTP (non-blocking)
-			go broadcastEvalEvent(completeMsg)
+			broadcastEvalEventFn(completeMsg)
 			// Emit span so event appears in ExecHierarchy (Milestone 12)
 			emitEventSpan(p.ctx, "suite_completed", p.taskID, completeMsg)
 		}
 	}
 
-	// Update task status to completed
-	completeEvalTask(p.taskID, failCount == 0)
+	// Update task status: a suite with 0 valid failures succeeded unless every
+	// trial died in the harness without producing a single valid measurement.
+	suiteSucceeded := failCount == 0 && !harnessAllInvalid
+	completeEvalTaskFn(p.taskID, suiteSucceeded)
 
 	// M-EVAL-CHAINS: Finalize chain status and roll up metrics from stages
 	if p.evalChain != nil {
-		// Use "partial" status if mixed results, "completed" if all pass, "failed" if all fail
+		// Mixed valid results still mark the chain "completed" (stage assessments
+		// carry the per-benchmark failures); 0 valid passes with valid failures
+		// or 100% harness-invalid rows mark the chain "failed".
 		chainStatus := observatory.ChainStatusCompleted
-		if failCount > 0 && successCount > 0 {
-			chainStatus = observatory.ChainStatusCompleted // Mixed — still "completed" (assessment has details)
-		} else if failCount > 0 {
+		if !suiteSucceeded && successCount == 0 {
 			chainStatus = observatory.ChainStatusFailed
 		}
 		if err := p.evalChain.Store.UpdateChainStatus(p.ctx, p.evalChain.ChainID, chainStatus); err != nil {
