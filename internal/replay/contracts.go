@@ -62,8 +62,10 @@ type contractKey struct {
 //   - routeable   → re-sampleable
 //   - replay-only → opaque
 //
-// Clock/Net/FS rows are registered by their own port sprint
-// (m-effect-clock-net-fs-modes, Phase 5) once effectSchema unlocks their modes.
+// Clock/FS/Net (M-EFFECT-CLOCK-NET-FS-MODES, Phase 5):
+//   - Clock: pinned → deterministic (virtual time under AILANG_SEED), wall → re-sampleable
+//   - FS:    fixture → deterministic (confined sandbox tree), real → re-sampleable
+//   - Net:   recorded → deterministic (fixture-only; live I/O refused), live → re-sampleable
 var contracts = map[contractKey]Contract{
 	{effect: "Rand", mode: "seeded"}: Deterministic,
 	{effect: "Rand", mode: "os"}:     ReSampleable,
@@ -72,6 +74,15 @@ var contracts = map[contractKey]Contract{
 	{effect: "AI", mode: "fixed"}:       Deterministic,
 	{effect: "AI", mode: "routeable"}:   ReSampleable,
 	{effect: "AI", mode: "replay-only"}: Opaque,
+
+	{effect: "Clock", mode: "pinned"}: Deterministic,
+	{effect: "Clock", mode: "wall"}:   ReSampleable,
+
+	{effect: "FS", mode: "fixture"}: Deterministic,
+	{effect: "FS", mode: "real"}:    ReSampleable,
+
+	{effect: "Net", mode: "recorded"}: Deterministic,
+	{effect: "Net", mode: "live"}:     ReSampleable,
 }
 
 // ContractFor returns the replay contract for a legal (effect, mode) pair.

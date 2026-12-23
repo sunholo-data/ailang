@@ -37,6 +37,9 @@ func (vm *VM) enterFrameModes(f *Frame) error {
 		vm.Effects.PushBudgetFrame(core.DisplayFuncName(f.Proto.Name), m.Limits, m.Mins)
 	}
 	vm.Effects.PushRandMode(m.RandMode)
+	vm.Effects.PushClockMode(m.ClockMode)
+	vm.Effects.PushFSMode(m.FSMode)
+	vm.Effects.PushNetMode(m.NetMode)
 	vm.Effects.PushNetScope(m.NetScope)
 	f.modes = m
 	return nil
@@ -53,6 +56,9 @@ func (vm *VM) leaveFrameModes(f *Frame, bodyErr error) error {
 	}
 	f.modes = nil
 	vm.Effects.PopNetScope(m.NetScope)
+	vm.Effects.PopNetMode(m.NetMode)
+	vm.Effects.PopFSMode(m.FSMode)
+	vm.Effects.PopClockMode(m.ClockMode)
 	vm.Effects.PopRandMode(m.RandMode)
 	if m.HasBudgets() {
 		return vm.Effects.PopBudgetFrame(core.DisplayFuncName(f.Proto.Name), bodyErr)

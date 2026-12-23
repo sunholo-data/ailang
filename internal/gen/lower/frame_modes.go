@@ -53,7 +53,18 @@ func frameModeOf(t types.Type) *stmt.FrameMode {
 	if mode, ok := types.EffectModeFor(row, "Rand"); ok && mode != "os" {
 		m.RandMode = mode
 	}
-	if len(m.Limits) == 0 && len(m.Mins) == 0 && m.RandMode == "" && m.NetScope == "" {
+	if mode, ok := types.EffectModeFor(row, "Clock"); ok && mode != "wall" {
+		m.ClockMode = mode
+	}
+	if mode, ok := types.EffectModeFor(row, "FS"); ok && mode != "real" {
+		m.FSMode = mode
+	}
+	if mode, ok := types.EffectModeFor(row, "Net"); ok && mode != "live" {
+		m.NetMode = mode
+	}
+	if len(m.Limits) == 0 && len(m.Mins) == 0 &&
+		m.RandMode == "" && m.ClockMode == "" && m.FSMode == "" && m.NetMode == "" &&
+		m.NetScope == "" {
 		return nil
 	}
 	return m
@@ -78,6 +89,15 @@ func setBudgets(budgets map[string]*int) map[string]int {
 // IO @limit=2" (the same rendering as bytecode.FrameMode.String).
 func frameModeString(m *stmt.FrameMode) string {
 	var parts []string
+	if m.ClockMode != "" {
+		parts = append(parts, "Clock[mode="+m.ClockMode+"]")
+	}
+	if m.FSMode != "" {
+		parts = append(parts, "FS[mode="+m.FSMode+"]")
+	}
+	if m.NetMode != "" {
+		parts = append(parts, "Net[mode="+m.NetMode+"]")
+	}
 	if m.NetScope != "" {
 		parts = append(parts, "Net[scope="+m.NetScope+"]")
 	}

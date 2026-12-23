@@ -396,16 +396,15 @@ func TestFormatEffectRow(t *testing.T) {
 		{
 			name:     "multiple effects sorted",
 			effects:  []string{"Net", "IO", "FS"},
-			expected: "! {FS, IO, Net}",
+			expected: "! {FS[mode=real], IO, Net[mode=live]}",
 		},
 		{
-			// M-EFFECT-REFINEMENT Phase 1: Rand has a registered default mode
-			// (mode=os) so bare !{Rand} desugars to !{Rand[mode=os]}. Other
-			// effects (IO, FS, Net, Clock, DB, Trace, Async) have no default
-			// registered and stay bare (back-compat).
+			// M-EFFECT-REFINEMENT Phase 1 + M-EFFECT-CLOCK-NET-FS-MODES:
+			// Rand (mode=os), Clock (mode=wall), FS (mode=real), and Net (mode=live)
+			// desugar to their registered defaults; IO, DB, Trace, Async stay bare.
 			name:     "all effects",
 			effects:  []string{"IO", "FS", "Net", "Clock", "Rand", "DB", "Trace", "Async"},
-			expected: "! {Async, Clock, DB, FS, IO, Net, Rand[mode=os], Trace}",
+			expected: "! {Async, Clock[mode=wall], DB, FS[mode=real], IO, Net[mode=live], Rand[mode=os], Trace}",
 		},
 	}
 

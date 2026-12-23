@@ -32,9 +32,12 @@ import (
 // (the same logical execution) while being RESET per request in Clone. The
 // mutex is inside this struct, so copying an EffContext never copies a lock.
 type randModeState struct {
-	mu     sync.Mutex
-	stack  []string          // active NON-os modes; top = mode for the next draw
-	seeded *seededRandSource // dedicated seeded PRNG, lazily built from Env.Seed
+	mu         sync.Mutex
+	stack      []string          // active NON-os Rand modes; top = mode for the next draw
+	clockStack []string          // active NON-wall Clock modes ("pinned"); M-EFFECT-CLOCK-NET-FS-MODES
+	fsStack    []string          // active NON-real FS modes ("fixture"); M-EFFECT-CLOCK-NET-FS-MODES
+	netStack   []string          // active NON-live Net modes ("recorded"); M-EFFECT-CLOCK-NET-FS-MODES
+	seeded     *seededRandSource // dedicated seeded PRNG, lazily built from Env.Seed
 }
 
 // seededRandSource is the dedicated deterministic PRNG for Rand[mode=seeded].
@@ -208,4 +211,193 @@ func cryptoUint64() uint64 {
 		panic("effects/rand_mode: failed to read entropy from crypto/rand: " + err.Error())
 	}
 	return binary.LittleEndian.Uint64(b[:])
+}
+
+// M-EFFECT-CLOCK-NET-FS-MODES: Clock, FS, and Net mode constants and stacks.
+const (
+	ClockModeWall   = "wall"
+	ClockModePinned = "pinned"
+
+	FSModeReal    = "real"
+	FSModeFixture = "fixture"
+
+	NetModeLive     = "live"
+	NetModeRecorded = "recorded"
+)
+
+// ClockPinnedModeError is returned when a Clock[mode=pinned] operation runs
+// without AILANG_SEED configured (no silent fallback to wall-clock time).
+type ClockPinnedModeError struct {
+	Op string
+}
+
+func (e *ClockPinnedModeError) Error() string {
+	return fmt.Sprintf(
+		"CLOCK_PINNED_NO_SEED: %s ran under Clock[mode=pinned] but no seed was provided. "+
+			"mode=pinned requires deterministic virtual time and refuses to fall back to the wall clock.\n"+
+			"  Fix: set the AILANG_SEED environment variable (e.g. AILANG_SEED=42 ailang run ...) "+
+			"to enable pinned virtual time.", e.Op)
+}
+
+// FSFixtureModeError is returned when an FS[mode=fixture] operation runs
+// without a configured sandbox root (AILANG_FS_SANDBOX unset).
+type FSFixtureModeError struct{}
+
+func (e *FSFixtureModeError) Error() string {
+	return "FS_FIXTURE_NO_SANDBOX: filesystem operation ran under FS[mode=fixture] but no sandbox root is configured (AILANG_FS_SANDBOX is unset). " +
+		"mode=fixture refuses unconfined host-filesystem fallback.\n" +
+		"  Fix: set AILANG_FS_SANDBOX=<dir> (or policy fs_sandbox) to point at the fixture root."
+}
+
+// NetRecordedModeError is returned when a Net[mode=recorded] operation attempts
+// network I/O without a recorded-response engine (no silent live-network fallback).
+type NetRecordedModeError struct {
+	Op string
+}
+
+func (e *NetRecordedModeError) Error() string {
+	return fmt.Sprintf(
+		"NET_RECORDED_NOT_SUPPORTED: %s ran under Net[mode=recorded], which has no recorded-response fixture engine configured; "+
+			"refusing to fall back to live network I/O.\n"+
+			"  Fix: use Net[mode=live] (or bare ! {Net}) for live requests until recorded Net fixtures are configured.", e.Op)
+}
+
+// PushClockMode pushes a non-default Clock mode ("pinned") onto the context's stack.
+func (ctx *EffContext) PushClockMode(mode string) {
+	if mode == "" || mode == ClockModeWall {
+		return
+	}
+	st := ctx.randModeStateFor()
+	st.mu.Lock()
+	st.clockStack = append(st.clockStack, mode)
+	st.mu.Unlock()
+}
+
+// PopClockMode pops the innermost Clock mode pushed by PushClockMode.
+func (ctx *EffContext) PopClockMode(mode string) {
+	if mode == "" || mode == ClockModeWall || ctx.randMode == nil {
+		return
+	}
+	st := ctx.randMode
+	st.mu.Lock()
+	if n := len(st.clockStack); n > 0 {
+		st.clockStack = st.clockStack[:n-1]
+	}
+	st.mu.Unlock()
+}
+
+// CurrentClockMode returns the active Clock mode ("pinned" or default "wall").
+func (ctx *EffContext) CurrentClockMode() string {
+	if ctx == nil || ctx.randMode == nil {
+		return ClockModeWall
+	}
+	st := ctx.randMode
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if n := len(st.clockStack); n > 0 {
+		return st.clockStack[n-1]
+	}
+	return ClockModeWall
+}
+
+// VirtualClockNow returns the context's virtual clock timestamp in ms.
+func (ctx *EffContext) VirtualClockNow() int {
+	if ctx.Clock == nil {
+		ctx.Clock = NewClockContext()
+	}
+	return int(ctx.Clock.virtual)
+}
+
+// AdvanceVirtualClock advances the context's virtual clock by ms (>= 0).
+func (ctx *EffContext) AdvanceVirtualClock(ms int) {
+	if ctx.Clock == nil {
+		ctx.Clock = NewClockContext()
+	}
+	if ms > 0 {
+		ctx.Clock.virtual += int64(ms)
+	}
+}
+
+// PushFSMode pushes a non-default FS mode ("fixture") onto the context's stack.
+func (ctx *EffContext) PushFSMode(mode string) {
+	if mode == "" || mode == FSModeReal {
+		return
+	}
+	st := ctx.randModeStateFor()
+	st.mu.Lock()
+	st.fsStack = append(st.fsStack, mode)
+	st.mu.Unlock()
+}
+
+// PopFSMode pops the innermost FS mode pushed by PushFSMode.
+func (ctx *EffContext) PopFSMode(mode string) {
+	if mode == "" || mode == FSModeReal || ctx.randMode == nil {
+		return
+	}
+	st := ctx.randMode
+	st.mu.Lock()
+	if n := len(st.fsStack); n > 0 {
+		st.fsStack = st.fsStack[:n-1]
+	}
+	st.mu.Unlock()
+}
+
+// CurrentFSMode returns the active FS mode ("fixture" or default "real").
+func (ctx *EffContext) CurrentFSMode() string {
+	if ctx == nil || ctx.randMode == nil {
+		return FSModeReal
+	}
+	st := ctx.randMode
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if n := len(st.fsStack); n > 0 {
+		return st.fsStack[n-1]
+	}
+	return FSModeReal
+}
+
+// PushNetMode pushes a non-default Net mode ("recorded") onto the context's stack.
+func (ctx *EffContext) PushNetMode(mode string) {
+	if mode == "" || mode == NetModeLive {
+		return
+	}
+	st := ctx.randModeStateFor()
+	st.mu.Lock()
+	st.netStack = append(st.netStack, mode)
+	st.mu.Unlock()
+}
+
+// PopNetMode pops the innermost Net mode pushed by PushNetMode.
+func (ctx *EffContext) PopNetMode(mode string) {
+	if mode == "" || mode == NetModeLive || ctx.randMode == nil {
+		return
+	}
+	st := ctx.randMode
+	st.mu.Lock()
+	if n := len(st.netStack); n > 0 {
+		st.netStack = st.netStack[:n-1]
+	}
+	st.mu.Unlock()
+}
+
+// CurrentNetMode returns the active Net mode ("recorded" or default "live").
+func (ctx *EffContext) CurrentNetMode() string {
+	if ctx == nil || ctx.randMode == nil {
+		return NetModeLive
+	}
+	st := ctx.randMode
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if n := len(st.netStack); n > 0 {
+		return st.netStack[n-1]
+	}
+	return NetModeLive
+}
+
+// CheckNetMode refuses live network operations when Net[mode=recorded] is active.
+func (ctx *EffContext) CheckNetMode(op string) error {
+	if ctx.CurrentNetMode() == NetModeRecorded {
+		return &NetRecordedModeError{Op: op}
+	}
+	return nil
 }

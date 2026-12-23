@@ -16,10 +16,13 @@ import (
 // Keep the set in step with eval.FunctionValue's EffectBudgets /
 // EffectMinBudgets / EffectRandMode / EffectNetScope.
 type FrameMode struct {
-	Limits   map[string]int // @limit budgets, by effect
-	Mins     map[string]int // @min budgets, by effect
-	RandMode string         // "seeded" or "crypto"; "" = no push
-	NetScope string         // "public"; "" = no push
+	Limits    map[string]int // @limit budgets, by effect
+	Mins      map[string]int // @min budgets, by effect
+	RandMode  string         // "seeded" or "crypto"; "" = no push
+	ClockMode string         // "pinned"; "" = no push
+	FSMode    string         // "fixture"; "" = no push
+	NetMode   string         // "recorded"; "" = no push
+	NetScope  string         // "public"; "" = no push
 }
 
 // HasBudgets reports whether the frame carries a budget to push.
@@ -34,6 +37,15 @@ func (m *FrameMode) String() string {
 		return ""
 	}
 	var parts []string
+	if m.ClockMode != "" {
+		parts = append(parts, "Clock[mode="+m.ClockMode+"]")
+	}
+	if m.FSMode != "" {
+		parts = append(parts, "FS[mode="+m.FSMode+"]")
+	}
+	if m.NetMode != "" {
+		parts = append(parts, "Net[mode="+m.NetMode+"]")
+	}
 	if m.NetScope != "" {
 		parts = append(parts, "Net[scope="+m.NetScope+"]")
 	}

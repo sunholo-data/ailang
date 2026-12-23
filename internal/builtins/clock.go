@@ -60,6 +60,16 @@ func clockNowImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error
 		return nil, err
 	}
 
+	if ctx.CurrentClockMode() == effects.ClockModePinned {
+		if !ctx.SeedProvided() {
+			return nil, &effects.ClockPinnedModeError{Op: "_clock_now"}
+		}
+		return &eval.IntValue{Value: ctx.VirtualClockNow()}, nil
+	}
+	if ctx.SeedProvided() {
+		return &eval.IntValue{Value: ctx.VirtualClockNow()}, nil
+	}
+
 	// Get current time in milliseconds since Unix epoch
 	now := time.Now().UnixMilli()
 	return &eval.IntValue{Value: int(now)}, nil
@@ -110,6 +120,18 @@ func clockSleepImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, err
 	ms := args[0].(*eval.IntValue).Value
 	if ms < 0 {
 		ms = 0 // Treat negative values as 0 (no sleep)
+	}
+
+	if ctx.CurrentClockMode() == effects.ClockModePinned {
+		if !ctx.SeedProvided() {
+			return nil, &effects.ClockPinnedModeError{Op: "_clock_sleep"}
+		}
+		ctx.AdvanceVirtualClock(ms)
+		return &eval.UnitValue{}, nil
+	}
+	if ctx.SeedProvided() {
+		ctx.AdvanceVirtualClock(ms)
+		return &eval.UnitValue{}, nil
 	}
 
 	// Sleep for the specified duration

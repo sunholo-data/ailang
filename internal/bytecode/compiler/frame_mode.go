@@ -14,9 +14,12 @@ func frameModeOf(m *stmt.FrameMode) *bytecode.FrameMode {
 		return nil
 	}
 	return &bytecode.FrameMode{
-		Limits:   maps.Clone(m.Limits),
-		Mins:     maps.Clone(m.Mins),
-		RandMode: m.RandMode,
-		NetScope: m.NetScope,
+		Limits:    maps.Clone(m.Limits),
+		Mins:      maps.Clone(m.Mins),
+		RandMode:  m.RandMode,
+		ClockMode: m.ClockMode,
+		FSMode:    m.FSMode,
+		NetMode:   m.NetMode,
+		NetScope:  m.NetScope,
 	}
 }
