@@ -41,7 +41,7 @@ func (u *Unifier) unifyFunctions(t1 *TFunc2, t2 Type, sub Substitution) (Substit
 				// arity) and t2=Right=call-site func type (ACTUAL args); so
 				// fp1=expected, fp2=actual. Wording is neutral-safe for raw
 				// unit-test callers where the orientation is arbitrary.
-				return nil, fmt.Errorf("%s", arityMismatchMsg(len(fp1), len(fp2)))
+				return nil, fmt.Errorf("%s", u.arityMismatchMsgForFuncs(fp1, fr1, fp2, fr2, sub))
 			}
 		}
 
