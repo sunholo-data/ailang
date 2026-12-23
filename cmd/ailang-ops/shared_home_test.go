@@ -26,9 +26,6 @@ import (
 //     through pkg/sqliteopen cleanly.
 //  3. W3C TRACEPARENT survives process-boundary propagation.
 func TestTwoBinarySharedHomeContract(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping two-binary build in -short mode")
-	}
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX binary layout test")
 	}
