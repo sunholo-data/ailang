@@ -272,6 +272,8 @@ evaluator-only, transitively, so the fallback happens before `main` runs.
 
 ### Phase 4: VM as the default (human decision, F1/F2)
 
+> **Moved:** the measurements, gaps and plan are now in [M-VM-DEFAULT](../v1_6_0/m-vm-default.md) (2026-12-23).
+
 Evidence for the human: the timing table and coverage numbers above, re-measured after Phases 1–3.
 The decision should not be taken until these preconditions hold:
 1. Phase 3 gate green: zero DIVERGE and zero BYTECODE_CRASH on both corpora.

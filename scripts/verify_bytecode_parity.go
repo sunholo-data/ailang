@@ -60,6 +60,7 @@ const (
 var nonDeterministic = map[string]string{
 	"uuid.ail":                  "Rand.uuid() returns a fresh UUID each call",
 	"stream_process_source.ail": "subprocess stdout races with main stdout",
+	"xml_walk_perf.ail":         "prints its own timings",
 }
 
 type Result struct {
@@ -252,6 +253,7 @@ func runOne(bin, file string, caps []string, entry string, bytecodeMode bool, ti
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Env = withoutCredentials(os.Environ())
 	var so, se bytes.Buffer
 	cmd.Stdout = &so
 	cmd.Stderr = &se
@@ -268,6 +270,19 @@ func runOne(bin, file string, caps []string, entry string, bytecodeMode bool, ti
 		return
 	}
 	return
+}
+
+// withoutCredentials drops API keys and tokens, so an example that calls a paid
+// service takes its "key not set" path instead of spending money on every run.
+func withoutCredentials(env []string) []string {
+	kept := make([]string, 0, len(env))
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		if !strings.Contains(name, "API_KEY") && !strings.Contains(name, "TOKEN") {
+			kept = append(kept, kv)
+		}
+	}
+	return kept
 }
 
 // detectCaps mirrors scripts/verify_examples.go's capability sniffer but
