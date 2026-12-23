@@ -25,7 +25,7 @@
 #               ├─ agent-agy ───── agent-agy-go
 #               ├─ agent-eval ──── agent-eval-go
 #               ├─ agent-opencode
-#               └─ agent-motoko  (allowFailure: external fork, see below)
+#               └─ agent-motoko  (allowFailure, then check-agent-motoko reds the build)
 #
 # agent-gemini / agent-gemini-go were removed 2026-10-01: the Gemini CLI
 # executor was retired in v0.22.0 (M-MANAGED-AGENTS) and every execution of
@@ -325,6 +325,9 @@ steps:
   # in DEV a broken build must not block the other 15 images: allowFailure keeps
   # :latest unchanged and the job is rolled onto the digest it already runs. The
   # RELEASE pipeline gives it no such pass — a version names the whole deployment.
+  # allowFailure alone reported SUCCESS, which hid a broken pin until the release
+  # builds of v1.1.0–v1.4.0 failed on it. So a good build leaves a marker, and
+  # check-agent-motoko fails the build after the deploy when the marker is missing.
   - id: build-agent-motoko
     name: gcr.io/cloud-builders/docker
     entrypoint: bash
@@ -342,7 +345,11 @@ steps:
           -t "$$AR/agent-motoko:latest" \
           -f docker/Dockerfile.agent-motoko \
           --push \
-          .
+          . && touch /image-status/agent-motoko
+    # A volume, not /workspace: that is the build context of every other image.
+    volumes:
+      - name: image-status
+        path: /image-status
     waitFor: ['build-agent-base']
     allowFailure: true
 
@@ -551,6 +558,23 @@ steps:
         DASH=$$(gcloud run services describe ${_PREFIX}-dashboard --region ${_REGION} --project $_TARGET_PROJECT --format='value(status.url)')
         bash scripts/dashboard_smoke.sh "$$DASH" --expect-benchmarks
     waitFor: ['deploy-services']
+
+  # Last on purpose: dev is already deployed and smoked, so this marks the build
+  # red without blocking either (see build-agent-motoko).
+  - id: check-agent-motoko
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        if [ -f /image-status/agent-motoko ]; then echo "agent-motoko image built"; exit 0; fi
+        echo "agent-motoko image did NOT build: see step build-agent-motoko."
+        echo "Dev was deployed with the previous motoko image. The next release build will fail until this is fixed."
+        exit 1
+    volumes:
+      - name: image-status
+        path: /image-status
+    waitFor: ['smoke-dashboard', 'build-agent-motoko']
 
 # The GitHub connection's own OAuth token, already present in the deploy project
 # (every build here runs there as sa-cloudbuild). Used for the multivac clone and
