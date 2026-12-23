@@ -235,11 +235,6 @@ const config = {
             position: 'left',
           },
           {
-            href: 'https://ailang.sunholo.com/llms.txt',
-            label: 'llms.txt',
-            position: 'right',
-          },
-          {
             href: 'https://github.com/sunholo-data/ailang',
             label: 'GitHub',
             position: 'right',

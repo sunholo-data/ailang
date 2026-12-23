@@ -2041,3 +2041,18 @@ World returned no run IDs for any of the four long jobs. Short runs passed
 29 benchmark tests on retry. Sync and build timed out. The example runner
 reported 39 failures and 9 skips with temporary file creation denied.
 Removed generated changes. The episode profile has no Git commit command.
+
+## 35 — 2026-12-23 — docs-22 navigation (World, partial verification)
+
+The site already omits historical prompt pages (docs-15). Removed the
+duplicate llms.txt navbar link, bringing the navbar from seven links to six.
+Both llms.txt and llms-full.txt remain in the footer. No routes changed.
+The offline sidebar has 16 categories at a maximum entry depth of three.
+All 150 entries and four category links resolve to distinct source files.
+Revisit the category count after the guide consolidations.
+
+World returned no run IDs for the four long jobs. Short runs passed all
+29 benchmark tests on retry. Sync timed out generating design docs and
+the build timed out compiling the site. Temporary file creation was denied
+during example verification (39 failures, nine skips). Restored generated
+changes. The profile lacks a Git commit command.
