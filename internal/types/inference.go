@@ -99,7 +99,24 @@ type InferenceContext struct {
 	solvedPending    []*fieldAccess
 	classIndices     []int             // indices into constraints that are ClassConstraint
 	classScanIdx     int               // next constraints index to scan for classIndices
+	solvedClassAll   []ClassConstraint // incrementally substituted ClassConstraints in appearance order (#2903)
+	solvedActivePos  []int             // positions in solvedClassAll that still contain a type/row variable (#2903)
+	varChainKeys     []string          // keys in solvedSub whose RHS is still a TVar/TVar2 (#2903)
+	varChainSeen     map[string]bool   // membership set for varChainKeys (#2903)
+	lastTVarWrites   uint64            // unifier.tvarWrites snapshot after last path compression (#2903)
 	unsolvedClassBuf []ClassConstraint // scratch buffer reused across SolveConstraints calls (#2361)
+	// Incremental indexes for O(1) deferred ctor resolution, numeric operator
+	// class lookup, and per-declaration type-size checking (#2903).
+	ctorChoices        []TypeConstraint
+	ctorScanIdx        int
+	numericScanIdx     int
+	qualNumericScanIdx int
+	floatEqTVar        map[string]bool
+	floatEqTVar2       map[string]bool
+	fractionalTVar     map[string]bool
+	fractionalTVar2    map[string]bool
+	fractionalOther    []Type
+	declTypeSizer      *typeSizer
 	// extraSub holds disjoint substitutions produced by isolated child contexts
 	// (e.g., split fully-annotated LetRec bindings) so the enclosing declaration
 	// applies them to CoreTI and applicationEffects once at finalization.

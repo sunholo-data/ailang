@@ -41,6 +41,9 @@ func (s *envVarSets) empty() bool {
 
 // all returns types ∪ rows ∪ effectRows. Read-only.
 func (s *envVarSets) all() map[string]bool {
+	if s.empty() {
+		return nil
+	}
 	if s.merged == nil {
 		m := make(map[string]bool, len(s.types)+len(s.rows)+len(s.effectRows))
 		for _, set := range []map[string]bool{s.types, s.rows, s.effectRows} {
@@ -52,6 +55,10 @@ func (s *envVarSets) all() map[string]bool {
 	}
 	return s.merged
 }
+
+// emptyChildOwnSets is shared by all non-root TypeEnv frames whose bindings
+// contain no free variables, avoiding 5 heap allocations per closed let (#2903).
+var emptyChildOwnSets = &envVarSets{}
 
 var (
 	// envEpoch is bumped by every in-place binding write.
@@ -77,15 +84,17 @@ func (env *TypeEnv) invalidateVarCaches() {
 // ownSets returns the free variables of this frame's bindings only.
 func (env *TypeEnv) ownSets() *envVarSets {
 	if env.own == nil {
-		frame := &TypeEnv{bindings: env.bindings}
-		s := &envVarSets{
-			types:      make(map[string]bool),
-			rows:       make(map[string]bool),
-			effectRows: make(map[string]bool),
-			stamp:      envStamp.Add(1),
+		types, rows, effectRows := collectFrameOwnVarSets(env.bindings)
+		if len(types) == 0 && len(rows) == 0 && len(effectRows) == 0 && env.parent != nil {
+			env.own = emptyChildOwnSets
+		} else {
+			env.own = &envVarSets{
+				types:      types,
+				rows:       rows,
+				effectRows: effectRows,
+				stamp:      envStamp.Add(1),
+			}
 		}
-		frame.collectFreeVarSets(s.types, s.rows, s.effectRows)
-		env.own = s
 	}
 	return env.own
 }

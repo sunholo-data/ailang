@@ -389,17 +389,30 @@ func (c *ifcChecker) identVal(name string, env ifcEnv) ifcVal {
 func (c *ifcChecker) walkBlock(b *ast.Block, env ifcEnv, last func(ast.Expr, ifcEnv) ifcVal) ifcVal {
 	result := ifcVal{label: LabelBottom()}
 	cur := env
+	cloned := false
 	for _, sub := range b.Exprs {
 		switch s := sub.(type) {
 		case *ast.Let:
 			if s.Body == nil {
-				cur = extendEnv(cur, s.Name, c.bindValue(s.Value, s.Type, cur))
+				v := c.bindValue(s.Value, s.Type, cur)
+				if !cloned {
+					cur = extendEnv(cur, s.Name, v)
+					cloned = true
+				} else {
+					cur[s.Name] = v
+				}
 				result = ifcVal{label: LabelBottom()}
 				continue
 			}
 		case *ast.LetRec:
 			if s.Body == nil {
-				cur = extendEnv(cur, s.Name, c.bindValue(s.Value, s.Type, cur))
+				v := c.bindValue(s.Value, s.Type, cur)
+				if !cloned {
+					cur = extendEnv(cur, s.Name, v)
+					cloned = true
+				} else {
+					cur[s.Name] = v
+				}
 				result = ifcVal{label: LabelBottom()}
 				continue
 			}
@@ -419,7 +432,11 @@ func (c *ifcChecker) bindValue(value ast.Expr, annot ast.Type, env ifcEnv) ifcVa
 		t = c.staticType(value, env)
 	}
 	v := c.handOffVal(value, t, env)
-	return ifcVar{label: v.label, typ: t, fn: joinCallable(v.fn, c.types.fromFuncType(t, describeExpr(value))), shape: v.shape}
+	var declaredFn *ifcCallable
+	if t != nil && c.types.funcTypeOf(t) != nil {
+		declaredFn = c.types.fromFuncType(t, describeExpr(value))
+	}
+	return ifcVar{label: v.label, typ: t, fn: joinCallable(v.fn, declaredFn), shape: v.shape}
 }
 
 // describeExpr names an expression for a diagnostic's via trail.

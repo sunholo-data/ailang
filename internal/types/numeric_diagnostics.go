@@ -99,7 +99,7 @@ func (tc *CoreTypeChecker) singleValue(ctx *InferenceContext, let *core.Let, sub
 // numericVarsOf returns the variables of t that a Num-class constraint of ctx
 // ranges over (an expansive let's numeric variables).
 func numericVarsOf(ctx *InferenceContext, sub Substitution, t Type) map[string]bool {
-	if len(ctx.qualifiedConstraints) == 0 {
+	if len(ctx.qualifiedConstraints) == 0 || !hasFreeTypeVar(t) {
 		return nil
 	}
 	inType := freeTypeVars(t)
@@ -108,20 +108,24 @@ func numericVarsOf(ctx *InferenceContext, sub Substitution, t Type) map[string]b
 	}
 	var out map[string]bool
 	var visited, active map[Type]bool
+	var scratch map[string]bool
 	for _, c := range ctx.qualifiedConstraints {
-		if c.Class != "Num" && c.Class != "Fractional" {
+		if (c.Class != "Num" && c.Class != "Fractional") || isLeafCon(c.Type) {
 			continue
-		}
-		if visited == nil {
-			visited = make(map[Type]bool)
-			active = make(map[Type]bool)
 		}
 		var vars map[string]bool
 		if len(sub) == 0 {
 			vars = freeTypeVars(c.Type)
 		} else {
-			vars = make(map[string]bool)
-			collectVarsUnderSub(c.Type, sub, vars, visited, active)
+			if visited == nil {
+				visited = make(map[Type]bool)
+				active = make(map[Type]bool)
+				scratch = make(map[string]bool)
+			} else {
+				clear(scratch)
+			}
+			collectVarsUnderSub(c.Type, sub, scratch, visited, active)
+			vars = scratch
 		}
 		for v := range vars {
 			if inType[v] {
@@ -133,6 +137,11 @@ func numericVarsOf(ctx *InferenceContext, sub Substitution, t Type) map[string]b
 		}
 	}
 	return out
+}
+
+func isLeafCon(t Type) bool {
+	_, ok := t.(*TCon)
+	return ok
 }
 
 func binderNames(b core.CoreExpr) []string {

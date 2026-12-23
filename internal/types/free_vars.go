@@ -183,8 +183,41 @@ func (w *varWalker) walkType(t Type) {
 
 // forEachVar runs the traversal over t, calling visit for each occurrence.
 func forEachVar(t Type, ordered bool, visit func(name string, s varSort, row bool)) {
+	switch typ := t.(type) {
+	case nil, *TCon:
+		return
+	case *TVar:
+		visit(typ.Name, sortType, false)
+		return
+	case *TVar2:
+		visit(typ.Name, sortOfKind(typ.Kind), false)
+		return
+	case *RowVar:
+		visit(typ.Name, sortOfKind(typ.Kind), true)
+		return
+	}
 	w := varWalker{ordered: ordered, visit: visit}
 	w.walkType(t)
+}
+
+// hasFreeTypeVar reports whether t contains any non-row type variable without
+// allocating a map (#2903).
+func hasFreeTypeVar(t Type) bool {
+	switch typ := t.(type) {
+	case nil, *TCon, *RowVar:
+		return false
+	case *TVar:
+		return typ.Name != ""
+	case *TVar2:
+		return typ.Name != ""
+	}
+	found := false
+	forEachVar(t, false, func(name string, _ varSort, row bool) {
+		if !row && name != "" {
+			found = true
+		}
+	})
+	return found
 }
 
 // typeVarOccurrences lists every variable occurring in t, once each, in a

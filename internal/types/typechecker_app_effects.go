@@ -62,11 +62,34 @@ func (tc *CoreTypeChecker) ApplicationEffects(id uint64) (ApplicationEffects, bo
 	return record, ok
 }
 
-func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
-	for id, record := range tc.applicationEffects {
-		if record.finalized {
+// forEachPendingApplication visits unfinalized entries in tc.applicationEffects.
+// On normal compilation paths every entry is registered via publishLatentMask,
+// so iterating tc.pendingAppEffectIDs runs in O(decl apps) instead of O(module apps) (#2903).
+// Direct map writes in unit tests fall back to scanning tc.applicationEffects.
+func (tc *CoreTypeChecker) forEachPendingApplication(fn func(id uint64, record ApplicationEffects) ApplicationEffects) {
+	if len(tc.applicationEffects) == 0 {
+		return
+	}
+	if len(tc.applicationEffects) != tc.trackedAppEffects {
+		for id, record := range tc.applicationEffects {
+			if record.finalized {
+				continue
+			}
+			tc.applicationEffects[id] = fn(id, record)
+		}
+		return
+	}
+	for _, id := range tc.pendingAppEffectIDs {
+		record, ok := tc.applicationEffects[id]
+		if !ok || record.finalized {
 			continue
 		}
+		tc.applicationEffects[id] = fn(id, record)
+	}
+}
+
+func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
+	tc.forEachPendingApplication(func(_ uint64, record ApplicationEffects) ApplicationEffects {
 		var originalOwned map[string]bool
 		if len(record.owned) > 0 {
 			originalOwned = make(map[string]bool, len(record.owned))
@@ -74,14 +97,19 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 				originalOwned[k] = true
 			}
 		}
-		record.resolveOwnedTypes(sub)
-		safe := publicationSubstitution(sub, record.owned, originalOwned)
-		for name, closed := range record.closingRows {
-			resolved := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
-			if resolved != nil && resolved.Tail != nil {
-				safe[resolved.Tail.Name] = closed
+		if len(record.ownedTypes) > 0 {
+			record.resolveOwnedTypes(sub)
+		}
+		safe := sub
+		if len(record.owned) > 0 || len(record.closingRows) > 0 {
+			safe = publicationSubstitution(sub, record.owned, originalOwned)
+			for name, closed := range record.closingRows {
+				resolved := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
+				if resolved != nil && resolved.Tail != nil {
+					safe[resolved.Tail.Name] = closed
+				}
+				safe[name] = closed
 			}
-			safe[name] = closed
 		}
 		record.CallRow = zonkApplicationRow(safe, record.CallRow)
 		for i, row := range record.CallbackRows {
@@ -103,8 +131,8 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 		if record.CallRow != nil && record.CallRow.Tail != nil && record.implicitOwned[record.CallRow.Tail.Name] {
 			record.ImplicitOwnedTail = true
 		}
-		tc.applicationEffects[id] = record
-	}
+		return record
+	})
 }
 
 func (tc *CoreTypeChecker) applyApplicationSubstitution(sub Substitution) {
@@ -114,12 +142,19 @@ func (tc *CoreTypeChecker) applyApplicationSubstitution(sub Substitution) {
 	// monomorphic closed functions substituted into a polymorphic type variable
 	// like length([logIt]) (#2551, #2557).
 	tc.fixContractExtras(sub)
-	tc.CoreTI.ApplySubstitution(sub)
+	if tc.declNodes != nil {
+		tc.CoreTI.ApplySubstitutionNodes(sub, tc.declNodes)
+	} else {
+		tc.CoreTI.ApplySubstitution(sub)
+	}
 	tc.substituteApplicationRows(sub)
 	tc.substituteCtorPatternTypes(sub)
-	for id, record := range tc.applicationEffects {
+	tc.forEachPendingApplication(func(_ uint64, record ApplicationEffects) ApplicationEffects {
 		record.finalized = true
-		tc.applicationEffects[id] = record
+		return record
+	})
+	if len(tc.applicationEffects) == tc.trackedAppEffects {
+		tc.pendingAppEffectIDs = tc.pendingAppEffectIDs[:0]
 	}
 }
 
@@ -226,7 +261,7 @@ func (tc *CoreTypeChecker) publishApplicationWithCallee(id uint64, mask []bool, 
 	record.inClause = tc.inClause()
 	for e := ctx.env; e != nil && e != ctx.baseEnv; e = e.parent {
 		for _, binding := range e.bindings {
-			if typ, ok := binding.(Type); ok {
+			if typ, ok := binding.(Type); ok && canResolveToOwnedRow(typ, 0) {
 				record.ownedTypes = append(record.ownedTypes, typ)
 			}
 		}
@@ -380,6 +415,95 @@ func applicationCallRow(callee Type, inferred *Row) *Row {
 	return inferred
 }
 
+// canResolveToOwnedRow conservatively reports whether typ could contain an
+// arrow or free type/row variable that resolveOwnedTypes inspects after
+// substitution (note: resolveOwnedTypes calls dataArrowsWith(..., nil, nil),
+// so closed arrow-free ground data types never contribute owned rows, #2903).
+func canResolveToOwnedRow(t Type, depth int) bool {
+	if t == nil {
+		return false
+	}
+	if depth > 16 {
+		return true
+	}
+	switch x := t.(type) {
+	case *TCon:
+		return false
+	case *TVar, *TVar2, *RowVar, *TFunc2:
+		return true
+	case *TList:
+		return canResolveToOwnedRow(x.Element, depth+1)
+	case *TArray:
+		return canResolveToOwnedRow(x.Element, depth+1)
+	case *TMap:
+		return canResolveToOwnedRow(x.Key, depth+1) || canResolveToOwnedRow(x.Value, depth+1)
+	case *TTuple:
+		for _, e := range x.Elements {
+			if canResolveToOwnedRow(e, depth+1) {
+				return true
+			}
+		}
+		return false
+	case *TApp:
+		if canResolveToOwnedRow(x.Constructor, depth+1) {
+			return true
+		}
+		for _, a := range x.Args {
+			if canResolveToOwnedRow(a, depth+1) {
+				return true
+			}
+		}
+		return false
+	case *TRecord:
+		if canResolveToOwnedRow(x.Row, depth+1) {
+			return true
+		}
+		for _, ft := range x.Fields {
+			if canResolveToOwnedRow(ft, depth+1) {
+				return true
+			}
+		}
+		return false
+	case *TRecordOpen:
+		if canResolveToOwnedRow(x.Row, depth+1) {
+			return true
+		}
+		for _, ft := range x.Fields {
+			if canResolveToOwnedRow(ft, depth+1) {
+				return true
+			}
+		}
+		return false
+	case *TRecord2:
+		if x.Row == nil {
+			return false
+		}
+		if x.Row.Tail != nil {
+			return true
+		}
+		for _, ft := range x.Row.Labels {
+			if canResolveToOwnedRow(ft, depth+1) {
+				return true
+			}
+		}
+		return false
+	case *Row:
+		if x.Tail != nil {
+			return true
+		}
+		for _, ft := range x.Labels {
+			if canResolveToOwnedRow(ft, depth+1) {
+				return true
+			}
+		}
+		return false
+	case *TLabelled:
+		return canResolveToOwnedRow(x.Inner, depth+1)
+	default:
+		return true
+	}
+}
+
 func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
 	// #2297: a row an annotated binder WRITES (`g: (int) -> int ! {e}`) stays
 	// explicit when an inferred binder resolves to it too — `letrec h = g`
@@ -450,10 +574,7 @@ func (tc *CoreTypeChecker) registerApplicationClosure(nodeID uint64, solved Subs
 		return
 	}
 	rawSub := closeDeclaredEffectRow(raw, tc.effectAnnotsFull[nodeID])
-	for id, record := range tc.applicationEffects {
-		if record.finalized {
-			continue
-		}
+	tc.forEachPendingApplication(func(_ uint64, record ApplicationEffects) ApplicationEffects {
 		if record.closingRows == nil {
 			record.closingRows = make(Substitution)
 		}
@@ -465,8 +586,8 @@ func (tc *CoreTypeChecker) registerApplicationClosure(nodeID uint64, solved Subs
 			}
 			record.closingRows[name] = closed
 		}
-		tc.applicationEffects[id] = record
-	}
+		return record
+	})
 }
 
 // Return annotations and explicit effect rows bind generic rows just as callback

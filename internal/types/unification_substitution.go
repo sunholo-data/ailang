@@ -447,6 +447,76 @@ func compressVarChains(sub Substitution) {
 	}
 }
 
+// compressVarChainsTracked incrementally compresses only the tracked keys in sub
+// whose RHS was previously a TVar/TVar2 (#2903). Any key whose final target has
+// resolved to a non-variable (or is absent from sub) is pruned from keys and
+// keySet so subsequent SolveConstraints calls run in O(active var-to-var links).
+func compressVarChainsTracked(sub Substitution, keys []string, keySet map[string]bool) []string {
+	if len(sub) < 2 || len(keys) == 0 {
+		return keys
+	}
+	var chain []string
+	var seen map[string]bool
+	kept := keys[:0]
+	for _, k := range keys {
+		v, ok := sub[k]
+		if !ok {
+			delete(keySet, k)
+			continue
+		}
+		nextName := varNameOf(v)
+		if nextName == "" {
+			delete(keySet, k)
+			continue
+		}
+		next, ok := sub[nextName]
+		if !ok {
+			// Target is an unbound TVar; keep k tracked in case nextName is bound later.
+			kept = append(kept, k)
+			continue
+		}
+		chain = chain[:0]
+		chain = append(chain, k, nextName)
+		if seen == nil {
+			seen = map[string]bool{}
+		} else {
+			clear(seen)
+		}
+		seen[k] = true
+		seen[nextName] = true
+		final := next
+		cyclic := false
+		for {
+			nn := varNameOf(final)
+			if nn == "" {
+				break
+			}
+			t, ok := sub[nn]
+			if !ok {
+				break
+			}
+			if seen[nn] {
+				cyclic = true
+				break
+			}
+			seen[nn] = true
+			chain = append(chain, nn)
+			final = t
+		}
+		if !cyclic {
+			for i := 0; i < len(chain)-1; i++ {
+				sub[chain[i]] = final
+			}
+		}
+		if cyclic || varNameOf(final) != "" {
+			kept = append(kept, k)
+		} else {
+			delete(keySet, k)
+		}
+	}
+	return kept
+}
+
 func varNameOf(t Type) string {
 	switch tv := t.(type) {
 	case *TVar:

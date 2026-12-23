@@ -253,6 +253,33 @@ func cloneSubstitution(src Substitution) Substitution {
 // ctx.solvedSub; each call only unifies ctx.constraints[ctx.solvedIdx:] and
 // retries undecided deferred constraints.
 func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint, error) {
+	return ctx.solveConstraints(false)
+}
+
+// solveActiveConstraints is SolveConstraints that returns only class
+// constraints still containing a type or row variable (hasConstraintVar).
+// Used at inner let boundaries where variable-free ground constraints cannot
+// participate in defaulting or generalization and would otherwise be scanned
+// O(L * C) = O(L^2) times across deep ANF let chains (#2903).
+func (ctx *InferenceContext) solveActiveConstraints() (Substitution, []ClassConstraint, error) {
+	return ctx.solveConstraints(true)
+}
+
+func (ctx *InferenceContext) solveConstraints(activeOnly bool) (Substitution, []ClassConstraint, error) {
+	resetIncrementalClassAndChains := func() {
+		ctx.solvedClassAll = ctx.solvedClassAll[:0]
+		ctx.solvedActivePos = ctx.solvedActivePos[:0]
+		ctx.varChainKeys = ctx.varChainKeys[:0]
+		if ctx.varChainSeen != nil {
+			clear(ctx.varChainSeen)
+		}
+		ctx.lastTVarWrites = 0
+		if ctx.unifier != nil {
+			ctx.unifier.trackVarChains = true
+			ctx.unifier.pendingVarChainKeys = ctx.unifier.pendingVarChainKeys[:0]
+		}
+	}
+
 	// Reset cache if uninitialized, truncated externally, or on the final
 	// declaration settle pass (settleFieldAccesses) so in-place TRecord.TypeName
 	// propagation from return/param annotations reaches earlier branch records.
@@ -262,9 +289,11 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 		ctx.solvedPending = nil
 		ctx.classIndices = ctx.classIndices[:0]
 		ctx.classScanIdx = 0
+		resetIncrementalClassAndChains()
 	}
 
 	var sub Substitution
+	subAdvanced := false
 	needWork := ctx.solvedIdx < len(ctx.constraints) || (ctx.settleFieldAccesses && len(ctx.solvedPending) > 0)
 	if !needWork {
 		sub = ctx.solvedSub
@@ -274,6 +303,9 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 		// on deep let chains (#2361). Any error or fresh row-variable mint resets
 		// the cache so a subsequent retry never observes partially mutated state.
 		sub = ctx.solvedSub
+		if ctx.unifier != nil {
+			ctx.unifier.trackVarChains = true
+		}
 
 		// Track whether RowUnifier mints any fresh ρu variables during this
 		// solve. Fresh ρu names can escape into generalized let-binding types;
@@ -284,6 +316,7 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 		if ctx.unifier != nil && ctx.unifier.rowUnifier != nil {
 			beforeRowFresh = ctx.unifier.rowUnifier.freshCounter
 		}
+		beforeSubLen := len(sub)
 
 		resetCache := func() {
 			ctx.solvedSub = nil
@@ -291,6 +324,7 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 			ctx.solvedPending = nil
 			ctx.classIndices = ctx.classIndices[:0]
 			ctx.classScanIdx = 0
+			resetIncrementalClassAndChains()
 		}
 
 		// Phase 1: Solve only the newly appended equality constraints and field
@@ -329,9 +363,35 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 			return nil, nil, err
 		}
 
-		// Path-compress TVar/TVar2 chains so subsequent followVarChain and
-		// safeSubstitute lookups run in O(1) instead of O(depth) (#2361).
-		compressVarChains(sub)
+		// Path-compress TVar/TVar2 chains incrementally using tracked var-to-var
+		// keys (#2903) so each let step visits O(active chains) instead of O(|sub|).
+		if ctx.unifier != nil && ctx.unifier.trackVarChains {
+			if len(ctx.unifier.pendingVarChainKeys) > 0 {
+				if ctx.varChainSeen == nil {
+					ctx.varChainSeen = make(map[string]bool, len(ctx.unifier.pendingVarChainKeys))
+				}
+				for _, k := range ctx.unifier.pendingVarChainKeys {
+					if !ctx.varChainSeen[k] {
+						if _, ok := sub[k]; ok {
+							ctx.varChainSeen[k] = true
+							ctx.varChainKeys = append(ctx.varChainKeys, k)
+						}
+					}
+				}
+				ctx.unifier.pendingVarChainKeys = ctx.unifier.pendingVarChainKeys[:0]
+			}
+			if ctx.unifier.tvarWrites != ctx.lastTVarWrites {
+				ctx.varChainKeys = compressVarChainsTracked(sub, ctx.varChainKeys, ctx.varChainSeen)
+				ctx.lastTVarWrites = ctx.unifier.tvarWrites
+				subAdvanced = true
+			}
+		} else {
+			compressVarChains(sub)
+			subAdvanced = true
+		}
+		if len(sub) != beforeSubLen {
+			subAdvanced = true
+		}
 
 		afterRowFresh := 0
 		if ctx.unifier != nil && ctx.unifier.rowUnifier != nil {
@@ -363,7 +423,50 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 		sub = merged
 	}
 
-	// Phase 2: Apply final substitution to all class constraints.
+	// Phase 2: Apply final substitution to class constraints.
+	// Fast incremental path when solvedSub is cached and no extraSub overlay is active (#2903):
+	// already-ground constraints in solvedClassAll never need re-substitution.
+	if ctx.solvedSub != nil && len(ctx.extraSub) == 0 {
+		if subAdvanced && len(ctx.solvedActivePos) > 0 {
+			keptPos := ctx.solvedActivePos[:0]
+			for _, pos := range ctx.solvedActivePos {
+				c := ctx.solvedClassAll[pos]
+				c.Type = ApplySubstitution(sub, c.Type)
+				ctx.solvedClassAll[pos] = c
+				if hasConstraintVar(c.Type) {
+					keptPos = append(keptPos, pos)
+				}
+			}
+			ctx.solvedActivePos = keptPos
+		}
+		for i := ctx.classScanIdx; i < len(ctx.constraints); i++ {
+			if c, ok := ctx.constraints[i].(ClassConstraint); ok {
+				ctx.classIndices = append(ctx.classIndices, i)
+				if hasConstraintVar(c.Type) {
+					c.Type = ApplySubstitution(sub, c.Type)
+				}
+				pos := len(ctx.solvedClassAll)
+				ctx.solvedClassAll = append(ctx.solvedClassAll, c)
+				if hasConstraintVar(c.Type) {
+					ctx.solvedActivePos = append(ctx.solvedActivePos, pos)
+				}
+			}
+		}
+		ctx.classScanIdx = len(ctx.constraints)
+
+		unsolvedClass := ctx.unsolvedClassBuf[:0]
+		if activeOnly {
+			for _, pos := range ctx.solvedActivePos {
+				unsolvedClass = append(unsolvedClass, ctx.solvedClassAll[pos])
+			}
+		} else {
+			unsolvedClass = append(unsolvedClass, ctx.solvedClassAll...)
+		}
+		ctx.unsolvedClassBuf = unsolvedClass
+		return sub, unsolvedClass, nil
+	}
+
+	// Fallback path when incremental cache was reset by fresh ρu row vars or extraSub.
 	for i := ctx.classScanIdx; i < len(ctx.constraints); i++ {
 		if _, ok := ctx.constraints[i].(ClassConstraint); ok {
 			ctx.classIndices = append(ctx.classIndices, i)
@@ -375,6 +478,9 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 		constraint := ctx.constraints[idx].(ClassConstraint)
 		if hasConstraintVar(constraint.Type) {
 			constraint.Type = ApplySubstitution(sub, constraint.Type)
+		}
+		if activeOnly && !hasConstraintVar(constraint.Type) {
+			continue
 		}
 		unsolvedClass = append(unsolvedClass, constraint)
 	}

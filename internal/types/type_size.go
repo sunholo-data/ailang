@@ -101,9 +101,35 @@ func positionString(pos ast.Pos) string {
 	return ""
 }
 
+func isLeafSizeOne(t Type) bool {
+	switch t.(type) {
+	case nil, *TCon, *TVar, *TVar2, *RowVar:
+		return true
+	}
+	return false
+}
+
 // guardTypeSize panics typeTooLarge when t's tree exceeds the bound.
 func guardTypeSize(t Type, what string, pos ast.Pos) {
+	if isLeafSizeOne(t) {
+		return
+	}
 	newTypeSizer().guard(t, what, pos)
+}
+
+// guardLetTypeSize checks a let binding's type against maxTypeTreeNodes using
+// the declaration's shared typeSizer so shared subtrees are measured once and
+// leaf types allocate nothing (#2903).
+func (ctx *InferenceContext) guardLetTypeSize(t Type, letName string, pos ast.Pos) {
+	if isLeafSizeOne(t) {
+		return
+	}
+	if ctx.declTypeSizer == nil {
+		ctx.declTypeSizer = newTypeSizer()
+	}
+	if sz := ctx.declTypeSizer.size(t); sz > ctx.declTypeSizer.limit {
+		panic(typeTooLarge{what: letBindingWhat(letName), pos: positionString(pos), size: sz})
+	}
 }
 
 // letBindingWhat names a let binding for the diagnostic; the elaborator's own

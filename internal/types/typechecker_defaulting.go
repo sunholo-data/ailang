@@ -47,8 +47,8 @@ func (tc *CoreTypeChecker) defaultAmbiguitiesKeeping(
 	force map[string]bool,
 ) (Substitution, Type, []ClassConstraint, error) {
 
-	if !tc.defaultingConfig.Enabled {
-		return make(Substitution), monotype, constraints, nil
+	if !tc.defaultingConfig.Enabled || len(constraints) == 0 {
+		return nil, monotype, constraints, nil
 	}
 
 	// Step 1: Compute ambiguous type variables A = ftv(C) \ ftv(τ)
@@ -57,7 +57,7 @@ func (tc *CoreTypeChecker) defaultAmbiguitiesKeeping(
 		collectConstraintVars(c.Type, constraintVars)
 	}
 	if len(constraintVars) == 0 {
-		return make(Substitution), monotype, constraints, nil
+		return nil, monotype, constraints, nil
 	}
 
 	monotypeVars := make(map[string]bool)

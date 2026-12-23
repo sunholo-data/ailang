@@ -333,6 +333,20 @@ func (ctx *InferenceContext) solveConstraintsAt(binder core.CoreExpr) (Substitut
 	return ctx.SolveConstraints()
 }
 
+// solveActiveConstraintsAt is solveConstraintsAt for let-generalisation (#2903):
+// inner let boundaries receive only class constraints that still carry a type or
+// row variable, avoiding O(L^2) scans of already-ground constraints across deep
+// ANF let chains. Declaration roots still run the full settled solve.
+func (ctx *InferenceContext) solveActiveConstraintsAt(binder core.CoreExpr) (Substitution, []ClassConstraint, error) {
+	if ctx.declRoot == nil || binder != ctx.declRoot {
+		return ctx.solveActiveConstraints()
+	}
+	prev := ctx.settleFieldAccesses
+	ctx.settleFieldAccesses = true
+	defer func() { ctx.settleFieldAccesses = prev }()
+	return ctx.SolveConstraints()
+}
+
 // newtypeBody returns the record a newtype-record ADT wraps.
 func (u *Unifier) newtypeBody(con *TCon) (Type, bool) {
 	if u == nil || con == nil {

@@ -89,6 +89,12 @@ type Unifier struct {
 	aliasCaptures map[string]string
 	// M-DX11-PHASE2: Debug sink for emitting OnSubstitute events during unification
 	debugSink TypeDebugSink
+	// Incremental var-chain tracking for SolveConstraints (#2903): records
+	// variable names bound to another TVar/TVar2 so path compression visits
+	// only active chains instead of scanning the entire Substitution map.
+	trackVarChains      bool
+	pendingVarChainKeys []string
+	tvarWrites          uint64
 	// M-TYPECHECK-NO-AUTO-UNWRAP-RESULT (v0.20.0): constructor → ADT-name
 	// registry. When set, the unifier surfaces a prescriptive error when
 	// a tagged-union ADT fails to unify with TRecordOpen (the row
@@ -422,6 +428,12 @@ func (u *Unifier) Unify(t1, t2 Type, sub Substitution) (Substitution, error) {
 				t1.Name, t1.Kind, displayType(t2), GetKind(t2))
 		}
 		sub[t1.Name] = t2
+		if u.trackVarChains {
+			u.tvarWrites++
+			if varNameOf(t2) != "" {
+				u.pendingVarChainKeys = append(u.pendingVarChainKeys, t1.Name)
+			}
+		}
 		// M-DX11-PHASE2: Emit OnSubstitute event when type variable is bound
 		u.debugSink.OnSubstitute(t1, t2)
 		return sub, nil
@@ -436,6 +448,10 @@ func (u *Unifier) Unify(t1, t2 Type, sub Substitution) (Substitution, error) {
 				t1.Name, t1.Kind, displayType(t2), GetKind(t2))
 		}
 		sub[t1.Name] = t2
+		if u.trackVarChains && varNameOf(t2) != "" {
+			u.tvarWrites++
+			u.pendingVarChainKeys = append(u.pendingVarChainKeys, t1.Name)
+		}
 		// M-DX11-PHASE2: Emit OnSubstitute event when row variable is bound
 		u.debugSink.OnSubstitute(t1, t2)
 		return sub, nil

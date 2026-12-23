@@ -20,10 +20,23 @@ func EnvScanWork() uint64 { return envScanBindings.Load() }
 // ResetEnvScanWork zeroes the counter read by EnvScanWork.
 func ResetEnvScanWork() { envScanBindings.Store(0) }
 
+const (
+	envSkipStride1 = 16
+	envSkipStride2 = 256
+)
+
 // TypeEnv represents a type environment mapping names to types or schemes
 type TypeEnv struct {
 	bindings map[string]interface{} // Can be Type or *Scheme; written in place ONLY by BindScheme/BindType, which invalidate the caches below
 	parent   *TypeEnv
+
+	// Persistent two-level skip index for O(1) Lookup across deep ANF let chains
+	// and large multi-declaration modules (#2903). Invalidated automatically via
+	// envEpoch whenever BindScheme/BindType mutates any frame in place.
+	frameDepth int
+	skipEpoch  uint64
+	skip       map[string]interface{}
+	skipParent *TypeEnv
 
 	// Memoised free-variable sets (env_cache.go).
 	own         *envVarSets // this frame's bindings only
@@ -63,31 +76,75 @@ func NewTypeEnvWithBuiltins() *TypeEnv {
 
 // Extend creates a new environment with an additional binding
 func (env *TypeEnv) Extend(name string, typ Type) *TypeEnv {
-	newEnv := &TypeEnv{
-		bindings: make(map[string]interface{}),
-		parent:   env,
-	}
-	newEnv.bindings[name] = typ
-	return newEnv
+	return newExtendedTypeEnv(env, name, typ)
 }
 
 // ExtendScheme creates a new environment with a scheme binding
 func (env *TypeEnv) ExtendScheme(name string, scheme *Scheme) *TypeEnv {
-	newEnv := &TypeEnv{
-		bindings: make(map[string]interface{}),
-		parent:   env,
+	return newExtendedTypeEnv(env, name, scheme)
+}
+
+func newExtendedTypeEnv(parent *TypeEnv, name string, val interface{}) *TypeEnv {
+	d := 1
+	if parent != nil {
+		d = parent.frameDepth + 1
 	}
-	newEnv.bindings[name] = scheme
+	newEnv := &TypeEnv{
+		bindings:   map[string]interface{}{name: val},
+		parent:     parent,
+		frameDepth: d,
+	}
+	if parent != nil && d%envSkipStride1 == 0 {
+		epoch := envEpoch.Load()
+		stride := envSkipStride1
+		if d%envSkipStride2 == 0 {
+			stride = envSkipStride2
+		}
+		m := make(map[string]interface{}, stride)
+		cur := newEnv
+		for steps := 0; cur != nil && steps < stride; {
+			if cur != newEnv && stride == envSkipStride2 && cur.skip != nil &&
+				cur.skipEpoch == epoch && cur.frameDepth%envSkipStride1 == 0 &&
+				cur.frameDepth%envSkipStride2 != 0 && steps+envSkipStride1 <= stride {
+				for k, v := range cur.skip {
+					if _, seen := m[k]; !seen {
+						m[k] = v
+					}
+				}
+				steps += envSkipStride1
+				cur = cur.skipParent
+				continue
+			}
+			for k, v := range cur.bindings {
+				if _, seen := m[k]; !seen {
+					m[k] = v
+				}
+			}
+			steps++
+			cur = cur.parent
+		}
+		newEnv.skip = m
+		newEnv.skipParent = cur
+		newEnv.skipEpoch = epoch
+	}
 	return newEnv
 }
 
 // Lookup finds a type or scheme in the environment
 func (env *TypeEnv) Lookup(name string) (interface{}, error) {
-	if binding, ok := env.bindings[name]; ok {
-		return binding, nil
-	}
-	if env.parent != nil {
-		return env.parent.Lookup(name)
+	epoch := envEpoch.Load()
+	for e := env; e != nil; {
+		if e.skip != nil && e.skipEpoch == epoch {
+			if binding, ok := e.skip[name]; ok {
+				return binding, nil
+			}
+			e = e.skipParent
+			continue
+		}
+		if binding, ok := e.bindings[name]; ok {
+			return binding, nil
+		}
+		e = e.parent
 	}
 	return nil, fmt.Errorf("unbound variable: %s", name)
 }
@@ -129,6 +186,48 @@ func (env *TypeEnv) FreeTypeVarsAbove(base *TypeEnv) map[string]bool {
 		}
 	})
 	return free
+}
+
+// collectFrameOwnVarSets collects the free variables of a single frame's
+// bindings, allocating maps lazily only when free variables are present (#2903).
+func collectFrameOwnVarSets(bindings map[string]interface{}) (types, rows, effectRows map[string]bool) {
+	for _, binding := range bindings {
+		envScanBindings.Add(1)
+		var t Type
+		var typeQuant, rowQuant []string
+		switch b := binding.(type) {
+		case Type:
+			t = b
+		case *Scheme:
+			t, typeQuant, rowQuant = b.Type, b.TypeVars, b.RowVars
+		default:
+			continue
+		}
+		forEachVar(t, false, func(name string, s varSort, row bool) {
+			switch {
+			case name == "":
+			case !row:
+				if !slices.Contains(typeQuant, name) {
+					if types == nil {
+						types = make(map[string]bool)
+					}
+					types[name] = true
+				}
+			case !slices.Contains(rowQuant, name):
+				if rows == nil {
+					rows = make(map[string]bool)
+				}
+				rows[name] = true
+				if s == sortEffectRow {
+					if effectRows == nil {
+						effectRows = make(map[string]bool)
+					}
+					effectRows[name] = true
+				}
+			}
+		})
+	}
+	return types, rows, effectRows
 }
 
 func (env *TypeEnv) collectFreeTypeVars(free map[string]bool) {

@@ -49,7 +49,15 @@ func (tc *CoreTypeChecker) publishLatentMask(id uint64, mask []bool) {
 	if tc.applicationEffects == nil {
 		tc.applicationEffects = make(map[uint64]ApplicationEffects)
 	}
-	record := tc.applicationEffects[id]
+	record, existed := tc.applicationEffects[id]
+	if !existed {
+		tc.trackedAppEffects++
+		tc.pendingAppEffectIDs = append(tc.pendingAppEffectIDs, id)
+	} else if record.finalized {
+		// Re-opened (defensive): ensure it is revisited before finalization.
+		record.finalized = false
+		tc.pendingAppEffectIDs = append(tc.pendingAppEffectIDs, id)
+	}
 	record.LatentParamMask = append([]bool(nil), mask...)
 	tc.applicationEffects[id] = record
 }
@@ -66,9 +74,21 @@ func (tc *CoreTypeChecker) EffectValueType(id uint64) (Type, bool) {
 }
 
 func (tc *CoreTypeChecker) effectAliasHead(typ Type) Type {
-	u := NewUnifier()
-	u.aliasEnv, u.aliasParams, u.aliasCaptures, u.newtypes = tc.aliasEnv, tc.aliasParams, tc.aliasCaptures, tc.newtypes
-	return u.expandAlias(typ)
+	if tc.aliasEnv == nil && tc.aliasCaptures == nil {
+		return typ
+	}
+	switch typ.(type) {
+	case *TCon, *TApp:
+		u := Unifier{
+			aliasEnv:      tc.aliasEnv,
+			aliasParams:   tc.aliasParams,
+			aliasCaptures: tc.aliasCaptures,
+			newtypes:      tc.newtypes,
+		}
+		return u.expandAlias(typ)
+	default:
+		return typ
+	}
 }
 
 func (tc *CoreTypeChecker) resolvedCallbackMask(typ Type) []bool {

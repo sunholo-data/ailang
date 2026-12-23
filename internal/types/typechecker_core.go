@@ -66,6 +66,7 @@ type CoreTypeChecker struct {
 	useRecordsV2             bool              // Emit TRecord2 instead of TRecord (AILANG_RECORDS_V2)
 	errors                   []error
 	resolvedConstraints      map[uint64]*ResolvedConstraint    // NodeID → resolved constraint
+	groundResolvedCount      int                               // entries in resolvedConstraints known ground (#2903)
 	globalTypes              map[string]*Scheme                // Global types for imports (module.name -> Scheme)
 	instantiations           []Instantiation                   // Track polymorphic instantiations for debugging
 	trackInstantiations      bool                              // Whether to track instantiations
@@ -82,6 +83,8 @@ type CoreTypeChecker struct {
 	// the lambda's body against it. M-EFFECT-ROW-SHOW-INTERP (#386), open rows #2325.
 	declaredLambdaEffects map[uint64]*Row
 	applicationEffects    map[uint64]ApplicationEffects
+	pendingAppEffectIDs   []uint64                   // unfinalized applicationEffects keys of current decl (#2903)
+	trackedAppEffects     int                        // total keys inserted into applicationEffects via publish helpers (#2903)
 	returnTypeAnnots      map[uint64]Type            // Return type annotations from elaboration (Lambda NodeID → return type)
 	CoreTI                CoreTypeInfo               // Core NodeID → inferred types (principal types for lowering)
 	constructorTypes      map[string]string          // M-DX25.4: Constructor name → ADT type name (e.g., "Up" → "Direction")
@@ -108,7 +111,8 @@ type CoreTypeChecker struct {
 	holeState                   // M-AI-PREFERRED-LANGUAGE M3 typed holes (typechecker_holes.go)
 	DebugSink     TypeDebugSink // M-DX11: debug sink for type inference events
 	// M-PERF-DOCPARSE: Deferred CoreTI substitution — applied once via FinalizeSubstitutions().
-	pendingCoreTISub Substitution
+	pendingCoreTISub       Substitution
+	pendingCoreTINonGround []string // keys in pendingCoreTISub whose target is non-ground (#2903)
 	// M-TYPECHECK-NO-AUTO-UNWRAP-RESULT (v0.20.0): when set, downgrades the
 	// new RecordAccessOnTaggedUnionError to a non-fatal warning so existing
 	// programs can compile during the migration window. Removed in v0.21.0.

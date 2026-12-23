@@ -186,6 +186,10 @@ func (tc *CoreTypeChecker) contractExtrasOf(typ Type, sub Substitution, work *un
 //
 // The depth is bounded like dataArrowsWith's.
 func callerSuppliedArrows(t Type, callerSupplies bool, expand func(Type) Type, work *unifyWork, visit func(fn *TFunc2, nested bool)) {
+	firstArrows := dataArrowsWith(t, expand, work)
+	if len(firstArrows) == 0 {
+		return
+	}
 	type polarKey struct {
 		node     Type
 		supplies bool
@@ -195,9 +199,9 @@ func callerSuppliedArrows(t Type, callerSupplies bool, expand func(Type) Type, w
 		args     []Type
 		supplies bool
 	}
-	walkedNodes := make(map[polarKey]bool)
-	walkedApps := make(map[string]bool)
-	canon := newTypeCanon()
+	var walkedNodes map[polarKey]bool
+	var walkedApps map[string]bool
+	var canon *typeCanon
 	var walk func(t Type, supplies, nested bool, path []application, depth int)
 	walk = func(t Type, supplies, nested bool, path []application, depth int) {
 		if t == nil {
@@ -207,6 +211,11 @@ func callerSuppliedArrows(t Type, callerSupplies bool, expand func(Type) Type, w
 			panic(latentDataDepthExceeded{})
 		}
 		if nested {
+			if walkedNodes == nil {
+				walkedNodes = make(map[polarKey]bool)
+				walkedApps = make(map[string]bool)
+				canon = newTypeCanon()
+			}
 			if walkedNodes[polarKey{t, supplies}] {
 				return
 			}
@@ -235,7 +244,11 @@ func callerSuppliedArrows(t Type, callerSupplies bool, expand func(Type) Type, w
 				}
 			}
 		}
-		for _, fn := range dataArrowsWith(t, expand, work) {
+		arrows := firstArrows
+		if nested {
+			arrows = dataArrowsWith(t, expand, work)
+		}
+		for _, fn := range arrows {
 			if supplies {
 				visit(fn, nested)
 			}

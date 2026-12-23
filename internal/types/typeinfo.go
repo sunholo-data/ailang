@@ -136,6 +136,43 @@ func (cti CoreTypeInfo) ApplySubstitution(sub Substitution) {
 	}
 }
 
+// ApplySubstitutionNodes applies a per-declaration substitution ONLY to the
+// given nodeIDs (the current declaration's nodes), avoiding an O(D * N) full
+// CoreTI scan across all prior declarations in a large module (#2903).
+func (cti CoreTypeInfo) ApplySubstitutionNodes(sub Substitution, nodeIDs []uint64) {
+	if len(sub) == 0 || len(cti) == 0 || len(nodeIDs) == 0 {
+		return
+	}
+	visited := getTypeTypeMap()
+	defer putTypeTypeMap(visited)
+	var changed []uint64
+	for _, nodeID := range nodeIDs {
+		typ, ok := cti[nodeID]
+		if !ok {
+			continue
+		}
+		next := safeSubstitute(typ, sub, visited)
+		if next != typ {
+			cti[nodeID] = next
+			changed = append(changed, nodeID)
+		}
+	}
+	for len(changed) > 0 {
+		check := getTypeTypeMap()
+		stillChanged := changed[:0]
+		for _, nodeID := range changed {
+			prev := cti[nodeID]
+			next := safeSubstitute(prev, sub, check)
+			if next != prev && !typesIdentical(next, prev) {
+				cti[nodeID] = next
+				stillChanged = append(stillChanged, nodeID)
+			}
+		}
+		putTypeTypeMap(check)
+		changed = stillChanged
+	}
+}
+
 // typesIdentical checks if two types are identical (same structure, same names)
 // Used to detect fixed points in substitution application
 //

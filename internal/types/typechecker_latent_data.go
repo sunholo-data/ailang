@@ -34,7 +34,85 @@ const maxDataArrowDepth = 1000
 // work is the declaration's budget (type_work.go): every node visited is a
 // step, so an alias whose expansion is exponentially larger than its source
 // ends in TC_TYPE_WORK_001 (nil: a budget of its own, at the floor).
+// isArrowFreeLeafAfterExpand reports whether t is a leaf non-arrow node after
+// optional alias expansion.
+func isArrowFreeLeafAfterExpand(t Type, expand func(Type) Type) bool {
+	if t == nil {
+		return true
+	}
+	if expand != nil {
+		t = expand(t)
+	}
+	switch t.(type) {
+	case nil, *TCon, *TVar, *TVar2, *RowVar:
+		return true
+	}
+	return false
+}
+
+// hasNoDataArrowsFast rejects common ground/flat data types (leaves and flat
+// records of leaves, including expanded record aliases) without allocating map
+// state or sorting field slices (#2903). Returns true only when t provably
+// contains zero *TFunc2 nodes in data positions.
+func hasNoDataArrowsFast(t Type, expand func(Type) Type, work *unifyWork) bool {
+	if t == nil {
+		return true
+	}
+	cur := t
+	if expand != nil {
+		cur = expand(cur)
+	}
+	switch x := cur.(type) {
+	case nil:
+		if work != nil {
+			work.expandStep()
+		}
+		return true
+	case *TCon, *TVar, *TVar2, *RowVar:
+		if work != nil {
+			work.expandStep()
+		}
+		return true
+	case *TRecord:
+		for _, ft := range x.Fields {
+			if !isArrowFreeLeafAfterExpand(ft, expand) {
+				return false
+			}
+		}
+		if work != nil {
+			work.expandStep()
+			for range x.Fields {
+				work.expandStep()
+			}
+		}
+		return true
+	case *TRecord2:
+		if x.Row != nil {
+			for _, ft := range x.Row.Labels {
+				if !isArrowFreeLeafAfterExpand(ft, expand) {
+					return false
+				}
+			}
+			if work != nil {
+				work.expandStep()
+				for range x.Row.Labels {
+					work.expandStep()
+				}
+			}
+			return true
+		}
+		if work != nil {
+			work.expandStep()
+		}
+		return true
+	}
+	return false
+}
+
 func dataArrowsWith(t Type, expand func(Type) Type, work *unifyWork) []*TFunc2 {
+	if hasNoDataArrowsFast(t, expand, work) {
+		return nil
+	}
 	if work == nil {
 		work = newUnifyWork(ast.Pos{}, nil)
 	}

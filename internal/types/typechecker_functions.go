@@ -188,14 +188,14 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 	// silently breaking downstream pattern-match cross-checks. See the
 	// design doc m-scheme-import-preserve-adt-head.md and bug report
 	// msg_20260520_111521_44c38751.
-	sub, unsolvedConstraints, err := ctx.solveConstraintsAt(let) // #2239: settles accesses at the declaration
+	sub, unsolvedConstraints, err := ctx.solveActiveConstraintsAt(let) // #2239, #2903: settles accesses at decl; active-only at inner lets
 	if err != nil {
 		return nil, ctx.env, err
 	}
 	if len(sub) > 0 {
 		valueType, valueNode = tc.applyLetSub(ctx, sub, valueType, valueNode, ctx.env)
 	}
-	guardTypeSize(valueType, letBindingWhat(let.Name), let.Span())
+	ctx.guardLetTypeSize(valueType, let.Name, let.Span())
 
 	// Apply defaulting at this generalization boundary
 	var keep map[string]bool
@@ -522,6 +522,9 @@ func (tc *CoreTypeChecker) generalizeWithConstraints(typ Type, effects *Row, con
 	// generalised β and let g's result be used at two field types (PR #2209
 	// review; the closed-record form predates that PR).
 	ownedUnderSub := varsUnderSubstitution(sub, withhold, envFreeRowVars, recordRowWithhold)
+	if len(withhold) > 0 && len(sub) < 15 {
+		fmt.Printf("DEBUG GEN: typ=%v free=%v withhold=%v ownedUnderSub=%v sub=%v litWithhold=%v\n", typ, typeFreeVars, withhold, ownedUnderSub, sub, literalWithhold)
+	}
 
 	generalizedTypeVars := []string{}
 	for _, v := range typeFreeVars {

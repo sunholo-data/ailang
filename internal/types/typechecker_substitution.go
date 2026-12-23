@@ -49,17 +49,42 @@ func (tc *CoreTypeChecker) ApplySubstEverywhere(
 	// Apply to resolved constraints
 	tc.applySubstitutionToResolvedConstraints(sub)
 
-	// M-PERF-DOCPARSE: Defer CoreTI substitution — accumulate and apply once via FinalizeSubstitutions().
-	// Previously called applySubstitutionToCoreTI(sub) here, which iterated ALL CoreTI entries
-	// at every generalization boundary: O(N*M) where N=nodes, M=let-bindings. Now O(N) total.
+	// M-PERF-DOCPARSE / #2903: Defer CoreTI substitution — accumulate in place in O(1)
+	// and apply once via FinalizeSubstitutions(). Using ComposeSubstitutions here
+	// cloned the entire accumulated map at every defaulted numeric literal (O(M^2)).
 	if len(sub) > 0 {
-		if tc.pendingCoreTISub == nil {
-			tc.pendingCoreTISub = make(Substitution)
-		}
-		tc.pendingCoreTISub = ComposeSubstitutions(tc.pendingCoreTISub, sub)
+		tc.accumulatePendingCoreTISub(sub)
 	}
 
 	return newMonotype, newConstraints, newTypedNode, newEnvEntry
+}
+
+// accumulatePendingCoreTISub folds sub (S2 ∘ S1) into tc.pendingCoreTISub in place.
+// Numeric defaulting maps variables exclusively to ground *TCon defaults (int/float),
+// so pendingCoreTINonGround is empty in practice and each fold runs in O(|sub|).
+func (tc *CoreTypeChecker) accumulatePendingCoreTISub(sub Substitution) {
+	if tc.pendingCoreTISub == nil {
+		tc.pendingCoreTISub = make(Substitution, max(16, len(sub)))
+	}
+	if len(tc.pendingCoreTINonGround) > 0 {
+		kept := tc.pendingCoreTINonGround[:0]
+		for _, k := range tc.pendingCoreTINonGround {
+			updated := ApplySubstitution(sub, tc.pendingCoreTISub[k])
+			tc.pendingCoreTISub[k] = updated
+			if !isGroundType(updated) {
+				kept = append(kept, k)
+			}
+		}
+		tc.pendingCoreTINonGround = kept
+	}
+	for k, v := range sub {
+		if _, exists := tc.pendingCoreTISub[k]; !exists {
+			tc.pendingCoreTISub[k] = v
+			if !isGroundType(v) {
+				tc.pendingCoreTINonGround = append(tc.pendingCoreTINonGround, k)
+			}
+		}
+	}
 }
 
 // FinalizeSubstitutions applies all accumulated defaulting substitutions to CoreTI
@@ -70,6 +95,7 @@ func (tc *CoreTypeChecker) FinalizeSubstitutions() {
 		tc.applySubstitutionToCoreTI(tc.pendingCoreTISub)
 		tc.finalizeGeneric(tc.pendingCoreTISub) // numeric_variants.go
 		tc.pendingCoreTISub = nil
+		tc.pendingCoreTINonGround = nil
 	}
 }
 
@@ -271,6 +297,9 @@ func recordFieldSignature(rec *TRecord) string {
 
 // applySubstitutionToResolvedConstraints updates the resolved constraints map
 func (tc *CoreTypeChecker) applySubstitutionToResolvedConstraints(sub Substitution) {
+	if len(sub) == 0 || len(tc.resolvedConstraints) == tc.groundResolvedCount {
+		return
+	}
 	for nodeID, rc := range tc.resolvedConstraints {
 		rc.Type = ApplySubstitution(sub, rc.Type)
 		tc.resolvedConstraints[nodeID] = rc
@@ -593,6 +622,9 @@ func (tc *CoreTypeChecker) resolveGroundConstraints(constraints []ClassConstrain
 				resolvedClass = "Fractional"
 			}
 
+			if _, existed := tc.resolvedConstraints[c.NodeID]; !existed {
+				tc.groundResolvedCount++
+			}
 			tc.resolvedConstraints[c.NodeID] = &ResolvedConstraint{
 				NodeID:    c.NodeID,
 				ClassName: resolvedClass,

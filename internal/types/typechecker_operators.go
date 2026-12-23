@@ -275,56 +275,96 @@ func (tc *CoreTypeChecker) inferUnOp(ctx *InferenceContext, unop *core.UnOp) (*t
 	}, ctx.env, nil
 }
 
+func (ctx *InferenceContext) recordFloatEqPeer(peer Type) {
+	switch tv := peer.(type) {
+	case *TVar:
+		if ctx.floatEqTVar == nil {
+			ctx.floatEqTVar = make(map[string]bool)
+		}
+		ctx.floatEqTVar[tv.Name] = true
+	case *TVar2:
+		if ctx.floatEqTVar2 == nil {
+			ctx.floatEqTVar2 = make(map[string]bool)
+		}
+		ctx.floatEqTVar2[tv.Name] = true
+	}
+}
+
+func (ctx *InferenceContext) syncNumericClassIndex() {
+	if len(ctx.constraints) < ctx.numericScanIdx {
+		ctx.numericScanIdx = 0
+		ctx.floatEqTVar = nil
+		ctx.floatEqTVar2 = nil
+	}
+	for ; ctx.numericScanIdx < len(ctx.constraints); ctx.numericScanIdx++ {
+		if eq, ok := ctx.constraints[ctx.numericScanIdx].(TypeEq); ok {
+			if isFloatType(eq.Left) {
+				ctx.recordFloatEqPeer(eq.Right)
+			}
+			if isFloatType(eq.Right) {
+				ctx.recordFloatEqPeer(eq.Left)
+			}
+		}
+	}
+	if len(ctx.qualifiedConstraints) < ctx.qualNumericScanIdx {
+		ctx.qualNumericScanIdx = 0
+		ctx.fractionalTVar = nil
+		ctx.fractionalTVar2 = nil
+		ctx.fractionalOther = ctx.fractionalOther[:0]
+	}
+	for ; ctx.qualNumericScanIdx < len(ctx.qualifiedConstraints); ctx.qualNumericScanIdx++ {
+		cc := ctx.qualifiedConstraints[ctx.qualNumericScanIdx]
+		if cc.Class != "Fractional" {
+			continue
+		}
+		switch tv := cc.Type.(type) {
+		case *TVar:
+			if ctx.fractionalTVar == nil {
+				ctx.fractionalTVar = make(map[string]bool)
+			}
+			ctx.fractionalTVar[tv.Name] = true
+		case *TVar2:
+			if ctx.fractionalTVar2 == nil {
+				ctx.fractionalTVar2 = make(map[string]bool)
+			}
+			ctx.fractionalTVar2[tv.Name] = true
+		default:
+			if !isFloatType(cc.Type) {
+				ctx.fractionalOther = append(ctx.fractionalOther, cc.Type)
+			}
+		}
+	}
+}
+
 // mostSpecificNumericClass returns "Fractional" if any ClassConstraint on tUnified is Fractional,
 // otherwise "Num". It ignores neutral classes (Eq/Ord/Show).
 func (tc *CoreTypeChecker) mostSpecificNumericClass(ctx *InferenceContext, t Type) string {
 	// M-FIX-FLOAT-OP: If type is already concrete float, use Fractional directly
 	// This fixes operators on function results that return float (e.g., PI() / 4.0)
-	if t == TFloat {
+	if isFloatType(t) {
 		return "Fractional"
 	}
-	if con, ok := t.(*TCon); ok && (con.Name == "float" || con.Name == "Float") {
-		return "Fractional"
-	}
+
+	ctx.syncNumericClassIndex()
 
 	// M-FIX-FLOAT-OP: Check if type variable is equated with float via equality constraint
-	// This handles pow(...) + pow(...) where pow returns float but we only see type variables
-	if _, ok := t.(*TVar); ok {
-		for _, c := range ctx.constraints {
-			if eq, ok := c.(TypeEq); ok {
-				// Check if this equality involves our type variable and float
-				if isFloatType(eq.Left) && typesEqual(eq.Right, t) {
-					return "Fractional"
-				}
-				if isFloatType(eq.Right) && typesEqual(eq.Left, t) {
-					return "Fractional"
-				}
-			}
+	// or carries a Fractional class constraint (#2903: O(1) incremental index).
+	switch tv := t.(type) {
+	case *TVar:
+		if ctx.floatEqTVar[tv.Name] || ctx.fractionalTVar[tv.Name] {
+			return "Fractional"
 		}
-	}
-	if _, ok := t.(*TVar2); ok {
-		for _, c := range ctx.constraints {
-			if eq, ok := c.(TypeEq); ok {
-				if isFloatType(eq.Left) && typesEqual(eq.Right, t) {
-					return "Fractional"
-				}
-				if isFloatType(eq.Right) && typesEqual(eq.Left, t) {
-					return "Fractional"
-				}
-			}
+		return "Num"
+	case *TVar2:
+		if ctx.floatEqTVar2[tv.Name] || ctx.fractionalTVar2[tv.Name] {
+			return "Fractional"
 		}
+		return "Num"
 	}
 
-	// Walk all constraints currently in context
-	for _, c := range ctx.qualifiedConstraints {
-		if isNeutralClass(c.Class) { // Eq, Ord, Show
-			continue
-		}
-		// Compare the *unified* types, not raw pointers
-		if typesEqual(c.Type, t) {
-			if c.Class == "Fractional" {
-				return "Fractional"
-			}
+	for _, ct := range ctx.fractionalOther {
+		if typesEqual(ct, t) {
+			return "Fractional"
 		}
 	}
 	return "Num"

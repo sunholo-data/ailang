@@ -253,13 +253,31 @@ func describeCandidates(cands []CtorCandidate) string {
 	return strings.Join(parts, ", ")
 }
 
+func (ctx *InferenceContext) syncCtorChoices() []TypeConstraint {
+	if len(ctx.constraints) < ctx.ctorScanIdx {
+		ctx.ctorChoices = ctx.ctorChoices[:0]
+		ctx.ctorScanIdx = 0
+	}
+	for ; ctx.ctorScanIdx < len(ctx.constraints); ctx.ctorScanIdx++ {
+		if _, ok := ctx.constraints[ctx.ctorScanIdx].(*ctorChoice); ok {
+			ctx.ctorChoices = append(ctx.ctorChoices, ctx.constraints[ctx.ctorScanIdx])
+		}
+	}
+	return ctx.ctorChoices
+}
+
 // resolveCtorChoices resolves every open choice whose scrutinee head the
 // substitution fixes, adding the chosen constructor's equalities, until no
 // more progress is made. It returns the extended substitution. Resolution is
 // monotone: it only ever adds constraints, so the result does not depend on
 // the order the choices are tried in.
 func (ctx *InferenceContext) resolveCtorChoices(sub Substitution) (Substitution, error) {
-	return ctx.resolveChoicesIn(sub, ctx.constraints, nil)
+	choices := ctx.syncCtorChoices()
+	if len(choices) == 0 {
+		ctx.pendingCtorVars = nil
+		return sub, nil
+	}
+	return ctx.resolveChoicesIn(sub, choices, nil)
 }
 
 // resolveChoicesIn is resolveCtorChoices over cs. With dry non-nil it is a
@@ -351,7 +369,7 @@ func (ctx *InferenceContext) resolveChoicesIn(sub Substitution, cs []TypeConstra
 		return sub, nil
 	}
 	ctx.pendingCtorVars = nil
-	for _, c := range ctx.constraints {
+	for _, c := range cs {
 		if choice, ok := c.(*ctorChoice); ok && !choice.resolved {
 			if ctx.pendingCtorVars == nil {
 				ctx.pendingCtorVars = make(map[string]bool)
