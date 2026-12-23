@@ -91,7 +91,13 @@ func delegateToLang(label string, forwardArgs []string) {
 	os.Exit(2)
 }
 
+// langBinaryVersionLine probes companion `ailang --version` with a strict
+// single-hop AILANG_DELEGATED_FROM guard so mutual `--version` calls never
+// recurse into a fork chain.
 func langBinaryVersionLine() string {
+	if config.DelegatedFrom() != "" {
+		return ""
+	}
 	selfExe, _ := os.Executable()
 	langPath, ok := findLangBinary(selfExe)
 	if !ok {
@@ -99,7 +105,9 @@ func langBinaryVersionLine() string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, langPath, "--version").Output()
+	cmd := exec.CommandContext(ctx, langPath, "--version")
+	cmd.Env = append(os.Environ(), config.EnvDelegatedFrom+"=ailang-ops")
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}

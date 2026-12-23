@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/ops/opskit/telemetry"
 	"github.com/sunholo-data/ailang/internal/ops/opstest"
@@ -75,6 +76,33 @@ func TestTwoBinarySharedHomeContract(t *testing.T) {
 		}
 		if !strings.Contains(string(out), "builtins are valid") {
 			t.Fatalf("unexpected doctor builtins output:\n%s", out)
+		}
+	})
+
+	// 2b. Companion --version probes must be single-hop (no mutual recursion).
+	t.Run("companion version probe is single-hop and fast", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			bin     string
+			wantSub string
+		}{
+			{"ailang --version", langBin, "Ops:"},
+			{"ailang-ops --version", opsBin, "Lang:"},
+		} {
+			start := time.Now()
+			cmd := exec.Command(tc.bin, "--version")
+			cmd.Env = baseEnv
+			out, err := cmd.CombinedOutput()
+			elapsed := time.Since(start)
+			if err != nil {
+				t.Fatalf("%s failed: %v\n%s", tc.name, err, out)
+			}
+			if !strings.Contains(string(out), tc.wantSub) {
+				t.Fatalf("%s output missing %q:\n%s", tc.name, tc.wantSub, out)
+			}
+			if elapsed > 1500*time.Millisecond {
+				t.Fatalf("%s took %v (expected <1.5s; possible version probe recursion)", tc.name, elapsed)
+			}
 		}
 	})
 
