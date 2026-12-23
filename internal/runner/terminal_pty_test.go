@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -15,6 +16,12 @@ import (
 // terminalPTYBudget is one PTY probe's own deadline: the harness waits at
 // most 12s for each expected screen and a few seconds for the exit.
 const terminalPTYBudget = 30 * time.Second
+
+// signalledTooEarly is the harness's exit code when the program ended with 130
+// on the first SIGINT. That is right when no readEvent is waiting, and the
+// harness cannot see when one is: READY is printed just before. So the probe
+// runs again, and a SIGINT that is never delivered fails every attempt.
+const signalledTooEarly = 75
 
 // This exercises the actual CLI boundary, not a mock terminal or direct host call.
 // Python's standard-library pty supplies the same harness on macOS and Linux.
@@ -33,8 +40,17 @@ func TestTerminalCLIPTYLifecycle(t *testing.T) {
 				continue
 			}
 			t.Run(backend+"/"+scenario, func(t *testing.T) {
-				if output, err := runCLIProbe(t, terminalPTYBudget, nil, python, "-c", terminalPTYHarness, binary, root, backend, scenario, os.Args[0]); err != nil {
-					t.Fatalf("PTY: %v\n%s", err, output)
+				for attempt := 1; ; attempt++ {
+					output, err := runCLIProbe(t, terminalPTYBudget, nil, python, "-c", terminalPTYHarness, binary, root, backend, scenario, os.Args[0])
+					if err == nil {
+						return
+					}
+					var exit *exec.ExitError
+					if errors.As(err, &exit) && exit.ExitCode() == signalledTooEarly && attempt < 5 {
+						t.Logf("attempt %d: SIGINT came before readEvent", attempt)
+						continue
+					}
+					t.Fatalf("PTY, attempt %d: %v\n%s", attempt, err, output)
 				}
 			})
 		}
@@ -79,6 +95,7 @@ with tempfile.TemporaryDirectory() as work:
   while needle not in output and time.monotonic() < deadline:
    if select.select([master], [], [], .05)[0]: output += os.read(master, 65536)
    if process.poll() is not None: break
+  if needle == b'GOT_INTERRUPTED' and needle not in output and process.poll() == 130: sys.exit(75)
   assert needle in output, (needle, output, process.poll(), process.stderr.read() if process.poll() is not None else b'')
  try:
   until(b'READY')
