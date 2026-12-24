@@ -1,5 +1,6 @@
 TRIAL ONLY, NOT FOR MERGING. Evidence for design_docs/planned/v1_7_0/m-vm-fast-maps.md.
-Applies to 443233918 with git apply. The attack benchmark also runs on the code before the trial.
+Applies to v1.6.1 with git apply. The attack benchmark also runs on the code before the trial.
+AILANG_MAPS_FAMILY=0 turns off the rule that a map family gives up its table for good.
 
 diff --git a/internal/bytecode/trial_map_key.go b/internal/bytecode/trial_map_key.go
 new file mode 100644
@@ -263,10 +264,10 @@ index 000000000..7320342cd
 +}
 diff --git a/internal/bytecode/trial_map_table.go b/internal/bytecode/trial_map_table.go
 new file mode 100644
-index 000000000..ca5a3f7a3
+index 000000000..1ad22337b
 --- /dev/null
 +++ b/internal/bytecode/trial_map_table.go
-@@ -0,0 +1,515 @@
+@@ -0,0 +1,538 @@
 +// TRIAL ONLY, NOT FOR MERGING. See design_docs/planned/v1_7_0/m-vm-fast-maps.md.
 +package bytecode
 +
@@ -295,10 +296,21 @@ index 000000000..ca5a3f7a3
 +	last     *MapObj  // the newest version
 +	open     bool     // last may change the table
 +	detached bool     // one old version got a tree of its own
++	family   *family
 +	undos    uint32   // values replaced so far
 +	weight   int      // bytes of text and arrays among them
 +	order    []ranked // slots [0, len(order)) in key order, made on demand
 +}
++
++// family is shared by the tables that were made one from the other, as a map
++// grew or wore its table out. After two old versions needed a tree, its newest
++// version gets one too, and what is made from a tree stays a tree. So no version
++// made after that can cause a pause.
++type family struct{ left atomic.Int32 }
++
++func (f *family) gaveUp() bool { return familyRule && f.left.Load() >= 2 }
++
++var familyRule = os.Getenv("AILANG_MAPS_FAMILY") != "0"
 +
 +// MapWork counts entries copied or converted, for the test of the bound.
 +var MapWork atomic.Int64
@@ -322,6 +334,7 @@ index 000000000..ca5a3f7a3
 +	walkMax    = 8       // newer changes an old version looks through per read
 +	undoBytes  = 8 << 20 // replaced text and arrays before the table is copied
 +	undoBudget = 32      // values replaced before the table is copied, or the size if larger
++	wearPart   = 2
 +)
 +
 +func (t *table) find(k *Value, h uint32) int {
@@ -362,7 +375,7 @@ index 000000000..ca5a3f7a3
 +}
 +
 +func newTable(n int) *table {
-+	t := &table{entries: make([]slot, 0, n)}
++	t := &table{entries: make([]slot, 0, n), family: &family{}}
 +	if n > linearMax {
 +		size := 16
 +		for size*2 < n*3 {
@@ -487,24 +500,40 @@ index 000000000..ca5a3f7a3
 +		chain = append(chain, c)
 +		c = c.next
 +	}
++	if m != t.last || !t.open {
++		t.family.left.Add(1)
++	}
++	var text []string // canonical keys by slot, so that a long chain makes each once
 +	if c.t.Load() != nil {
 +		if len(chain) > 0 && !t.detached {
 +			t.detached = true
-+			m.leave(t.treeOf(m, chain))
++			m.leave(t.treeOf(m, chain, nil))
 +			return
 +		}
-+		c.leave(t.treeOf(c, nil))
++		if len(chain) > 0 {
++			text = make([]string, len(t.entries))
++		}
++		c.leave(t.treeOf(c, nil, text))
++	}
++	key := func(i int32) string {
++		if text == nil {
++			return mustKey(&t.entries[i].key)
++		}
++		if text[i] == "" {
++			text[i] = mustKey(&t.entries[i].key)
++		}
++		return text[i]
 +	}
 +	tree := *c.tree.Load()
 +	MapWork.Add(int64(len(chain)))
 +	for i := len(chain) - 1; i >= 0; i-- {
 +		c := chain[i]
 +		if c.undoSlot < 0 {
-+			tree, _ = tree.Delete(mustKey(&t.entries[c.ents].key))
++			tree, _ = tree.Delete(key(c.ents))
 +		} else if k, v := &t.entries[c.undoSlot].key, c.undone(); v == nil {
-+			tree, _ = tree.Delete(mustKey(k))
++			tree, _ = tree.Delete(key(c.undoSlot))
 +		} else {
-+			tree = tree.Set(mustKey(k), &MapEntry{*k, *v})
++			tree = tree.Set(key(c.undoSlot), &MapEntry{*k, *v})
 +		}
 +		c.leave(tree)
 +	}
@@ -517,7 +546,7 @@ index 000000000..ca5a3f7a3
 +}
 +
 +// treeOf builds m's tree from the table and the changes since m, oldest first.
-+func (t *table) treeOf(m *MapObj, chain []*MapObj) pcoll.Map[*MapEntry] {
++func (t *table) treeOf(m *MapObj, chain []*MapObj, text []string) pcoll.Map[*MapEntry] {
 +	MapWork.Add(int64(m.ents) + int64(len(chain)))
 +	old := map[int32]*Value{}
 +	for i := len(chain) - 1; i >= 0; i-- {
@@ -541,7 +570,11 @@ index 000000000..ca5a3f7a3
 +			v = was
 +		}
 +		if v != nil {
-+			es = append(es, pcoll.Entry[*MapEntry]{Key: mustKey(k), Val: &MapEntry{*k, *v}})
++			key := mustKey(k)
++			if text != nil {
++				text[i] = key
++			}
++			es = append(es, pcoll.Entry[*MapEntry]{Key: key, Val: &MapEntry{*k, *v}})
 +		}
 +	}
 +	return pcoll.FromEntries(es)
@@ -635,21 +668,28 @@ index 000000000..ca5a3f7a3
 +			return next
 +		}
 +	}
-+	return m.grown(m.tree.Load().Set(mustKey(k), &MapEntry{*k, *v}))
++	return onTree(m.tree.Load().Set(mustKey(k), &MapEntry{*k, *v}))
 +}
 +
 +// moved is the version after m in a table of its own, with one key set, or
 +// removed when v is nil. If m was the newest, its table is closed: the next
 +// change of m finds that and gives m a tree, so a table is copied once.
 +func (t *table) moved(m *MapObj, room int, k, v *Value, h uint32) *MapObj {
++	small := t.last != m || !t.open || t.family.gaveUp()
 +	if t.last == m {
 +		t.open = false
 +	}
++	without := int32(-1)
 +	if v == nil {
-+		return t.copyOf(m, room, int32(t.find(k, h))).publish()
++		without = int32(t.find(k, h))
 +	}
-+	own := t.copyOf(m, room, -1)
-+	own.put(k, v, h)
++	own := t.copyOf(m, room, without)
++	if !small {
++		own.family = t.family
++	}
++	if v != nil {
++		own.put(k, v, h)
++	}
 +	return own.publish()
 +}
 +
@@ -657,12 +697,12 @@ index 000000000..ca5a3f7a3
 +// whether the updates that did it pay for a copy. If not, m gets a tree.
 +func (t *table) full(m *MapObj) (leave, paid bool) {
 +	n := len(t.entries)
-+	return t.undos >= uint32(max(undoBudget, int(m.n))) || t.weight > max(undoBytes, 72*n), int(t.undos)*4 >= n
++	return t.undos >= uint32(max(undoBudget, int(m.n)/wearPart)) || t.weight > max(undoBytes, 72*n), int(t.undos)*4 >= n
 +}
 +
 +// write returns nil when m needs a tree.
 +func (t *table) write(m *MapObj, k, v *Value, h uint32) *MapObj {
-+	if t.last != m || !t.open {
++	if t.last != m || !t.open || t.family.gaveUp() {
 +		if m.n <= copyMax && t.near(m, copyMax) {
 +			return t.moved(m, int(m.n)+4, k, v, h)
 +		}
@@ -705,28 +745,12 @@ index 000000000..ca5a3f7a3
 +	return next
 +}
 +
-+// grown returns the version after m, on a tree. After as many inserts in a row
-+// as it has entries, with no version used twice, it gets a table again.
-+func (m *MapObj) grown(tree pcoll.Map[*MapEntry]) *MapObj {
++// onTree is a version after one that has a tree. It has a tree for good.
++func onTree(tree pcoll.Map[*MapEntry]) *MapObj {
 +	next := &MapObj{}
 +	next.tree.Store(&tree)
-+	if m.used.CompareAndSwap(false, true) {
-+		next.streak = m.streak + 1
-+	}
-+	if promote && int(next.streak) > max(tree.Len(), 64) {
-+		MapWork.Add(int64(tree.Len()))
-+		t := newTable(roomFor(tree.Len()))
-+		tree.ForEach(func(_ string, e *MapEntry) bool {
-+			h, _ := hashKey(&e.Key)
-+			t.add(&e.Key, &e.Value, uint32(h))
-+			return true
-+		})
-+		return t.publish()
-+	}
 +	return next
 +}
-+
-+var promote = os.Getenv("AILANG_MAPS_PROMOTE") != "0"
 +
 +func (m *MapObj) drop(k *Value, h uint32) *MapObj {
 +	if _, ok := m.read(k, h); !ok {
@@ -743,11 +767,11 @@ index 000000000..ca5a3f7a3
 +		}
 +	}
 +	tree, _ := m.tree.Load().Delete(mustKey(k))
-+	return m.grown(tree)
++	return onTree(tree)
 +}
 +
 +func (t *table) drop(m *MapObj, k *Value, h uint32) *MapObj {
-+	if t.last != m || !t.open {
++	if t.last != m || !t.open || t.family.gaveUp() {
 +		if m.n <= copyMax && t.near(m, copyMax) {
 +			return t.moved(m, int(m.n), k, nil, h)
 +		}
@@ -784,10 +808,10 @@ index 000000000..ca5a3f7a3
 +}
 diff --git a/internal/bytecode/trial_map_test.go b/internal/bytecode/trial_map_test.go
 new file mode 100644
-index 000000000..6e2b4a3f5
+index 000000000..3efff179e
 --- /dev/null
 +++ b/internal/bytecode/trial_map_test.go
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,328 @@
 +// TRIAL ONLY, NOT FOR MERGING. See design_docs/planned/v1_7_0/m-vm-fast-maps.md.
 +package bytecode
 +
@@ -1022,13 +1046,19 @@ index 000000000..6e2b4a3f5
 +				m = next
 +			}
 +		}},
-+		{"a branch as soon as there is a table again", 0, func(m *MapObj) {
-+			for i := 0; i < 5*n; i++ {
-+				next := ins(m, f(i%n), one)
-+				if next.t.Load() != nil {
-+					next = ins(m, f(i%n), one)
++		{"one version of each table kept, all changed", 0, func(m *MapObj) {
++			var kept []*MapObj
++			for r := 0; r < 5; r++ {
++				kept = append(kept, m)
++				for i := 0; i < n+1; i++ {
++					m = ins(m, f(i%n), one)
 +				}
-+				m = next
++			}
++			for r := 0; r < 3; r++ {
++				for _, old := range kept {
++					ins(old, f(r), one)
++					m = ins(m, f(r), one)
++				}
 +			}
 +		}},
 +		{"remove and insert new keys", 0, func(m *MapObj) {
@@ -1111,7 +1141,7 @@ index 000000000..6e2b4a3f5
 +	}
 +}
 diff --git a/internal/bytecode/value_map.go b/internal/bytecode/value_map.go
-index ea2cedbbe..170411152 100644
+index ea2cedbbe..5ecf136e3 100644
 --- b/internal/bytecode/value_map.go
 +++ b/internal/bytecode/value_map.go
 @@ -3,6 +3,7 @@ package bytecode
@@ -1122,7 +1152,7 @@ index ea2cedbbe..170411152 100644
  
  	"github.com/sunholo-data/ailang/internal/pcoll"
  )
-@@ -13,18 +14,76 @@ import (
+@@ -13,18 +14,74 @@ import (
  // most of that copy (M-VM-MAP-COST).
  type MapEntry struct{ Key, Value Value }
  
@@ -1140,8 +1170,6 @@ index ea2cedbbe..170411152 100644
 +	n        int32
 +	ents     int32 // entries of t that this version can see
 +	undos    uint32
-+	streak   int32
-+	used     atomic.Bool
 +	undoDead bool
 +}
  
@@ -1204,7 +1232,7 @@ index ea2cedbbe..170411152 100644
  }
  
  func (v Value) AsMap() *MapObj {
-@@ -87,69 +146,95 @@ func writeMapKey(w *pcoll.KeyWriter, v Value) {
+@@ -87,69 +144,95 @@ func writeMapKey(w *pcoll.KeyWriter, v Value) {
  
  // Len returns the number of entries in O(1) time.
  func (m *MapObj) Len() int {
@@ -1402,10 +1430,10 @@ index 6477d4111..c599e1e18 100644
  // hofBuiltinMapFromListWith implements __map_from_list_with:
 diff --git a/internal/vm/trial_attack_test.go b/internal/vm/trial_attack_test.go
 new file mode 100644
-index 000000000..cb674ea7b
+index 000000000..e8e8f589a
 --- /dev/null
 +++ b/internal/vm/trial_attack_test.go
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,318 @@
 +// TRIAL ONLY, NOT FOR MERGING. See design_docs/planned/v1_7_0/m-vm-fast-maps.md.
 +package vm
 +
@@ -1481,20 +1509,37 @@ index 000000000..cb674ea7b
 +			}
 +		})
 +	}
-+	// One unbranched stretch long enough to get a table, then one branch.
-+	run("promote-branch", func() {
++	run("try-and-keep-old", func() { // every second update is thrown away
 +		m := fresh(keys)
-+		m2 := ins(m, keys[0], one)
-+		m = ins(m, keys[1], one)
-+		for i := 0; i < 5*n; i++ {
++		for i := 0; i < 3*n; i++ {
 +			next := ins(m, keys[i*7919%n], one)
-+			if i%(n+2) == n+1 {
-+				sink = ins(m, keys[5], one)
-+				next = ins(m, keys[5], one)
++			if i%2 == 0 {
++				m = next
 +			}
-+			m = next
 +		}
-+		sink = m2
++	})
++	run("one-kept-per-table", func() {
++		m := fresh(keys)
++		var kept []bv
++		for r := 0; r < 4; r++ {
++			kept = append(kept, m)
++			for i := 0; i <= n; i++ {
++				m = ins(m, keys[i%n], one)
++			}
++		}
++		for r := 0; r < 2; r++ {
++			for _, old := range kept {
++				sink = ins(old, keys[r], one)
++				m = ins(m, keys[r], one)
++			}
++		}
++	})
++	run("many-large-maps", func() { // each is built, then changed twice from its first version
++		for r := 0; r < 5; r++ {
++			m := fresh(keys)
++			sink = ins(m, keys[1], one)
++			sink = ins(m, keys[2], one)
++		}
 +	})
 +	for _, size := range []int{2, 4, 8, 9, 32} {
 +		run(fmt.Sprintf("small-branch-%d", size), func() {
@@ -1626,15 +1671,86 @@ index 000000000..cb674ea7b
 +		timed(func() { sink, _, _ = m2.AsMap().Lookup(keys[7]) })
 +		sink = last
 +	})
-+	show("0longest while the tree becomes a table again", func(timed func(func())) {
-+		m := pairs()
-+		sink = ins(m, keys[1])
-+		m = ins(m, keys[2])
-+		m = ins(m, keys[2])
-+		for i := 0; i < n+100; i++ {
-+			timed(func() { m = ins(m, keys[i%n]) })
++	show("0longest while 200,000 keys are inserted one by one", func(timed func(func())) {
++		m := bytecode.NewMap(nil)
++		for i := 0; i < n; i++ {
++			timed(func() { m = ins(m, keys[i]) })
 +		}
 +	})
++	show("0next update of the newest, two old ones changed", func(timed func(func())) {
++		a := pairs()
++		m := ins(a, keys[1])
++		b := m
++		for i := 0; i < n+2; i++ { // m gets a second table
++			m = ins(m, keys[i%n])
++		}
++		sink = ins(a, keys[2])
++		sink = ins(b, keys[2])
++		timed(func() { sink = ins(m, keys[3]) })
++	})
++	// The longest chain a table of 200,000 can have: it starts two thirds full,
++	// fills up, and then has every value replaced.
++	tuples := make([]bv, len(keys))
++	for i := range tuples {
++		tuples[i] = bytecode.NewTuple([]bv{bytecode.NewInt(int64(i % 500)), bytecode.NewInt(int64(i / 500))})
++	}
++	for _, kind := range []struct {
++		name string
++		keys []bv
++	}{{"string", keys}, {"tuple", tuples}} {
++		show("1the worst found, "+kind.name+" keys", func(timed func(func())) {
++			_, m := trialMap(133_400, func(i int) bv { return kind.keys[i] })
++			m = ins(m, kind.keys[133_400])
++			a := ins(m, kind.keys[133_401])
++			b := ins(a, kind.keys[133_402])
++			last := b
++			for i := 133_403; i < n; i++ {
++				last = ins(last, kind.keys[i])
++			}
++			for i := 0; i < n-10; i++ {
++				last = ins(last, kind.keys[i])
++			}
++			sink = ins(a, kind.keys[1])
++			timed(func() { sink = ins(b, kind.keys[1]) })
++			sink = last
++		})
++	}
++	{ // Eight versions kept from eight tables, then each changed once.
++		m := pairs()
++		var kept []bv
++		for r := 0; r < 8; r++ {
++			kept = append(kept, m)
++			for i := 0; i < n+1; i++ {
++				m = ins(m, keys[i])
++			}
++		}
++		var steps []int64
++		for _, old := range kept {
++			s := time.Now()
++			sink = ins(old, keys[5])
++			steps = append(steps, time.Since(s).Milliseconds())
++		}
++		t.Logf("eight versions from eight tables, each changed once, ms: %v", steps)
++	}
++	// An editor that goes back to a kept version after every n updates.
++	const rounds = 8
++	best := make([]time.Duration, rounds)
++	for try := 0; try < 4; try++ {
++		m := pairs()
++		for r := range best {
++			kept := m
++			for i := 0; i < n; i++ {
++				m = ins(m, keys[i])
++			}
++			s := time.Now()
++			sink = ins(kept, keys[5])
++			m = ins(m, keys[6])
++			if d := time.Since(s); try == 0 || d < best[r] {
++				best[r] = d
++			}
++		}
++	}
++	t.Logf("back to a kept version after each 200,000 updates, best of 4, ms: %v", best)
 +}
 diff --git a/internal/vm/trial_map_bench_test.go b/internal/vm/trial_map_bench_test.go
 new file mode 100644
