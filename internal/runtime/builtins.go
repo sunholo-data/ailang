@@ -1,10 +1,8 @@
 package runtime
 
 import (
-	"fmt"
 	"log"
 	"os"
-	"sort"
 	"sync"
 	"sync/atomic"
 
@@ -12,41 +10,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/builtins"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
-	"github.com/sunholo-data/ailang/internal/replay"
-	"github.com/sunholo-data/ailang/internal/types"
 )
-
-// randTraceOps maps Rand draw builtins to their trace op name. _rand_seed and
-// _uuid4 are intentionally excluded: _rand_seed is not a draw (it reseeds the os
-// source) and _uuid4 has its own crypto source independent of the mode stack.
-var randTraceOps = map[string]string{
-	"_rand_int":   "rand_int",
-	"_rand_float": "rand_float",
-	"_rand_bool":  "rand_bool",
-}
-
-// recordModedRandTrace emits a moded-effect trace event for a Rand draw op,
-// carrying the resolved mode and its replay-contract label
-// (M-EFFECT-REPLAY-CONTRACTS). No-op when tracing is off or the op is not a
-// draw. Contract is left empty (omitted) if the (Rand, mode) pair has no
-// registered contract — no silent fallback label.
-func recordModedRandTrace(ctx *effects.EffContext, builtinName string, args []eval.Value, result eval.Value) {
-	op, isDraw := randTraceOps[builtinName]
-	if !isDraw {
-		return
-	}
-	mode := ctx.CurrentRandMode()
-	contract := ""
-	if c, ok := replay.ContractFor("Rand", mode); ok {
-		contract = string(c)
-	}
-	argStrs := make([]string, len(args))
-	for i, a := range args {
-		argStrs[i] = ctx.RenderTraceValue(a)
-	}
-	resultStr := ctx.RenderTraceValue(result)
-	ctx.RecordModedEffect("Rand", op, argStrs, resultStr, mode, contract)
-}
 
 var debugConcurrencyBuiltins = os.Getenv("DEBUG_CONCURRENCY") == "1"
 
@@ -113,47 +77,13 @@ func (br *BuiltinRegistry) Get(name string) (eval.Value, bool) {
 	return val, ok
 }
 
-// builtinEnforcedEffects returns every effect capability a builtin must hold
-// at runtime: its declared type row labels unioned with spec.Effect (issue #2519).
-// spec.Effect (when non-empty) is placed first so primary capability errors stay
-// unchanged; any remaining labels follow in sorted order for determinism.
-func builtinEnforcedEffects(spec *builtins.BuiltinSpec) []string {
-	set := make(map[string]bool)
-	if spec.Type != nil {
-		if fn, ok := spec.Type().(*types.TFunc2); ok && fn.EffectRow != nil {
-			for label := range fn.EffectRow.Labels {
-				set[label] = true
-			}
-		}
-	}
-	if spec.Effect != "" {
-		set[spec.Effect] = true
-	}
-	if len(set) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(set))
-	if spec.Effect != "" {
-		out = append(out, spec.Effect)
-		delete(set, spec.Effect)
-	}
-	rest := make([]string, 0, len(set))
-	for label := range set {
-		rest = append(rest, label)
-	}
-	sort.Strings(rest)
-	return append(out, rest...)
-}
-
 // registerFromSpecRegistry registers builtins from the new spec-based registry
 // This is the new centralized registration path (enabled with AILANG_BUILTINS_REGISTRY=1)
 func (br *BuiltinRegistry) registerFromSpecRegistry() {
 	specs := builtins.AllSpecs()
 
 	for name, spec := range specs {
-		// Capture spec and its full declared effect set for closure
 		builtinSpec := spec
-		enforcedEffects := builtinEnforcedEffects(spec)
 
 		br.builtins[name] = &eval.BuiltinFunction{
 			Name: name,
@@ -161,42 +91,9 @@ func (br *BuiltinRegistry) registerFromSpecRegistry() {
 				if debugConcurrencyBuiltins {
 					log.Printf("[BUILTIN] %s enter (goroutine %d)", builtinSpec.Name, goid.Get())
 				}
-				ctx := br.getEffContext()
-				if ctx == nil && !builtinSpec.IsPure {
-					return nil, fmt.Errorf("%s: no effect context available", builtinSpec.Name)
-				}
-
-				// M-CAPABILITY-BUDGETS / #2519: Check every declared capability before
-				// charging any budget so a missing secondary capability cannot consume
-				// the primary effect's budget, then charge each declared effect once.
-				if ctx != nil && len(enforcedEffects) > 0 {
-					for _, eff := range enforcedEffects {
-						if err := ctx.RequireCap(eff); err != nil {
-							return nil, err
-						}
-					}
-					for _, eff := range enforcedEffects {
-						if err := ctx.RequireCapWithBudget(eff, ""); err != nil {
-							return nil, err
-						}
-					}
-					// M-BUDGET-SCOPING-BUG: the wrapper is the single budget-charge
-					// point. Open a charge scope so any nested RequireCapWithBudget
-					// inside the Impl (direct or via effects.Call) does a capability
-					// check only and does not double-charge the per-invocation frame.
-					ctx.BeginBudgetChargeScope()
-					defer ctx.EndBudgetChargeScope()
-				}
-
-				result, err := builtinSpec.Impl(ctx, args)
+				result, err := builtins.InvokeEffect(br.getEffContext(), builtinSpec, args)
 				if debugConcurrencyBuiltins {
 					log.Printf("[BUILTIN] %s done (goroutine %d, err=%v)", builtinSpec.Name, goid.Get(), err)
-				}
-				// M-EFFECT-REPLAY-CONTRACTS: record a moded effect trace event for
-				// Rand draw ops, carrying the resolved mode + its replay-contract
-				// label. Additive — Rand ops previously emitted no effect events.
-				if err == nil && ctx != nil && builtinSpec.Effect == "Rand" {
-					recordModedRandTrace(ctx, builtinSpec.Name, args, result)
 				}
 				return result, err
 			},

@@ -17,11 +17,9 @@ func StreamCancelProcessSource(ctx *EffContext, args []eval.Value) (eval.Value, 
 	if err := ctx.RequireCap("Stream"); err != nil {
 		return nil, err
 	}
-	// Stream's evaluator charge scope must not suppress the second effect.
-	previous := ctx.SaveAndResetBudgetChargeScope()
-	err := ctx.RequireCapWithBudget("Process", "stream.cancelProcessSource")
-	ctx.RestoreBudgetChargeScope(previous)
-	if err != nil {
+	// builtins.InvokeEffect has charged Process already, with Stream. A caller
+	// outside its charge scope is charged here.
+	if err := ctx.RequireCapWithBudget("Process", "stream.cancelProcessSource"); err != nil {
 		return nil, err
 	}
 	return WorkerCancelFailure("WorkerCancelUnsupported", "process cancellation is unavailable on JS/WASM"), nil

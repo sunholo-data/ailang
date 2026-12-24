@@ -79,7 +79,7 @@ func (vm *VM) callEffectBuiltin(index int, args []bytecode.Value) (bytecode.Valu
 		defer func() { vm.Effects.FnCaller = previous }()
 	}
 	vm.EffectCalls++
-	result, err := spec.Impl(vm.Effects, converted)
+	result, err := builtins.InvokeEffect(vm.Effects, spec, converted)
 	if err != nil {
 		return bytecode.Value{}, err
 	}

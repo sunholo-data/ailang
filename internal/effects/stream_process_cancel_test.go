@@ -46,32 +46,28 @@ func TestStreamCancelProcessSource_AuthorityAndBudget(t *testing.T) {
 			ctx := asyncCancellationContext()
 			limit := 0
 			ctx.SetBudget(NewBudgetContext(map[string]*int{effect: &limit}))
-			// The evaluator has already charged the primary Stream effect and opens a
-			// duplicate-charge suppression scope around the builtin implementation.
-			if effect == "Process" {
-				ctx.BeginBudgetChargeScope()
-				defer ctx.EndBudgetChargeScope()
-			}
 			_, err := Call(ctx, "Stream", "cancelProcessSource", []eval.Value{makeStreamSource(987654321)})
 			if err == nil {
 				t.Fatalf("%s budget exhaustion ignored", effect)
 			}
 		})
 	}
-	t.Run("one_secondary_charge", func(t *testing.T) {
+	// Inside the scope of builtins.InvokeEffect both effects are charged already.
+	for _, scoped := range []bool{false, true} {
 		ctx := asyncCancellationContext()
-		limit := 1
-		ctx.SetBudget(NewBudgetContext(map[string]*int{"Process": &limit}))
-		ctx.BeginBudgetChargeScope()
-		defer ctx.EndBudgetChargeScope()
-		_, err := Call(ctx, "Stream", "cancelProcessSource", []eval.Value{makeStreamSource(987654321)})
-		if err != nil {
+		ctx.SetBudget(NewBudgetContext(nil))
+		want := 1
+		if scoped {
+			ctx.BeginBudgetChargeScope()
+			want = 0
+		}
+		if _, err := Call(ctx, "Stream", "cancelProcessSource", []eval.Value{makeStreamSource(987654321)}); err != nil {
 			t.Fatal(err)
 		}
-		if used := ctx.Budget.Used("Process"); used != 1 {
-			t.Fatalf("Process charged %d times, expected once", used)
+		if used := ctx.Budget.Used("Process"); used != want {
+			t.Errorf("in a charge scope %v: Process charged %d times, expected %d", scoped, used, want)
 		}
-	})
+	}
 }
 
 func TestStreamCancelProcessSource_RejectsBorrowedAndForeignSources(t *testing.T) {

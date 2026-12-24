@@ -49,7 +49,7 @@ func TestBuiltinRegistry_DeclaredEffectsEnforcedByWrapper(t *testing.T) {
 	for _, name := range names {
 		spec := specs[name]
 		declared := declaredEffectsOfSpec(spec)
-		enforced := append([]string(nil), builtinEnforcedEffects(spec)...)
+		enforced := append([]string(nil), builtins.EnforcedEffects(spec)...)
 		sort.Strings(enforced)
 
 		if !reflect.DeepEqual(declared, enforced) {
