@@ -93,3 +93,36 @@ func TestEffectSpanWrapperSeesNoLabelledArgs(t *testing.T) {
 		t.Fatalf("inside a scope the span wrapper saw %q; want one redacted arg", seen)
 	}
 }
+
+// The text of a failed operation often quotes its arguments. Inside a scope the
+// span wrapper gets a marker, and the caller still gets the real error.
+func TestEffectSpanWrapperSeesNoLabelledErrorText(t *testing.T) {
+	const canary = "CANARY_FAKE_NOT_A_REAL_SECRET"
+	ctx := NewEffContext(nil)
+	ctx.Grant(NewCapability("FS"))
+	ctx.Trace = trace.NewCollectorWithTier(trace.TierStandard)
+	ctx.GoCtx = context.Background()
+	var seen error
+	ctx.SpanWrapper = func(_ context.Context, _, _ string, _ []eval.Value, fn func() (eval.Value, error)) (eval.Value, error) {
+		v, err := fn()
+		seen = err
+		return v, err
+	}
+	args := []eval.Value{&eval.StringValue{Value: filepath.Join(t.TempDir(), canary, "f")}}
+	for _, label := range []string{"", "secret"} {
+		var closeScope func()
+		if label != "" {
+			closeScope = ctx.PushTraceLabelScope(label)
+		}
+		_, err := Call(ctx, "FS", "readFile", args)
+		if closeScope != nil {
+			closeScope()
+		}
+		if err == nil || !strings.Contains(err.Error(), canary) {
+			t.Fatalf("label %q: the caller must get the real error, got %v", label, err)
+		}
+		if seen == nil || strings.Contains(seen.Error(), canary) != (label == "") {
+			t.Errorf("label %q: the span wrapper saw %v", label, seen)
+		}
+	}
+}

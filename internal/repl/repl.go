@@ -112,7 +112,9 @@ func NewWithVersion(version, buildTime string) *REPL {
 
 	// OTEL: Wire Go context and span wrapper for effect tracing
 	effContext.GoCtx = context.Background()
-	effContext.SpanWrapper = telemetry.NewEffectSpanWrapper()
+	// A session has no trace collector to say which values are labelled, and may
+	// load labelled code at any time, so its spans never show values.
+	effContext.SpanWrapper = effects.HideSpanValues(telemetry.NewEffectSpanWrapper(), "repl")
 
 	evaluator.SetEffContext(effContext)
 

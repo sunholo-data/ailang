@@ -1,6 +1,9 @@
 package effects
 
 import (
+	"context"
+	"errors"
+
 	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/trace"
 )
@@ -78,23 +81,44 @@ func (ctx *EffContext) PushTraceLabelScope(label string) func() {
 	return ctx.Trace.PushLabelScope(label)
 }
 
-// traceSpanArgs is what an effect span wrapper may inspect for enrichment
-// (fs.path, net.url, process.command): the real args, or — inside a label
-// scope — markers of the same arity, so a labelled URL or path never becomes
-// a span attribute either.
-func (ctx *EffContext) traceSpanArgs(args []eval.Value) []eval.Value {
-	if ctx.Trace == nil {
-		return args
+// spanWrapper is ctx.SpanWrapper, or inside a label scope one that sees no
+// values: a labelled URL or path must not become a span attribute either.
+func (ctx *EffContext) spanWrapper() SpanWrapperFunc {
+	if ctx.Trace != nil && ctx.SpanWrapper != nil {
+		if label := ctx.Trace.LabelScope(); label != "" {
+			return HideSpanValues(ctx.SpanWrapper, label)
+		}
 	}
-	label := ctx.Trace.LabelScope()
-	if label == "" {
-		return args
+	return ctx.SpanWrapper
+}
+
+// HideSpanValues returns wrap for operations whose values must not leave the
+// process. wrap may put the arguments (fs.path, net.url, process.command) and
+// the text of an error, which often quotes them, into a span. It gets markers
+// instead, and the caller still gets the real result and error.
+func HideSpanValues(wrap SpanWrapperFunc, label string) SpanWrapperFunc {
+	if wrap == nil {
+		return nil
 	}
-	out := make([]eval.Value, len(args))
-	for i := range args {
-		out[i] = &eval.StringValue{Value: trace.LabelRedactedMarker(label)}
+	marker := trace.LabelRedactedMarker(label)
+	return func(goCtx context.Context, effectName, opName string, args []eval.Value, fn func() (eval.Value, error)) (eval.Value, error) {
+		hidden := make([]eval.Value, len(args))
+		for i := range args {
+			hidden[i] = &eval.StringValue{Value: marker}
+		}
+		var fnErr error
+		result, err := wrap(goCtx, effectName, opName, hidden, func() (eval.Value, error) {
+			var result eval.Value
+			if result, fnErr = fn(); fnErr != nil {
+				return result, errors.New(marker)
+			}
+			return result, nil
+		})
+		if fnErr != nil {
+			err = fnErr
+		}
+		return result, err
 	}
-	return out
 }
 
 // RecordFunctionEnter delegates to trace collector if present.

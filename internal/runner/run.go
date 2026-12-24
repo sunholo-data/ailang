@@ -606,12 +606,8 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 	// exporter creates ~2.7M objects (21% of allocations) that go nowhere.
 	// AILANG_NO_TRACE=1 disables all tracing regardless of OTEL config.
 	//
-	// M-OBS-TRACE-TRIAGE: --trace-tier CLI flag / AILANG_TRACE env var
-	// control the granularity of emitted spans:
-	//   off      — nothing is emitted (same as AILANG_NO_TRACE=1)
-	//   standard — module/effect(top-level)/compile/task-linked spans
-	//   deep     — everything, including per-call eval.function.* spans
-	// Precedence: --trace-tier > AILANG_TRACE > AILANG_NO_TRACE=1 > standard.
+	// M-OBS-TRACE-TRIAGE: the tier (off, standard, deep: see ailtrace.Tier) sets
+	// the granularity. Precedence: --trace-tier > AILANG_TRACE > AILANG_NO_TRACE=1 > standard.
 	traceOpts := ailtrace.DefaultTracingOptions()
 	if tier, err := ailtrace.ResolveTier(opts.TraceTier); err == nil {
 		traceOpts.Tier = tier
@@ -651,6 +647,11 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 				fmt.Fprintln(os.Stderr, "Trace: standard (set AILANG_TRACE=deep or --trace-tier deep for per-call spans)")
 			}
 		}
+	}
+
+	if err := guardSpanValues(effCtx, result); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
+		return 1
 	}
 
 	// Process environment variable flags
