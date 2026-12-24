@@ -11,8 +11,11 @@ const terminalEscapeDelay = 30 * time.Millisecond
 const terminalControlLimit = 64
 
 type terminalDecoder struct {
-	pending       []byte
-	escapeAt      time.Time
+	pending  []byte
+	escapeAt time.Time
+	// expiredEscape is how many leading bytes were still an undecided escape
+	// sequence when its deadline passed: 0 none, 1 a lone Escape, more a cut-off
+	// sequence. Bytes that arrive later are input of their own.
 	expiredEscape int
 }
 
@@ -41,19 +44,8 @@ func terminalKey(name string) eval.Value { return terminalTag("Key", terminalTag
 
 func (d *terminalDecoder) feed(data []byte, now time.Time) error {
 	if len(d.pending) > 0 && d.pending[0] == 27 && !d.escapeAt.IsZero() && now.Sub(d.escapeAt) >= terminalEscapeDelay {
-		if len(d.pending) == 1 {
-			d.expiredEscape = 1
-		} else {
-			complete := false
-			for _, b := range d.pending[2:] {
-				if b >= 0x40 && b <= 0x7e {
-					complete = true
-					break
-				}
-			}
-			if !complete {
-				d.expiredEscape = 2
-			}
+		if len(d.pending) == 1 || !d.hasFinal() {
+			d.expiredEscape = len(d.pending)
 		}
 	}
 	if len(d.pending)+len(data) > 4096 {
@@ -63,23 +55,25 @@ func (d *terminalDecoder) feed(data []byte, now time.Time) error {
 		d.escapeAt = now
 	}
 	d.pending = append(d.pending, data...)
-	if len(d.pending) > terminalControlLimit && d.pending[0] == 27 {
-		// Only the undecided sequence is bounded; complete keys may be queued.
-		for i, b := range d.pending[2:] {
-			if b >= 0x40 && b <= 0x7e {
-				if i+3 > terminalControlLimit {
-					return fmt.Errorf("control sequence exceeds 64 bytes")
-				}
-				return nil
-			}
-			if i+3 > terminalControlLimit {
-				return fmt.Errorf("control sequence exceeds 64 bytes")
-			}
-		}
-		return fmt.Errorf("control sequence exceeds 64 bytes")
-	}
 	return nil
 }
+
+func (d *terminalDecoder) hasFinal() bool {
+	for _, b := range d.pending[2:] {
+		if b >= 0x40 && b <= 0x7e {
+			return true
+		}
+	}
+	return false
+}
+
+// reject drops the n bytes at fault before reporting them, so one bad key costs
+// one error and the next key still decodes.
+func (d *terminalDecoder) reject(n int, now time.Time, format string, args ...any) (eval.Value, error) {
+	d.consume(n, now)
+	return nil, fmt.Errorf(format, args...)
+}
+
 func (d *terminalDecoder) consume(n int, now time.Time) {
 	d.pending = d.pending[n:]
 	d.escapeAt = time.Time{}
@@ -105,20 +99,20 @@ func (d *terminalDecoder) next(now time.Time, eof bool) (eval.Value, error) {
 		return terminalKey(name), nil
 	}
 	if b < 32 {
-		return nil, fmt.Errorf("unsupported control byte 0x%02x", b)
+		return d.reject(1, now, "unsupported control byte 0x%02x", b)
 	}
 	if !utf8.FullRune(d.pending) {
 		if eof {
-			return nil, fmt.Errorf("incomplete UTF-8 at EOF")
+			return d.reject(len(d.pending), now, "incomplete UTF-8 at EOF")
 		}
 		return nil, nil
 	}
 	r, n := utf8.DecodeRune(d.pending)
 	if r == utf8.RuneError && n == 1 {
-		return nil, fmt.Errorf("invalid UTF-8")
+		return d.reject(1, now, "invalid UTF-8")
 	}
 	if r >= 0x80 && r <= 0x9f {
-		return nil, fmt.Errorf("unsupported control character U+%04X", r)
+		return d.reject(n, now, "unsupported control character U+%04X", r)
 	}
 	text := string(d.pending[:n])
 	d.consume(n, now)
@@ -129,8 +123,8 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 		d.consume(1, now)
 		return terminalKey("Escape"), nil
 	}
-	if d.expiredEscape == 2 {
-		return nil, fmt.Errorf("incomplete escape sequence at ambiguity deadline")
+	if d.expiredEscape > 1 {
+		return d.reject(d.expiredEscape, now, "incomplete escape sequence at ambiguity deadline")
 	}
 
 	if d.escapeAt.IsZero() {
@@ -144,32 +138,49 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 		return terminalKey("Escape"), nil
 	}
 	if d.pending[1] != '[' && d.pending[1] != 'O' {
-		return nil, fmt.Errorf("unsupported escape sequence")
+		// Alt sends Escape and then the key, which may be several bytes long. A
+		// second Escape may start a sequence of its own, so it stays.
+		if d.pending[1] == 27 {
+			return d.reject(1, now, "unsupported escape sequence")
+		}
+		if !utf8.FullRune(d.pending[1:]) && !eof && now.Sub(d.escapeAt) < terminalEscapeDelay {
+			return nil, nil
+		}
+		_, n := utf8.DecodeRune(d.pending[1:])
+		return d.reject(1+n, now, "unsupported escape sequence")
 	}
 	end := 0
 	for i := 2; i < len(d.pending); i++ {
 		b := d.pending[i]
 		if i >= terminalControlLimit {
-			return nil, fmt.Errorf("control sequence exceeds 64 bytes")
+			// The rest of the sequence goes too, or it would arrive as typed text.
+			for i < len(d.pending) && d.pending[i] >= 0x20 && d.pending[i] <= 0x3f {
+				i++
+			}
+			if i < len(d.pending) && d.pending[i] >= 0x40 && d.pending[i] <= 0x7e {
+				i++
+			}
+			return d.reject(i, now, "control sequence exceeds %d bytes", terminalControlLimit)
 		}
 		if b >= 0x40 && b <= 0x7e {
 			end = i + 1
 			break
 		}
 		if b < 0x20 || b > 0x3f {
-			return nil, fmt.Errorf("malformed control sequence")
+			// The byte that broke the sequence may begin the next key.
+			return d.reject(i, now, "malformed control sequence")
 		}
 	}
 	if end == 0 {
 		if eof || now.Sub(d.escapeAt) >= terminalEscapeDelay {
-			return nil, fmt.Errorf("incomplete escape sequence")
+			return d.reject(len(d.pending), now, "incomplete escape sequence")
 		}
 		return nil, nil
 	}
 	keys := map[string]string{"[A": "Up", "[B": "Down", "[C": "Right", "[D": "Left", "[H": "Home", "[F": "End", "OA": "Up", "OB": "Down", "OC": "Right", "OD": "Left", "OH": "Home", "OF": "End", "[1~": "Home", "[4~": "End", "[7~": "Home", "[8~": "End", "[5~": "PageUp", "[6~": "PageDown", "[3~": "Delete"}
 	name, ok := keys[string(d.pending[1:end])]
 	if !ok {
-		return nil, fmt.Errorf("unsupported control sequence")
+		return d.reject(end, now, "unsupported control sequence")
 	}
 	d.consume(end, now)
 	return terminalKey(name), nil

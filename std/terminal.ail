@@ -26,5 +26,6 @@ export func withTerminal[a](options: TerminalOptions, body: TerminalSession -> a
   _terminal_withTerminal(options, body)
 
 -- timeout_ms: 0 polls, 1..60000 waits, -1 blocks. Idle never means EOF.
+-- A key with no TerminalKey, such as Ctrl-A, is one Err(InputFailure); the next call reads on.
 export func readEvent(session: TerminalSession, timeout_ms: int) -> Result[TerminalEvent, TerminalError] ! {IO} =
   _terminal_readEvent(session, timeout_ms)
