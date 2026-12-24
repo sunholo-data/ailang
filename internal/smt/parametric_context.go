@@ -95,5 +95,20 @@ func encodeCheckedConstructor(expr core.CoreExpr, name string, args []core.CoreE
 	if err != nil {
 		return "", err
 	}
+	if len(args) > 0 {
+		if fields, ok := constructorFields(checkedSort(expr), name); ok && len(fields) == len(args) {
+			encodedArgs := make([]string, len(args))
+			for i, arg := range args {
+				enc, err := encodeExprWithSortHint(arg, fields[i].Sort)
+				if err != nil {
+					return "", fmt.Errorf("constructor arg %d: %w", i, err)
+				}
+				encodedArgs[i] = enc
+			}
+			addDefinitionObligations(symbol, encodedArgs)
+			addLevelRequires(symbol, encodedArgs)
+			return fmt.Sprintf("(%s %s)", symbol, strings.Join(encodedArgs, " ")), nil
+		}
+	}
 	return encodeConstructorApp(symbol, args)
 }

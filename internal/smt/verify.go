@@ -226,6 +226,8 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 	// Surface AST and the imported modules (record_names.go).
 	defer func() { activeRecordNameConflicts = nil }()
 	vt := extractVerifyTypes(surfaceAST, modules)
+	activeASTTypeAliases = vt.astAliases
+	defer func() { activeASTTypeAliases = nil }()
 	owner := surfaceAST.Path
 	if surfaceAST.Module != nil {
 		owner = surfaceAST.Module.Path

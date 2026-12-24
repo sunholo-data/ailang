@@ -12,6 +12,14 @@ func encodedCore(value string) core.CoreExpr {
 // boundary. Guard facts belong to the first reachable matching pattern, even
 // when that guard is false; body facts belong only to the selected arm.
 func encodeFactMatch(m *core.Match) (string, error) {
+	return encodeFactMatchWithHint(m, "")
+}
+
+func encodeFactMatchWithHint(m *core.Match, expectedSort string) (string, error) {
+	if expectedSort == "" {
+		expectedSort = checkedHintSort(m)
+	}
+	scrutSort := matchScrutineeSort(m.Scrutinee)
 	forceIte := needsIteMatch(m)
 	input := *m
 	input.Arms = reachableFactMatchArms(m)
@@ -28,7 +36,9 @@ func encodeFactMatch(m *core.Match) (string, error) {
 	var guards []string
 	anyBodyFacts := false
 	for i, arm := range m.Arms {
-		value, bodyFacts, err := captureCallFacts(func() (string, error) { return encodePatternScoped(arm.Body, arm.Pattern) })
+		value, bodyFacts, err := captureCallFacts(func() (string, error) {
+			return encodePatternScopedWithHint(arm.Body, arm.Pattern, scrutSort, expectedSort)
+		})
 		if err != nil {
 			return "", err
 		}
@@ -38,7 +48,9 @@ func encodeFactMatch(m *core.Match) (string, error) {
 		if arm.Guard == nil {
 			continue
 		}
-		guard, guardFacts, err := captureCallFacts(func() (string, error) { return encodePatternScoped(arm.Guard, arm.Pattern) })
+		guard, guardFacts, err := captureCallFacts(func() (string, error) {
+			return encodePatternScopedWithHint(arm.Guard, arm.Pattern, scrutSort, "")
+		})
 		if err != nil {
 			return "", err
 		}
@@ -54,18 +66,18 @@ func encodeFactMatch(m *core.Match) (string, error) {
 			reach.Arms = append(reach.Arms, a)
 		}
 		reach.Arms = append(reach.Arms, core.MatchArm{Pattern: arm.Pattern, Body: encodedCore(guardFacts)}, core.MatchArm{Pattern: &core.WildcardPattern{}, Body: encodedCore("true")})
-		reachedFacts, err := encodeFactMatchMirror(&reach, scrutinee, true)
+		reachedFacts, err := encodeFactMatchMirrorWithSort(&reach, scrutinee, scrutSort, true)
 		if err != nil {
 			return "", err
 		}
 		guards = append(guards, reachedFacts)
 	}
-	value, err := encodeFactMatchMirror(&values, scrutinee, forceIte)
+	value, err := encodeFactMatchMirrorWithSort(&values, scrutinee, scrutSort, forceIte)
 	if err != nil {
 		return "", err
 	}
 	if anyBodyFacts {
-		selectedFacts, err := encodeFactMatchMirror(&facts, scrutinee, forceIte)
+		selectedFacts, err := encodeFactMatchMirrorWithSort(&facts, scrutinee, scrutSort, forceIte)
 		if err != nil {
 			return "", err
 		}
@@ -78,15 +90,19 @@ func encodeFactMatch(m *core.Match) (string, error) {
 // A guard-free Boolean mirror of a primitive match still needs the original
 // ite route: SMT match accepts datatypes only. Preserve typed nested matches.
 func encodeFactMatchMirror(m *core.Match, scrutinee string, forceIte bool) (string, error) {
+	return encodeFactMatchMirrorWithSort(m, scrutinee, matchScrutineeSort(m.Scrutinee), forceIte)
+}
+
+func encodeFactMatchMirrorWithSort(m *core.Match, scrutinee, scrutSort string, forceIte bool) (string, error) {
 	for _, arm := range m.Arms {
 		if needsNestedMatch(arm.Pattern) {
-			return encodeMatch(m)
+			return encodeMatchWithSorts(m, scrutSort, "")
 		}
 	}
 	if forceIte {
-		return encodeMatchAsIte(scrutinee, m.Arms)
+		return encodeMatchAsIteWithHint(scrutinee, m.Arms, scrutSort, "")
 	}
-	return encodeMatch(m)
+	return encodeMatchWithSorts(m, scrutSort, "")
 }
 
 // Follow the value encoder's structural first-match stopping rule. Later arms
@@ -100,7 +116,7 @@ func reachableFactMatchArms(m *core.Match) []core.MatchArm {
 			return m.Arms
 		}
 	}
-	seenBool := make(map[bool]bool)
+	seenBool := map[bool]bool{}
 	for i, arm := range m.Arms {
 		if arm.Guard != nil {
 			continue

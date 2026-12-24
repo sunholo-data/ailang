@@ -90,12 +90,18 @@ func encodeFactIfHint(e *core.If, hint string) (string, error) {
 }
 
 func encodeFactLet(e *core.Let) (string, error) {
-	value, err := encodeLetValue(e)
+	return encodeFactLetHint(e, "")
+}
+
+func encodeFactLetHint(e *core.Let, expectedSort string) (string, error) {
+	value, valSort, err := encodeLetValueWithHint(e, expectedSort)
 	if err != nil {
 		return "", err
 	}
 	symbol := letSymbol(e.Name) // same hygiene as encodeLet (#215)
-	body, facts, err := captureCallFacts(func() (string, error) { return encodeLetRenamed(e.Body, e.Name, symbol) })
+	body, facts, err := captureCallFacts(func() (string, error) {
+		return encodeLetRenamedWithHint(e.Body, e.Name, symbol, valSort, expectedSort)
+	})
 	if err != nil {
 		return "", err
 	}

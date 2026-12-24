@@ -52,6 +52,9 @@ func EncodeExpr(expr core.CoreExpr) (string, error) {
 		return encodeApp(e)
 
 	case *core.If:
+		if hint := checkedHintSort(e); hint != "" {
+			return encodeExprWithSortHint(e, hint)
+		}
 		if activeCallFacts != nil {
 			return encodeFactIf(e)
 		}

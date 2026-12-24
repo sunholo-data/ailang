@@ -275,7 +275,7 @@ func resolveCalleesFromRoots(funcName string, roots []core.CoreExpr, prog *core.
 		var bounded map[string]bool
 		defParams, _, err := withArgRenames(params, func() (string, error) {
 			var encErr error
-			bodyExpr, bodyFacts, bounded, encErr = captureDefinition(func() (string, error) { return EncodeExpr(innerBody) })
+			bodyExpr, bodyFacts, bounded, encErr = captureDefinition(func() (string, error) { return encodeExprWithSortHint(innerBody, returnSort) })
 			return bodyExpr, encErr
 		})
 		if activeADTContext != nil {

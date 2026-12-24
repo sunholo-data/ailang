@@ -23,6 +23,7 @@ type RecordTypeInfo struct {
 func collectAndDeclareRecordTypes(params []FunctionParam, returnSort string, returnType types.Type, body core.CoreExpr, contracts []*core.Contract, ctx *SMTContext, result *EncodeResult) {
 	// Source 1: Function parameter types
 	for _, p := range params {
+		recordVarSort(p.Name, p.Type)
 		collectRecordType(p.Type, ctx, result)
 	}
 	// Source 2: Return type annotation
@@ -124,10 +125,7 @@ func collectRecordTypeSafe(t types.Type, ctx *SMTContext, result *EncodeResult, 
 		FieldNames: fieldNames,
 		FieldSorts: fieldSorts,
 	}
-	activeRecordTypes[sortName] = info
-
-	// Build field-set key for lookup during encoding
-	activeFieldSetToSort[key] = sortName
+	registerRecordSort(info)
 
 	// Emit declaration (inner records already emitted by recursive calls above)
 	decl := DeclareRecordDatatype(sortName, fieldSorts)
@@ -273,7 +271,11 @@ func inferTypeFromExpr(expr core.CoreExpr) types.Type {
 // encodeRecord encodes a record construction expression.
 // Record{Fields: {x: 5, y: 10}} → (mk_Point 5 10)
 func encodeRecord(rec *core.Record) (string, error) {
-	info, err := recordForLiteral(rec)
+	return encodeRecordWithSortHint(rec, "")
+}
+
+func encodeRecordWithSortHint(rec *core.Record, expectedSort string) (string, error) {
+	info, err := recordForLiteral(rec, expectedSort)
 	if err != nil {
 		return "", err
 	}
