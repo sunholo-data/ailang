@@ -185,12 +185,12 @@ func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name
 				}
 				continue
 			}
-			if ft, isTail := result.(*ForeignTail); isTail {
+			if ft, isTail := result.(*foreignTail); isTail {
 				if first.yieldForeign && !labelScoped && !tracing {
 					return ft, nil
 				}
 				// Not counted: like tailCall, it replaces this frame.
-				result, err = ft.Fn.Fn(ft.Args)
+				result, err = ft.call.Fn.Fn(ft.call.Args)
 				if tracing {
 					replayExits(result)
 				}

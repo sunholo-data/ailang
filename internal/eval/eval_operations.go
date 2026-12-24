@@ -134,7 +134,7 @@ func (e *CoreEvaluator) evalCoreApp(app *core.App, tail bool) (retVal Value, err
 	case *BuiltinFunction:
 		if fn.Foreign != nil {
 			if tail && app.TraceRedact == "" { // a label scope must outlive the call
-				return &ForeignTail{Fn: fn, Args: args}, nil
+				return &foreignTail{ForeignTail{Fn: fn, Args: args}}, nil
 			}
 			return e.applyForeign(fn, args)
 		}

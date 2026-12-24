@@ -438,7 +438,7 @@ func inspectShow(x Value) ShowNode[Value] {
 		return ShowNode[Value]{Kind: ShowSame, Items: []Value{val.Cell.Val}}
 	case *ErrorValue:
 		return ShowNode[Value]{Text: "Error: " + val.Message}
-	case *tailCall:
+	case *tailCall, *foreignTail:
 		// Never escapes applyFunctionValue's loop; rendered only so a
 		// violation of that invariant is visible rather than "<unknown>".
 		return ShowNode[Value]{Text: val.String()}

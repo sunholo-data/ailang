@@ -46,8 +46,11 @@ func zeroArg(t *testing.T, typ types.Type) bytecode.Value {
 		case "()":
 			return bytecode.Unit()
 		}
-		// Handles hold one integer.
-		return bytecode.NewADT(0, typ.Name, []bytecode.Value{bytecode.NewInt(0)})
+		for _, adt := range stdADTTypes() {
+			if adt.Name == typ.Name && adt.Handle {
+				return bytecode.NewADT(adt, 0, bytecode.NewInt(0))
+			}
+		}
 	case *types.TFunc2:
 		return bytecode.NewClosure(&bytecode.FuncPrototype{Name: "callback", NumParams: 1, NumRegs: 1}, nil)
 	case *types.TRecord:
@@ -160,7 +163,7 @@ func (c effectCase) onEvaluator(t *testing.T, ctx *effects.EffContext) gateRun {
 			continue
 		}
 		var err error
-		if args[i], err = effectArgumentToEval(a); err != nil {
+		if args[i], err = BytecodeToEval(a); err != nil {
 			t.Fatal(err)
 		}
 	}

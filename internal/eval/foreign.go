@@ -45,14 +45,18 @@ func (e *CoreEvaluator) SetRecursionDepth(depth int) int {
 // Such a call replaces its frame, so when the frame was entered from that engine
 // (CallAtDepth), the engine makes the call itself after the evaluator returned.
 // A loop that crosses engines in tail position thus runs in constant space, as
-// it does on one engine. It never becomes a value of the program.
+// it does on one engine.
 type ForeignTail struct {
 	Fn   *BuiltinFunction
 	Args []Value
 }
 
-func (*ForeignTail) Type() string   { return "tailcall" }
-func (*ForeignTail) String() string { return "<tail call>" }
+// foreignTail carries a ForeignTail from evalCoreApp to applyFunctionValue and
+// CallAtDepth in place of a result, as tailCall does within the evaluator.
+type foreignTail struct{ call ForeignTail }
+
+func (*foreignTail) Type() string   { return "tailcall" }
+func (*foreignTail) String() string { return "<tail call>" }
 
 // CallAtDepth calls fn for another engine that has already made depth calls. If
 // fn ends in a tail call to that engine, it returns the call instead of a value.
@@ -73,8 +77,8 @@ func (e *CoreEvaluator) CallAtDepth(fn Value, args []Value, depth int) (Value, *
 	} else {
 		v, err = e.applyFunctionValue(f, args, "", frameContract{wrapResolver: true, yieldForeign: true})
 	}
-	if tail, ok := v.(*ForeignTail); ok && err == nil {
-		return nil, tail, nil
+	if tail, ok := v.(*foreignTail); ok && err == nil {
+		return nil, &tail.call, nil
 	}
 	return v, nil, err
 }
