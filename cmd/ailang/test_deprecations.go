@@ -35,7 +35,8 @@ func testDeprecationWarnings(filename string) []elaborate.Warning {
 	}
 	var out []elaborate.Warning
 	for _, w := range res.Warnings {
-		if _, ok := w.(*pipeline.DeprecatedUseWarning); ok {
+		switch w.(type) {
+		case *pipeline.DeprecatedUseWarning, *pipeline.StrictFallbackWarning:
 			out = append(out, w)
 		}
 	}
@@ -48,36 +49,59 @@ func testDeprecationWarnings(filename string) []elaborate.Warning {
 // absolute spelling of its path.
 var printedTestDeprecations = map[string]bool{}
 
-// printTestDeprecationWarnings writes a test file's deprecation warnings to
-// stderr, so stdout (human or --json results) is unchanged. Each use site is
-// printed once per run, with its path relative to the working directory when
-// it lies under it.
+// printTestDeprecationWarnings writes a test file's authoring warnings
+// (TC_DEPRECATED_001, STRICT_FALLBACK_001) to stderr, so stdout (human or
+// --json results) is unchanged. Each site is printed once per run, with its
+// path relative to the working directory when it lies under it.
 func printTestDeprecationWarnings(filename string) {
+	emitTestCompileWarnings(testDeprecationWarnings(filename))
+}
+
+func emitTestCompileWarnings(warnings []elaborate.Warning) {
 	cwd, _ := os.Getwd()
-	for _, w := range testDeprecationWarnings(filename) {
-		dw := w.(*pipeline.DeprecatedUseWarning)
-		abs := dw.Location.File
+	if cwd != "" {
+		if c, err := filepath.EvalSymlinks(cwd); err == nil {
+			cwd = c
+		}
+	}
+	relOrAbs := func(p string) (abs, display string) {
+		abs = p
 		if a, err := filepath.Abs(abs); err == nil {
 			abs = a
 		}
 		if r, err := filepath.EvalSymlinks(abs); err == nil {
 			abs = r
 		}
-		key := fmt.Sprintf("%s|%d|%d|%s|%s.%s|%v", abs, dw.Location.Line, dw.Location.Column, dw.Code(), dw.Module, dw.Name, dw.UnusedImport)
-		if printedTestDeprecations[key] {
-			continue
-		}
-		printedTestDeprecations[key] = true
+		display = abs
 		if cwd != "" {
-			if c, err := filepath.EvalSymlinks(cwd); err == nil {
-				cwd = c
-			}
 			if rel, err := filepath.Rel(cwd, abs); err == nil && !strings.HasPrefix(rel, "..") {
-				dw.Location.File = rel
-			} else {
-				dw.Location.File = abs
+				display = rel
 			}
 		}
-		fmt.Fprintf(os.Stderr, "%s\n", yellow(dw.String()))
+		return abs, display
+	}
+	for _, w := range warnings {
+		switch tw := w.(type) {
+		case *pipeline.DeprecatedUseWarning:
+			cp := *tw
+			abs, display := relOrAbs(cp.Location.File)
+			key := fmt.Sprintf("%s|%d|%d|%s|%s.%s|%v", abs, cp.Location.Line, cp.Location.Column, cp.Code(), cp.Module, cp.Name, cp.UnusedImport)
+			if printedTestDeprecations[key] {
+				continue
+			}
+			printedTestDeprecations[key] = true
+			cp.Location.File = display
+			fmt.Fprintf(os.Stderr, "%s\n", yellow(cp.String()))
+		case *pipeline.StrictFallbackWarning:
+			cp := *tw
+			abs, display := relOrAbs(cp.Location.File)
+			key := fmt.Sprintf("%s|%d|%d|%s|%s", abs, cp.Location.Line, cp.Location.Column, cp.Code(), cp.Kind)
+			if printedTestDeprecations[key] {
+				continue
+			}
+			printedTestDeprecations[key] = true
+			cp.Location.File = display
+			fmt.Fprintf(os.Stderr, "%s\n", yellow(cp.String()))
+		}
 	}
 }

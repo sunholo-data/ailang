@@ -215,7 +215,11 @@ func CheckPackageFiles(absDir string, manifest *pkg.PackageManifest, sourceFiles
 		// `Ok(...)` in a Result-returning function is a HARD ERROR (exit 1) —
 		// fail loudly, don't nag. The same finding is a non-blocking warning in
 		// plain `ailang check`. Suppress per-function with @allow_empty_ok.
-		if sfErrs := StrictFallbacks(result); len(sfErrs) > 0 {
+		pkgName := ""
+		if manifest != nil {
+			pkgName = manifest.Package.Name
+		}
+		if sfErrs := StrictFallbacksForPackage(result, pkgName); len(sfErrs) > 0 {
 			fr.Status = FileStrictFallback
 			for _, e := range sfErrs {
 				fr.Errors = append(fr.Errors, fmt.Sprintf("%s: %s", rel, e))

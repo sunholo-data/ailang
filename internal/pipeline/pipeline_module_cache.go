@@ -155,8 +155,10 @@ func (st *modulePipelineState) serveFromCache(mod *loader.LoadedModule, unit *Co
 	unit.Iface = cached.Iface
 	unit.Constructors = cached.Constructors
 	unit.MatchWarnings = cached.MatchWarnings
-	for _, w := range cached.MatchWarnings {
-		st.result.Warnings = append(st.result.Warnings, w)
+	if !IsExternalDependencyModule(unit.ID, st.cfg.pkg.name()) {
+		for _, w := range cached.MatchWarnings {
+			st.result.Warnings = append(st.result.Warnings, w)
+		}
 	}
 	if unit.Iface != nil {
 		st.modLinker.RegisterIface(unit.Iface)

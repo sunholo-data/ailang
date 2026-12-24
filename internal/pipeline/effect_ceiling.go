@@ -77,6 +77,15 @@ func isOwnPackageModule(modID, pkgName string) bool {
 	return true
 }
 
+// IsExternalDependencyModule reports whether modID belongs to an imported
+// external package dependency (pkg/<other>/...) rather than the project or
+// package being compiled. Compile-time lint warnings and publish-boundary
+// checks in external dependencies belong to that dependency's own check/publish,
+// not downstream consumers (#2992).
+func IsExternalDependencyModule(modID, pkgName string) bool {
+	return strings.HasPrefix(modID, "pkg/") && !isOwnPackageModule(modID, pkgName)
+}
+
 // ceilingCacheDigest is the compile-cache key component for modID's ceiling.
 // A module that passed a wide ceiling must not be served after the manifest
 // narrows it, so every own-package module's cache key carries the package
