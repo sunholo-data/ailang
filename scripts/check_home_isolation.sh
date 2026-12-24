@@ -23,9 +23,8 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 broken() { printf 'INSTRUMENT BROKEN (%s): %s\n' "$1" "$2" >&2; exit 2; }
 
-# The implementations everything else must route through (language testutil
-# plus the ops-local mirror internal/ops/opstest/home.go for Stage 3A).
-ALLOWLIST="internal/testutil/home.go internal/ops/opstest/home.go"
+# The implementation everything else must route through.
+ALLOWLIST="internal/testutil/home.go"
 
 # Files that set HOME for code which reads $HOME/$APPDATA DIRECTLY, per GOOS,
 # rather than through os.UserHomeDir() — so the three-variable helper would be

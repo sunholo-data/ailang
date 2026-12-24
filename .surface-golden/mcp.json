@@ -13,8 +13,7 @@
           "search={\"type\":\"string\"}"
         ],
         "surfaces": [
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -34,8 +33,7 @@
           "code={\"type\":\"string\"}"
         ],
         "surfaces": [
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -55,8 +53,7 @@
           "expression={\"type\":\"string\"}"
         ],
         "surfaces": [
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -76,8 +73,7 @@
           "part={\"type\":\"string\"}"
         ],
         "surfaces": [
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -97,8 +93,7 @@
           "code={\"type\":\"string\"}"
         ],
         "surfaces": [
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -117,8 +112,7 @@
         "params": [],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -138,8 +132,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -162,8 +155,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -185,8 +177,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -207,8 +198,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -229,8 +219,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -252,8 +241,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -275,8 +263,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -298,8 +285,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -321,8 +307,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -344,8 +329,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -368,8 +352,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -393,8 +376,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -403,22 +385,6 @@
           "forVersion",
           "status"
         ]
-      }
-    },
-    {
-      "name": "executor_whoami",
-      "tier": "stable",
-      "attrs": {
-        "hints": "{\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false,\"readOnlyHint\":true}"
-      },
-      "kept": {
-        "params": [],
-        "surfaces": [
-          "oauth"
-        ]
-      },
-      "bounded": {
-        "required": []
       }
     },
     {
@@ -434,8 +400,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -458,8 +423,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -481,8 +445,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -504,8 +467,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -525,8 +487,7 @@
         "params": [],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -546,8 +507,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -569,8 +529,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -592,8 +551,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {
@@ -622,8 +580,7 @@
         ],
         "surfaces": [
           "docs",
-          "iam",
-          "oauth"
+          "iam"
         ]
       },
       "bounded": {

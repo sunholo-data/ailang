@@ -1,5 +1,3 @@
-//go:build !ailang_lang
-
 package main
 
 // M-BUDGET-SCOPING-BUG: end-to-end regression matrix for hierarchical

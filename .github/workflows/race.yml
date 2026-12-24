@@ -54,9 +54,6 @@ jobs:
     - name: Build binaries
       run: make install
 
-    - name: Prefetch registry packages for executor_oauth/
-      run: '"$(go env GOPATH)/bin/ailang" check executor_oauth/oauth.ail'
-
     - name: Install z3 (SMT solver for contract-verification tests)
       timeout-minutes: 5
       run: tools/ci/install_z3.sh

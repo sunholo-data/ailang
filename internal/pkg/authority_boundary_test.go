@@ -74,7 +74,7 @@ func authoritySurfaceFiles(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wanted := map[string]bool{"openPkgMsgStore": true, "newCascadePublisher": true}
+	wanted := map[string]bool{}
 	runs := 0
 	for _, tf := range tables {
 		if strings.HasSuffix(tf, "_test.go") {
@@ -97,13 +97,6 @@ func authoritySurfaceFiles(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// M-PLATFORM-SPLIT M3b: openPkgMsgStore and newCascadePublisher moved into
-	// internal/ops/cli/ops_pkg_hooks.go; scan both cmd/ailang and internal/ops/cli.
-	opsCLIFiles, err := filepath.Glob(filepath.Join("..", "ops", "cli", "*.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmdFiles = append(cmdFiles, opsCLIFiles...)
 	found := map[string]bool{}
 	for _, f := range cmdFiles {
 		if strings.HasSuffix(f, "_test.go") {
@@ -126,7 +119,7 @@ func authoritySurfaceFiles(t *testing.T) []string {
 	}
 	for name := range wanted {
 		if !found[name] {
-			t.Errorf("pkg surface function %s not found in cmd/ailang or internal/ops/cli", name)
+			t.Errorf("pkg surface function %s not found in cmd/ailang", name)
 		}
 	}
 	return out

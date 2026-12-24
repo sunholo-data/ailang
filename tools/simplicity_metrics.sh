@@ -213,12 +213,11 @@ rm -f "$dead_out" "$dead_out.err"
 # all. A metric that cannot see its subject does not fail loudly; it reports
 # green, or it takes the instrument down with it.
 #
-# The full binary (ailang-ops) is the source of truth for the full CLI surface,
-# so build it if there is no current one.
-if [ ! -x bin/ailang-ops ] || [ -n "$(find cmd/ailang internal -name '*.go' -newer bin/ailang-ops -print -quit 2>/dev/null)" ]; then
-  go build -o bin/ailang-ops ./cmd/ailang >/dev/null 2>&1 || true
+# Build the public language binary for CLI surface measurements.
+if [ ! -x bin/ailang ] || [ -n "$(find cmd/ailang internal -name '*.go' -newer bin/ailang -print -quit 2>/dev/null)" ]; then
+  go build -tags ailang_lang -o bin/ailang ./cmd/ailang >/dev/null 2>&1 || true
 fi
-CLI_BIN="bin/ailang-ops"
+CLI_BIN="bin/ailang"
 if [ -x "$CLI_BIN" ]; then
   # Command rows in the generated `Commands:` block: two leading spaces, a name,
   # then its summary. Group footers and blank lines do not match.
@@ -282,7 +281,7 @@ probe_help() {
 }
 
 for c in $(help_routes_of); do probe_help "$c"; done
-for g in $(printf '%s\n' dev ops eval); do
+for g in $(printf '%s\n' dev ops); do
   probe_help "$g"
   for s in $(help_routes_of "$g"); do probe_help "$g" "$s"; done
 done
@@ -316,14 +315,14 @@ help_exit0_rate=$((help_ok * 100 / help_total))
 # surface. Measured while writing this: `-update-cli-reference` in
 # cli_reference_test.go is the only name the old census counted that no CLI
 # invocation can pass, and it alone moved the number 384 -> 385.
-flag_names="$(grep -rhoE '\.(String|Int|Bool|Duration|Float64|Int64|Var|StringVar|IntVar|BoolVar|DurationVar)\("[a-zA-Z0-9_-]+"' cmd/ailang internal/ops/cli --include='*.go' --exclude='*_test.go' 2>/dev/null | grep -oE '"[^"]+"' | sort -u | wc -l | tr -d ' ')"
+flag_names="$(grep -rhoE '\.(String|Int|Bool|Duration|Float64|Int64|Var|StringVar|IntVar|BoolVar|DurationVar)\("[a-zA-Z0-9_-]+"' cmd/ailang --include='*.go' --exclude='*_test.go' 2>/dev/null | grep -oE '"[^"]+"' | sort -u | wc -l | tr -d ' ')"
 # Distinct spellings that answer ONE question — "what format is the output" —
 # over the family cmd/ailang/output_flags.go records: --json, --format,
 # --pretty, --stream-json. This is the number the M5 criterion was reaching for
 # and the census cannot show. It is a RATCHET at today's 4: a fifth spelling
 # fails the gate, and the number falls to 1 when the caller sweep lets the
 # superseded spellings be removed.
-output_format_spellings="$(grep -rhoE '\.(String|Bool|StringVar|BoolVar)\("(json|format|pretty|stream-json)"' cmd/ailang internal/ops/cli --include='*.go' --exclude='*_test.go' 2>/dev/null | grep -oE '"(json|format|pretty|stream-json)"' | sort -u | wc -l | tr -d ' ')"
+output_format_spellings="$(grep -rhoE '\.(String|Bool|StringVar|BoolVar)\("(json|format|pretty|stream-json)"' cmd/ailang --include='*.go' --exclude='*_test.go' 2>/dev/null | grep -oE '"(json|format|pretty|stream-json)"' | sort -u | wc -l | tr -d ' ')"
 
 # ---- configuration routes --------------------------------------------------
 # A call, not a string literal: a line where an unclosed `"` precedes the call
@@ -332,7 +331,7 @@ getenv_all="$(grep -rnE 'os\.(Getenv|LookupEnv)\(' --include='*.go' internal cmd
 getenv_sites_total="$(printf '%s\n' "$getenv_all" | grep -c . || true)"
 # internal/testutil is test infrastructure (AILANG_LIVE_NET, AILANG_TEST_FAST_LOOP):
 # its switches are opt-ins for the test lane, not configuration of the binary.
-getenv_outside_config="$(printf '%s\n' "$getenv_all" | grep -v '^internal/config/' | grep -v '^internal/ops/opsconfig/' | grep -v '^pkg/statedir/' | grep -v '^internal/testutil/' | grep -v '^internal/ops/opstest/' | grep -vE '(Getenv|LookupEnv)\("DEBUG_' | grep -c . || true)"
+getenv_outside_config="$(printf '%s\n' "$getenv_all" | grep -v '^internal/config/' | grep -v '^pkg/statedir/' | grep -v '^internal/testutil/' | grep -vE '(Getenv|LookupEnv)\("DEBUG_' | grep -c . || true)"
 # The names the binary reads = the literal reads (DEBUG_* knobs, statedir) plus
 # every Env* constant in internal/config — since S4, reads go through the
 # Registry and a literal-name census would see almost none of them.

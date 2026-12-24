@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 
@@ -23,47 +22,6 @@ type policyCheckOutput struct {
 	// SourceTooLarge is set when the source exceeds policy.MaxSourceBytes
 	// before any typecheck runs. Distinct from a typecheck error.
 	SourceTooLarge bool `json:"source_too_large,omitempty"`
-}
-
-// policyCheckCommand is the M1 spike of M-AGENT-SAFE-RUNNER.
-//
-// Usage:
-//
-//	ailang policy-check --policy <agent-policy.toml> <file.ail>
-//
-// Exit codes:
-//
-//	0 — admitted
-//	2 — admission denied (with structured JSON)
-//	1 — internal error (bad policy file, I/O, etc.)
-func policyCheckCommand() {
-	fs := flag.NewFlagSet("policy-check", flag.ExitOnError)
-	policyPath := fs.String("policy", "", "Path to agent-policy.toml (required)")
-
-	if err := parseNormalizedFlags(fs, os.Args[2:]); err != nil {
-		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
-		os.Exit(1)
-	}
-
-	if *policyPath == "" || fs.NArg() < 1 {
-		fmt.Fprintln(os.Stderr, "Usage: ailang policy-check --policy <agent-policy.toml> <file.ail>")
-		fmt.Fprintln(os.Stderr)
-		fmt.Fprintln(os.Stderr, "Statically gates an AILANG program against an operator-pinned policy.")
-		fmt.Fprintln(os.Stderr, "Output is JSON. Exits 0 on admission, 2 on denial, 1 on internal error.")
-		os.Exit(1)
-	}
-
-	filename := fs.Arg(0)
-
-	pol, _, err := policy.LoadResolved(*policyPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "policy load error: %v\n", err)
-		os.Exit(1)
-	}
-
-	out, code := admitProgram(pol, *policyPath, filename)
-	emitJSON(out)
-	os.Exit(code)
 }
 
 // admitProgram is the ONE admission path (M-AGENT-AILANG-ONLY-EXECUTION D1):

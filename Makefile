@@ -240,12 +240,6 @@ verify-mcp-tools: build
 	fi
 	@echo "$(BOLD)✓ All mcp_tools/ + executor_tools/ AILANG modules type-check$(RESET)"
 
-## test-feedback-integration: Run integration tests for submit_feedback against test env Firestore (M-PKG-FEEDBACK-LOOP M1)
-test-feedback-integration:
-	@echo "$(BOLD)Running submit_feedback integration tests against ailang-multivac-test...$(RESET)"
-	@AILANG_STORAGE=gcp AILANG_CLOUD_PROJECT=ailang-multivac-test AILANG_TOPIC_PREFIX=ailang-test \
-		go test -tags integration -count=1 -v ./internal/ops/feedback/
-
 ## verify-install-guide: Drift-check install_guide_overrides.json against canonical sources (M-AGENT-MCP-ONBOARDING M2)
 verify-install-guide:
 	@echo "$(BOLD)Verifying install_guide_overrides.json against canonical sources...$(RESET)"
@@ -365,22 +359,15 @@ mcp-local: build snapshot
 
 .DEFAULT_GOAL := help
 
-## pi-assets: sync .pi/extensions → internal/ops/cli/pi_assets (embed source; commit both)
+## pi-assets: sync .pi/extensions & tools/pi-extensions → pkg/executor/pi/profile_assets
 pi-assets:
-	@mkdir -p internal/ops/cli/pi_assets
-	@find internal/ops/cli/pi_assets -mindepth 1 -maxdepth 1 -type f \( -name '*.ts' -o -name 'README.md' \) -delete
-	@for f in .pi/extensions/*.ts .pi/extensions/README.md; do \
-		[ -f "$$f" ] && cp "$$f" internal/ops/cli/pi_assets/ || true; \
-	done
 	@mkdir -p pkg/executor/pi/profile_assets
 	@cp .pi/extensions/ailang-exec.ts .pi/extensions/ailang-lsp-lite.ts .pi/extensions/examples-search.ts pkg/executor/pi/profile_assets/
 	@cp tools/pi-extensions/eval-shell-guard.ts tools/pi-extensions/maintenance-fence.ts tools/pi-extensions/maintenance-sandbox.mjs pkg/executor/pi/profile_assets/
-	@echo "pi_assets synced from .pi/extensions (+ the ailang_only extensions into pkg/executor/pi/profile_assets)"
+	@echo "pi profile_assets synced from .pi/extensions + tools/pi-extensions"
 
-## verify-pi-assets: drift-check embedded pi assets against .pi/extensions (M-DX-PI-HARNESS Distribution v2)
+## verify-pi-assets: drift-check embedded pi profile assets against .pi/extensions (M-DX-PI-HARNESS Distribution v2)
 verify-pi-assets: verify-maintenance-assets
-	@diff -rq -x '.*' .pi/extensions internal/ops/cli/pi_assets 2>/dev/null || \
-		{ echo "DRIFT: internal/ops/cli/pi_assets is stale vs .pi/extensions — run 'make pi-assets'"; exit 1; }
 	@for f in ailang-exec.ts ailang-lsp-lite.ts examples-search.ts; do cmp -s .pi/extensions/$$f pkg/executor/pi/profile_assets/$$f || \
 		{ echo "DRIFT: pkg/executor/pi/profile_assets/$$f is stale vs .pi/extensions — run 'make pi-assets'"; exit 1; }; done
 	@cmp -s tools/pi-extensions/eval-shell-guard.ts pkg/executor/pi/profile_assets/eval-shell-guard.ts || \

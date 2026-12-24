@@ -1,4 +1,4 @@
-//go:build ailang_lang && windows
+//go:build windows
 
 package main
 

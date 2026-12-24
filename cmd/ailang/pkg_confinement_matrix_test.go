@@ -1,5 +1,3 @@
-//go:build !ailang_lang
-
 package main
 
 import (
@@ -8,9 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ops/policytool"
 	"github.com/sunholo-data/ailang/internal/pkg"
-	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 // rowKind is what a confined row must do besides staying I/O-free.
@@ -205,52 +201,6 @@ func TestPkgConfinementMatrix_ProvisionedControl(t *testing.T) {
 	r = f.run(t, true, f.template, "", env, "check", "main.ail")
 	if r.exit == 0 || !strings.Contains(r.stderr, "not provisioned in AILANG_PACKAGE_ROOT") {
 		t.Fatalf("missing provisioned git dep: exit %d\n%s", r.exit, r.stderr)
-	}
-}
-
-// AC4: the policy-tool route. `{"op":"lock"}` with cli_allow = ["lock"]
-// runs the real binary as a confined child; it must refuse and leave HOME
-// and the sandbox (bar the declared ailang.lock ledger) untouched.
-func TestPkgConfinementPolicyToolLock(t *testing.T) {
-	f := newConfinementFixture(t)
-	dir := t.TempDir()
-	home := filepath.Join(dir, "home")
-	sandbox := filepath.Join(dir, "sandbox")
-	copyTree(t, f.template, sandbox)
-	if err := os.MkdirAll(home, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	shimLog := filepath.Join(dir, "git.log")
-	testutil.SetHomeDir(t, home)
-	t.Setenv("PATH", f.shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("GIT_SHIM_LOG", shimLog)
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("AILANG_REGISTRY", f.recorder.URL)
-	t.Setenv("AILANG_REGISTRY_VALIDATOR", f.recorder.URL)
-	t.Setenv("AILANG_PACKAGE_ROOT", "")
-	t.Setenv("AILANG_STATE_DIR", "")
-	policyPath := filepath.Join(dir, "policy.toml")
-	mustWrite(t, policyPath, "allowed_caps = [\"IO\", \"FS\"]\nfs_sandbox = \""+filepath.ToSlash(sandbox)+"\"\nentry = \"main\"\ncli_allow = [\"lock\"]\n", 0o644)
-	host, err := policytool.Open(policyPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer host.Close()
-	host.SetBinary(f.bin)
-
-	before := treeSnapshot(t, sandbox)
-	resp := host.Dispatch(policytool.Request{Op: "lock"})
-	if resp.ExitCode == 0 || !strings.Contains(resp.Stderr, confinedText) {
-		t.Fatalf("policy-tool lock not refused: %+v", resp)
-	}
-	if d := snapshotDiff(before, treeSnapshot(t, sandbox), []string{pkg.LockFileName}); len(d) != 0 {
-		t.Errorf("sandbox changed: %v", d)
-	}
-	if s := treeSnapshot(t, home); len(s) != 1 {
-		t.Errorf("HOME changed: %v", s)
-	}
-	if calls := networkGitCalls(t, shimLog); len(calls) != 0 {
-		t.Errorf("network git invoked: %v", calls)
 	}
 }
 

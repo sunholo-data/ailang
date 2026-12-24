@@ -205,7 +205,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 - **Experimental flags on Stable commands:** `run --bytecode`, `run --policy`, `--ai*` / `--routing-*` / `--allow-routing`, `--budget-report`, resource caps (`--max-memory`, `--net-*`, `--fs-max-bytes`, `--process-allowlist`), `check --format agent`, and `ai-check` JSON report schema (`--no-verify`).
 - **Stable contract behaviour:** `check --verify` exit codes follow [Contracts Guide](/docs/guides/contracts#exit-codes); `ailang run` checks contracts only with `--verify-contracts` (evaluator only; refused with `CTR004` on `--bytecode`).
 
-### Experimental CLI (28)
+### Experimental CLI (27)
 
 | Command | Listed in | Also accepted | Why Experimental |
 |---------|-----------|---------------|------------------|
@@ -227,7 +227,6 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 | `pkg release` | pkg | — | advisory package leases are new |
 | `pkg claims` | pkg | — | advisory package leases are new |
 | `pkg commit` | pkg | — | the lease-aware, nested-package-safe commit is new |
-| `messages` | ops | `msg` | Heavily used, still changing |
 | `serve-api` | ops | — | ⚠ close call — the Stable MCP tools are served by it, and published packages deploy with it, but the flags and annotations are still growing (v0.51–v0.55) |
 | `mcp` | ops | — | `ailang mcp check` connector readiness |
 | `agent-prompt` | dev | — | ⚠ close call — the agent teaching prompt is versioned separately from `prompt` |
@@ -238,7 +237,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 | `sandbox-check` | dev | — | close to diagnostics |
 | `watch` | dev | — | tooling convenience |
 
-*(Removed: `ailang compile --emit-go` was retired after `v0.60.5`; use `ailang run` / `--bytecode`.)*
+*(Removed: `ailang compile --emit-go` was retired after `v0.60.5`; use `ailang run` / `--bytecode`. Fleet/ops commands including `messages`, `coordinator`, `chains`, `serve`, and fleet `eval` moved to the private `ailang-ops` companion binary in Phase 3 and are transparently delegated when `ailang-ops` is installed.)*
 
 ### Internal CLI (46)
 
@@ -355,7 +354,7 @@ For **Stable** tools, the promise covers tool name, input schema, hints, and res
 
 - **Enforced in CI:** `.surface-golden/mcp.json` records each tool as `tools/list` returns it from the three deployments (docs, IAM executor, OAuth executor): its parameters and their types, which are required, its hints, and which deployments list it. A tool is Experimental when its export carries `@experimental`. `make check-stable-surface` fails when a Stable tool disappears or leaves a deployment, loses or re-types a parameter, gains a required one, changes its hints or loses its tier. New tools, new optional parameters and relaxed requirements pass. Descriptions may change. The response envelope is covered by the tools' own tests, not by this gate.
 
-### Stable MCP tools (24)
+### Stable MCP tools (23)
 
 | Tool | Source | What it does |
 |------|--------|--------------|
@@ -382,7 +381,8 @@ For **Stable** tools, the promise covers tool name, input schema, hints, and res
 | `design_docs_list` | `mcp_tools/design.ail` | ⚠ close call — exposes the repo's internal design-doc layout (`state`) |
 | `design_doc` | `mcp_tools/design.ail` | ⚠ close call — as above |
 | `roadmap` | `mcp_tools/design.ail` | ⚠ close call — as above |
-| `executor_whoami` | `executor_oauth/oauth.ail` | ⚠ close call — the signed-in account, served only on `/mcp/connect/` at `executor.ailang.sunholo.com` |
+
+*(Note: the OAuth 2.1 wrapper and `executor_whoami` tool continue to run live on `https://executor.ailang.sunholo.com/mcp/connect/`, built from private `sunholo-data/ailang-ops` since Phase 3.)*
 
 ### Experimental MCP tools (4)
 

@@ -1,5 +1,3 @@
-//go:build !ailang_lang
-
 package main
 
 import (
@@ -47,7 +45,9 @@ export pure func helper() -> string = "helper"
 		suppress   bool
 		wantSubmit bool
 	}{
-		{"default", false, true},
+		// Public `ailang serve-api` registers no ops feedback publisher (D6:
+		// hosted `submit_feedback` is wired in private sunholo-data/ailang-ops).
+		{"default", false, false},
 		{"suppressed", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

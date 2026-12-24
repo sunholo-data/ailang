@@ -162,8 +162,8 @@ func TestAliasStringFlag(t *testing.T) {
 // — it compiles, and this test fails naming that file and line.
 func TestDryRunDefaultsAct(t *testing.T) {
 	sites := dryRunRegistrations(t)
-	if len(sites) < 13 {
-		t.Fatalf("found %d --dry-run registrations, expected at least 13 — "+
+	if len(sites) < 4 {
+		t.Fatalf("found %d --dry-run registrations, expected at least 4 — "+
 			"the scanner has stopped seeing them, not the sites disappeared", len(sites))
 	}
 	for _, s := range sites {

@@ -1,5 +1,3 @@
-//go:build !ailang_lang
-
 package main
 
 import (
@@ -76,15 +74,20 @@ func loadPreS5Spellings(t *testing.T) (topLevel []string, pkgVerbs []string) {
 
 // TestSpellings_EveryPreS5TopLevelRouteStillResolves is the D1 gate.
 //
-// Mutation-tested: drop `msg` from the messages row's Aliases, or delete the
-// pkgLegacyCommands() call from init(), and this fails naming the exact
-// spelling that no longer resolves.
+// In Stage 3C (M-PLATFORM-SPLIT Phase 3), fleet/ops commands moved to private
+// sunholo-data/ailang-ops and are transparently delegated via opsAbsentCommands.
+// Every pre-S5 spelling must either resolve directly in commandIndex OR be
+// registered in opsAbsentCommands for transparent delegation.
 func TestSpellings_EveryPreS5TopLevelRouteStillResolves(t *testing.T) {
 	topLevel, _ := loadPreS5Spellings(t)
 	for _, name := range topLevel {
-		if _, ok := lookupCommand(name); !ok {
-			t.Errorf("`ailang %s` no longer resolves — D1 says every pre-S5 spelling keeps working", name)
+		if _, ok := lookupCommand(name); ok {
+			continue
 		}
+		if opsAbsentCommands[name] {
+			continue
+		}
+		t.Errorf("`ailang %s` neither resolves directly nor delegates via opsAbsentCommands", name)
 	}
 }
 
@@ -111,13 +114,18 @@ func TestSpellings_EveryPreS5PkgVerbStillResolves(t *testing.T) {
 // binary that has already lost one of these, this test still fails.
 func TestSpellings_TheOnesAHumanForgets(t *testing.T) {
 	for _, name := range []string{
-		"msg", "brain", "microrag", "urag", "serve", "server", "serve-api",
+		"brain", "microrag", "urag", "serve-api",
 		"internal-dump-iface",
 		"add", "lock", "tree", "install", "search", "publish", "unpublish",
 		"ai-check", "pkg-docs",
 	} {
 		if _, ok := lookupCommand(name); !ok {
 			t.Errorf("`ailang %s` no longer resolves", name)
+		}
+	}
+	for _, name := range []string{"msg", "serve", "server"} {
+		if !opsAbsentCommands[name] {
+			t.Errorf("`ailang %s` is not registered for ops delegation", name)
 		}
 	}
 }

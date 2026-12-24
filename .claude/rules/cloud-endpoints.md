@@ -1,11 +1,9 @@
 ---
 paths:
-  - "internal/ops/server/**"
-  - "internal/ops/observatory/**"
-  - "internal/ops/daemon/**"
-  - "internal/ops/cli/server.go"
-  - "internal/ops/cli/observatory*.go"
-  - "internal/ops/cli/dashboard.go"
+  - "internal/apiserver/**"
+  - "serveapi/**"
+  - "mcp_tools/**"
+  - "executor_tools/**"
 ---
 
 # Deployed Endpoints
@@ -43,8 +41,8 @@ path still points at the dev run.app URL — see `design_docs/planned/m-eval-dat
 
 ## localhost is a default, not a constraint
 
-`serverCommand` in [`internal/ops/cli/server.go`](../../internal/ops/cli/server.go) takes its bind address from
-`config.DefaultBindHost()`: `127.0.0.1`, or `0.0.0.0` whenever `PORT` is set (the Cloud Run convention). Reading
+`serverCommand` in private `sunholo-data/ailang-ops` (`internal/cli/server.go`) takes its bind address from
+`opsconfig.DefaultBindHost()`: `127.0.0.1`, or `0.0.0.0` whenever `PORT` is set (the Cloud Run convention). Reading
 only the default and concluding "local-only" is wrong, and has been made before.
 
 ## Verify with a control, never a bare 200
@@ -67,7 +65,7 @@ Both `ailang-dashboard` and `ailang-dev-dashboard` run with `AILANG_STORAGE=gcp`
 confirmation: prod rolled to a new revision on 2026-08-13 and all 190 spans survived, which
 in-container SQLite would not have.
 
-**Consequence that has already bitten once:** `internal/ops/observatory/migrate_*.go` migrations run only
+**Consequence that has already bitten once:** `ailang-ops` `internal/observatory/migrate_*.go` migrations run only
 from the SQLite paths (`store.go:61`, `backend_sqlite.go:32`). Firestore has **no migration hook**, so
 a schema/data migration written there repairs local and rig observatories and *silently does nothing*
 to dev or prod. `migrate_v18` was written and shipped on the assumption prod was SQLite; it isn't.
@@ -88,7 +86,7 @@ Two Firestore-specific traps that command hit, both absent from the SQLite path:
 
 OTLP/JSON carries `traceId`/`spanId` as hex, but `protojson` decodes `bytes` as base64 — the
 receiver stored corrupted 48-hex-char IDs while answering HTTP 200. Fixed by
-`normalizeOTLPJSONIDs` ([otlp_json_ids.go](../../internal/ops/observatory/otlp_json_ids.go)) at all
+`normalizeOTLPJSONIDs` (`ailang-ops/internal/observatory/otlp_json_ids.go`) at all
 JSON decode sites (malformed IDs now 400), and prod was fully repaired 2026-08-13 via
 `ailang observatory repair-ids --apply`. A stored trace ID longer than 32 hex chars is the
 symptom of an unfixed receiver.

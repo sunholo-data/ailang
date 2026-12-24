@@ -14,14 +14,13 @@ allow/deny table: [ARCHITECTURE.md](../../ARCHITECTURE.md#architecture-boundarie
 `internal/` is organized into logical layers. Know which one you're touching:
 
 - **core** (compiler/runtime): `internal/{parser,types,eval,core,elaborate,effects,builtins,lexer,ast,pipeline,runtime,link,iface}`
-- **dashboard/apps** (services; the dashboard is a headless API): `internal/ops/{server,coordinator,observatory,messaging}`
-- **bridge**: `internal/embed` — the ONLY sanctioned path from dashboard → compiler.
+- **bridge**: `pkg/embed` — the public Go embedding surface (used by external callers and private `sunholo-data/ailang-ops`).
+- **host**: `cmd/`, `internal/apiserver`, `serveapi` — composition roots.
+- *(Fleet/cloud ops services — `server`, `coordinator`, `observatory`, `messaging` — live in private `sunholo-data/ailang-ops` since M-PLATFORM-SPLIT Phase 3.)*
 
 ## Never cross these import directions
 
-1. A **core** package must NOT import a **dashboard** package.
-2. A **dashboard** package must NOT import the compiler surface
-   (`parser`/`types`/`core`/`elaborate`/`pipeline`) directly — go through `internal/embed`.
+1. A **core** package must NOT import a **host** package (or reintroduce `internal/ops`).
 
 Run before committing any cross-cutting change (CI gate):
 
@@ -35,5 +34,5 @@ Picking the wrong one is a recurring mistake — they are not interchangeable.
 
 | Package | Purpose | Use for |
 |---------|---------|---------|
-| `internal/ai/` | Text generation via HTTP APIs | Research, docs, Q&A, single-shot calls |
-| `internal/ops/executor/` | Agentic coding with file editing | Bug fixes, features, refactoring |
+| `pkg/ai/` | Text generation via HTTP APIs | Research, docs, Q&A, single-shot calls |
+| `pkg/executor/` | Agentic coding with file editing | Bug fixes, features, refactoring |

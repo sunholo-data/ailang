@@ -238,7 +238,6 @@ check-prompt-freeze: ## Check prompt registry integrity (all entries) + frozen i
 # pins the prompt's TRUTH: every route it teaches must be one the binary takes.
 check-prompt-commands: ## Every command the devtools prompt teaches must exist in the binary
 	@go build -tags ailang_lang -o bin/ailang ./cmd/ailang
-	@go build -o bin/ailang-ops ./cmd/ailang
 	@/bin/bash tools/check_prompt_commands.sh bin/ailang
 
 # The CLI reference page is rendered from the dispatch table in

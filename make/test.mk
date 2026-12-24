@@ -379,15 +379,6 @@ test-stdlib-ail: build ## Run the .ail test suites + run-fixtures under tests/st
 	echo "  $$fixtures run-fixture(s) matched expected stdout"
 	@echo "$(GREEN)✓ stdlib .ail suites and run-fixtures pass$(NC)"
 
-.PHONY: test-mission-registry
-# Deliberately NOT referenced by any other target or CI job: it needs Go, and the
-# only target that would naturally call it (test-launchd-drivers) is the Go-less
-# bash-3.2 job. The package is covered by `make test` and by CI's own
-# `go test ./...`; this target exists as a hand-run entry point. Do not delete it
-# as unused.
-test-mission-registry: ## Run mission-registry tests (schema, renderer, doctor; live gates skip off-rig)
-	@go test ./internal/ops/mission/...
-
 # M-V1-SIMPLIFY-S1 M1: the language inner loop. Lexer → VM plus stdlib and the
 # formatter, nothing platform-shaped. Target: under 15s wall. `make test` is the
 # full suite; this is what you run between edits to the language.

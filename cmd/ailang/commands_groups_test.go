@@ -1,5 +1,3 @@
-//go:build !ailang_lang
-
 package main
 
 import (
@@ -15,8 +13,8 @@ import (
 // 20. It is written out in full rather than counted, because the count alone
 // would pass while the wrong 17 commands were on screen.
 var wantVisibleTopLevel = []string{
-	"check", "docs", "eval", "examples", "fmt", "help", "iface", "init",
-	"lsp", "pkg", "prompt", "repl", "run", "serve", "test", "verify", "version",
+	"check", "docs", "examples", "fmt", "help", "iface", "init",
+	"lsp", "pkg", "prompt", "repl", "run", "test", "verify", "version",
 }
 
 func TestGroups_VisibleTopLevelIsTheSpecifiedSet(t *testing.T) {
@@ -74,15 +72,6 @@ func TestGroups_HiddenRowsAreDeliberate(t *testing.T) {
 		// routed, because D1 says so; not listed, because there is now one
 		// canonical spelling.
 		"add", "install", "lock", "pkg-docs", "publish", "search", "tree", "unpublish",
-		// M-V1-SIMPLIFY-S5 M3: folded into `chains`, whose namespaces
-		// (`ailang chains trace|observatory|dashboard|eval`) are now the
-		// canonical spelling. Each stays routed for one release — the
-		// trace-debugger skill alone holds 58 references to `ailang trace ...`
-		// — and stops being listed, which is what "deprecated for one release"
-		// means in help. commands_folded_test.go asserts the same four rows
-		// from the other direction, so removing one here is not enough to
-		// unhide it silently.
-		"dashboard", "eval-chains", "observatory", "trace",
 		// M-PKG-BIN-ENTRYPOINTS: `ailang bin` is the spelling the shims' own
 		// regenerate hints and the package docs use; canonical is `pkg bin`.
 		"bin",
@@ -214,33 +203,21 @@ func TestGroups_GroupRouteIsByteIdenticalToTheTopLevelSpelling(t *testing.T) {
 		// Controls FIRST. The same route twice, then a pre-existing alias:
 		// if either reports a difference, the instrument is measuring noise
 		// and every negative result below is meaningless.
-		{"control/self", []string{"messages"}, []string{"messages"}},
-		{"control/alias", []string{"messages"}, []string{"msg"}},
+		{"control/self", []string{"cache"}, []string{"cache"}},
+		{"control/alias", []string{"cache"}, []string{"brain"}},
 
 		// flag.Args() readers — the family the second rewrite exists for.
-		{"ops/trace status", []string{"trace", "status"}, []string{"ops", "trace", "status"}},
-		{"ops/dashboard", []string{"dashboard"}, []string{"ops", "dashboard"}},
-		{"ops/budget", []string{"budget"}, []string{"ops", "budget"}},
 		{"dev/axioms --help", []string{"axioms", "--help"}, []string{"dev", "axioms", "--help"}},
 		{"dev/editor", []string{"editor"}, []string{"dev", "editor"}},
 
 		// os.Args slicers.
-		{"ops/messages", []string{"messages"}, []string{"ops", "messages"}},
+		{"ops/mcp --help", []string{"mcp", "--help"}, []string{"ops", "mcp", "--help"}},
 		{"dev/micro-rag", []string{"micro-rag"}, []string{"dev", "micro-rag"}},
 		{"dev/cache", []string{"cache"}, []string{"dev", "cache"}},
 
 		// A language command reached through a group must stay quiet at
-		// startup: no observatory line, no stale-binary warning. Measured
-		// before invocationIsLanguage followed the group hop, `ailang dev
-		// builtins` emitted two Observatory lines that `ailang builtins` did
-		// not — so this pair is a probe-contract test as much as an argv one.
+		// startup: no observatory line, no stale-binary warning.
 		{"dev/builtins", []string{"builtins"}, []string{"dev", "builtins"}},
-		{"dev/policy-check", []string{"policy-check"}, []string{"dev", "policy-check"}},
-
-		// eval, whose subcommand name is derived by stripping the prefix.
-		{"eval/suite --help", []string{"eval-suite", "--help"}, []string{"eval", "suite", "--help"}},
-		{"eval/summary", []string{"eval-summary"}, []string{"eval", "summary"}},
-		{"eval/browser-profile", []string{"browser-profile"}, []string{"eval", "browser-profile"}},
 
 		// The bare pkg verbs against their new canonical spelling.
 		{"pkg/add", []string{"add"}, []string{"pkg", "add"}},
@@ -325,8 +302,8 @@ func TestGroups_LanguageCommandsStayQuietThroughTheirGroup(t *testing.T) {
 
 	// Negative control: a group with a PLATFORM member still probes, so the
 	// hop did not simply silence every group route.
-	if obs, stale := count([]string{groupOps, "messages"}); obs != 1 || stale != 1 {
-		t.Errorf("`ailang ops messages` ran observatory=%d stale=%d, want 1/1", obs, stale)
+	if obs, stale := count([]string{groupOps, "mcp"}); obs != 1 || stale != 1 {
+		t.Errorf("`ailang ops mcp` ran observatory=%d stale=%d, want 1/1", obs, stale)
 	}
 	// And an unknown subcommand under a group keeps probing, like any typo.
 	if obs, stale := count([]string{groupOps, "not-a-command"}); obs != 1 || stale != 1 {

@@ -3,29 +3,26 @@
 # check_boundaries.sh — Architecture boundary gate for AILANG.
 #
 # Enforces the LOGICAL layering documented in ARCHITECTURE.md over the
-# CURRENT physical repository tree (#584, ruled 2026-12-15):
+# CURRENT physical repository tree (#584, updated in M-PLATFORM-SPLIT Stage 3C
+# after dashboard/ops services moved to private sunholo-data/ailang-ops):
 #   CORE      = the compiler/runtime: parser, types, eval, core, elaborate,
 #               effects, builtins, lexer, ast, pipeline, runtime, link, iface
-#   DASHBOARD = the apps/services: server, coordinator, observatory, messaging
-#   BRIDGE    = internal/embed — the ONLY sanctioned path for the dashboard to
-#               reach the compiler.
+#   BRIDGE    = pkg/embed — the public Go embedding surface for external
+#               consumers (including private sunholo-data/ailang-ops).
 #   HOST      = composition roots: cmd, internal/apiserver, serveapi — may
 #               import the compiler directly (like cmd/), must never be
 #               imported by CORE.
 #   SHARED    = classified internal/ helper/tooling/platform packages not in
-#               CORE/DASHBOARD/BRIDGE/HOST (third_party is vendored, exempt).
+#               CORE/HOST (third_party is vendored, exempt).
 #   TOOLING   = top-level non-layer-policed Go dirs: scripts, tools, tests,
 #               examples, std.
 #
 # Rules enforced:
-#   Rule 1: no CORE package imports any DASHBOARD or HOST package.
-#   Rule 2: no DASHBOARD package imports the compiler surface
-#           (parser/types/core/elaborate/pipeline) DIRECTLY — it must go
-#           through internal/embed. HOST is exempt from Rule 2 by ruling.
-#   Rule 3: completeness census — every non-third_party dir in internal/ must
+#   Rule 1: no CORE package imports any HOST package (or removed internal/ops).
+#   Rule 2: completeness census — every non-third_party dir in internal/ must
 #           appear in exactly one layer array; every top-level dir containing
-#           .go files must be classified as HOST, INTERNAL, or TOOLING; every
-#           policed dir must exist (prevents silent drift on package rename).
+#           .go files must be classified as HOST, PUBLIC, INTERNAL, or TOOLING;
+#           every policed dir must exist (prevents silent drift on package rename).
 #
 # Matching is anchored on quoted Go import paths of the form
 #   "github.com/sunholo-data/ailang/..."
@@ -54,7 +51,6 @@ cd "$ROOT_DIR"
 
 # Layer package sets.
 CORE_PKGS=(parser types eval core elaborate effects builtins lexer ast pipeline runtime link iface)
-DASHBOARD_PKGS=(ops/server ops/coordinator ops/observatory ops/messaging)
 BRIDGE_PATHS=(pkg/embed)
 HOST_INTERNAL_PKGS=(apiserver)
 HOST_TOP_DIRS=(cmd serveapi)
@@ -66,23 +62,18 @@ TOOLING_TOP_DIRS=(scripts tools tests examples std)
 
 # Remaining non-third_party internal/ packages (explicitly classified so new
 # packages cannot enter unpoliced without a recorded layer decision).
-# M-PLATFORM-SPLIT M3: the 30 Internal-tier and message-plane packages live
-# under the single `ops` directory (internal/ops/).
+# Note: internal/ops/ was extracted to private sunholo-data/ailang-ops in
+# M-PLATFORM-SPLIT Stage 3C and is intentionally absent here so reintroducing it
+# fails the census gate.
 SHARED_PKGS=(
   astedit bestof bytecode check cihygiene clikit config dashboard_transforms
   diag display docsearch dtree embedprefix errors format fsyncdir gen gitexec
   gitutil httpjson importhint linked loader lsp manifest mathx mcp_client
-  mcpcheck microrag ops pcoll pkg planning platform proctree projecteval prompt
+  mcpcheck microrag pcoll pkg planning platform proctree projecteval prompt
   quickfix repl replay repo runlife runner schema secrets sid smt stateaudit
   stdlib stdlibhistory stdlibindex stdlibroot strutil telemetry test testing
   testutil trace typedast verification vm
 )
-
-# The compiler surface a dashboard package must NOT import directly (must go
-# through internal/embed). `eval` is intentionally excluded because
-# internal/embed's own public API takes/returns eval.Value (documented in
-# ARCHITECTURE.md > "Architecture boundaries").
-CORE_SURFACE_PKGS=(parser types core elaborate pipeline)
 
 # Guard against module-path drift (a wrong MODULE => every match silently
 # fails => false pass). Fail loudly instead.
@@ -114,16 +105,10 @@ in_list() {
   return 1
 }
 
-# Rule 3a: every policed directory must exist (catches renames like runtime/ -> internal/runtime).
+# Rule 2a: every policed directory must exist (catches renames like runtime/ -> internal/runtime).
 for pkg in "${CORE_PKGS[@]}"; do
   if [ ! -d "internal/${pkg}" ]; then
     echo "SETUP ERROR: policed CORE package 'internal/${pkg}' does not exist — update scripts/check_boundaries.sh" >&2
-    exit 2
-  fi
-done
-for pkg in "${DASHBOARD_PKGS[@]}"; do
-  if [ ! -d "internal/${pkg}" ]; then
-    echo "SETUP ERROR: policed DASHBOARD package 'internal/${pkg}' does not exist — update scripts/check_boundaries.sh" >&2
     exit 2
   fi
 done
@@ -140,8 +125,8 @@ for path in "${HOST_PKGS[@]}"; do
   fi
 done
 
-# Rule 3b: no duplicate classifications across internal/ layer arrays.
-ALL_INTERNAL_CLASSIFIED=("${CORE_PKGS[@]}" "${DASHBOARD_PKGS[@]}" "${HOST_INTERNAL_PKGS[@]}" "${SHARED_PKGS[@]}")
+# Rule 2b: no duplicate classifications across internal/ layer arrays.
+ALL_INTERNAL_CLASSIFIED=("${CORE_PKGS[@]}" "${HOST_INTERNAL_PKGS[@]}" "${SHARED_PKGS[@]}")
 DUPES="$(printf '%s\n' "${ALL_INTERNAL_CLASSIFIED[@]}" | sort | uniq -d)"
 if [ -n "$DUPES" ]; then
   echo "SETUP ERROR: internal/ package(s) classified in multiple layer arrays:" >&2
@@ -149,7 +134,7 @@ if [ -n "$DUPES" ]; then
   exit 2
 fi
 
-# Rule 3c: every non-third_party directory in internal/ must be classified.
+# Rule 2c: every non-third_party directory in internal/ must be classified.
 UNCLASSIFIED_INTERNAL=""
 for entry in internal/*; do
   [ -d "$entry" ] || continue
@@ -165,7 +150,7 @@ if [ -n "$UNCLASSIFIED_INTERNAL" ]; then
   exit 2
 fi
 
-# Rule 3d: every top-level directory containing .go files must be classified as HOST, PUBLIC, INTERNAL, or TOOLING.
+# Rule 2d: every top-level directory containing .go files must be classified as HOST, PUBLIC, INTERNAL, or TOOLING.
 ALLOWED_TOP_DIRS=("internal" "${HOST_TOP_DIRS[@]}" "${PUBLIC_TOP_DIRS[@]}" "${TOOLING_TOP_DIRS[@]}")
 UNCLASSIFIED_TOP=""
 for top in $(find . -mindepth 2 -name '*.go' \
@@ -210,26 +195,16 @@ report_rule() {
   fi
 }
 
-echo "Checking architecture boundaries (CORE / DASHBOARD / BRIDGE / HOST + census)..."
+echo "Checking architecture boundaries (CORE / BRIDGE / HOST + census)..."
 
-# Rule 1: CORE must not import DASHBOARD or HOST (internal or top-level).
-denied_internal_alt="$(join_alt "${DASHBOARD_PKGS[@]}" "${HOST_INTERNAL_PKGS[@]}")"
+# Rule 1: CORE must not import HOST (internal or top-level) or ops packages.
+denied_internal_alt="$(join_alt "ops" "${HOST_INTERNAL_PKGS[@]}")"
 denied_top_alt="$(join_alt "${HOST_TOP_DIRS[@]}")"
 rule1_pattern="\"${MODULE}/(internal/(${denied_internal_alt})|(${denied_top_alt}))(/[^\"]*)?\""
 for pkg in "${CORE_PKGS[@]}"; do
   dir="internal/${pkg}"
   out="$(search_imports_regex "$dir" "$rule1_pattern")"
-  report_rule "core package '${dir}' imports a dashboard or host package (core must never depend on apps/hosts)" "$out"
-done
-
-# Rule 2: DASHBOARD must not import the compiler surface directly (go via internal/embed).
-# HOST (cmd, internal/apiserver, serveapi) is intentionally exempt per #584 ruling.
-surface_alt="$(join_alt "${CORE_SURFACE_PKGS[@]}")"
-rule2_pattern="\"${MODULE}/internal/(${surface_alt})(/[^\"]*)?\""
-for pkg in "${DASHBOARD_PKGS[@]}"; do
-  dir="internal/${pkg}"
-  out="$(search_imports_regex "$dir" "$rule2_pattern")"
-  report_rule "dashboard package '${dir}' imports the compiler directly (must go through internal/embed)" "$out"
+  report_rule "core package '${dir}' imports a host or ops package (core must never depend on hosts/ops)" "$out"
 done
 
 echo ""
