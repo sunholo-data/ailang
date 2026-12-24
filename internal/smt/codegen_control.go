@@ -2,7 +2,6 @@ package smt
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/core"
@@ -10,7 +9,11 @@ import (
 
 // encodeLet encodes a let binding as SMT-LIB let expression.
 func encodeLet(let *core.Let) (string, error) {
-	value, err := encodeLetValue(let)
+	return encodeLetWithHint(let, "")
+}
+
+func encodeLetWithHint(let *core.Let, expectedSort string) (string, error) {
+	value, valSort, err := encodeLetValueWithHint(let, expectedSort)
 	if err != nil {
 		return "", fmt.Errorf("let value: %w", err)
 	}
@@ -18,7 +21,7 @@ func encodeLet(let *core.Let) (string, error) {
 	// declared function (`let applicable = …`) otherwise shadows that symbol
 	// and Z3 rejects the reference as ambiguous (#215).
 	symbol := letSymbol(let.Name)
-	body, err := encodeLetRenamed(let.Body, let.Name, symbol)
+	body, err := encodeLetRenamedWithHint(let.Body, let.Name, symbol, valSort, expectedSort)
 	if err != nil {
 		return "", fmt.Errorf("let body: %w", err)
 	}
@@ -34,6 +37,17 @@ func encodeLet(let *core.Let) (string, error) {
 // through encodeMatchAsIte instead; emitting either into an SMT match is a Z3
 // error for literals and silently drops the guard otherwise (unsound).
 func encodeMatch(m *core.Match) (string, error) {
+	return encodeMatchWithHint(m, "")
+}
+
+func encodeMatchWithHint(m *core.Match, expectedSort string) (string, error) {
+	if expectedSort == "" {
+		expectedSort = checkedHintSort(m)
+	}
+	return encodeMatchWithSorts(m, matchScrutineeSort(m.Scrutinee), expectedSort)
+}
+
+func encodeMatchWithSorts(m *core.Match, scrutSort, expectedSort string) (string, error) {
 	scrutinee, err := EncodeExpr(m.Scrutinee)
 	if err != nil {
 		return "", fmt.Errorf("match scrutinee: %w", err)
@@ -41,24 +55,24 @@ func encodeMatch(m *core.Match) (string, error) {
 	// A tuple pattern is the constructor pattern of its tuple datatype
 	// (tuple_sorts.go); the nested encoder tests and binds it by accessor.
 	if tm := matchWithoutTuplePatterns(m); tm != m {
-		return encodeNestedMatch(tm, scrutinee)
+		return encodeNestedMatchWithHint(tm, scrutinee, scrutSort, expectedSort)
 	}
 	for _, arm := range m.Arms {
 		if needsNestedMatch(arm.Pattern) {
-			return encodeNestedMatch(m, scrutinee)
+			return encodeNestedMatchWithHint(m, scrutinee, scrutSort, expectedSort)
 		}
 	}
 	if needsIteMatch(m) {
-		return encodeMatchAsIte(scrutinee, m.Arms)
+		return encodeMatchAsIteWithHint(scrutinee, m.Arms, scrutSort, expectedSort)
 	}
 
 	var arms []string
 	for _, arm := range m.Arms {
-		pattern, err := encodePattern(arm.Pattern)
+		pattern, err := encodePatternWithSort(arm.Pattern, scrutSort)
 		if err != nil {
 			return "", fmt.Errorf("match pattern: %w", err)
 		}
-		body, err := encodePatternScoped(arm.Body, arm.Pattern)
+		body, err := encodePatternScopedWithHint(arm.Body, arm.Pattern, scrutSort, expectedSort)
 		if err != nil {
 			return "", fmt.Errorf("match body: %w", err)
 		}
@@ -91,6 +105,10 @@ func needsIteMatch(m *core.Match) bool {
 // invented default. (Exhaustiveness is only a warning in the elaborator, so
 // constructor coverage cannot be assumed here.)
 func encodeMatchAsIte(scrutinee string, arms []core.MatchArm) (string, error) {
+	return encodeMatchAsIteWithHint(scrutinee, arms, "", "")
+}
+
+func encodeMatchAsIteWithHint(scrutinee string, arms []core.MatchArm, scrutSort, expectedSort string) (string, error) {
 	type iteArm struct{ test, body string }
 	var chain []iteArm
 	fallback := ""
@@ -98,7 +116,7 @@ func encodeMatchAsIte(scrutinee string, arms []core.MatchArm) (string, error) {
 	for _, arm := range arms {
 		if lp, ok := arm.Pattern.(*core.LitPattern); ok && arm.Guard == nil {
 			if b, isBool := lp.Value.(bool); isBool && seenBool[!b] {
-				body, err := encodePatternScoped(arm.Body, arm.Pattern)
+				body, err := encodePatternScopedWithHint(arm.Body, arm.Pattern, scrutSort, expectedSort)
 				if err != nil {
 					return "", fmt.Errorf("match body: %w", err)
 				}
@@ -112,12 +130,12 @@ func encodeMatchAsIte(scrutinee string, arms []core.MatchArm) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		body, err := encodePatternScoped(arm.Body, arm.Pattern)
+		body, err := encodePatternScopedWithHint(arm.Body, arm.Pattern, scrutSort, expectedSort)
 		if err != nil {
 			return "", fmt.Errorf("match body: %w", err)
 		}
 		if arm.Guard != nil {
-			guard, err := encodePatternScoped(arm.Guard, arm.Pattern)
+			guard, err := encodePatternScopedWithHint(arm.Guard, arm.Pattern, scrutSort, "")
 			if err != nil {
 				return "", fmt.Errorf("match guard: %w", err)
 			}
@@ -191,6 +209,10 @@ func litPatternValue(p *core.LitPattern) (string, error) {
 
 // encodePattern encodes a Core pattern for SMT-LIB match.
 func encodePattern(pat core.CorePattern) (string, error) {
+	return encodePatternWithSort(pat, "")
+}
+
+func encodePatternWithSort(pat core.CorePattern, expectedSort string) (string, error) {
 	if pat == nil {
 		return "", fmt.Errorf("nil pattern")
 	}
@@ -199,9 +221,14 @@ func encodePattern(pat core.CorePattern) (string, error) {
 		if len(p.Args) == 0 {
 			return p.Name, nil
 		}
+		fields, hasFields := constructorFields(expectedSort, p.Name)
 		var argParts []string
-		for _, arg := range p.Args {
-			encoded, err := encodePattern(arg)
+		for i, arg := range p.Args {
+			fieldSort := ""
+			if hasFields && len(fields) == len(p.Args) {
+				fieldSort = fields[i].Sort
+			}
+			encoded, err := encodePatternWithSort(arg, fieldSort)
 			if err != nil {
 				return "", err
 			}
@@ -218,7 +245,7 @@ func encodePattern(pat core.CorePattern) (string, error) {
 		// nested inside a constructor or record pattern has no SMT match form.
 		return "", fmt.Errorf("%w: literal pattern nested inside a constructor or record pattern", ErrUnsupportedConstruct)
 	case *core.RecordPattern:
-		return encodeRecordPattern(p)
+		return encodeRecordPatternWithSort(p, expectedSort)
 	default:
 		// Wrap the sentinel so errors.Is survives the %w wrapping chain up
 		// through the unroller — the verifier classifies this as a SKIP.
@@ -235,23 +262,14 @@ func encodePattern(pat core.CorePattern) (string, error) {
 
 // encodeRecordPattern encodes a record pattern for SMT-LIB match.
 // Record pattern {x, y} with Point type → (mk_Point x y)
-//
-// The encoding:
-//  1. Build a canonical key from the pattern's field names (sorted, comma-joined)
-//  2. Look up the record type info via activeFieldSetToSort
-//  3. Emit (mk_<SortName> field1_pattern field2_pattern ...) in alphabetical field order
-//
-// Nested record patterns are handled recursively via encodePattern.
 func encodeRecordPattern(rp *core.RecordPattern) (string, error) {
-	// Look up the record type by matching field names
-	info := lookupRecordByFields(rp.Fields)
-	if info == nil {
-		names := make([]string, 0, len(rp.Fields))
-		for name := range rp.Fields {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		return "", fmt.Errorf("%w: record pattern: no declared record type has fields %v", ErrUnsupportedConstruct, names)
+	return encodeRecordPatternWithSort(rp, "")
+}
+
+func encodeRecordPatternWithSort(rp *core.RecordPattern, expectedSort string) (string, error) {
+	info, err := recordForPattern(rp, expectedSort)
+	if err != nil {
+		return "", err
 	}
 
 	// Encode each field's sub-pattern in alphabetical (sorted) order
@@ -263,7 +281,7 @@ func encodeRecordPattern(rp *core.RecordPattern) (string, error) {
 			args = append(args, "_")
 			continue
 		}
-		encoded, err := encodePattern(fieldPat)
+		encoded, err := encodePatternWithSort(fieldPat, info.FieldSorts[fieldName])
 		if err != nil {
 			return "", fmt.Errorf("record pattern field %q: %w", fieldName, err)
 		}

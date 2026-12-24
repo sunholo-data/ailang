@@ -75,6 +75,9 @@ func encodeExprWithSortHint(expr core.CoreExpr, expectedSort string) (string, er
 	case *core.List:
 		return encodeListWithSortHint(e, expectedSort)
 
+	case *core.Record:
+		return encodeRecordWithSortHint(e, expectedSort)
+
 	case *core.If:
 		if activeCallFacts != nil {
 			return encodeFactIfHint(e, expectedSort)
@@ -95,41 +98,16 @@ func encodeExprWithSortHint(expr core.CoreExpr, expectedSort string) (string, er
 		return fmt.Sprintf("(ite %s %s %s)", cond, then, els), nil
 
 	case *core.Let:
-		// The let's body is the value, so it inherits the hint: an
-		// `if room <= 0 then [] else take(…)` under a let otherwise typed its
-		// [] as (Seq Int) whatever the declared element sort. Same binding
-		// hygiene and call-facts scoping as encodeLet / encodeFactLet.
-		value, err := encodeLetValue(e)
-		if err != nil {
-			return "", fmt.Errorf("let value: %w", err)
+		if activeCallFacts != nil {
+			return encodeFactLetHint(e, expectedSort)
 		}
-		symbol := letSymbol(e.Name)
-		encodeBody := func() (string, error) {
-			previous := activeParamRenames
-			local := make(map[string]string, len(previous)+1)
-			for k, v := range previous {
-				local[k] = v
-			}
-			local[e.Name] = symbol
-			activeParamRenames = local
-			defer func() { activeParamRenames = previous }()
-			return encodeExprWithSortHint(e.Body, expectedSort)
+		return encodeLetWithHint(e, expectedSort)
+
+	case *core.Match:
+		if activeCallFacts != nil {
+			return encodeFactMatchWithHint(e, expectedSort)
 		}
-		if activeCallFacts == nil {
-			body, err := encodeBody()
-			if err != nil {
-				return "", fmt.Errorf("let body: %w", err)
-			}
-			return fmt.Sprintf("(let ((%s %s)) %s)", symbol, value, body), nil
-		}
-		body, facts, err := captureCallFacts(encodeBody)
-		if err != nil {
-			return "", fmt.Errorf("let body: %w", err)
-		}
-		if facts != "true" {
-			addCallFact(fmt.Sprintf("(let ((%s %s)) %s)", symbol, value, facts))
-		}
-		return fmt.Sprintf("(let ((%s %s)) %s)", symbol, value, body), nil
+		return encodeMatchWithHint(e, expectedSort)
 
 	default:
 		return EncodeExpr(expr)
@@ -203,13 +181,215 @@ func inlineEmptyListBindings(expr core.CoreExpr) core.CoreExpr {
 // (`let $t = [] in … $other == $t …`) its sort is taken from its first binary
 // use whose other operand has a known list type. Otherwise it is encoded as
 // usual.
+// encodeLetValueWithHint encodes a let-bound value and returns its inferred
+// SMT sort (when known) so the let body can track variable sorts for record
+// patterns and nested record literals.
 func encodeLetValue(let *core.Let) (string, error) {
+	val, _, err := encodeLetValueWithHint(let, "")
+	return val, err
+}
+
+func encodeLetValueWithHint(let *core.Let, bodyExpectedSort string) (string, string, error) {
+	valSort := checkedNonAnonSort(let.Value)
+	if valSort == "" {
+		valSort = varExpectedSortInBody(let.Name, let.Body, bodyExpectedSort)
+	}
 	if isEmptyListLiteral(let.Value) {
+		if _, isSeq := seqElemSort(valSort); isSeq {
+			return fmt.Sprintf("(as seq.empty %s)", valSort), valSort, nil
+		}
 		if sort := emptyListSortFromUse(let.Name, let.Body); sort != "" {
-			return fmt.Sprintf("(as seq.empty %s)", sort), nil
+			return fmt.Sprintf("(as seq.empty %s)", sort), sort, nil
 		}
 	}
-	return EncodeExpr(let.Value)
+	valHint := ""
+	if isCompoundOrRecordHintSort(valSort) {
+		valHint = valSort
+	}
+	enc, err := encodeExprWithSortHint(let.Value, valHint)
+	return enc, valSort, err
+}
+
+func isCompoundOrRecordHintSort(sort string) bool {
+	switch sort {
+	case "", "Int", "Bool", "String", "Real", bv64Sort:
+		return false
+	}
+	return true
+}
+
+// varExpectedSortInBody finds an expected SMT sort for Var(name) from tail
+// position (when bodyExpectedSort is set) or from a typed use site in body.
+func varExpectedSortInBody(name string, body core.CoreExpr, tailSort string) string {
+	if name == "" || body == nil {
+		return ""
+	}
+	var tailCheck func(e core.CoreExpr) bool
+	tailCheck = func(e core.CoreExpr) bool {
+		switch x := e.(type) {
+		case *core.Var:
+			return x.Name == name
+		case *core.If:
+			return tailCheck(x.Then) || tailCheck(x.Else)
+		case *core.Let:
+			if x.Name == name {
+				return false
+			}
+			return tailCheck(x.Body)
+		case *core.Match:
+			for _, arm := range x.Arms {
+				shadowed := false
+				for _, b := range patternBinders(arm.Pattern) {
+					if b == name {
+						shadowed = true
+						break
+					}
+				}
+				if !shadowed && tailCheck(arm.Body) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if tailSort != "" && tailCheck(body) {
+		return tailSort
+	}
+
+	found := ""
+	var walk func(e core.CoreExpr)
+	walk = func(expr core.CoreExpr) {
+		if found != "" || expr == nil {
+			return
+		}
+		switch e := expr.(type) {
+		case *core.Var:
+			if e.Name == name {
+				if s := checkedNonAnonSort(e); s != "" {
+					found = s
+					return
+				}
+			}
+		case *core.App:
+			var head string
+			switch f := e.Func.(type) {
+			case *core.Var:
+				head = f.Name
+			case *core.VarGlobal:
+				head = f.Ref.Name
+			}
+			if head != "" {
+				if sorts, ok := activeUserParamSorts[head]; ok && len(sorts) == len(e.Args) {
+					for i, a := range e.Args {
+						if v, ok := a.(*core.Var); ok && v.Name == name && sorts[i] != "" {
+							found = sorts[i]
+							return
+						}
+					}
+				}
+				if fields, ok := constructorFields(checkedSort(e), stripConstructorPrefix(head)); ok && len(fields) == len(e.Args) {
+					for i, a := range e.Args {
+						if v, ok := a.(*core.Var); ok && v.Name == name && fields[i].Sort != "" {
+							found = fields[i].Sort
+							return
+						}
+					}
+				}
+			}
+			if s := getOrElseArgSeqSort(e, name); s != "" {
+				found = s
+				return
+			}
+			walk(e.Func)
+			for _, a := range e.Args {
+				walk(a)
+			}
+		case *core.Tuple:
+			tSort := checkedSort(e)
+			if tSort == "" && tailCheck(body) {
+				tSort = tailSort
+			}
+			if comps := tupleComponentSorts(tSort); len(comps) == len(e.Elements) {
+				for i, el := range e.Elements {
+					if v, ok := el.(*core.Var); ok && v.Name == name && comps[i] != "" {
+						found = comps[i]
+						return
+					}
+				}
+			}
+			for _, el := range e.Elements {
+				walk(el)
+			}
+		case *core.Record:
+			if info, _ := recordForLiteral(e, ""); info != nil {
+				for field, v := range e.Fields {
+					if vv, ok := v.(*core.Var); ok && vv.Name == name && info.FieldSorts[field] != "" {
+						found = info.FieldSorts[field]
+						return
+					}
+				}
+			}
+			for _, v := range e.Fields {
+				walk(v)
+			}
+		case *core.RecordUpdate:
+			if info, err := lookupRecordForUpdate(e); err == nil && info != nil {
+				if v, ok := e.Base.(*core.Var); ok && v.Name == name {
+					found = info.SortName
+					return
+				}
+				for field, v := range e.Updates {
+					if vv, ok := v.(*core.Var); ok && vv.Name == name && info.FieldSorts[field] != "" {
+						found = info.FieldSorts[field]
+						return
+					}
+				}
+			}
+			walk(e.Base)
+			for _, v := range e.Updates {
+				walk(v)
+			}
+		case *core.Let:
+			walk(e.Value)
+			if e.Name != name {
+				walk(e.Body)
+			}
+		case *core.If:
+			walk(e.Cond)
+			walk(e.Then)
+			walk(e.Else)
+		case *core.Match:
+			walk(e.Scrutinee)
+			for _, arm := range e.Arms {
+				shadowed := false
+				for _, b := range patternBinders(arm.Pattern) {
+					if b == name {
+						shadowed = true
+						break
+					}
+				}
+				if !shadowed {
+					walk(arm.Guard)
+					walk(arm.Body)
+				}
+			}
+		case *core.BinOp:
+			walk(e.Left)
+			walk(e.Right)
+		case *core.DictApp:
+			for _, a := range e.Args {
+				walk(a)
+			}
+		case *core.List:
+			for _, a := range e.Elements {
+				walk(a)
+			}
+		case *core.RecordAccess:
+			walk(e.Record)
+		}
+	}
+	walk(body)
+	return found
 }
 
 // emptyListSortFromUse finds, in body, the first two-operand application with
@@ -318,7 +498,7 @@ func emptyListSortFromUse(name string, body core.CoreExpr) string {
 // recordFieldSortOfVar is the declared sort of the field of rec whose value is
 // Var(name), when rec's field set names a declared record ("" otherwise).
 func recordFieldSortOfVar(rec *core.Record, name string) string {
-	info := lookupRecordByFields(rec.Fields)
+	info, _ := recordForLiteral(rec, "")
 	if info == nil {
 		return ""
 	}

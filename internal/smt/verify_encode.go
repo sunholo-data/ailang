@@ -137,21 +137,9 @@ func (e *verifyEnv) encode(funcName string, meta *core.DeclMeta, admitUncontract
 	// references via its params, return type, or body. This prevents cascade failures
 	// where unrelated cross-module types (e.g., Json) poison functions that only use
 	// primitive types (e.g., int → int).
-	extraRoots := make([]core.CoreExpr, 0, len(meta.Contracts))
-	for _, c := range meta.Contracts {
-		if c != nil {
-			extraRoots = append(extraRoots, c.Expr)
-		}
-	}
-	allRoots := append([]core.CoreExpr{innerBody}, extraRoots...)
-	for _, root := range allRoots {
-		for _, callee := range CollectCalleeNames(root, funcName, e.prog, e.imported) {
-			calleeBody, _ := findFuncBodyInAnyProg(callee, e.prog, e.imported)
-			extraRoots = append(extraRoots, calleeBody)
-		}
-	}
+	seedParams, extraRoots := e.demandInputsForFunction(funcName, params, innerBody, meta)
 	vt := e.vt
-	seeds := buildNeededSortSet(params, returnSort, innerBody, vt.adts, vt.aliases, vt.recordDecls, extraRoots...)
+	seeds := buildNeededSortSet(seedParams, returnSort, innerBody, vt.adts, vt.aliases, vt.recordDecls, extraRoots...)
 	var ambiguousName string
 	ambiguousKeys := make([]string, 0, len(vt.ambiguous))
 	for name := range vt.ambiguous {
@@ -173,7 +161,7 @@ func (e *verifyEnv) encode(funcName string, meta *core.DeclMeta, admitUncontract
 		return nil, &r
 	}
 	funcADTTypes, funcAliases, funcExtraDecls :=
-		FilterSMTInputsForFunction(params, returnSort, innerBody, vt.adts, vt.aliases, vt.recordDecls, extraRoots...)
+		FilterSMTInputsForFunction(seedParams, returnSort, innerBody, vt.adts, vt.aliases, vt.recordDecls, extraRoots...)
 	funcEncOpts.RecordTypeAliases = funcAliases
 	funcEncOpts.ExtraDeclarations = funcExtraDecls
 
@@ -219,4 +207,224 @@ func encodeErrorResult(funcName string, err error) *VerifyResult {
 		Reason:     fmt.Sprintf("encoding error: %v", err),
 		ReasonCode: encodingErrorReason(err),
 	}
+}
+
+// demandInputsForFunction augments params (for demand-closure seeding only) and
+// extraRoots with every transitively reachable encodable callee's signature,
+// body, and contracts, plus nominal record alias sorts carried on checked CoreTI
+// nodes in those expressions.
+func (e *verifyEnv) demandInputsForFunction(
+	funcName string,
+	params []FunctionParam,
+	innerBody core.CoreExpr,
+	meta *core.DeclMeta,
+) ([]FunctionParam, []core.CoreExpr) {
+	seedParams := append([]FunctionParam(nil), params...)
+	extraRoots := make([]core.CoreExpr, 0, len(meta.Contracts))
+
+	progTI := make(map[*core.Program]types.CoreTypeInfo, 1+len(e.imported))
+	if e.prog != nil {
+		progTI[e.prog] = e.opts.CoreTI
+	}
+	for path, p := range e.imported {
+		progTI[p] = e.encOpts.ImportedCoreTI[path]
+	}
+
+	checkedAliases := make(map[string]bool)
+	collectCheckedRecordAliases(innerBody, e.opts.CoreTI, e.vt.aliases, checkedAliases)
+	for _, c := range meta.Contracts {
+		if c != nil && c.Expr != nil {
+			extraRoots = append(extraRoots, c.Expr)
+			collectCheckedRecordAliases(c.Expr, e.opts.CoreTI, e.vt.aliases, checkedAliases)
+		}
+	}
+
+	queue := append([]core.CoreExpr{innerBody}, extraRoots...)
+	seenCallee := map[string]bool{funcName: true}
+	for len(queue) > 0 {
+		root := queue[0]
+		queue = queue[1:]
+		callees := CollectCalleeNames(root, funcName, e.prog, e.imported)
+		sort.Strings(callees)
+		for _, callee := range callees {
+			if seenCallee[callee] {
+				continue
+			}
+			seenCallee[callee] = true
+			if e.encOpts.UnencodableSignatures[callee] != "" {
+				continue
+			}
+			seedParams = append(seedParams, e.encOpts.SurfaceParams[callee]...)
+			if rt := e.encOpts.SurfaceReturnTypes[callee]; rt != nil {
+				seedParams = append(seedParams, FunctionParam{Type: rt})
+			} else if rs := e.encOpts.SurfaceReturnSorts[callee]; rs != "" {
+				for _, sym := range sortSymbols(rs) {
+					if !isPrimitiveSMTSort(sym) {
+						seedParams = append(seedParams, FunctionParam{Type: &types.TCon{Name: sym}})
+					}
+				}
+			}
+			calleeBody, calleeProg := findFuncBodyInAnyProg(callee, e.prog, e.imported)
+			ti := progTI[calleeProg]
+			if calleeBody != nil {
+				extraRoots = append(extraRoots, calleeBody)
+				queue = append(queue, calleeBody)
+				collectCheckedRecordAliases(calleeBody, ti, e.vt.aliases, checkedAliases)
+			}
+			if calleeProg != nil {
+				if cMeta := calleeProg.Meta[callee]; cMeta != nil {
+					for _, cc := range cMeta.Contracts {
+						if cc != nil && cc.Expr != nil {
+							extraRoots = append(extraRoots, cc.Expr)
+							queue = append(queue, cc.Expr)
+							collectCheckedRecordAliases(cc.Expr, ti, e.vt.aliases, checkedAliases)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	if len(checkedAliases) > 0 {
+		names := make([]string, 0, len(checkedAliases))
+		for name := range checkedAliases {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			seedParams = append(seedParams, FunctionParam{Type: &types.TCon{Name: name}})
+		}
+	}
+	return seedParams, extraRoots
+}
+
+func collectCheckedRecordAliases(expr core.CoreExpr, ti types.CoreTypeInfo, aliases map[string]*types.TRecord, out map[string]bool) {
+	if expr == nil || ti == nil || len(aliases) == 0 {
+		return
+	}
+	seenTypes := make(map[types.Type]bool)
+	var walkType func(t types.Type)
+	walkType = func(t types.Type) {
+		if t == nil || seenTypes[t] {
+			return
+		}
+		seenTypes[t] = true
+		switch ty := t.(type) {
+		case *types.TRecord:
+			if ty.TypeName != "" {
+				name := resolveASTAliasSortName(ty.TypeName)
+				if _, ok := aliases[name]; ok {
+					out[name] = true
+				}
+			}
+			for _, ft := range ty.Fields {
+				walkType(ft)
+			}
+		case *types.TCon:
+			name := resolveASTAliasSortName(ty.Name)
+			if _, ok := aliases[name]; ok {
+				out[name] = true
+			}
+		case *types.TList:
+			walkType(ty.Element)
+		case *types.TArray:
+			walkType(ty.Element)
+		case *types.TMap:
+			walkType(ty.Key)
+			walkType(ty.Value)
+		case *types.TTuple:
+			for _, el := range ty.Elements {
+				walkType(el)
+			}
+		case *types.TApp:
+			walkType(ty.Constructor)
+			for _, a := range ty.Args {
+				walkType(a)
+			}
+		case *types.TFunc2:
+			for _, p := range ty.Params {
+				walkType(p)
+			}
+			walkType(ty.Return)
+		}
+	}
+
+	var walkExpr func(e core.CoreExpr)
+	walkExpr = func(e core.CoreExpr) {
+		if e == nil {
+			return
+		}
+		if id := e.ID(); id != 0 {
+			if typ, ok := ti.Get(id); ok {
+				walkType(typ)
+			}
+		}
+		switch x := e.(type) {
+		case *core.Let:
+			walkExpr(x.Value)
+			walkExpr(x.Body)
+		case *core.LetRec:
+			for _, b := range x.Bindings {
+				walkExpr(b.Value)
+			}
+			walkExpr(x.Body)
+		case *core.If:
+			walkExpr(x.Cond)
+			walkExpr(x.Then)
+			walkExpr(x.Else)
+		case *core.Match:
+			walkExpr(x.Scrutinee)
+			for _, arm := range x.Arms {
+				walkExpr(arm.Guard)
+				walkExpr(arm.Body)
+			}
+		case *core.App:
+			walkExpr(x.Func)
+			for _, a := range x.Args {
+				walkExpr(a)
+			}
+		case *core.Lambda:
+			walkExpr(x.Body)
+		case *core.BinOp:
+			walkExpr(x.Left)
+			walkExpr(x.Right)
+		case *core.UnOp:
+			walkExpr(x.Operand)
+		case *core.Intrinsic:
+			for _, a := range x.Args {
+				walkExpr(a)
+			}
+		case *core.Record:
+			for _, v := range x.Fields {
+				walkExpr(v)
+			}
+		case *core.RecordAccess:
+			walkExpr(x.Record)
+		case *core.RecordUpdate:
+			walkExpr(x.Base)
+			for _, v := range x.Updates {
+				walkExpr(v)
+			}
+		case *core.List:
+			for _, el := range x.Elements {
+				walkExpr(el)
+			}
+		case *core.Tuple:
+			for _, el := range x.Elements {
+				walkExpr(el)
+			}
+		case *core.DictApp:
+			walkExpr(x.Dict)
+			for _, a := range x.Args {
+				walkExpr(a)
+			}
+		case *core.DictAbs:
+			walkExpr(x.Body)
+		case *core.Forall:
+			walkExpr(x.Lo)
+			walkExpr(x.Hi)
+			walkExpr(x.Body)
+		}
+	}
+	walkExpr(expr)
 }

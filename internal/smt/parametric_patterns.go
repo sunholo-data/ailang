@@ -8,31 +8,21 @@ import (
 )
 
 func hasNestedConstructorPattern(p core.CorePattern) bool {
-	c, ok := p.(*core.ConstructorPattern)
-	if !ok {
-		return false
-	}
-	for _, arg := range c.Args {
-		if _, ok := arg.(*core.ConstructorPattern); ok {
-			return true
-		}
-	}
-	return false
+	return patternDepth(p) > 1
 }
 
 func encodeNestedMatch(m *core.Match, scrutinee string) (string, error) {
+	return encodeNestedMatchWithHint(m, scrutinee, "", "")
+}
+
+func encodeNestedMatchWithHint(m *core.Match, scrutinee, scrutSort, expectedSort string) (string, error) {
 	c := activeADTContext
 	if c == nil {
 		return "", fmt.Errorf("%w: nested constructor match requires checked types", ErrUnresolvableTypes)
 	}
-	sort := ""
-	if typ, ok := c.ti.GetForExpr(m.Scrutinee); ok {
-		sort, _ = MapType(typ)
-	}
+	sort := scrutSort
 	if sort == "" {
-		if v, ok := m.Scrutinee.(*core.Var); ok && v.Name == "result" {
-			sort = c.resultSort
-		}
+		sort = matchScrutineeSort(m.Scrutinee)
 	}
 	if sort == "" {
 		return "", fmt.Errorf("%w: nested match scrutinee lacks a ground type", ErrUnresolvableTypes)
@@ -53,12 +43,12 @@ func encodeNestedMatch(m *core.Match, scrutinee string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		body, err := encodePatternScoped(arm.Body, arm.Pattern)
+		body, err := encodePatternScopedWithHint(arm.Body, arm.Pattern, sort, expectedSort)
 		if err != nil {
 			return "", err
 		}
 		if arm.Guard != nil {
-			guard, err := encodePatternScoped(arm.Guard, arm.Pattern)
+			guard, err := encodePatternScopedWithHint(arm.Guard, arm.Pattern, sort, "")
 			if err != nil {
 				return "", err
 			}
@@ -93,6 +83,31 @@ func nestedPatternTest(p core.CorePattern, value, sort string) (string, []string
 		return "(= " + value + " " + lit + ")", nil, err
 	case *core.ListPattern:
 		return listPatternTest(x, value, sort)
+	case *core.RecordPattern:
+		info, err := recordForPattern(x, sort)
+		if err != nil {
+			return "", nil, err
+		}
+		var tests, bindings []string
+		for _, fieldName := range info.FieldNames {
+			fieldPat, ok := x.Fields[fieldName]
+			if !ok {
+				continue
+			}
+			acc := fmt.Sprintf("(%s %s)", smtRecordAccessor(fieldName), value)
+			test, b, err := nestedPatternTest(fieldPat, acc, info.FieldSorts[fieldName])
+			if err != nil {
+				return "", nil, err
+			}
+			if test != "true" {
+				tests = append(tests, test)
+			}
+			bindings = append(bindings, b...)
+		}
+		if len(tests) == 0 {
+			return "true", bindings, nil
+		}
+		return "(and " + strings.Join(tests, " ") + ")", bindings, nil
 	case *core.ConstructorPattern:
 		fields, ok := constructorFields(sort, x.Name)
 		if !ok || len(fields) != len(x.Args) {
@@ -196,6 +211,36 @@ func patternCoverage(rows [][]core.CorePattern, sorts []string, depth int) bool 
 	}
 	if elem := seqElementSort(sorts[0]); elem != "" {
 		return listCoverage(rows, sorts, elem, depth)
+	}
+	if activeRecordTypes != nil {
+		if info := activeRecordTypes[resolveASTAliasSortName(sorts[0])]; info != nil {
+			nextSorts := make([]string, 0, len(info.FieldNames)+len(sorts)-1)
+			for _, f := range info.FieldNames {
+				nextSorts = append(nextSorts, info.FieldSorts[f])
+			}
+			nextSorts = append(nextSorts, sorts[1:]...)
+			var nextRows [][]core.CorePattern
+			for _, r := range rows {
+				var args []core.CorePattern
+				if irrefutablePattern(r[0]) {
+					for range info.FieldNames {
+						args = append(args, &core.WildcardPattern{})
+					}
+				} else if rp, ok := r[0].(*core.RecordPattern); ok && patternFieldsFitRecord(rp.Fields, info) {
+					for _, f := range info.FieldNames {
+						if sub, ok := rp.Fields[f]; ok {
+							args = append(args, sub)
+						} else {
+							args = append(args, &core.WildcardPattern{})
+						}
+					}
+				} else {
+					continue
+				}
+				nextRows = append(nextRows, append(args, r[1:]...))
+			}
+			return patternCoverage(nextRows, nextSorts, depth+1)
+		}
 	}
 	name := sorts[0]
 	if strings.HasPrefix(name, "(") {
