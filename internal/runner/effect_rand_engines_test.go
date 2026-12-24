@@ -103,25 +103,3 @@ func unsetenv(t *testing.T, name string) {
 		t.Fatal(err)
 	}
 }
-
-const drainProgram = `module drains
-import std/io (println)
-import std/cognition (sendMsg, subscribeMsg, drain)
-
-export func main() -> () ! {IO, Msg, Cog} {
-  subscribeMsg("m", \msg. { let r = sendMsg("log", "saw ${msg.payload}"); () });
-  let r = sendMsg("m", "one");
-  println(show([drain(0), drain(0)]))
-}
-`
-
-// drain calls back into the program. The callback comes from subscribeMsg,
-// which still needs the evaluator, so this runs on the default engine.
-func TestDrainCallsBackOnTheDefaultEngine(t *testing.T) {
-	p := effectProgram{name: "drains"}
-	want := p.runSource(t, Options{Evaluator: true, Entry: "main", Caps: "IO,Msg,Cog"}, drainProgram)
-	got := p.runSource(t, Options{Entry: "main", Caps: "IO,Msg,Cog"}, drainProgram)
-	if got != want || want.out != "[1, 0]\n" {
-		t.Errorf("default engine %+v, evaluator %+v", got, want)
-	}
-}

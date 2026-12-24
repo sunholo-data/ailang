@@ -255,7 +255,7 @@ func ScanXMLElements(input, tagName string, visit func(node eval.Value) (stop bo
 	}
 	decoder := xml.NewDecoder(strings.NewReader(input))
 	if _, err := scanElements(decoder, parseXmlTagQuery(tagName), nil, visit); err != nil {
-		return fmt.Sprintf("fold handler error: %v", err)
+		return "fold handler error: " + eval.ProgramText(err)
 	}
 	return ""
 }

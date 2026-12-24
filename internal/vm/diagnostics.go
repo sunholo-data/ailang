@@ -84,6 +84,10 @@ func textWithoutPlace(err error) string {
 	return strings.Replace(text, e.Error(), msg, 1)
 }
 
+// ProgramText is Error without the place, for a Go built-in that puts the text
+// into a value (eval.ProgramText).
+func (e *VMError) ProgramText() string { return textWithoutPlace(e) }
+
 // Error is the text a user or a model sees. It is the evaluator's text for the
 // same failure (M-VM-DEFAULT), followed by the function and line when the
 // message does not already say where it happened. Detail adds the instruction.

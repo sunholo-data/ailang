@@ -1,7 +1,6 @@
 package vm
 
 import (
-	"errors"
 	"fmt"
 	"math"
 
@@ -199,7 +198,7 @@ func vmXmlScan(name string, caller ClosureCaller, args []bytecode.Value, next fu
 		}
 		v, err := caller.CallClosure(args[3], argv.of2(acc, bc))
 		if err != nil {
-			return false, errors.New(textWithoutPlace(err))
+			return false, err
 		}
 		v, stop, err := next(v)
 		if err != nil {

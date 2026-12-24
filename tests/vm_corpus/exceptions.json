@@ -121,10 +121,5 @@
   },
   "examples/runnable/xml_walk_perf.ail": {
     "skip": "prints its own timings"
-  },
-  "examples/runnable/zip_xml_fold.ail": {
-    "crosses": {
-      "std/zip.scanFold": "compiler: effectful builtin \"__zip_xml_scanFold\" not yet wired (Phase 2E)"
-    }
   }
 }

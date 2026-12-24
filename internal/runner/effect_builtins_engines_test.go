@@ -34,6 +34,7 @@ type effectProgram struct {
 	effects  string // the row without IO; "" when IO is the only effect
 	fails    bool   // the run is meant to end with an error
 	brokenAI bool   // every AI call fails with RateLimit
+	setup    func(*effects.EffContext)
 }
 
 const refs = `[{source: "iVBORw0KGgo=", mime: "image/png"}]`
@@ -277,6 +278,9 @@ func (p effectProgram) runSource(t *testing.T, opts Options, source string) engi
 		}
 		ctx.Msg = effects.NewMsgContext(effects.NewStubMsgHandler("self"), "self")
 		ctx.Cog = effects.NewCogContext()
+		if p.setup != nil {
+			p.setup(ctx)
+		}
 		return nil
 	}
 	r := runWithDefault(t, true, opts)
@@ -295,10 +299,9 @@ func (p effectProgram) runSource(t *testing.T, opts Options, source string) engi
 			return `"` + part[1] + `#":` + ids[part[2]]
 		})
 		s = tempDir.ReplaceAllString(s, "DIR")
-		s = vmErrorPlace.ReplaceAllString(s, "")
 		return uuidPattern.ReplaceAllString(traceNoise.ReplaceAllString(s, ""), "UUID")
 	}
-	r.out, r.errOut = scrub(r.out), scrub(r.errOut)
+	r.out, r.errOut = scrub(r.out), vmErrorPlace.ReplaceAllString(scrub(r.errOut), "")
 	return r
 }
 

@@ -30,7 +30,6 @@ var EffectBuiltinNames = []string{
 	"__fs_readFileResult", "__fs_writeFileResult",
 	"__process_timeout_ns",
 	// std/zip FS-effect builtins: append-only, indices 51..55.
-	// Excludes _zip_xml_scanFold and _zip_xml_scanFoldStep (require FnCallerN).
 	"__zip_listEntries", "__zip_readEntry", "__zip_readEntryBytes",
 	"__zip_createArchive", "__zip_createArchiveWithBytes",
 	// M-VM-DEFAULT: the built-ins that sent most package code to the evaluator.
@@ -52,12 +51,12 @@ var EffectBuiltinNames = []string{
 	"__trace_span_start", "__trace_span_end", "__trace_event",
 	"__trace_emit", "__game_delta_time", "__game_total_time",
 	"__game_frame_count",
-	// std/sharedmem and std/sharedindex. _sharedmem_cas takes an Option and is not here.
+	// std/sharedmem and std/sharedindex.
 	"__sharedmem_get", "__sharedmem_put", "__sharedmem_delete",
 	"__sharedmem_keys", "__sharedindex_upsert", "__sharedindex_upsert_emb",
 	"__sharedindex_delete", "__sharedindex_find_simhash", "__sharedindex_find_by_embedding",
 	"__sharedindex_entry_count", "__sharedindex_namespaces",
-	// std/cognition. _msg_subscribe takes a function and is not here.
+	// std/cognition.
 	"__msg_send", "__msg_send_result", "__msg_recv",
 	"__msg_recv_result", "__cog_drain",
 	// std/ai: the calls whose arguments are strings and plain records.
@@ -69,4 +68,10 @@ var EffectBuiltinNames = []string{
 	// std/embedding.
 	"__ollama_embed", "__ollama_embed_result", "__ollama_embed_media",
 	"__ollama_embed_media_result",
+	// M-VM-FULL-COVERAGE, package F. The two subscribe functions keep their
+	// handler, which only __cog_drain calls.
+	"__dom_apply_patch", "__dom_apply_batch",
+	"__dom_apply_patch_result", "__dom_apply_batch_result",
+	"__dom_subscribe", "__msg_subscribe", "__sharedmem_cas",
+	"__zip_xml_scanFold", "__zip_xml_scanFoldStep",
 }

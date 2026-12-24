@@ -76,7 +76,8 @@ export func main() -> () ! {IO} {
   println(show(parseFoldStep(src, "b", 0, evalStep)));
   println(show(parseFold(src, "b", 1, evalFail)));
   println(show(evalParseFold(src, vmFail)));
-  println(show(parseFold(src, "b", 1, vmFail)))
+  println(show(parseFold(src, "b", 1, vmFail)));
+  println(show(evalParseFold(src, \acc n. _list_head(if acc == 1 then [] else [acc]))))
 }
 `
 
@@ -105,7 +106,9 @@ html/0/head/0/;body/0/p/0/text hi;;;
 Ok(2)
 `
 	const wantErr = `Err("fold handler error: RT001: integer division by zero at crossxml.ail:`
-	if run.code != 0 || !strings.HasPrefix(run.out, want+wantErr) || strings.Count(run.out, wantErr) != 3 {
+	// The place of a fault on the VM, "(in f at file:line)", is not program data.
+	const wantLast = `Err("fold handler error: _list_head: empty list")` + "\n"
+	if run.code != 0 || !strings.HasPrefix(run.out, want+wantErr) || !strings.HasSuffix(run.out, wantLast) || strings.Count(run.out, wantErr) != 3 {
 		t.Errorf("exit %d, output\n%s%s", run.code, run.out, run.errOut)
 	}
 }

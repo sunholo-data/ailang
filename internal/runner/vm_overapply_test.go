@@ -2,6 +2,7 @@ package runner
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -35,5 +36,20 @@ export func main() -> () ! {IO} = {
 				t.Fatalf("stdout = %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+// A fault inside such a call reads as it does on the evaluator.
+func TestCurriedCallFails(t *testing.T) {
+	file := writeProgram(t, "curried_fails.ail", `module curried_fails
+export func inner(n: int) -> int { let f = \a. \b. _list_head(if a == b then [] else [a]); f(n, n) + 1 }
+export func last(n: int) -> int { let f = \a. \b. _list_head(if a == b then [] else [a]); f(n, n) }
+`)
+	for _, entry := range []string{"inner", "last"} {
+		want := runWithDefault(t, true, Options{Filename: file, Entry: entry, Quiet: true, Evaluator: true})
+		got := runWithDefault(t, true, Options{Filename: file, Entry: entry, Quiet: true, BytecodeMode: true, StrictBytecode: true})
+		if text := vmErrorPlace.ReplaceAllString(got.errOut, ""); got.code != 1 || !strings.HasSuffix(want.errOut, text) || !strings.Contains(text, "execution failed: _list_head: empty list") {
+			t.Errorf("%s: VM %+v, evaluator %+v", entry, got, want)
+		}
 	}
 }

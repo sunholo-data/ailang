@@ -417,7 +417,7 @@ loop:
 			if argCount > int(calleeProto.NumParams) {
 				result, err := vm.overApplyCall(callee, frameArgs(frame, inst.A(), argCount))
 				if err != nil {
-					return bytecode.Value{}, vm.errWrap(frame, "CALL: ", err, inst)
+					return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 				}
 				frame.Regs[inst.A()] = result
 				frame.IP++
@@ -484,7 +484,7 @@ loop:
 				// its result from this frame exactly as OpReturn does.
 				result, err := vm.overApplyCall(callee, frameArgs(frame, inst.A(), argCount))
 				if err != nil {
-					return bytecode.Value{}, vm.errWrap(frame, "TAIL_CALL: ", err, inst)
+					return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 				}
 				if frame = vm.returnValue(frame, result); frame == nil {
 					return result, nil

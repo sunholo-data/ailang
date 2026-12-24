@@ -45,6 +45,8 @@ func zeroArg(t *testing.T, typ types.Type) bytecode.Value {
 			return bytecode.NewBytes(&bytecode.BytesObj{})
 		case "()":
 			return bytecode.Unit()
+		case "DOMPatch":
+			return bytecode.NewADT(stdADTType("std/dom", typ.Name), 0, bytecode.NewString(""), bytecode.NewString(""))
 		}
 		for _, adt := range stdADTTypes() {
 			if adt.Name == typ.Name && adt.Handle {
@@ -67,9 +69,13 @@ func zeroArg(t *testing.T, typ types.Type) bytecode.Value {
 		return bytecode.NewRecord(fields)
 	case *types.TList:
 		return bytecode.NewList(nil)
+	case *types.TVar2: // the state of a fold
+		return bytecode.NewInt(0)
 	case *types.TApp:
 		if con, ok := typ.Constructor.(*types.TCon); ok && strings.EqualFold(con.Name, "list") {
 			return bytecode.NewList(nil)
+		} else if ok && con.Name == "Option" {
+			return bytecode.NewADT(bytecode.OptionType, 1) // None
 		}
 	}
 	t.Fatalf("no zero value for %T %s: add one", typ, typ)

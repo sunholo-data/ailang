@@ -25,7 +25,13 @@ import (
 //   - The VM has one stack, so only one goroutine may run it. A host that
 //     holds a VM function may call it from any goroutine, but only while the
 //     VM waits for the host, and one call at a time. Otherwise the call fails
-//     with an error (enter).
+//     with an error (enter), also when the program has ended.
+//
+// A handler that a host keeps for later (_dom_subscribe, _msg_subscribe) needs
+// nothing more: an event only adds the handler and its argument to
+// effects.CogContext's queue, on whatever goroutine it arrives, and _cog_drain
+// empties that queue. The program calls _cog_drain itself, so the VM then waits
+// for the host. Events still in the queue when the program ends are dropped.
 //
 // A tail call to the other engine replaces the caller, as it does within one, so
 // a loop that crosses on every round runs in constant space (pendingCall). But
@@ -48,6 +54,8 @@ type interopState struct {
 	Evaluator *eval.CoreEvaluator
 	// running is false while the VM waits for a host call.
 	running atomic.Bool
+	// ended is true after Run. Only whoever holds running reads or writes it.
+	ended bool
 	// pending is a call an evaluator function ended with, to be made by
 	// whoever called that function (settle, finishTail).
 	pending *pendingCall
@@ -141,6 +149,10 @@ func (vm *VM) enter() (func(), error) {
 	if !vm.running.CompareAndSwap(false, true) {
 		return nil, fmt.Errorf("a function was called while its program was running: " +
 			"a built-in may call it only before the built-in returns, and from one goroutine at a time")
+	}
+	if vm.ended {
+		vm.running.Store(false)
+		return nil, fmt.Errorf("a function was called after its program ended")
 	}
 	base, callbacks := len(vm.Stack), vm.callbacks
 	if vm.Evaluator != nil {

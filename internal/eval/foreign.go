@@ -1,6 +1,10 @@
 package eval
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
 
 // Calls between the evaluator and another engine (the bytecode VM,
 // internal/vm/interop.go). One program may run on both: each hands the other
@@ -81,4 +85,21 @@ func (e *CoreEvaluator) CallAtDepth(fn Value, args []Value, depth int) (Value, *
 		return nil, &tail.call, nil
 	}
 	return v, nil, err
+}
+
+// ProgramText is err's text for a built-in that puts a failed callback's error
+// into a value, such as Err(text). An error from another engine may say in
+// Error where it happened; that is for whoever reads the message, not for the
+// program, whose values must not depend on the engine. Such an error has a
+// method ProgramText.
+func ProgramText(err error) string {
+	text := err.Error()
+	var foreign interface {
+		error
+		ProgramText() string
+	}
+	if errors.As(err, &foreign) {
+		text = strings.Replace(text, foreign.Error(), foreign.ProgramText(), 1)
+	}
+	return text
 }
