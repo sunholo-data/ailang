@@ -1,5 +1,0 @@
-### Changed
-- **M-PLATFORM-SPLIT Phase 3 (Stage 3C-2 — Open-Core Repo Pruning):** Completed extraction of the private cloud/fleet platform into `sunholo-data/ailang-ops` (ADR-003) and pruned `internal/ops/`, `cmd/ailang-ops/`, `docker/`, `deploy/`, `executor_oauth/`, `tools/finetune/`, `tools/{direction-fit,chain-export,eval-elo}/`, and `cloudbuild-*.yaml` from public `sunholo-data/ailang`.
-  - Public `ailang` (`./cmd/ailang`) is now purely the language-only binary (transparently delegating fleet/ops commands to a companion `ailang-ops` binary if installed, exiting 2 with a clear message otherwise).
-  - Public benchmarks and local agent harnesses (`pkg/evalsuite`, `pkg/executor`, `cmd/ailang-eval`) and local Brain indexing (`internal/microrag`, `cmd/ailang-microrag-mcp`) remain 100% public and runnable from `sunholo-data/ailang`.
-  - Removed ops-only Firebase, Pub/Sub, Cloud Run, and Secret Manager dependencies from root `go.mod`, replaced `internal/diag/ops_boundary_test.go` with `TestNoOpsTreesInPublicRepo`, and updated `ARCHITECTURE.md`, `docs/docs/reference/cli.md`, `.surface-golden/{cli,mcp}.json`, and `ADR-003`.
