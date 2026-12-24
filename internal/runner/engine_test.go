@@ -139,7 +139,8 @@ func TestEngineOfProgram(t *testing.T) {
 		{name: "everything compiles", entry: "plain", caps: "IO", engine: "vm", reason: "default"},
 		{name: "one function crosses, quietly", entry: "crosses", caps: "IO", engine: "vm", reason: "default; 1 function(s) on the evaluator"},
 		{name: "--verbose names it", entry: "crosses", caps: "IO", verbose: true, engine: "vm", reason: "default; 1 function(s)", stderr: "takeFlatMap"},
-		{name: "the entry cannot run on the VM", entry: "evalOnlyEntry", caps: "IO", engine: "evaluator", reason: "", stderr: "evalOnlyEntry"},
+		{name: "the entry cannot run on the VM, quietly", entry: "evalOnlyEntry", caps: "IO", engine: "evaluator"},
+		{name: "--verbose names the entry", entry: "evalOnlyEntry", caps: "IO", verbose: true, engine: "evaluator", stderr: "evalOnlyEntry"},
 		{name: "deep trace", entry: "plain", caps: "IO", tier: "deep", engine: "evaluator", reason: "deep trace tier"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

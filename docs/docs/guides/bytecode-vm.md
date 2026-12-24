@@ -49,7 +49,7 @@ checks the VM's output against the evaluator's.
 
 | Command | Engine | When the VM cannot compile a function |
 |---|---|---|
-| `ailang run file.ail` | VM | That function runs on the evaluator through a bridge. `--verbose` names it |
+| `ailang run file.ail` | VM | That function runs on the evaluator through a bridge, without a message. `--verbose` names it |
 | `ailang run --bytecode file.ail` | VM | The same, and a warning names it on stderr |
 | `ailang run --strict-bytecode file.ail` | VM only | The run fails before it starts, with [`BC001`](/docs/reference/errors/bc001) |
 | `ailang run --evaluator file.ail` | Evaluator | Not applicable |

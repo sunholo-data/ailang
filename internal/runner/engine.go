@@ -61,17 +61,13 @@ func SelectEngine(opts Options, preferVM bool) EngineChoice {
 // which only the evaluator records.
 func vmTraceGuard(rt *runtime.ModuleRuntime, params ModuleExecParams) error {
 	if err := vmTraceLabelGuard(rt, params); err != nil {
-		return traceNeedsEvaluator{err}
+		return err
 	}
 	if ctx, ok := rt.GetEvaluator().GetEffContext().(*effects.EffContext); ok && ctx.RecordsFunctionCalls() {
-		return traceNeedsEvaluator{errors.New("the deep trace tier records every function call, and only the evaluator does that")}
+		return errors.New("the deep trace tier records every function call, and only the evaluator does that")
 	}
 	return nil
 }
-
-// traceNeedsEvaluator marks a refusal that follows from the trace flags. With
-// the VM as the default it is not worth a warning: the user asked for the trace.
-type traceNeedsEvaluator struct{ error }
 
 // fallbackWarning is the one line for a whole program that asked for the VM
 // and runs on the evaluator.

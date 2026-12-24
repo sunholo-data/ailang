@@ -1,7 +1,6 @@
 package runner
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -41,6 +40,11 @@ type ModuleExecParams struct {
 	PipelineResult *pipeline.Result
 	bytecodeWarns  *bytecodeWarnDeduper
 }
+
+// quietEngine reports that nobody asked for an engine, or for details. A
+// program that then runs on the evaluator does so without a word; the trace
+// and --verbose still say why.
+func (p ModuleExecParams) quietEngine() bool { return p.EngineAuto && p.Quiet }
 
 type bytecodeWarnDeduper struct {
 	mu   sync.Mutex
@@ -179,12 +183,10 @@ func ExecuteModuleEntrypoint(rt *runtime.ModuleRuntime, params ModuleExecParams)
 		if params.StrictBytecode {
 			return fmt.Errorf("bytecode execution failed: %w", vmErr)
 		}
-		// Not gated on --quiet (run's default): losing the VM for the whole
-		// program is a warning, not a progress line.
+		// Asked for by name, losing the VM is a warning even under --quiet
+		// (run's default). Otherwise only the --verbose line below says so.
 		msg := fallbackWarning(vmErr)
-		var byFlag traceNeedsEvaluator
-		quiet := params.EngineAuto && errors.As(vmErr, &byFlag)
-		if !quiet && params.shouldEmitBytecodeWarn(msg) {
+		if !params.EngineAuto && params.shouldEmitBytecodeWarn(msg) {
 			fmt.Fprint(os.Stderr, msg)
 		}
 		engineReason = vmErr.Error()

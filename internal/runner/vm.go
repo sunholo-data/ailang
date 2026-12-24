@@ -239,8 +239,9 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, inst *runtime.ModuleInstance, p
 	}
 
 	// Asked for by name, the VM says which functions it hands over. As the
-	// default it says so only with --verbose, or when it is the whole program.
-	if !params.StrictBytecode && (!params.EngineAuto || !params.Quiet || proto.EvalOnly) {
+	// default it says so only with --verbose, even when that is the entry function:
+	// the result is the same, and whoever runs the program cannot change it.
+	if !params.StrictBytecode && !params.quietEngine() {
 		var buf bytes.Buffer
 		WarnEvalOnly(&buf, entry, evalOnly)
 		if msg := buf.String(); msg != "" && params.shouldEmitBytecodeWarn(msg) {
