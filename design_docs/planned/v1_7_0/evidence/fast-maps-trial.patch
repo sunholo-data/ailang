@@ -1,5 +1,5 @@
 TRIAL ONLY, NOT FOR MERGING. Evidence for design_docs/planned/v1_7_0/m-vm-fast-maps.md.
-Applies to 443233918 with git apply. AILANG_MAPS_VM=thin,some,fuse turns on the call and Option trials.
+Applies to 443233918 with git apply. The attack benchmark also runs on the code before the trial.
 
 diff --git a/internal/bytecode/trial_map_key.go b/internal/bytecode/trial_map_key.go
 new file mode 100644
@@ -263,31 +263,45 @@ index 000000000..7320342cd
 +}
 diff --git a/internal/bytecode/trial_map_table.go b/internal/bytecode/trial_map_table.go
 new file mode 100644
-index 000000000..1333a78ee
+index 000000000..ca5a3f7a3
 --- /dev/null
 +++ b/internal/bytecode/trial_map_table.go
-@@ -0,0 +1,431 @@
+@@ -0,0 +1,515 @@
 +// TRIAL ONLY, NOT FOR MERGING. See design_docs/planned/v1_7_0/m-vm-fast-maps.md.
 +package bytecode
 +
 +import (
 +	"cmp"
++	"os"
 +	"slices"
++	"sync"
++	"sync/atomic"
 +
 +	"github.com/sunholo-data/ailang/internal/pcoll"
 +)
 +
 +// table is a hash table that a run of map versions shares. Only the newest
-+// version may change it. entries never move and a key keeps its slot, so an
-+// older version is a prefix of entries plus the changes undone since.
++// version may change it, in place. It never grows: when it is full or enough was
++// replaced, the newest version's entries are copied to a new table and this one
++// is closed. A key keeps its slot, so an older version is a prefix of entries
++// plus the changes undone since.
++//
++// Each table is copied, detached from and frozen at most once. That is what
++// bounds the time: see "Why time is bounded" in the design document.
 +type table struct {
-+	entries []slot
-+	index   []uint32 // open addressing, slot+1; nil while there are few entries
-+	head    *MapObj  // the newest version; nil once the table is frozen
-+	undos   uint32   // values replaced so far
-+	weight  int      // bytes of text and arrays among them
-+	order   []ranked // slots [0, len(order)) in key order, made on demand
++	mu       sync.Mutex
++	entries  []slot
++	index    []uint32 // open addressing, slot+1; nil while there are few entries
++	last     *MapObj  // the newest version
++	open     bool     // last may change the table
++	detached bool     // one old version got a tree of its own
++	undos    uint32   // values replaced so far
++	weight   int      // bytes of text and arrays among them
++	order    []ranked // slots [0, len(order)) in key order, made on demand
 +}
++
++// MapWork counts entries copied or converted, for the test of the bound.
++var MapWork atomic.Int64
 +
 +// ranked is a slot with the first bytes of its key's order, so that most
 +// comparisons in a sort touch neither the slot nor the key.
@@ -304,7 +318,7 @@ index 000000000..1333a78ee
 +
 +const (
 +	linearMax  = 8       // up to here a scan beats an index
-+	copyMax    = 32      // up to here a branch copies the entries
++	copyMax    = 8       // up to here a branch copies the entries
 +	walkMax    = 8       // newer changes an old version looks through per read
 +	undoBytes  = 8 << 20 // replaced text and arrays before the table is copied
 +	undoBudget = 32      // values replaced before the table is copied, or the size if larger
@@ -333,15 +347,9 @@ index 000000000..1333a78ee
 +
 +func (t *table) add(k, v *Value, h uint32) {
 +	t.entries = append(t.entries, slot{key: *k, val: *v, hash: h})
-+	n := len(t.entries)
-+	if t.index == nil && n <= linearMax {
-+		return
++	if t.index != nil {
++		t.link(uint32(len(t.entries)), h)
 +	}
-+	if n*3 > len(t.index)*2 {
-+		t.reindex(n * 2)
-+		return
-+	}
-+	t.link(uint32(n), h)
 +}
 +
 +func (t *table) link(i, h uint32) {
@@ -353,26 +361,24 @@ index 000000000..1333a78ee
 +	t.index[p] = i
 +}
 +
-+func (t *table) reindex(want int) {
-+	size := 16
-+	for size*2 < want*3 {
-+		size *= 2
-+	}
-+	t.index = make([]uint32, size)
-+	for i := range t.entries {
-+		t.link(uint32(i+1), t.entries[i].hash)
-+	}
-+}
-+
 +func newTable(n int) *table {
-+	t := &table{}
-+	if n > 0 {
-+		t.entries = make([]slot, 0, n)
-+	}
++	t := &table{entries: make([]slot, 0, n)}
 +	if n > linearMax {
-+		t.reindex(n)
++		size := 16
++		for size*2 < n*3 {
++			size *= 2
++		}
++		t.index = make([]uint32, size)
 +	}
 +	return t
++}
++
++// roomFor is the size of the next table for n entries.
++func roomFor(n int) int {
++	if n < 512 {
++		return max(4, 2*n)
++	}
++	return n + n/2
 +}
 +
 +// put is for a table nobody else has seen: the last value and key win.
@@ -384,89 +390,161 @@ index 000000000..1333a78ee
 +	t.add(k, v, h)
 +}
 +
-+func (t *table) publish(live int) *MapObj {
-+	t.head = &MapObj{t: t, n: int32(live), ents: int32(len(t.entries)), undos: t.undos}
-+	return t.head
++// publish makes the first version of a table whose entries are all live.
++func (t *table) publish() *MapObj {
++	m := &MapObj{n: int32(len(t.entries)), ents: int32(len(t.entries))}
++	m.t.Store(t)
++	t.last, t.open = m, true
++	return m
 +}
 +
-+// distance is how many versions newer than m share its table.
-+func (m *MapObj) distance() int {
-+	if m.t.head == nil {
-+		return 1 << 30
++// hold locks the table of m, or returns nil when m has a tree.
++func (m *MapObj) hold() *table {
++	for {
++		t := m.t.Load()
++		if t == nil {
++			return nil
++		}
++		t.mu.Lock()
++		if m.t.Load() == t {
++			return t
++		}
++		t.mu.Unlock()
 +	}
-+	h := m.t.head
-+	return int(h.ents-m.ents) + int(h.undos-m.undos)
 +}
 +
-+// read finds k in version m, which may not be the newest.
-+func (m *MapObj) read(k *Value, h uint32) *Value {
-+	for m.t != nil {
-+		i := m.t.find(k, h)
-+		if i < 0 || i >= int(m.ents) {
-+			return nil
++// near reports whether m can be answered from the table by looking through at
++// most limit newer versions.
++func (t *table) near(m *MapObj, limit int) bool {
++	if int(t.last.ents-m.ents)+int(t.undos-m.undos) > limit {
++		return false
++	}
++	for c := m; ; c = c.next {
++		if c.t.Load() == nil {
++			return false
 +		}
-+		e := &m.t.entries[i]
-+		if m.t.undos == m.undos {
-+			if e.dead {
-+				return nil
-+			}
-+			return &e.val
++		if c == t.last {
++			return true
 +		}
-+		if m.distance() > walkMax {
-+			m.freeze()
-+			break
-+		}
-+		for c := m; c != m.t.head; c = c.next {
-+			if c.undoSlot == int32(i) {
-+				if c.undoDead {
-+					return nil
-+				}
-+				return &c.undoVal
++	}
++}
++
++// at is the value m has in slot i, or nil when the key is absent. m is near.
++func (t *table) at(m *MapObj, i int32) *Value {
++	if m.undos != t.undos {
++		for c := m; c != t.last; c = c.next {
++			if c.undoSlot == i {
++				return c.undone()
 +			}
 +		}
-+		if e.dead {
-+			return nil
-+		}
++	}
++	if e := &t.entries[i]; !e.dead {
 +		return &e.val
-+	}
-+	key, err := MapKey(*k)
-+	if err != nil {
-+		return nil
-+	}
-+	if e, ok := m.tree.Get(key); ok {
-+		return &e.Value
 +	}
 +	return nil
 +}
 +
-+// freeze gives m, and every version between it and the newest, a tree. Each
-+// version is frozen at most once, and a table at most once.
-+func (m *MapObj) freeze() {
-+	t := m.t
++// undone is the value c had where the next version changed it, nil for absent.
++func (c *MapObj) undone() *Value {
++	if c.undoDead {
++		return nil
++	}
++	return &c.undoVal
++}
++
++// read finds k in any version.
++func (m *MapObj) read(k *Value, h uint32) (Value, bool) {
++	if t := m.hold(); t != nil {
++		i := t.find(k, h)
++		if i < 0 || i >= int(m.ents) {
++			t.mu.Unlock()
++			return Value{}, false
++		}
++		if m.undos == t.undos || t.near(m, walkMax) {
++			v := t.at(m, int32(i))
++			var out Value
++			if v != nil {
++				out = *v
++			}
++			t.mu.Unlock()
++			return out, v != nil
++		}
++		t.settle(m)
++		t.mu.Unlock()
++	}
++	if e, ok := m.tree.Load().Get(mustKey(k)); ok {
++		return e.Value, true
++	}
++	return Value{}, false
++}
++
++// settle gives m a tree. The first time an old version needs one, only that
++// version leaves the table. The next time, so do all versions newer than m.
++func (t *table) settle(m *MapObj) {
 +	var chain []*MapObj
 +	c := m
-+	for c.tree == nil && c != t.head {
++	for c.t.Load() != nil && c != t.last {
 +		chain = append(chain, c)
 +		c = c.next
 +	}
-+	if c.tree == nil {
-+		tree := c.toTree()
-+		c.tree, c.t = &tree, nil
-+		t.head = nil
++	if c.t.Load() != nil {
++		if len(chain) > 0 && !t.detached {
++			t.detached = true
++			m.leave(t.treeOf(m, chain))
++			return
++		}
++		c.leave(t.treeOf(c, nil))
 +	}
-+	tree := *c.tree
++	tree := *c.tree.Load()
++	MapWork.Add(int64(len(chain)))
 +	for i := len(chain) - 1; i >= 0; i-- {
 +		c := chain[i]
 +		if c.undoSlot < 0 {
 +			tree, _ = tree.Delete(mustKey(&t.entries[c.ents].key))
-+		} else if k := t.entries[c.undoSlot].key; c.undoDead {
-+			tree, _ = tree.Delete(mustKey(&k))
++		} else if k, v := &t.entries[c.undoSlot].key, c.undone(); v == nil {
++			tree, _ = tree.Delete(mustKey(k))
 +		} else {
-+			tree = tree.Set(mustKey(&k), &MapEntry{Key: k, Value: c.undoVal})
++			tree = tree.Set(mustKey(k), &MapEntry{*k, *v})
 +		}
-+		own := tree
-+		c.tree, c.t, c.next, c.undoVal = &own, nil, nil, Value{}
++		c.leave(tree)
 +	}
++}
++
++func (m *MapObj) leave(tree pcoll.Map[*MapEntry]) {
++	m.tree.Store(&tree)
++	m.t.Store(nil)
++	m.next, m.undoVal = nil, Value{}
++}
++
++// treeOf builds m's tree from the table and the changes since m, oldest first.
++func (t *table) treeOf(m *MapObj, chain []*MapObj) pcoll.Map[*MapEntry] {
++	MapWork.Add(int64(m.ents) + int64(len(chain)))
++	old := map[int32]*Value{}
++	for i := len(chain) - 1; i >= 0; i-- {
++		if c := chain[i]; c.undoSlot >= 0 && c.undoSlot < m.ents {
++			old[c.undoSlot] = c.undone()
++		}
++	}
++	t.sortTo(int(m.ents))
++	es := make([]pcoll.Entry[*MapEntry], 0, m.n)
++	for _, r := range t.order {
++		i := int32(r.slot)
++		if i >= m.ents {
++			continue
++		}
++		e := &t.entries[i]
++		k, v := &e.key, &e.val
++		if e.dead {
++			v = nil
++		}
++		if was, ok := old[i]; ok {
++			v = was
++		}
++		if v != nil {
++			es = append(es, pcoll.Entry[*MapEntry]{Key: mustKey(k), Val: &MapEntry{*k, *v}})
++		}
++	}
++	return pcoll.FromEntries(es)
 +}
 +
 +func mustKey(k *Value) string {
@@ -477,89 +555,46 @@ index 000000000..1333a78ee
 +	return s
 +}
 +
-+func (m *MapObj) toTree() pcoll.Map[*MapEntry] {
-+	es := make([]pcoll.Entry[*MapEntry], 0, m.n)
-+	m.forEach(func(k, v *Value) bool {
-+		es = append(es, pcoll.Entry[*MapEntry]{Key: mustKey(k), Val: &MapEntry{*k, *v}})
-+		return true
-+	})
-+	return pcoll.FromEntries(es)
-+}
-+
-+// copyTable gives version m, near the newest, a table of its own.
-+func (m *MapObj) copyTable(room int) *table {
-+	t := newTable(int(m.n) + room)
-+	m.each(func(e *slot, v *Value) {
-+		t.add(&e.key, v, e.hash)
-+	})
-+	return t
-+}
-+
-+// each visits the live entries of m in slot order.
-+func (m *MapObj) each(fn func(*slot, *Value)) {
-+	old := m.changes()
-+	for i := range m.t.entries[:m.ents] {
-+		if e, v := m.at(i, old); v != nil {
-+			fn(e, v)
++// copyOf gives version m, near the newest, a table of its own with room for n,
++// and leaves out one slot.
++func (t *table) copyOf(m *MapObj, n int, without int32) *table {
++	MapWork.Add(int64(m.ents))
++	own := newTable(n)
++	for i := int32(0); i < m.ents; i++ {
++		if v := t.at(m, i); v != nil && i != without {
++			own.add(&t.entries[i].key, v, t.entries[i].hash)
 +		}
 +	}
++	return own
 +}
 +
-+// changes lists what newer versions replaced, the oldest replacement last.
-+func (m *MapObj) changes() (old []*MapObj) {
-+	if m.t.undos != m.undos {
-+		for c := m; c != m.t.head; c = c.next {
-+			if c.undoSlot >= 0 {
-+				old = append(old, c)
++// walk visits m in key order. fn runs under the table's lock, so it must not
++// use a map. The order of the slots is kept, so a map that grows by a few keys
++// between two walks sorts only those.
++func (m *MapObj) walk(fn func(k, v *Value)) {
++	if t := m.hold(); t != nil {
++		if m.undos == t.undos || t.near(m, walkMax) {
++			t.sortTo(int(m.ents))
++			for _, r := range t.order {
++				if int32(r.slot) < m.ents {
++					if v := t.at(m, int32(r.slot)); v != nil {
++						fn(&t.entries[r.slot].key, v)
++					}
++				}
 +			}
-+		}
-+		slices.Reverse(old)
-+	}
-+	return old
-+}
-+
-+func (m *MapObj) at(i int, old []*MapObj) (*slot, *Value) {
-+	e := &m.t.entries[i]
-+	for j := len(old) - 1; j >= 0; j-- {
-+		if c := old[j]; c.undoSlot == int32(i) {
-+			if c.undoDead {
-+				return e, nil
-+			}
-+			return e, &c.undoVal
-+		}
-+	}
-+	if e.dead {
-+		return e, nil
-+	}
-+	return e, &e.val
-+}
-+
-+// forEach visits m in key order. The order of the slots is kept, so a map that
-+// grows by a few keys between two walks sorts only those.
-+func (m *MapObj) forEach(fn func(k, v *Value) bool) {
-+	if m.t != nil && m.t.undos != m.undos && m.distance() > walkMax {
-+		m.freeze()
-+	}
-+	if m.t == nil {
-+		m.tree.ForEach(func(_ string, e *MapEntry) bool { return fn(&e.Key, &e.Value) })
-+		return
-+	}
-+	t, old := m.t, m.changes()
-+	if len(t.order) < int(m.ents) {
-+		t.sortTo(int(m.ents))
-+	}
-+	for _, r := range t.order {
-+		i := r.slot
-+		if int32(i) >= m.ents {
-+			continue
-+		}
-+		if e, v := m.at(int(i), old); v != nil && !fn(&e.key, v) {
++			t.mu.Unlock()
 +			return
 +		}
++		t.settle(m)
++		t.mu.Unlock()
 +	}
++	m.tree.Load().ForEach(func(_ string, e *MapEntry) bool { fn(&e.Key, &e.Value); return true })
 +}
 +
 +func (t *table) sortTo(n int) {
++	if n <= len(t.order) {
++		return
++	}
 +	byKey := func(a, b ranked) int {
 +		if a.rank != b.rank {
 +			return cmp.Compare(a.rank, b.rank)
@@ -590,98 +625,147 @@ index 000000000..1333a78ee
 +}
 +
 +func (m *MapObj) write(k, v *Value, h uint32) *MapObj {
-+	if m.t == nil {
-+		tree := m.tree.Set(mustKey(k), &MapEntry{*k, *v})
-+		return m.grown(tree)
-+	}
-+	t := m.t
-+	if t.head != m {
-+		if d := m.distance(); m.n > copyMax || d > copyMax {
-+			m.freeze()
-+			return m.write(k, v, h)
++	if t := m.hold(); t != nil {
++		next := t.write(m, k, v, h)
++		if next == nil {
++			t.settle(m)
 +		}
-+		own := m.copyTable(1)
-+		own.put(k, v, h)
-+		return own.publish(len(own.entries))
++		t.mu.Unlock()
++		if next != nil {
++			return next
++		}
++	}
++	return m.grown(m.tree.Load().Set(mustKey(k), &MapEntry{*k, *v}))
++}
++
++// moved is the version after m in a table of its own, with one key set, or
++// removed when v is nil. If m was the newest, its table is closed: the next
++// change of m finds that and gives m a tree, so a table is copied once.
++func (t *table) moved(m *MapObj, room int, k, v *Value, h uint32) *MapObj {
++	if t.last == m {
++		t.open = false
++	}
++	if v == nil {
++		return t.copyOf(m, room, int32(t.find(k, h))).publish()
++	}
++	own := t.copyOf(m, room, -1)
++	own.put(k, v, h)
++	return own.publish()
++}
++
++// full reports whether so much was replaced that m must leave the table, and
++// whether the updates that did it pay for a copy. If not, m gets a tree.
++func (t *table) full(m *MapObj) (leave, paid bool) {
++	n := len(t.entries)
++	return t.undos >= uint32(max(undoBudget, int(m.n))) || t.weight > max(undoBytes, 72*n), int(t.undos)*4 >= n
++}
++
++// write returns nil when m needs a tree.
++func (t *table) write(m *MapObj, k, v *Value, h uint32) *MapObj {
++	if t.last != m || !t.open {
++		if m.n <= copyMax && t.near(m, copyMax) {
++			return t.moved(m, int(m.n)+4, k, v, h)
++		}
++		return nil
 +	}
 +	i := t.find(k, h)
 +	if i < 0 {
++		if len(t.entries) == cap(t.entries) {
++			return t.moved(m, roomFor(int(m.n)+1), k, v, h)
++		}
 +		t.add(k, v, h)
 +		m.undoSlot = -1
-+		return m.succeed(1)
-+	}
-+	if t.undos >= uint32(max(undoBudget, int(m.n))) || t.weight > max(undoBytes, 72*len(t.entries)) || !sameKey(k, &t.entries[i].key) {
-+		own := m.copyTable(0)
-+		own.put(k, v, h)
-+		return own.publish(len(own.entries))
++		return t.succeed(m, 1)
 +	}
 +	e := &t.entries[i]
-+	m.undoSlot, m.undoVal, m.undoDead = int32(i), e.val, e.dead
++	if !sameKey(k, &e.key) { // 0.0 and -0.0 are one key but print apart
++		return nil
++	}
++	if leave, paid := t.full(m); leave {
++		if !paid {
++			return nil
++		}
++		return t.moved(m, int(m.n)+1, k, v, h)
++	}
 +	d := 0
 +	if e.dead {
 +		d = 1
 +	}
++	m.undoSlot, m.undoVal, m.undoDead = int32(i), e.val, e.dead
 +	t.weight += weigh(&e.val)
 +	e.val, e.dead = *v, false
 +	t.undos++
-+	return m.succeed(d)
++	return t.succeed(m, d)
 +}
 +
-+func (m *MapObj) succeed(d int) *MapObj {
-+	t := m.t
-+	next := &MapObj{t: t, n: m.n + int32(d), ents: int32(len(t.entries)), undos: t.undos}
-+	m.next, t.head = next, next
++func (t *table) succeed(m *MapObj, d int) *MapObj {
++	next := &MapObj{n: m.n + int32(d), ents: int32(len(t.entries)), undos: t.undos}
++	next.t.Store(t)
++	m.next, t.last = next, next
 +	return next
 +}
 +
 +// grown returns the version after m, on a tree. After as many inserts in a row
 +// as it has entries, with no version used twice, it gets a table again.
 +func (m *MapObj) grown(tree pcoll.Map[*MapEntry]) *MapObj {
-+	next := &MapObj{tree: &tree}
-+	if !m.used {
++	next := &MapObj{}
++	next.tree.Store(&tree)
++	if m.used.CompareAndSwap(false, true) {
 +		next.streak = m.streak + 1
 +	}
-+	m.used = true
-+	if int(next.streak) > max(tree.Len(), 64) {
-+		t := newTable(tree.Len())
++	if promote && int(next.streak) > max(tree.Len(), 64) {
++		MapWork.Add(int64(tree.Len()))
++		t := newTable(roomFor(tree.Len()))
 +		tree.ForEach(func(_ string, e *MapEntry) bool {
 +			h, _ := hashKey(&e.Key)
 +			t.add(&e.Key, &e.Value, uint32(h))
 +			return true
 +		})
-+		return t.publish(tree.Len())
++		return t.publish()
 +	}
 +	return next
 +}
 +
++var promote = os.Getenv("AILANG_MAPS_PROMOTE") != "0"
++
 +func (m *MapObj) drop(k *Value, h uint32) *MapObj {
-+	if m.read(k, h) == nil {
++	if _, ok := m.read(k, h); !ok {
 +		return m
 +	}
-+	if m.t == nil {
-+		tree, _ := m.tree.Delete(mustKey(k))
-+		return m.grown(tree)
++	if t := m.hold(); t != nil {
++		next := t.drop(m, k, h)
++		if next == nil {
++			t.settle(m)
++		}
++		t.mu.Unlock()
++		if next != nil {
++			return next
++		}
 +	}
-+	t := m.t
-+	if t.head != m && (m.n > copyMax || m.distance() > copyMax) {
-+		m.freeze()
-+		return m.drop(k, h)
++	tree, _ := m.tree.Load().Delete(mustKey(k))
++	return m.grown(tree)
++}
++
++func (t *table) drop(m *MapObj, k *Value, h uint32) *MapObj {
++	if t.last != m || !t.open {
++		if m.n <= copyMax && t.near(m, copyMax) {
++			return t.moved(m, int(m.n), k, nil, h)
++		}
++		return nil
 +	}
-+	if t.head != m || t.undos >= uint32(max(undoBudget, int(m.n))) {
-+		own := newTable(int(m.n))
-+		m.each(func(e *slot, v *Value) {
-+			if e.hash != h || !eqKey(&e.key, k) {
-+				own.add(&e.key, v, e.hash)
-+			}
-+		})
-+		return own.publish(len(own.entries))
++	if leave, paid := t.full(m); leave {
++		if !paid {
++			return nil
++		}
++		return t.moved(m, int(m.n), k, nil, h)
 +	}
 +	i := t.find(k, h)
 +	e := &t.entries[i]
 +	m.undoSlot, m.undoVal, m.undoDead = int32(i), e.val, false
++	t.weight += weigh(&e.val)
 +	e.val, e.dead = Value{}, true
 +	t.undos++
-+	return m.succeed(-1)
++	return t.succeed(m, -1)
 +}
 +
 +// weigh is the size of a value that no other value shares, as far as one look
@@ -700,10 +784,10 @@ index 000000000..1333a78ee
 +}
 diff --git a/internal/bytecode/trial_map_test.go b/internal/bytecode/trial_map_test.go
 new file mode 100644
-index 000000000..0b7332e24
+index 000000000..6e2b4a3f5
 --- /dev/null
 +++ b/internal/bytecode/trial_map_test.go
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,322 @@
 +// TRIAL ONLY, NOT FOR MERGING. See design_docs/planned/v1_7_0/m-vm-fast-maps.md.
 +package bytecode
 +
@@ -713,10 +797,20 @@ index 000000000..0b7332e24
 +	"math/rand"
 +	"sort"
 +	"strings"
++	"sync"
++	"sync/atomic"
 +	"testing"
 +)
 +
-+type modelMap map[string]int
++// updates counts Insert and Remove calls in the test of the bound.
++var updates atomic.Int64
++
++type modelVal struct {
++	val int
++	key string
++}
++
++type modelMap map[string]modelVal
 +
 +func render(m modelMap) string {
 +	ks := make([]string, 0, len(m))
@@ -726,7 +820,7 @@ index 000000000..0b7332e24
 +	sort.Strings(ks)
 +	var b strings.Builder
 +	for _, k := range ks {
-+		fmt.Fprintf(&b, "%q=%d,", k, m[k])
++		fmt.Fprintf(&b, "%s=%d,", m[k].key, m[k].val)
 +	}
 +	return b.String()
 +}
@@ -734,7 +828,7 @@ index 000000000..0b7332e24
 +func renderMap(m *MapObj) string {
 +	var b strings.Builder
 +	m.ForEachPair(func(k, v *Value) bool {
-+		fmt.Fprintf(&b, "%q=%d,", mustKey(k), v.Int)
++		fmt.Fprintf(&b, "%s=%d,", k.String(), v.Int)
 +		return true
 +	})
 +	return b.String()
@@ -747,8 +841,9 @@ index 000000000..0b7332e24
 +		func(i int) Value { return NewString(strings.Repeat("a", i%4) + fmt.Sprint(i)) },
 +		func(i int) Value { return NewTuple([]Value{NewInt(int64(i % 7)), NewString(fmt.Sprint(i))}) },
 +		func(i int) Value { return NewFloat(float64(i) - 20) },
++		func(i int) Value { return NewFloat(math.Copysign(float64(i/2), float64(i%2)-0.5)) }, // both zeros
 +	}
-+	for seed := int64(0); seed < 1500; seed++ {
++	for seed := int64(0); seed < 2000; seed++ {
 +		r := rand.New(rand.NewSource(seed))
 +		key, span := keys[r.Intn(len(keys))], 1+r.Intn(200)
 +		back := []int{0, 2, 20}[r.Intn(3)] // percent of steps from an old version
@@ -769,7 +864,7 @@ index 000000000..0b7332e24
 +				delete(model, mustKey(&k))
 +			} else {
 +				next, _ = maps[from].Insert(k, NewInt(int64(i)))
-+				model[mustKey(&k)] = i
++				model[mustKey(&k)] = modelVal{i, k.String()}
 +			}
 +			maps, models = append(maps, next.AsMap()), append(models, model)
 +			for j := 0; j < 2; j++ { // read some version, seldom an old one
@@ -780,7 +875,7 @@ index 000000000..0b7332e24
 +				p := key(r.Intn(span))
 +				v, ok, _ := maps[at].Lookup(p)
 +				want, has := models[at][mustKey(&p)]
-+				if ok != has || ok && v.Int != int64(want) || maps[at].Len() != len(models[at]) {
++				if ok != has || ok && v.Int != int64(want.val) || maps[at].Len() != len(models[at]) {
 +					t.Fatalf("seed %d step %d version %d: %v %v, want %v %v", seed, i, at, v, ok, want, has)
 +				}
 +			}
@@ -844,11 +939,190 @@ index 000000000..0b7332e24
 +		}
 +	}
 +}
++
++// No order of use copies or converts more than a constant number of entries
++// for each update. Each case is one attack on that bound.
++func TestTrialWorkIsBounded(t *testing.T) {
++	const n, k = 20_000, 20_000
++	one := NewInt(1)
++	ins := func(m *MapObj, key, v Value) *MapObj {
++		updates.Add(1)
++		x, _ := m.Insert(key, v)
++		return x.AsMap()
++	}
++	del := func(m *MapObj, key Value) *MapObj {
++		updates.Add(1)
++		x, _ := m.Remove(key)
++		return x.AsMap()
++	}
++	built := func(n int) *MapObj {
++		b := NewMapBuilder(n)
++		for i := 0; i < n; i++ {
++			f := NewFloat(float64(i))
++			b.Put(&f, &one)
++		}
++		return b.Done().AsMap()
++	}
++	f := func(i int) Value { return NewFloat(float64(i)) }
++	big := NewString(strings.Repeat("x", 1<<20))
++	zeros := []Value{NewFloat(math.Copysign(0, -1)), f(0)}
++	cases := []struct {
++		name  string
++		small int64
++		run   func(m *MapObj)
++	}{
++		{"signed zeros in turn", 0, func(m *MapObj) {
++			for i := 0; i < k; i++ {
++				m = ins(m, zeros[i%2], one)
++			}
++		}},
++		{"one large string replaced", 0, func(m *MapObj) {
++			for i := 0; i < k; i++ {
++				m = ins(m, f(1), big)
++			}
++		}},
++		{"always from the first version", 0, func(m *MapObj) {
++			for i := 0; i < k; i++ {
++				ins(m, f(i), one)
++			}
++		}},
++		{"from the version where the table is full", 0, func(m *MapObj) {
++			for i := 0; i < k/2; i++ {
++				ins(m, f(-1-i), one)
++			}
++			for i := 0; i < n; i++ {
++				m = ins(m, f(i), one)
++			}
++			for i := 0; i < k/2; i++ {
++				ins(m, f(i), one)
++			}
++		}},
++		{"all versions kept, changed in turn", 0, func(m *MapObj) {
++			kept := []*MapObj{m}
++			for i := 0; i < k; i++ {
++				kept = append(kept, ins(kept[i*7919%len(kept)], f(i%(2*n)), one))
++			}
++		}},
++		{"all versions kept, read in turn", 0, func(m *MapObj) {
++			kept := []*MapObj{m}
++			for i := 0; i < k; i++ {
++				m = ins(m, f(i%(2*n)), one)
++				kept = append(kept, m)
++			}
++			for i := range kept {
++				kept[i*7919%len(kept)].Lookup(f(3))
++			}
++		}},
++		{"a branch every few updates", 0, func(m *MapObj) {
++			for i := 0; i < k; i++ {
++				next := ins(m, f(i%n), one)
++				if i%50 == 0 {
++					next = ins(m, f(i%n), one)
++				}
++				m = next
++			}
++		}},
++		{"a branch as soon as there is a table again", 0, func(m *MapObj) {
++			for i := 0; i < 5*n; i++ {
++				next := ins(m, f(i%n), one)
++				if next.t.Load() != nil {
++					next = ins(m, f(i%n), one)
++				}
++				m = next
++			}
++		}},
++		{"remove and insert new keys", 0, func(m *MapObj) {
++			for i := 0; i < k; i++ {
++				m = ins(del(m, f(i)), f(n+i), one)
++			}
++		}},
++		{"remove all but a few, then branch", 80, func(m *MapObj) {
++			for i := 5; i < n; i++ {
++				m = del(m, f(i))
++			}
++			for i := 0; i < k; i++ {
++				ins(m, f(i), one)
++			}
++		}},
++		{"many tables from one small one", 80, func(m *MapObj) {
++			m = built(8)
++			for i := 0; i < k; i++ {
++				next := ins(m, f(-i), one)
++				for j := 0; j < 5; j++ {
++					next = ins(next, f(-i-j), one)
++				}
++			}
++		}},
++	}
++	for _, c := range cases {
++		m := built(n)
++		MapWork.Store(0)
++		updates.Store(0)
++		c.run(m)
++		moved, ops := MapWork.Load(), updates.Load()
++		t.Logf("%-45s %8d updates %10d entries moved, %6.1f each", c.name, ops, moved, float64(moved)/float64(ops))
++		// 5 is what the longest case needs, 2*(8+32) the most a copy of a small map can take.
++		if moved > c.small*ops+5*(ops+n) {
++			t.Errorf("%s: %d entries moved in %d updates of a map of %d", c.name, moved, ops, n)
++		}
++	}
++}
++
++// Goroutines share versions of one table. Run with -race.
++func TestTrialShared(t *testing.T) {
++	var g sync.WaitGroup
++	m := NewMap(nil).AsMap()
++	kept := []*MapObj{m}
++	for i := 0; i < 300; i++ {
++		x, _ := m.Insert(NewInt(int64(i%200)), NewInt(int64(i)))
++		m = x.AsMap()
++		kept = append(kept, m)
++	}
++	want := make([]string, len(kept))
++	for w := 0; w < 8; w++ {
++		g.Add(1)
++		go func() {
++			defer g.Done()
++			for i := range kept {
++				at := (i*11 + w*31) % len(kept)
++				own := kept[at]
++				for j := 0; j < 20; j++ {
++					x, _ := own.Insert(NewInt(int64(j*w)), NewInt(int64(w)))
++					own = x.AsMap()
++				}
++				kept[at].Lookup(NewInt(5))
++				got := renderMap(kept[at])
++				if w == 0 {
++					want[at] = got
++				}
++			}
++		}()
++	}
++	g.Wait()
++	for at := range kept {
++		model := modelMap{}
++		for i := 0; i < at; i++ {
++			k := NewInt(int64(i % 200))
++			model[mustKey(&k)] = modelVal{i, k.String()}
++		}
++		if want[at] != render(model) {
++			t.Fatalf("version %d changed", at)
++		}
++	}
++}
 diff --git a/internal/bytecode/value_map.go b/internal/bytecode/value_map.go
-index ea2cedbbe..ed08d6828 100644
---- a/internal/bytecode/value_map.go
+index ea2cedbbe..170411152 100644
+--- b/internal/bytecode/value_map.go
 +++ b/internal/bytecode/value_map.go
-@@ -13,18 +13,68 @@ import (
+@@ -3,6 +3,7 @@ package bytecode
+ import (
+ 	"fmt"
+ 	"strings"
++	"sync/atomic"
+ 
+ 	"github.com/sunholo-data/ailang/internal/pcoll"
+ )
+@@ -13,18 +14,76 @@ import (
  // most of that copy (M-VM-MAP-COST).
  type MapEntry struct{ Key, Value Value }
  
@@ -857,9 +1131,9 @@ index ea2cedbbe..ed08d6828 100644
 +// MapObj is one version of a map. TRIAL ONLY, NOT FOR MERGING. It has a table or,
 +// once an old version was changed or read from afar, today's tree.
 +type MapObj struct {
-+	tree *pcoll.Map[*MapEntry]
++	tree atomic.Pointer[pcoll.Map[*MapEntry]]
++	t    atomic.Pointer[table] // cleared last when m gets a tree
 +
-+	t        *table
 +	next     *MapObj // the version made from this one, with what it replaced:
 +	undoVal  Value
 +	undoSlot int32 // -1 when it added a key
@@ -867,8 +1141,8 @@ index ea2cedbbe..ed08d6828 100644
 +	ents     int32 // entries of t that this version can see
 +	undos    uint32
 +	streak   int32
++	used     atomic.Bool
 +	undoDead bool
-+	used     bool
 +}
  
 -// NewMap builds a balanced persistent MapObj from a Go map keyed by canonical keys.
@@ -918,17 +1192,25 @@ index ea2cedbbe..ed08d6828 100644
 +}
 +
 +func (b MapBuilder) Done() Value {
-+	return Value{Tag: TagMap, Obj: b.t.publish(len(b.t.entries))}
++	t := b.t
++	if n := len(t.entries); 4*n < cap(t.entries) { // the list was mostly repeated keys
++		t = newTable(n)
++		for i := range b.t.entries {
++			e := &b.t.entries[i]
++			t.add(&e.key, &e.val, e.hash)
++		}
++	}
++	return Value{Tag: TagMap, Obj: t.publish()}
  }
  
  func (v Value) AsMap() *MapObj {
-@@ -87,69 +137,89 @@ func writeMapKey(w *pcoll.KeyWriter, v Value) {
+@@ -87,69 +146,95 @@ func writeMapKey(w *pcoll.KeyWriter, v Value) {
  
  // Len returns the number of entries in O(1) time.
  func (m *MapObj) Len() int {
 -	return m.tree.Len()
-+	if m.tree != nil {
-+		return m.tree.Len()
++	if tree := m.tree.Load(); tree != nil {
++		return tree.Len()
 +	}
 +	return int(m.n)
  }
@@ -936,9 +1218,18 @@ index ea2cedbbe..ed08d6828 100644
 -// SortedKeys returns all canonical keys in ascending order in O(n) time.
 -func (m *MapObj) SortedKeys() []string {
 -	return m.tree.Keys()
-+// ForEachPair visits every entry in canonical key order.
++// Walk visits every entry in canonical key order. fn must not use a map.
++func (m *MapObj) Walk(fn func(k, v *Value)) { m.walk(fn) }
++
++// ForEachPair is Walk for an fn that may use any map: it visits a copy.
 +func (m *MapObj) ForEachPair(fn func(k, v *Value) bool) {
-+	m.forEach(fn)
++	es := make([]MapEntry, 0, m.Len())
++	m.walk(func(k, v *Value) { es = append(es, MapEntry{*k, *v}) })
++	for i := range es {
++		if !fn(&es[i].Key, &es[i].Value) {
++			return
++		}
++	}
  }
  
 -// ForEach visits every entry in ascending canonical key order.
@@ -946,8 +1237,8 @@ index ea2cedbbe..ed08d6828 100644
 +// ForEach is ForEachPair with the canonical key.
  func (m *MapObj) ForEach(fn func(canonKey string, entry *MapEntry) bool) {
 -	m.tree.ForEach(fn)
-+	if m.tree != nil {
-+		m.tree.ForEach(fn)
++	if tree := m.tree.Load(); tree != nil {
++		tree.ForEach(fn)
 +		return
 +	}
 +	m.ForEachPair(func(k, v *Value) bool { return fn(mustKey(k), &MapEntry{*k, *v}) })
@@ -957,8 +1248,8 @@ index ea2cedbbe..ed08d6828 100644
 +// GetCanonical is only for tests and equality in the trial.
  func (m *MapObj) GetCanonical(canonKey string) (*MapEntry, bool) {
 -	return m.tree.Get(canonKey)
-+	if m.tree != nil {
-+		return m.tree.Get(canonKey)
++	if tree := m.tree.Load(); tree != nil {
++		return tree.Get(canonKey)
 +	}
 +	var out *MapEntry
 +	m.ForEach(func(k string, e *MapEntry) bool {
@@ -975,19 +1266,18 @@ index ea2cedbbe..ed08d6828 100644
  func (m *MapObj) Lookup(key Value) (Value, bool, error) {
 -	k, err := MapKey(key)
 -	if err != nil {
-+	h, ok := hashKey(&key)
-+	if !ok {
-+		_, err := MapKey(key)
- 		return Value{}, false, err
- 	}
+-		return Value{}, false, err
+-	}
 -	entry, ok := m.tree.Get(k)
--	if !ok {
-+	v := m.read(&key, uint32(h))
-+	if v == nil {
- 		return Value{}, false, nil
++	h, ok := hashKey(&key)
+ 	if !ok {
+-		return Value{}, false, nil
++		_, err := MapKey(key)
++		return Value{}, false, err
  	}
 -	return entry.Value, true, nil
-+	return *v, true, nil
++	v, ok := m.read(&key, uint32(h))
++	return v, ok, nil
  }
  
  func (m *MapObj) Insert(key, val Value) (Value, error) {
@@ -1043,25 +1333,9 @@ index ea2cedbbe..ed08d6828 100644
  		return true
  	})
  	return "Map{" + strings.Join(parts, ", ") + "}"
-diff --git a/internal/vm/builtins_map.go b/internal/vm/builtins_map.go
-index 660cd832e..ad54beec3 100644
---- a/internal/vm/builtins_map.go
-+++ b/internal/vm/builtins_map.go
-@@ -42,7 +42,10 @@ func builtinMapLookup(args []bytecode.Value) (bytecode.Value, error) {
- 		return bytecode.Value{}, fmt.Errorf("map_lookup: %w", err)
- 	}
- 	if ok {
--		return bytecode.NewADT(0, "Some", []bytecode.Value{v}), nil
-+		return some(v), nil
-+	}
-+	if trialSome {
-+		return noneValue, nil
- 	}
- 	return bytecode.NewADT(1, "None", nil), nil
- }
 diff --git a/internal/vm/builtins_map_bulk.go b/internal/vm/builtins_map_bulk.go
-index 6477d4111..4c3eb337c 100644
---- a/internal/vm/builtins_map_bulk.go
+index 6477d4111..c599e1e18 100644
+--- b/internal/vm/builtins_map_bulk.go
 +++ b/internal/vm/builtins_map_bulk.go
 @@ -5,7 +5,6 @@ import (
  
@@ -1100,16 +1374,15 @@ index 6477d4111..4c3eb337c 100644
  	if err := arity(name, args, 1); err != nil {
  		return bytecode.Value{}, err
  	}
-@@ -42,21 +39,21 @@ func mapProjection(name string, args []bytecode.Value, project func(*bytecode.Ma
+@@ -42,21 +39,18 @@ func mapProjection(name string, args []bytecode.Value, project func(*bytecode.Ma
  		return bytecode.Value{}, err
  	}
  	values := make([]bytecode.Value, 0, m.Len())
 -	m.ForEach(func(_ string, e *bytecode.MapEntry) bool {
 -		values = append(values, project(e))
-+	m.ForEachPair(func(k, v *bytecode.Value) bool {
-+		values = append(values, project(k, v))
- 		return true
- 	})
+-		return true
+-	})
++	m.Walk(func(k, v *bytecode.Value) { values = append(values, project(k, v)) })
  	return bytecode.NewList(values), nil
  }
  
@@ -1127,110 +1400,248 @@ index 6477d4111..4c3eb337c 100644
  }
  
  // hofBuiltinMapFromListWith implements __map_from_list_with:
-diff --git a/internal/vm/trial_calls.go b/internal/vm/trial_calls.go
+diff --git a/internal/vm/trial_attack_test.go b/internal/vm/trial_attack_test.go
 new file mode 100644
-index 000000000..7309c7f97
+index 000000000..cb674ea7b
 --- /dev/null
-+++ b/internal/vm/trial_calls.go
-@@ -0,0 +1,92 @@
++++ b/internal/vm/trial_attack_test.go
+@@ -0,0 +1,230 @@
 +// TRIAL ONLY, NOT FOR MERGING. See design_docs/planned/v1_7_0/m-vm-fast-maps.md.
 +package vm
 +
 +import (
-+	"os"
++	"fmt"
++	"math"
++	"runtime"
 +	"strings"
++	"testing"
++	"time"
 +
 +	"github.com/sunholo-data/ailang/internal/bytecode"
 +)
 +
-+// AILANG_MAPS_VM lists: thin (call a forwarding std function's builtin without
-+// a frame), some (Some in one allocation, None in none), fuse (no Option at all
-+// when a match follows; unsound here, a compiler must prove the match is its
-+// only reader).
-+var (
-+	trialThin = strings.Contains(os.Getenv("AILANG_MAPS_VM"), "thin")
-+	trialSome = strings.Contains(os.Getenv("AILANG_MAPS_VM"), "some")
-+	trialFuse = strings.Contains(os.Getenv("AILANG_MAPS_VM"), "fuse")
-+
-+	noneValue = bytecode.NewADT(1, "None", nil)
-+	scratch   = &someObj{adt: bytecode.ADTObj{Ctor: "Some"}}
-+)
-+
-+type someObj struct {
-+	adt   bytecode.ADTObj
-+	field [1]bytecode.Value
-+}
-+
-+func some(v bytecode.Value) bytecode.Value {
-+	if !trialSome {
-+		return bytecode.NewADT(0, "Some", []bytecode.Value{v})
++// BenchmarkAttack runs whole workloads built to be bad for a shared table. Run
++// it on this tree and on the one before the trial, and compare the ratios.
++func BenchmarkAttack(b *testing.B) {
++	const n = 20000
++	keys, base := trialMap(n, func(i int) bv { return bytecode.NewInt(int64(i)) })
++	fkeys := make([]bv, n)
++	for i := range fkeys {
++		fkeys[i] = bytecode.NewFloat(float64(i))
 +	}
-+	s := &someObj{adt: bytecode.ADTObj{Ctor: "Some"}}
-+	s.field[0] = v
-+	s.adt.Fields = s.field[:]
-+	return bytecode.Value{Tag: bytecode.TagADT, Obj: &s.adt}
-+}
-+
-+// thinBuiltin returns the builtin proto forwards its parameters to, in order.
-+func (vm *VM) thinBuiltin(proto *bytecode.FuncPrototype) BuiltinFunc {
-+	if vm.thin == nil {
-+		vm.thin = map[*bytecode.FuncPrototype]BuiltinFunc{}
++	one := bytecode.NewInt(1)
++	big := bytecode.NewString(strings.Repeat("x", 1<<20))
++	ins := func(m, k, v bv) bv { return must(m.AsMap().Insert(k, v)) }
++	del := func(m, k bv) bv { return must(m.AsMap().Remove(k)) }
++	fresh := func(ks []bv) bv { _, m := trialMap(len(ks), func(i int) bv { return ks[i] }); return m }
++	_ = base
++	run := func(name string, f func()) {
++		b.Run(name, func(b *testing.B) {
++			for i := 0; i < b.N; i++ {
++				f()
++			}
++		})
 +	}
-+	fn, seen := vm.thin[proto]
-+	if seen {
-+		return fn
-+	}
-+	n := int(proto.NumParams)
-+	if code := proto.Instructions; len(code) == n+2 && code[n].Op() == bytecode.OpBuiltinCall && int(code[n].C()) == n && code[n+1].Op() == bytecode.OpReturn && proto.Frame == nil && !proto.EvalOnly {
-+		fn = BuiltinTable[code[n].B()]
++	run("zeros", func() {
++		m, z := fresh(fkeys), []bv{bytecode.NewFloat(math.Copysign(0, -1)), bytecode.NewFloat(0)}
 +		for i := 0; i < n; i++ {
-+			if code[i].Op() != bytecode.OpMove || int(code[i].B()) != i {
-+				fn = nil
++			m = ins(m, z[i%2], one)
++		}
++	})
++	run("bigstring", func() {
++		m := fresh(keys)
++		for i := 0; i < n; i++ {
++			m = ins(m, keys[1], big)
++		}
++	})
++	run("onebase", func() {
++		m := fresh(keys)
++		for i := 0; i < n; i++ {
++			sink = ins(m, keys[i], one)
++		}
++	})
++	run("atlimit", func() {
++		m := fresh(keys)
++		for i := 0; i < n; i++ {
++			m = ins(m, keys[i], one)
++		}
++		for i := 0; i < n; i++ {
++			sink = ins(m, keys[i], one)
++		}
++	})
++	for _, every := range []int{2, 5, 10, 40, 200} {
++		run(fmt.Sprintf("branch-every-%d", every), func() {
++			m := fresh(keys)
++			for i := 0; i < 3*n; i++ {
++				next := ins(m, keys[i*7919%n], one)
++				if i%every == 0 {
++					next = ins(m, keys[i*7919%n], one)
++				}
++				m = next
++			}
++		})
++	}
++	// One unbranched stretch long enough to get a table, then one branch.
++	run("promote-branch", func() {
++		m := fresh(keys)
++		m2 := ins(m, keys[0], one)
++		m = ins(m, keys[1], one)
++		for i := 0; i < 5*n; i++ {
++			next := ins(m, keys[i*7919%n], one)
++			if i%(n+2) == n+1 {
++				sink = ins(m, keys[5], one)
++				next = ins(m, keys[5], one)
++			}
++			m = next
++		}
++		sink = m2
++	})
++	for _, size := range []int{2, 4, 8, 9, 32} {
++		run(fmt.Sprintf("small-branch-%d", size), func() {
++			m := fresh(keys[:size])
++			for i := 0; i < n; i++ {
++				sink = ins(m, keys[i], one)
++			}
++		})
++	}
++	run("small-far-branch", func() { // the slowest copy: 8 entries, 8 changes behind
++		m := fresh(keys[:8])
++		last := m
++		for i := 0; i < 8; i++ {
++			last = ins(last, keys[i], one)
++		}
++		for i := 0; i < n; i++ {
++			sink = ins(m, keys[40], one)
++		}
++	})
++	run("read-8-behind", func() {
++		m := fresh(keys)
++		last := m
++		for i := 0; i < 8; i++ {
++			last = ins(last, keys[i+10], one)
++		}
++		for i := 0; i < 5*n; i++ {
++			sink, _, _ = m.AsMap().Lookup(keys[i*7919%n])
++		}
++	})
++	run("queue", func() { // new keys in, old keys out
++		m := fresh(keys)
++		for i := 0; i < 2*n; i++ {
++			m = ins(del(m, bytecode.NewInt(int64(i))), bytecode.NewInt(int64(n+i)), one)
++		}
++	})
++	run("shrink-grow", func() {
++		m := fresh(keys)
++		for r := 0; r < 2; r++ {
++			for i := 5; i < n; i++ {
++				m = del(m, keys[i])
++			}
++			for i := 5; i < n; i++ {
++				m = ins(m, keys[i], one)
 +			}
 +		}
-+	}
-+	vm.thin[proto] = fn
-+	return fn
++	})
++	run("insert-then-walk", func() {
++		m := fresh(keys[:2000])
++		for i := 0; i < 500; i++ {
++			m = ins(m, keys[2000+i*7], one)
++			sink = must(builtinMapKeys([]bv{m}))
++		}
++	})
++	run("walk-8-behind", func() {
++		m := fresh(keys[:2000])
++		last := m
++		for i := 0; i < 8; i++ {
++			last = ins(last, keys[i+10], one)
++		}
++		for i := 0; i < 500; i++ {
++			sink = must(builtinMapKeys([]bv{m}))
++		}
++	})
 +}
 +
-+func (vm *VM) callThin(frame *Frame, proto *bytecode.FuncPrototype, inst bytecode.Instruction) (bool, error) {
-+	fn := vm.lastFn
-+	if proto != vm.lastProto {
-+		fn = vm.thinBuiltin(proto)
-+		if fn == nil {
-+			return false, nil
++// TestTrialPauses prints the longest single operation in several uses of a map
++// of 200,000 string keys, and what the collector then finds alive.
++func TestTrialPauses(t *testing.T) {
++	const n = 200000
++	keys, _ := trialMap(2*n, func(i int) bv { return bytecode.NewString(fmt.Sprint(i)) })
++	one := bytecode.NewInt(1)
++	pairs := func() bv { _, m := trialMap(n, func(i int) bv { return keys[i] }); return m }
++	show := func(name string, f func(timed func(func()))) {
++		best := time.Hour
++		var mb float64
++		for r := 0; r < 5; r++ {
++			runtime.GC()
++			var worst time.Duration
++			f(func(op func()) {
++				var a, z runtime.MemStats
++				if name[0] == '1' {
++					runtime.ReadMemStats(&a)
++				}
++				s := time.Now()
++				op()
++				worst = max(worst, time.Since(s))
++				if name[0] == '1' {
++					runtime.ReadMemStats(&z)
++					mb = float64(z.TotalAlloc-a.TotalAlloc) / 1e6
++				}
++			})
++			best = min(best, worst)
 +		}
++		t.Logf("%-50s %8.2f ms %6.0f MB", name[1:], float64(best.Microseconds())/1000, mb)
 +	}
-+	args := frame.Regs[int(inst.A())+1 : int(inst.A())+1+int(inst.B())]
-+	if trialFuse && inst.Op() == bytecode.OpCallDirect && strings.HasSuffix(proto.Name, "map.lookup") && args[0].Tag == bytecode.TagMap {
-+		if next := frame.Proto.Instructions[frame.IP+1]; next.Op() == bytecode.OpGetTag && next.B() == inst.A() {
-+			v, ok, err := args[0].AsMap().Lookup(args[1])
-+			if err != nil {
-+				return true, vm.errWrap(frame, "", err, inst)
-+			}
-+			if !ok {
-+				frame.Regs[inst.A()] = noneValue
-+				return true, nil
-+			}
-+			scratch.field[0] = v
-+			scratch.adt.Fields = scratch.field[:]
-+			frame.Regs[inst.A()] = bytecode.Value{Tag: bytecode.TagADT, Obj: &scratch.adt}
-+			return true, nil
++	ins := func(m, k bv) bv { return must(m.AsMap().Insert(k, one)) }
++	show("1first insert after fromList (table grows)", func(timed func(func())) {
++		m := pairs()
++		timed(func() { sink = ins(m, keys[n]) })
++	})
++	show("0longest of 200,000 replacements", func(timed func(func())) {
++		m := pairs()
++		for i := 0; i < n+10; i++ {
++			timed(func() { m = ins(m, keys[i%n]) })
 +		}
-+	}
-+	result, err := fn(args)
-+	if err != nil {
-+		return true, vm.errWrap(frame, "", err, inst)
-+	}
-+	frame.Regs[inst.A()] = result
-+	return true, nil
++	})
++	show("1first change of an old version", func(timed func(func())) {
++		m := pairs()
++		sink = ins(m, keys[1])
++		timed(func() { sink = ins(m, keys[2]) })
++	})
++	show("1read of a version 190,000 changes old", func(timed func(func())) {
++		m := pairs()
++		last := m
++		for i := 0; i < 190000; i++ {
++			last = ins(last, keys[i])
++		}
++		timed(func() { sink, _, _ = m.AsMap().Lookup(keys[7]) })
++		sink = last
++	})
++	show("1and of a second such version", func(timed func(func())) {
++		m := pairs()
++		last := ins(m, keys[3])
++		m2 := last
++		for i := 0; i < 190000; i++ {
++			last = ins(last, keys[i])
++		}
++		sink, _, _ = m.AsMap().Lookup(keys[7])
++		timed(func() { sink, _, _ = m2.AsMap().Lookup(keys[7]) })
++		sink = last
++	})
++	show("0longest while the tree becomes a table again", func(timed func(func())) {
++		m := pairs()
++		sink = ins(m, keys[1])
++		m = ins(m, keys[2])
++		m = ins(m, keys[2])
++		for i := 0; i < n+100; i++ {
++			timed(func() { m = ins(m, keys[i%n]) })
++		}
++	})
 +}
 diff --git a/internal/vm/trial_map_bench_test.go b/internal/vm/trial_map_bench_test.go
 new file mode 100644
-index 000000000..8e06b1a69
+index 000000000..003b12667
 --- /dev/null
 +++ b/internal/vm/trial_map_bench_test.go
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,139 @@
 +// TRIAL ONLY, NOT FOR MERGING. See design_docs/planned/v1_7_0/m-vm-fast-maps.md.
 +package vm
 +
@@ -1370,63 +1781,3 @@ index 000000000..8e06b1a69
 +		})
 +	}
 +}
-+
-+func BenchmarkTrialSome(b *testing.B) {
-+	for _, one := range []bool{false, true} {
-+		b.Run(fmt.Sprintf("one=%v", one), func(b *testing.B) {
-+			trialSome = one
-+			b.ReportAllocs()
-+			for i := 0; i < b.N; i++ {
-+				sink = some(bytecode.NewInt(int64(i)))
-+			}
-+		})
-+	}
-+}
-diff --git a/internal/vm/vm.go b/internal/vm/vm.go
-index 210809a42..924ba444e 100644
---- a/internal/vm/vm.go
-+++ b/internal/vm/vm.go
-@@ -46,6 +46,10 @@ type VM struct {
- 	// Both are indexed by image prototype: see closure_cache.go.
- 	zeroCapClosures []bytecode.Value
- 	topValues       []topValue
-+
-+	thin      map[*bytecode.FuncPrototype]BuiltinFunc // TRIAL
-+	lastProto *bytecode.FuncPrototype
-+	lastFn    BuiltinFunc
- }
- 
- // NewVM constructs a VM bound to an image. The image is not validated here;
-@@ -514,6 +518,14 @@ loop:
- 			if err != nil {
- 				return bytecode.Value{}, err
- 			}
-+			if trialThin {
-+				if done, err := vm.callThin(frame, calleeProto, inst); err != nil {
-+					return bytecode.Value{}, err
-+				} else if done {
-+					frame.IP++
-+					continue
-+				}
-+			}
- 			if calleeProto.EvalOnly {
- 				result, err := vm.callEvalOnly(frame, calleeProto, inst)
- 				if err != nil {
-@@ -544,6 +556,17 @@ loop:
- 			if err != nil {
- 				return bytecode.Value{}, err
- 			}
-+			if trialThin && frame.modes == nil {
-+				if done, err := vm.callThin(frame, calleeProto, inst); err != nil {
-+					return bytecode.Value{}, err
-+				} else if done {
-+					result := frame.Regs[inst.A()]
-+					if frame = vm.returnValue(frame, result); frame == nil {
-+						return result, nil
-+					}
-+					continue
-+				}
-+			}
- 			if calleeProto.EvalOnly {
- 				result, err := vm.callEvalOnly(frame, calleeProto, inst)
- 				if err != nil {
