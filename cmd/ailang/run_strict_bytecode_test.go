@@ -13,7 +13,8 @@ func TestCLI_RunStrictBytecodeAlone(t *testing.T) {
 		fails              bool
 	}{
 		{"vm_entry", "export func main() -> int = 7", "", false},
-		{"uuid", "import std/rand (uuid4)\nexport func main() -> string ! {Rand} = uuid4()", "Rand", true},
+		{"uuid", "import std/rand (uuid4)\nexport func main() -> string ! {Rand} = uuid4()", "Rand", false},
+		{"evaluator_only", "import std/list (takeFlatMap)\nexport func main() -> [int] = takeFlatMap(1, \\x. [x, x], [1])", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := filepath.Join(t.TempDir(), tc.name+".ail")
@@ -30,7 +31,7 @@ func TestCLI_RunStrictBytecodeAlone(t *testing.T) {
 				if code == 0 || !strings.Contains(stderr, "bytecode execution failed") {
 					t.Fatalf("expected strict failure: exit=%d stderr=%s", code, stderr)
 				}
-			} else if code != 0 || !strings.Contains(stderr, "via bytecode VM") || !strings.Contains(stdout, "7") {
+			} else if code != 0 || !strings.Contains(stderr, "via bytecode VM") || tc.name == "vm_entry" && !strings.Contains(stdout, "7") {
 				t.Fatalf("expected VM result: exit=%d stdout=%s stderr=%s", code, stdout, stderr)
 			}
 		})
