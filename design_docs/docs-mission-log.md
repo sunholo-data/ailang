@@ -2108,3 +2108,17 @@ temporary file creation failed during example checks (39 failed, 9 skipped).
 Long benchmark tests passed 9 checks but two suites could not load
 `@babel/core`. The client build lacked permission to read the host checkout’s
 `docs/package.json`. Restored four generated files. Checkpoint only.
+
+## 40 — 2026-12-24 — docs-16 cloud Pub/Sub examples (World, partial verification)
+
+Matched the Terraform subscription filter to the Python sender's destination
+inbox (`design-doc-creator`). Shared the Python setup and grouped subscription
+names and filters with provisioning. Checked message and event attributes
+against `internal/ops/pubsub/publisher.go` and verified local heading links.
+The guide shrank by nine lines.
+
+Long sync and example runs failed to start. Short sync timed out and temporary
+file creation failed during example checks (39 failed, 9 skipped). Nine benchmark
+tests passed and two suites lacked `@babel/core`. The client build could not
+read the host checkout's `docs/package.json`. Restored four generated files.
+World provides checkpoints only.
