@@ -195,7 +195,9 @@ func (c *AIContext) WithModelResolver(r ModelResolver) *AIContext {
 
 // resolveModel applies the injected ModelResolver to a per-call model string.
 // Empty model or no resolver → passthrough (handler uses its bound default).
+// The bound provider's own "<provider>:" prefix is removed first, as --ai does.
 func (c *AIContext) resolveModel(model string) (string, error) {
+	model = c.withoutPrimaryPrefix(model)
 	if model == "" || c.modelResolver == nil {
 		return model, nil
 	}

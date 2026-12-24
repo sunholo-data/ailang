@@ -107,6 +107,16 @@ func splitExplicitProviderPrefix(model string) (provider, rest string, ok bool) 
 	return "", "", false
 }
 
+// withoutPrimaryPrefix removes "<provider>:" when it names the primary provider.
+// Only the colon form is unambiguous: "openrouter/auto" is a model's real name.
+func (c *AIContext) withoutPrimaryPrefix(model string) string {
+	prefix, rest, ok := strings.Cut(model, ":")
+	if !ok || rest == "" || c.primaryProvider == "" || normalizeRouteProvider(prefix) != c.primaryProvider {
+		return model
+	}
+	return rest
+}
+
 func stripModelForProvider(normProvider, rawModel, rest string) string {
 	// OpenRouter expects vendor/model slugs (strip only the explicit openrouter prefix).
 	// Other providers receive the suffix after <provider>/ or <provider>:.

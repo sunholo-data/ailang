@@ -39,14 +39,11 @@ func init() {
 // resolver, or an unchanged name returns options untouched; a cross-provider
 // name returns the resolver's typed CodeModelNotAllowed error.
 func (c *AIContext) resolveImageOptions(options string) (string, error) {
-	if c.modelResolver == nil {
-		return options, nil
-	}
 	opts := ai.ParseImageOptions(options)
 	if opts == nil || opts.Model == "" {
 		return options, nil
 	}
-	resolved, err := c.modelResolver(opts.Model)
+	resolved, err := c.resolveModel(opts.Model)
 	if err != nil {
 		return "", err
 	}
