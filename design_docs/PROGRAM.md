@@ -95,6 +95,10 @@ crash, never overflow"; everything smart is above it.
   4. **Quadratic VM list build**: building and mapping a 200k-element list with tail-recursive cons
      (100k: 11 s, 200k: 39 s; the evaluator is 2x faster). This is a separate engine bug. We asked the
      reporter (stapledons_godot) for the repro on 2026-12-16. File it as its own issue when it arrives.
+- **Open — Prioritized cross-mission blockers (`ple-harness` / `ohmyailang` January deadline, 2026-12-24):**
+  1. **IFC summary convergence & diagnostics** (`m-ifc-summary-convergence`, triage PR #2976 + `ohmyailang` sibling): `summariseModule` exceeds the 64 KiB `ifcSummaryBytes` cap on ordinary mutual recursion, HOF combinator chains, and function-typed fields in state records; diagnostic omits size and growing component.
+  2. **Pure in-memory `std/zip` readers** (`m-stdlib-zip-memory-read`, triage PR #2975): close the `#644` read/write asymmetry with pure `listEntriesBytes`, `readEntryFrom`, `readEntryBytesFrom`, `scanFoldFrom`, and `scanFoldStepFrom`.
+  3. **Bytecode bridge nominal records & one-line fallback notice** (`m-bytecode-bridge-records-and-warn`, triage PR #2977): inspect `stmt.RecordDecl` fields across modules in `bridge_safety.go` instead of rejecting all nominal records as `field types unknown`, and condense `WarnEvalOnly` so models do not read a benign VM→evaluator bridge notice as a script error.
 
 ## 6. Health metrics (is the flywheel turning?)
 - **Core change-rate** → 0 (commits to `mk-ast/src/core/` excluding the frozen floor).
