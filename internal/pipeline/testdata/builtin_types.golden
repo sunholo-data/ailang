@@ -401,10 +401,15 @@ _zip_buildArchiveWithBytes : list[{data: string, name: string}] -> Result[string
 _zip_createArchive : (string, list[{content: string, name: string}]) -> Result[(), string] ! {FS}
 _zip_createArchiveWithBytes : (string, list[{data: string, name: string}]) -> Result[(), string] ! {FS}
 _zip_listEntries : string -> Result[list[string], string] ! {FS}
+_zip_listEntriesBytes : string -> Result[list[string], string]
 _zip_readEntry : (string, string) -> Result[string, string] ! {FS}
 _zip_readEntryBytes : (string, string) -> Result[string, string] ! {FS}
+_zip_readEntryBytesFrom : (string, string) -> Result[string, string]
+_zip_readEntryFrom : (string, string) -> Result[string, string]
 _zip_xml_scanFold : (string, string, string, a, (a, XmlNode) -> a) -> Result[a, string] ! {FS}
+_zip_xml_scanFoldFrom : (string, string, string, a, (a, XmlNode) -> a) -> Result[a, string]
 _zip_xml_scanFoldStep : (string, string, string, a, (a, XmlNode) -> FoldStep[a]) -> Result[a, string] ! {FS}
+_zip_xml_scanFoldStepFrom : (string, string, string, a, (a, XmlNode) -> FoldStep[a]) -> Result[a, string]
 add_Float : (float, float) -> float
 add_Int : (int, int) -> int
 and_Bool : (bool, bool) -> bool

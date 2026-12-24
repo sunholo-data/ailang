@@ -187,4 +187,6 @@ var HOFBuiltinNames = []string{
 	"__xml_foldChildren",
 	"__xml_foldChildrenStep",
 	"__xml_parseFoldStep",
+	"__zip_xml_scanFoldFrom",
+	"__zip_xml_scanFoldStepFrom",
 }

@@ -104,16 +104,7 @@ func zipListEntriesImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value,
 	}
 	defer closeZip()
 
-	if len(r.File) > zipMaxEntries {
-		return zipMakeErr(fmt.Sprintf("too many entries: %d (max %d)", len(r.File), zipMaxEntries)), nil
-	}
-
-	entries := make([]eval.Value, len(r.File))
-	for i, f := range r.File {
-		entries[i] = &eval.StringValue{Value: f.Name}
-	}
-
-	return zipMakeOk(&eval.ListValue{Elements: entries}), nil
+	return listZipEntries(r), nil
 }
 
 // ============================================================================
@@ -180,17 +171,11 @@ func zipReadEntryImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, e
 	}
 	defer closeZip()
 
-	for _, f := range r.File {
-		if f.Name == entryName {
-			data, err := readZipEntry(f)
-			if err != nil {
-				return zipMakeErr(err.Error()), nil
-			}
-			return zipMakeOk(&eval.StringValue{Value: string(data)}), nil
-		}
+	data, err := readZipEntryByName(r, entryName)
+	if err != nil {
+		return zipMakeErr(err.Error()), nil
 	}
-
-	return zipMakeErr(fmt.Sprintf("entry not found: %s", entryName)), nil
+	return zipMakeOk(&eval.StringValue{Value: string(data)}), nil
 }
 
 // ============================================================================
@@ -257,18 +242,12 @@ func zipReadEntryBytesImpl(ctx *effects.EffContext, args []eval.Value) (eval.Val
 	}
 	defer closeZip()
 
-	for _, f := range r.File {
-		if f.Name == entryName {
-			data, err := readZipEntry(f)
-			if err != nil {
-				return zipMakeErr(err.Error()), nil
-			}
-			encoded := base64.StdEncoding.EncodeToString(data)
-			return zipMakeOk(&eval.StringValue{Value: encoded}), nil
-		}
+	data, err := readZipEntryByName(r, entryName)
+	if err != nil {
+		return zipMakeErr(err.Error()), nil
 	}
-
-	return zipMakeErr(fmt.Sprintf("entry not found: %s", entryName)), nil
+	encoded := base64.StdEncoding.EncodeToString(data)
+	return zipMakeOk(&eval.StringValue{Value: encoded}), nil
 }
 
 // ============================================================================
@@ -580,4 +559,36 @@ func readZipEntry(f *zip.File) ([]byte, error) {
 	}
 
 	return data, nil
+}
+
+// listZipEntries returns Ok([string]) with entry names from r, enforcing
+// zipMaxEntries so both FS and in-memory readers share one guard.
+func listZipEntries(r *zip.Reader) eval.Value {
+	if len(r.File) > zipMaxEntries {
+		return zipMakeErr(fmt.Sprintf("too many entries: %d (max %d)", len(r.File), zipMaxEntries))
+	}
+	entries := make([]eval.Value, len(r.File))
+	for i, f := range r.File {
+		entries[i] = &eval.StringValue{Value: f.Name}
+	}
+	return zipMakeOk(&eval.ListValue{Elements: entries})
+}
+
+// findZipEntry locates entryName inside r or returns an error.
+func findZipEntry(r *zip.Reader, entryName string) (*zip.File, error) {
+	for _, f := range r.File {
+		if f.Name == entryName {
+			return f, nil
+		}
+	}
+	return nil, fmt.Errorf("entry not found: %s", entryName)
+}
+
+// readZipEntryByName locates entryName inside r and reads it with size limits.
+func readZipEntryByName(r *zip.Reader, entryName string) ([]byte, error) {
+	f, err := findZipEntry(r, entryName)
+	if err != nil {
+		return nil, err
+	}
+	return readZipEntry(f)
 }

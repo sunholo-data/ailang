@@ -65,13 +65,15 @@ var HOFBuiltinTable = []HOFBuiltinFunc{
 	hofBuiltinArrayAccumulate,  // __array_accumulate (M-PERSISTENT-COLLECTIONS 1c)
 	hofBuiltinMapFromListWith,  // __map_from_list_with (M-MAP-FROM-LIST-WITH)
 	// M-VM-FULL-COVERAGE C
-	hofBuiltinListTakeMap,         // __list_takeMap
-	hofBuiltinListTakeFlatMap,     // __list_takeFlatMap
-	hofBuiltinXmlFlatMapChildren,  // __xml_flatMapChildren
-	hofBuiltinXmlMapChildren,      // __xml_mapChildren
-	hofBuiltinXmlFoldChildren,     // __xml_foldChildren
-	hofBuiltinXmlFoldChildrenStep, // __xml_foldChildrenStep
-	hofBuiltinXmlParseFoldStep,    // __xml_parseFoldStep
+	hofBuiltinListTakeMap,            // __list_takeMap
+	hofBuiltinListTakeFlatMap,        // __list_takeFlatMap
+	hofBuiltinXmlFlatMapChildren,     // __xml_flatMapChildren
+	hofBuiltinXmlMapChildren,         // __xml_mapChildren
+	hofBuiltinXmlFoldChildren,        // __xml_foldChildren
+	hofBuiltinXmlFoldChildrenStep,    // __xml_foldChildrenStep
+	hofBuiltinXmlParseFoldStep,       // __xml_parseFoldStep
+	hofBuiltinZipXmlScanFoldFrom,     // __zip_xml_scanFoldFrom
+	hofBuiltinZipXmlScanFoldStepFrom, // __zip_xml_scanFoldStepFrom
 }
 
 // BuiltinTable is the VM-side dispatch table for OpBuiltinCall. The order

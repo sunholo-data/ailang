@@ -212,3 +212,50 @@ func vmXmlScan(name string, caller ClosureCaller, args []bytecode.Value, next fu
 	}
 	return vmResultOk(acc), nil
 }
+
+// hofBuiltinZipXmlScanFoldFrom implements __zip_xml_scanFoldFrom:
+// (string, string, string, a, (a, XmlNode) -> a) -> Result[a, string].
+func hofBuiltinZipXmlScanFoldFrom(caller ClosureCaller, args []bytecode.Value) (bytecode.Value, error) {
+	return vmZipXmlScan("_zip_xml_scanFoldFrom", caller, args, func(v bytecode.Value) (bytecode.Value, bool, error) {
+		return v, false, nil
+	})
+}
+
+// hofBuiltinZipXmlScanFoldStepFrom implements __zip_xml_scanFoldStepFrom:
+// (string, string, string, a, (a, XmlNode) -> FoldStep[a]) -> Result[a, string].
+func hofBuiltinZipXmlScanFoldStepFrom(caller ClosureCaller, args []bytecode.Value) (bytecode.Value, error) {
+	return vmZipXmlScan("_zip_xml_scanFoldStepFrom", caller, args, vmFoldStep)
+}
+
+func vmZipXmlScan(name string, caller ClosureCaller, args []bytecode.Value, next func(bytecode.Value) (bytecode.Value, bool, error)) (bytecode.Value, error) {
+	var argv callArgs // one buffer for every callback (#1501)
+	if err := arity(name, args, 5); err != nil {
+		return bytecode.Value{}, err
+	}
+	for i := range 3 {
+		if args[i].Tag != bytecode.TagString {
+			return bytecode.Value{}, fmt.Errorf("%s: arg %d must be string, got %s", name, i, args[i].Tag)
+		}
+	}
+	acc := args[3]
+	errMsg := builtins.ScanZipBytesXMLElements(args[0].AsString(), args[1].AsString(), args[2].AsString(), func(node eval.Value) (bool, error) {
+		bc, err := xmlNodeToBytecode(node)
+		if err != nil {
+			return false, err
+		}
+		v, err := caller.CallClosure(args[4], argv.of2(acc, bc))
+		if err != nil {
+			return false, err
+		}
+		v, stop, err := next(v)
+		if err != nil {
+			return false, err
+		}
+		acc = v
+		return stop, nil
+	})
+	if errMsg != "" {
+		return vmResultErr(errMsg), nil
+	}
+	return vmResultOk(acc), nil
+}

@@ -1,7 +1,7 @@
 {
   "schema": "ailang.stdlib-history/v1",
-  "generated_from": "v1.4.1",
-  "tag_count": 249,
+  "generated_from": "v1.6.1",
+  "tag_count": 251,
   "rows": [
     {
       "module": "std/ai",
@@ -2796,115 +2796,115 @@
       "module": "std/numeric",
       "name": "clampFloat",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "crf",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "dot",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "interp1d",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "irr",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "lerp",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "lookupBin",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "matmul",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "matvec",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "mean",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "median",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "npv",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "quantile",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "sampleVariance",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "solveLinear",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "stdDev",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "transpose",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "trapezoid",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/numeric",
       "name": "variance",
       "kind": "pure",
-      "introduced": "v1.4.1"
+      "introduced": "v1.5.0"
     },
     {
       "module": "std/option",
@@ -4976,6 +4976,12 @@
     },
     {
       "module": "std/zip",
+      "name": "listEntriesBytes",
+      "kind": "pure",
+      "introduced": "v1.6.1"
+    },
+    {
+      "module": "std/zip",
       "name": "readEntry",
       "kind": "func",
       "introduced": "v0.7.3"
@@ -4988,15 +4994,39 @@
     },
     {
       "module": "std/zip",
+      "name": "readEntryBytesFrom",
+      "kind": "pure",
+      "introduced": "v1.6.1"
+    },
+    {
+      "module": "std/zip",
+      "name": "readEntryFrom",
+      "kind": "pure",
+      "introduced": "v1.6.1"
+    },
+    {
+      "module": "std/zip",
       "name": "scanFold",
       "kind": "func",
       "introduced": "v0.10.1"
     },
     {
       "module": "std/zip",
+      "name": "scanFoldFrom",
+      "kind": "pure",
+      "introduced": "v1.6.1"
+    },
+    {
+      "module": "std/zip",
       "name": "scanFoldStep",
       "kind": "func",
       "introduced": "v0.11.4"
+    },
+    {
+      "module": "std/zip",
+      "name": "scanFoldStepFrom",
+      "kind": "pure",
+      "introduced": "v1.6.1"
     }
   ]
 }
