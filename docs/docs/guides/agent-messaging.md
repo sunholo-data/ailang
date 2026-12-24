@@ -9,7 +9,7 @@ reviewBy: 2027-02-26
 
 # Agent Messaging Guide
 
-Unified messaging between interactive sessions, autonomous coordinator agents, GitHub issues, and cloud inboxes (`ailang messages` / `ailang msg`).
+With a language-only build, install `ailang-ops` beside `ailang` or on `PATH`. The CLI delegates `messages` (alias `msg`), `storage` and `coordinator` to that executable. If it’s missing, these commands exit with code 2.
 
 ## Architecture
 

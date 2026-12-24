@@ -10,7 +10,7 @@ Start with one local agent in a Git checkout. Once it handles a test message, yo
 
 ## Configure the agent
 
-Install AILANG, authenticate Claude Code, and check that the target repository contains `.claude/skills/design-doc-creator/SKILL.md`. Substitute your own skill name if needed.
+Install [AILANG with messaging and coordinator support](./agent-messaging.md), authenticate Claude Code, and check that the target repository contains `.claude/skills/design-doc-creator/SKILL.md`. Substitute your own skill name if needed.
 
 Edit `~/.ailang/config.yaml` (or the file selected by `AILANG_CONFIG`). If you already have a `coordinator.agents` list, append the agent to it. Replace the absolute checkout path and set `merge_branch` to an existing branch in that repository.
 
