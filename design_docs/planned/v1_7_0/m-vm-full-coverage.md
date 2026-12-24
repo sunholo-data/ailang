@@ -7,6 +7,13 @@
 **Dependencies**: [M-VM-DEFAULT](../v1_6_0/m-vm-default.md) (the switch, shipped in v1.6.0)
 **Planner-Lane**: opus-required for package B, codex-ok for the others
 
+## Result (2026-12-24)
+
+All six packages are on `dev`: `vm_gaps.txt` is empty. `make vm-parity` runs 375 programs: 357 wholly on
+the VM, 18 with a listed exception, none of them because of a built-in, and 0 failed. ohmyailang's `main.ail`
+passes `check --strict-bytecode`. ple-harness's `main.ail` does not: `decodeConfig` needs more than 256
+registers, which no package here covers. The counts below are from before the work.
+
 ## Problem Statement
 
 The VM is the default engine, but 109 of 449 registered built-ins do not run on it. A function that
