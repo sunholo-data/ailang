@@ -91,14 +91,8 @@ document ID, both stored ID fields and the notification. Store `created_at`
 as a Firestore timestamp.
 
 ```python
-import json
-import os
 import uuid
-
-from google.cloud import firestore, pubsub_v1
-
-project = os.environ["PROJECT_ID"]
-prefix = os.getenv("AILANG_TOPIC_PREFIX") or "ailang"
+from google.cloud import firestore
 inbox = "design-doc-creator"
 sender = "my-client"
 message_id = str(uuid.uuid4())
@@ -212,13 +206,6 @@ The JSON body contains the Firestore document ID. Read `inbox_messages/{message_
 This Python listener logs each delivery. If your application needs to process the message, finish that work before calling `ack()`.
 
 ```python
-import json
-import os
-from google.cloud import pubsub_v1
-
-project = os.environ["PROJECT_ID"]
-prefix = os.getenv("AILANG_TOPIC_PREFIX") or "ailang"
-
 def listen(subscription, callback):
     with pubsub_v1.SubscriberClient() as subscriber:
         path = subscriber.subscription_path(project, subscription)
@@ -477,6 +464,17 @@ For example, `ailang-dev` selects `ailang-dev-messages` and `ailang-dev-events`.
 - Locally, run `gcloud auth application-default login`. If `GOOGLE_APPLICATION_CREDENTIALS` is set, ADC checks that file first.
 - On Cloud Run, attach a service account with the roles below for the operations your client performs.
 
+Start each Python script with this block, then append either the [two sender steps](#step-1-store-in-firestore) or the [pull listener](#option-3-pubsub-pull-subscription-backend-services).
+
+```python
+import json
+import os
+from google.cloud import pubsub_v1
+
+project = os.environ["PROJECT_ID"]
+prefix = os.getenv("AILANG_TOPIC_PREFIX") or "ailang"
+```
+
 ### Required IAM Roles
 
 | Role | When Needed | Purpose |
@@ -491,7 +489,9 @@ REST clients do not need direct access to Firestore or Pub/Sub.
 ## Provisioning Client Subscriptions (Terraform)
 
 Give each independent consumer its own subscription. Workers sharing a subscription split the deliveries.
-The example below uses the Python client's subscription name and selects notifications for the `my-client` inbox.
+The Python sender sets `from_agent` to `my-client` and sends to `design-doc-creator`.
+The filter matches the **destination inbox**. Change it to match the sender's `inbox` variable.
+To check the task outcome, [poll for completion](#polling-for-completion).
 AILANG publishes the inbox as both a message attribute and the ordering key.
 
 ```hcl
@@ -499,16 +499,19 @@ resource "google_pubsub_subscription" "my_client" {
   name  = "ailang-messages-my-client"
   topic = "ailang-messages"
 
-  filter                     = "attributes.inbox = \"my-client\""
+  filter                     = "attributes.inbox = \"design-doc-creator\""
   enable_message_ordering    = true
   ack_deadline_seconds       = 30
   message_retention_duration = "604800s"
 }
 ```
 
-For a custom prefix, replace `ailang` in both `name` and `topic` to match the Python listener. Set `filter` to `null` only if the consumer needs every inbox.
-For progress events, create a separate subscription on `<prefix>-events`. With the default prefix, name it `ailang-events-my-client`.
-The inbox filter above applies to message notifications.
+Replace `ailang` in both names with your deployment's prefix. For existing subscriptions, pass their IDs to `listen`.
+
+| Stream | Topic | Python subscription ID | Filter |
+|---|---|---|---|
+| Inbox notifications | `<prefix>-messages` | `<prefix>-messages-my-client` | Destination inbox |
+| Task progress | `<prefix>-events` | `<prefix>-events-my-client` | Omit the inbox filter. Events carry `task_id`, `event_type` and `workspace`. |
 
 ## Offline Behavior
 
@@ -521,15 +524,3 @@ Check the retention and expiration settings on each subscription before relying 
 - Deduplicate Pub/Sub redeliveries and repeated REST poll results by message ID. The REST listing exposes this ID as `id`.
 - For direct Firestore and Pub/Sub integrations, store the message before publishing its notification.
 - Acknowledge Pub/Sub deliveries after processing. If processing fails before acknowledgment, Pub/Sub can redeliver the notification.
-
-## Quick Reference
-
-- [Send a message](#sending-a-message)
-- [Receive messages](#receiving-results)
-- [Watch build progress](#live-build-progress-via-websocket-dashboard)
-
-### Topic naming (for direct Pub/Sub integration)
-
-Use `<prefix>-messages` for inbox notifications and `<prefix>-events` for task progress.
-The Python examples expect [subscriptions](#provisioning-client-subscriptions-terraform) named after each topic with `-my-client` appended.
-If you use existing subscriptions, pass their actual IDs to `listen`.
