@@ -489,10 +489,26 @@ func isZeroArgUnitInjection(fn *FunctionValue, args []Value) bool {
 type BuiltinFunction struct {
 	Name string
 	Fn   func(args []Value) (Value, error)
+
+	// Foreign is set on a function of the program that runs on another
+	// engine: it is that engine's own value, so that a function which comes
+	// back home is unwrapped. nil for a built-in (foreign.go).
+	Foreign any
 }
 
-func (b *BuiltinFunction) Type() string   { return "builtin" }
-func (b *BuiltinFunction) String() string { return fmt.Sprintf("<builtin: %s>", b.Name) }
+func (b *BuiltinFunction) Type() string {
+	if b.Foreign != nil {
+		return "function"
+	}
+	return "builtin"
+}
+
+func (b *BuiltinFunction) String() string {
+	if b.Foreign != nil {
+		return "<function>"
+	}
+	return fmt.Sprintf("<builtin: %s>", b.Name)
+}
 
 // ErrorValue represents an error value
 type ErrorValue struct {

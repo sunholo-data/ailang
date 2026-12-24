@@ -54,7 +54,7 @@ func TestProcessExecAndExecWithNative(t *testing.T) {
 	if err != nil {
 		t.Fatalf("callEffectBuiltin(__process_exec_with): %v", err)
 	}
-	if res.AsADT().Ctor != "Ok" {
+	if res.AsADT().Ctor() != "Ok" {
 		t.Fatalf("expected Ok, got %v", res)
 	}
 	outRec := res.AsADT().Fields[0].AsRecord()
@@ -74,7 +74,7 @@ func TestProcessExecAndExecWithNative(t *testing.T) {
 	if err != nil {
 		t.Fatalf("confined callEffectBuiltin: %v", err)
 	}
-	if resConfined.AsADT().Ctor != "Err" || resConfined.AsADT().Fields[0].AsADT().Ctor != "NotAllowed" {
+	if resConfined.AsADT().Ctor() != "Err" || resConfined.AsADT().Fields[0].AsADT().Ctor() != "NotAllowed" {
 		t.Fatalf("expected Err(NotAllowed), got %v", resConfined)
 	}
 }

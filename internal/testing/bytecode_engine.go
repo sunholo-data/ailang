@@ -177,7 +177,7 @@ func (e *Executor) runVMEntry(img *bytecode.BytecodeImage, proto *bytecode.FuncP
 		if err != nil {
 			return nil, err
 		}
-		machine.Interop = &harnessBridge{evaluator: ev}
+		machine.Interop, machine.Evaluator = &harnessBridge{evaluator: ev, machine: machine}, ev
 	}
 
 	var args []bytecode.Value
@@ -188,7 +188,7 @@ func (e *Executor) runVMEntry(img *bytecode.BytecodeImage, proto *bytecode.FuncP
 	if err != nil {
 		return nil, err // a *vm.VMError already says "vm: ..."
 	}
-	val, err := vm.BytecodeToEval(out)
+	val, err := machine.ToEval(out)
 	if err != nil {
 		return nil, fmt.Errorf("vm result: %w", err)
 	}
@@ -203,6 +203,7 @@ func (e *Executor) runVMEntry(img *bytecode.BytecodeImage, proto *bytecode.FuncP
 // could shadow (#1461).
 type harnessBridge struct {
 	evaluator *eval.CoreEvaluator
+	machine   *vm.VM
 }
 
 func (b *harnessBridge) CallEvalFunc(name string, args []bytecode.Value) (bytecode.Value, error) {
@@ -210,17 +211,5 @@ func (b *harnessBridge) CallEvalFunc(name string, args []bytecode.Value) (byteco
 	if !ok || fn == nil {
 		return bytecode.Value{}, fmt.Errorf("evaluator-only function %q is not bound in the test harness", name)
 	}
-	evArgs := make([]eval.Value, len(args))
-	for i, a := range args {
-		v, err := vm.BytecodeToEval(a)
-		if err != nil {
-			return bytecode.Value{}, fmt.Errorf("arg %d of %s: %w", i, name, err)
-		}
-		evArgs[i] = v
-	}
-	result, err := b.evaluator.CallValueN(fn, evArgs)
-	if err != nil {
-		return bytecode.Value{}, err
-	}
-	return vm.EvalToBytecode(result)
+	return b.machine.CallEvaluator(fn, args)
 }

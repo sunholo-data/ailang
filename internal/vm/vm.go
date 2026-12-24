@@ -32,12 +32,12 @@ type VM struct {
 	// executing frame is the top; entries below it are paused callers.
 	Stack []*Frame
 
-	// Interop is the optional bridge to the tree-walking evaluator. Set by
-	// the CLI when running a mixed-mode program: when OpCall/OpTailCall hits
-	// a callee whose prototype is marked EvalOnly, the VM hands the call to
-	// Interop instead of pushing a new frame. If Interop is nil, the VM
-	// returns an explicit error instead of silently mis-running the function.
+	// Interop is the optional bridge to the tree-walking evaluator, for calls to
+	// functions marked EvalOnly. Without it such a call is an error.
 	Interop EvalInterop
+
+	// interopState is what calls to and from the evaluator need (interop.go).
+	interopState
 
 	// framePool is the free list of frames popped by RETURN, reused by every
 	// frame push (acquireFrame/releaseFrame in frame.go, #1501).
@@ -405,7 +405,13 @@ loop:
 			closure := callee.AsClosure()
 			calleeProto, ok := closure.Proto.(*bytecode.FuncPrototype)
 			if !ok {
-				return bytecode.Value{}, vm.errAt(frame, "CALL on closure with non-FuncPrototype", inst)
+				result, err := vm.callForeign(frame, closure, inst)
+				if err != nil {
+					return bytecode.Value{}, err
+				}
+				frame.Regs[inst.A()] = result
+				frame.IP++
+				continue
 			}
 			argCount := int(inst.B())
 			if argCount > int(calleeProto.NumParams) {
@@ -425,7 +431,7 @@ loop:
 			// register slot (matching the convention OpReturn uses) and the
 			// caller's IP advances past the CALL.
 			if calleeProto.EvalOnly {
-				result, err := vm.callEvalOnly(frame, calleeProto, inst)
+				result, err := vm.callForeign(frame, closure, inst)
 				if err != nil {
 					return bytecode.Value{}, err
 				}
@@ -463,7 +469,14 @@ loop:
 			closure := callee.AsClosure()
 			calleeProto, ok := closure.Proto.(*bytecode.FuncPrototype)
 			if !ok {
-				return bytecode.Value{}, vm.errAt(frame, "TAIL_CALL on closure with non-FuncPrototype", inst)
+				result, err := vm.callForeign(frame, closure, inst)
+				if err != nil {
+					return bytecode.Value{}, err
+				}
+				if frame, result, err = vm.finishTail(frame, result, inst); frame == nil {
+					return result, err
+				}
+				continue
 			}
 			argCount := int(inst.B())
 			if argCount > int(calleeProto.NumParams) {
@@ -485,12 +498,12 @@ loop:
 			// then return the result through the current frame, just as if
 			// the function had run inline.
 			if calleeProto.EvalOnly {
-				result, err := vm.callEvalOnly(frame, calleeProto, inst)
+				result, err := vm.callForeign(frame, closure, inst)
 				if err != nil {
 					return bytecode.Value{}, err
 				}
-				if frame = vm.returnValue(frame, result); frame == nil {
-					return result, nil
+				if frame, result, err = vm.finishTail(frame, result, inst); frame == nil {
+					return result, err
 				}
 				continue
 			}
@@ -515,7 +528,7 @@ loop:
 				return bytecode.Value{}, err
 			}
 			if calleeProto.EvalOnly {
-				result, err := vm.callEvalOnly(frame, calleeProto, inst)
+				result, err := vm.callForeign(frame, &bytecode.ClosureObj{Proto: calleeProto}, inst)
 				if err != nil {
 					return bytecode.Value{}, err
 				}
@@ -545,12 +558,12 @@ loop:
 				return bytecode.Value{}, err
 			}
 			if calleeProto.EvalOnly {
-				result, err := vm.callEvalOnly(frame, calleeProto, inst)
+				result, err := vm.callForeign(frame, &bytecode.ClosureObj{Proto: calleeProto}, inst)
 				if err != nil {
 					return bytecode.Value{}, err
 				}
-				if frame = vm.returnValue(frame, result); frame == nil {
-					return result, nil
+				if frame, result, err = vm.finishTail(frame, result, inst); frame == nil {
+					return result, err
 				}
 				continue
 			}

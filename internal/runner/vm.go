@@ -215,10 +215,10 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, inst *runtime.ModuleInstance, p
 		return false, StrictEvalOnlyError(entry, evalOnly)
 	}
 
-	// Convert decoded args from eval.Value to bytecode.Value via the bridge.
+	machine := vm.NewVM(img)
 	bcArgs := make([]bytecode.Value, 0, len(args))
 	for i, a := range args {
-		bv, err := vm.EvalToBytecode(a)
+		bv, err := machine.FromEval(a)
 		if err != nil {
 			return false, fmt.Errorf("entry arg %d: %w", i, err)
 		}
@@ -249,7 +249,6 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, inst *runtime.ModuleInstance, p
 		}
 	}
 
-	machine := vm.NewVM(img)
 	effCtx, _ := rt.GetEvaluator().GetEffContext().(*effects.EffContext)
 	if effCtx != nil {
 		machine.Effects = effCtx
@@ -261,7 +260,7 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, inst *runtime.ModuleInstance, p
 	// to the evaluator. In strict mode, leaving Interop nil makes any trap
 	// a loud VM error.
 	if !params.StrictBytecode {
-		machine.Interop = newBytecodeBridge(rt, inst, rt.GetEvaluator())
+		connectEvaluator(machine, rt, inst, rt.GetEvaluator())
 	}
 
 	switch {

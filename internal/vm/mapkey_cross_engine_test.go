@@ -41,7 +41,7 @@ func bcMirror(t *testing.T, v eval.Value) bytecode.Value {
 			for i, f := range x.Fields {
 				fields[i] = bcMirror(t, f)
 			}
-			return bytecode.NewADT(int(x.CtorName[0]), x.CtorName, fields)
+			return bytecode.UntypedADT(int(x.CtorName[0]), x.CtorName, fields)
 		}
 	case *eval.TupleValue:
 		elems := make([]bytecode.Value, len(x.Elements))

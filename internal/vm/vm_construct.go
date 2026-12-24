@@ -102,20 +102,18 @@ func (vm *VM) updateRecord(frame *Frame, inst bytecode.Instruction) error {
 	return nil
 }
 
-// makeADT runs MAKE_ADT and steps past its constructor name.
+// makeADT runs MAKE_ADT and steps past its ADT_TYPE word.
 func (vm *VM) makeADT(frame *Frame, inst bytecode.Instruction) error {
-	tag := int(inst.B())
 	count := int(inst.C())
 	fields := make([]bytecode.Value, count)
 	for i := 0; i < count; i++ {
 		fields[i] = frame.Regs[int(inst.A())+1+i]
 	}
-	nameInst := frame.Proto.Instructions[frame.IP+1]
-	ctor, ok := frame.Proto.LookupConstant(int(nameInst.Bx()), vm.Image)
-	if nameInst.Op() != bytecode.OpLoadConst || !ok || ctor.Tag != bytecode.TagString {
-		return vm.errAt(frame, "MAKE_ADT: expected pseudo-LOAD_CONST for constructor name", nameInst)
+	word := frame.Proto.Instructions[frame.IP+1]
+	if word.Op() != bytecode.OpADTType || int(word.Bx()) >= len(vm.Image.ADTTypes) {
+		return vm.errAt(frame, "MAKE_ADT: expected ADT_TYPE to follow", word)
 	}
-	frame.Regs[inst.A()] = bytecode.NewADT(tag, ctor.AsString(), fields)
+	frame.Regs[inst.A()] = bytecode.NewADT(vm.Image.ADTTypes[word.Bx()], int(inst.B()), fields...)
 	frame.IP += 2
 	return nil
 }

@@ -72,6 +72,7 @@ type adtTypeInfo struct {
 	tagOrdinal map[string]int // tag name → ordinal
 	tagFields  map[string]int // tag name → field arity
 	ambiguous  bool           // true when multiple modules declare this bare name
+	typ        *bytecode.ADTType
 }
 
 // --- ListLit / TupleLit / Cons ----------------------------------------------
@@ -488,15 +489,19 @@ func (fc *funcCompiler) compileADTConstructor(e stmt.ADTConstructor) (uint8, err
 			return 0, err
 		}
 	}
-	// #1453: the constructor name rides in a pseudo-LOAD_CONST after
-	// MAKE_ADT (the same encoding UPDATE_RECORD uses for field names), so
-	// the VM's show can render Some(6) rather than an ordinal.
-	ctorIdx, err := fc.addLocalConst(bytecode.NewString(e.Tag))
-	if err != nil {
-		return 0, err
+	// The type rides in the ADT_TYPE word after MAKE_ADT: it names the
+	// constructor for show (#1453) and the type for the evaluator bridge.
+	typ := info.typ
+	if typ.Module == "" && e.TypeModule != "" {
+		// Single-file mode: the declaration has no module, the constructor does.
+		typ = bytecode.NewADTType(e.TypeModule, typ.Name, typ.Ctors...)
+	}
+	typeIdx := fc.img.AddADTType(typ)
+	if typeIdx > 0xFFFF {
+		return 0, fmt.Errorf("compiler: more than %d data types", 0xFFFF)
 	}
 	fc.emit(bytecode.EncodeABC(bytecode.OpMakeADT, dst, uint8(tag), uint8(n)))
-	fc.emit(bytecode.EncodeABx(bytecode.OpLoadConst, 0, ctorIdx))
+	fc.emit(bytecode.EncodeABx(bytecode.OpADTType, 0, uint16(typeIdx)))
 	// Free the field regs but keep dst alive.
 	if n > 0 {
 		fc.regs.freeContig(dst+1, n)

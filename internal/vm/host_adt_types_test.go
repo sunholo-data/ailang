@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -82,11 +83,11 @@ func hostADTProblem(lit *ast.CompositeLit) string {
 	case module == "":
 		return ""
 	case ctor == "":
-		if len(stdADTOrdinals()[module+"."+typ]) == 0 {
+		if stdADTType(module, typ) == nil {
 			return module + " declares no type " + typ
 		}
 	default:
-		if _, ok := stdADTTag(module, typ, ctor); !ok {
+		if t := stdADTType(module, typ); t == nil || !slices.Contains(t.Ctors, ctor) {
 			return module + "." + typ + " has no constructor " + ctor
 		}
 	}

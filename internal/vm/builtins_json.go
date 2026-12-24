@@ -216,13 +216,13 @@ func (vmJSONSink) Null() bytecode.Value           { return vmMakeJNull() }
 func (vmJSONSink) Bool(b bool) bytecode.Value     { return vmMakeJBool(b) }
 func (vmJSONSink) String(s string) bytecode.Value { return vmMakeJString(s) }
 func (vmJSONSink) Int(n int64) bytecode.Value {
-	return bytecode.NewADT(jsonTagJInt, "JInt", []bytecode.Value{bytecode.NewInt(n)})
+	return bytecode.NewADT(bytecode.JSONType, jsonTagJInt, bytecode.NewInt(n))
 }
 func (vmJSONSink) Float(f float64) bytecode.Value {
-	return bytecode.NewADT(jsonTagJNumber, "JNumber", []bytecode.Value{bytecode.NewFloat(f)})
+	return bytecode.NewADT(bytecode.JSONType, jsonTagJNumber, bytecode.NewFloat(f))
 }
 func (vmJSONSink) Array(elems []bytecode.Value) bytecode.Value {
-	return bytecode.NewADT(jsonTagJArray, "JArray", []bytecode.Value{bytecode.NewList(elems)})
+	return bytecode.NewADT(bytecode.JSONType, jsonTagJArray, bytecode.NewList(elems))
 }
 
 // Object builds JObject([{key, value}]) in source order.
@@ -234,31 +234,31 @@ func (vmJSONSink) Object(keys []string, vals []bytecode.Value) bytecode.Value {
 			{Name: "value", Value: vals[i]},
 		})
 	}
-	return bytecode.NewADT(jsonTagJObject, "JObject", []bytecode.Value{bytecode.NewList(pairs)})
+	return bytecode.NewADT(bytecode.JSONType, jsonTagJObject, bytecode.NewList(pairs))
 }
 
 // Json ADT constructors for bytecode values.
 
 func vmMakeJNull() bytecode.Value {
-	return bytecode.NewADT(jsonTagJNull, "JNull", nil)
+	return bytecode.NewADT(bytecode.JSONType, jsonTagJNull)
 }
 
 func vmMakeJBool(b bool) bytecode.Value {
-	return bytecode.NewADT(jsonTagJBool, "JBool", []bytecode.Value{bytecode.NewBool(b)})
+	return bytecode.NewADT(bytecode.JSONType, jsonTagJBool, bytecode.NewBool(b))
 }
 
 func vmMakeJString(s string) bytecode.Value {
-	return bytecode.NewADT(jsonTagJString, "JString", []bytecode.Value{bytecode.NewString(s)})
+	return bytecode.NewADT(bytecode.JSONType, jsonTagJString, bytecode.NewString(s))
 }
 
 // Result ADT constructors.
 
 func vmResultOk(v bytecode.Value) bytecode.Value {
-	return bytecode.NewADT(resultTagOk, "Ok", []bytecode.Value{v})
+	return bytecode.NewADT(bytecode.ResultType, resultTagOk, v)
 }
 
 func vmResultErr(msg string) bytecode.Value {
-	return bytecode.NewADT(resultTagErr, "Err", []bytecode.Value{bytecode.NewString(msg)})
+	return bytecode.NewADT(bytecode.ResultType, resultTagErr, bytecode.NewString(msg))
 }
 
 // --- json_repair: string -> Result[string, string] ---------------------------

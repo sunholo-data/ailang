@@ -12,7 +12,7 @@ import (
 // M-JSON-NUMBER-ROUNDTRIP (#1460): VM codec (__json_encode/__json_decode).
 
 func vmJNum(f float64) bytecode.Value {
-	return bytecode.NewADT(jsonTagJNumber, "JNumber", []bytecode.Value{bytecode.NewFloat(f)})
+	return bytecode.UntypedADT(jsonTagJNumber, "JNumber", []bytecode.Value{bytecode.NewFloat(f)})
 }
 
 func TestVMJSONNumberEncodeTable(t *testing.T) {

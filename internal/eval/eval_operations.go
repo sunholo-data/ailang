@@ -112,10 +112,12 @@ func (e *CoreEvaluator) evalCoreApp(app *core.App, tail bool) (retVal Value, err
 			}
 
 			// Apply remaining args to the intermediate result
-			if innerFn, ok := intermediate.(*FunctionValue); ok {
-				return e.applyFunction(innerFn, restArgs)
+			if _, isFn := intermediate.(*FunctionValue); !isFn {
+				if _, isFn = intermediate.(*BuiltinFunction); !isFn {
+					return nil, fmt.Errorf("function expects %d arguments, got %d (intermediate result is not a function)", len(fn.Params), len(args))
+				}
 			}
-			return nil, fmt.Errorf("function expects %d arguments, got %d (intermediate result is not a function)", len(fn.Params), len(args))
+			return e.applyRest(intermediate, restArgs)
 		}
 
 		if len(args) < len(fn.Params) {
@@ -130,6 +132,12 @@ func (e *CoreEvaluator) evalCoreApp(app *core.App, tail bool) (retVal Value, err
 		return e.applyFunctionValue(fn, args, funcName, appFrame)
 
 	case *BuiltinFunction:
+		if fn.Foreign != nil {
+			if tail && app.TraceRedact == "" { // a label scope must outlive the call
+				return &ForeignTail{Fn: fn, Args: args}, nil
+			}
+			return e.applyForeign(fn, args)
+		}
 		result, err := fn.Fn(args)
 		if debugEvalApp {
 			if result != nil {
@@ -587,10 +595,7 @@ func (e *CoreEvaluator) applyFunction(fn *FunctionValue, args []Value) (Value, e
 			return nil, err
 		}
 
-		if innerFn, ok := intermediate.(*FunctionValue); ok {
-			return e.applyFunction(innerFn, restArgs)
-		}
-		return nil, fmt.Errorf("auto-curry: intermediate result is not a function")
+		return e.applyRest(intermediate, restArgs)
 	}
 
 	if len(args) < len(fn.Params) {

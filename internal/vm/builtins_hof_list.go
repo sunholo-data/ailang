@@ -53,9 +53,9 @@ func hofBuiltinListFindIndex(caller ClosureCaller, args []bytecode.Value) (bytec
 		return bytecode.Value{}, err
 	}
 	if i < 0 {
-		return bytecode.NewADT(optionTagNone, "None", nil), nil
+		return bytecode.NewADT(bytecode.OptionType, optionTagNone), nil
 	}
-	return bytecode.NewADT(optionTagSome, "Some", []bytecode.Value{bytecode.NewInt(int64(i))}), nil
+	return bytecode.NewADT(bytecode.OptionType, optionTagSome, bytecode.NewInt(int64(i))), nil
 }
 
 // hofBuiltinListFoldr implements __list_foldr: ((a, b) -> b, b, [a]) -> b,

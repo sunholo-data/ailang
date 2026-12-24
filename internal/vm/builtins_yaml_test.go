@@ -7,7 +7,7 @@ import (
 )
 
 func vmJObject(pairs ...bytecode.Value) bytecode.Value {
-	return bytecode.NewADT(jsonTagJObject, "JObject", []bytecode.Value{bytecode.NewList(pairs)})
+	return bytecode.UntypedADT(jsonTagJObject, "JObject", []bytecode.Value{bytecode.NewList(pairs)})
 }
 
 func vmKV(k string, v bytecode.Value) bytecode.Value {
@@ -19,12 +19,12 @@ func vmKV(k string, v bytecode.Value) bytecode.Value {
 
 func TestBuiltinYamlEncode_MatchesEvaluatorEmitter(t *testing.T) {
 	j := vmJObject(
-		vmKV("z", bytecode.NewADT(jsonTagJNumber, "JNumber", []bytecode.Value{bytecode.NewFloat(1)})),
-		vmKV("a", bytecode.NewADT(jsonTagJArray, "JArray", []bytecode.Value{bytecode.NewList([]bytecode.Value{
+		vmKV("z", bytecode.UntypedADT(jsonTagJNumber, "JNumber", []bytecode.Value{bytecode.NewFloat(1)})),
+		vmKV("a", bytecode.UntypedADT(jsonTagJArray, "JArray", []bytecode.Value{bytecode.NewList([]bytecode.Value{
 			vmMakeJString("x"),
-			bytecode.NewADT(jsonTagJBool, "JBool", []bytecode.Value{bytecode.NewBool(true)}),
+			bytecode.UntypedADT(jsonTagJBool, "JBool", []bytecode.Value{bytecode.NewBool(true)}),
 		})})),
-		vmKV("n", bytecode.NewADT(jsonTagJNull, "JNull", nil)),
+		vmKV("n", bytecode.UntypedADT(jsonTagJNull, "JNull", nil)),
 	)
 	got, err := builtinYamlEncode([]bytecode.Value{j})
 	if err != nil {

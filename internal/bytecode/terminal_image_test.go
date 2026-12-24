@@ -41,33 +41,3 @@ func TestDisassembleNativeEffectOperands(t *testing.T) {
 		t.Fatalf("effect operands missing: %s", out)
 	}
 }
-
-// Constructor identity is a pair of module and ADT name. Coincidentally named
-// application constructors must never gain a standard host ordinal.
-func TestTerminalADTOrdinalsAndUnknownIdentity(t *testing.T) {
-	cases := []struct {
-		typ, ctor string
-		tag       int
-	}{
-		{"TerminalSession", "TerminalSession", 0},
-		{"TerminalKey", "Text", 0}, {"TerminalKey", "Delete", 13},
-		{"TerminalEvent", "Key", 0}, {"TerminalEvent", "Resize", 1}, {"TerminalEvent", "EndOfInput", 2}, {"TerminalEvent", "Interrupted", 3}, {"TerminalEvent", "Idle", 4},
-		{"TerminalError", "Unsupported", 0}, {"TerminalError", "CleanupFailure", 7},
-	}
-	for _, tc := range cases {
-		tag, ok := StdADTTag("std/terminal", tc.typ, tc.ctor)
-		if !ok || tag != tc.tag {
-			t.Errorf("%s.%s: got (%d,%v)", tc.typ, tc.ctor, tag, ok)
-		}
-	}
-	for _, tc := range []struct{ module, typ, ctor string }{
-		{"application/model", "TerminalEvent", "Key"},
-		{"std/terminal", "UnknownType", "Key"},
-		{"std/terminal", "TerminalKey", "UnknownKey"},
-		{"std/terminal", "TerminalSession", "Text"},
-	} {
-		if _, ok := StdADTTag(tc.module, tc.typ, tc.ctor); ok {
-			t.Errorf("foreign or unknown constructor accepted: %+v", tc)
-		}
-	}
-}

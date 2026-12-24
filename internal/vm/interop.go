@@ -1,27 +1,349 @@
 package vm
 
 import (
+	"errors"
+	"fmt"
+	"sync/atomic"
+
 	"github.com/sunholo-data/ailang/internal/bytecode"
+	"github.com/sunholo-data/ailang/internal/core"
+	"github.com/sunholo-data/ailang/internal/eval"
 )
 
-// EvalInterop is the VM-side view of the evaluator. The VM uses it to dispatch
-// function calls whose target prototype is marked EvalOnly: the function exists
-// in the program but the bytecode compiler couldn't compile it (e.g. it uses
-// effects, dynamic dispatch, or unsupported builtins). At call time the VM
-// hands the bridged arguments to the implementation, which is responsible for
-// running the named function in the evaluator and returning a bridged result.
+// Calls between the VM and the evaluator (M-VM-FULL-COVERAGE).
 //
-// Per M-BYTECODE-VM §11, the VM package does NOT import internal/eval. The
-// implementation lives in cmd/ailang (or any caller that wires the VM) and
-// performs bytecode.Value ↔ eval.Value conversion internally.
+// The VM calls the evaluator for a function the compiler could not compile
+// (EvalInterop) and for a function value that came from there (hostFunc). The
+// evaluator, or a Go built-in, calls the VM for a VM closure (callFromHost).
+// The calls may nest to any depth, in any order.
 //
-// CallEvalFunc is the only entry point. It takes a function name (matching
-// bytecode.FuncPrototype.Name) and the already-evaluated VM arguments, and
-// returns the function's result as a VM value or a non-nil error.
+// Three things must hold across a crossing:
+//   - The recursion limit counts the program's calls on both engines together.
+//     Whoever is called starts from the caller's depth.
+//   - An error keeps its identity, and exit() unwinds as a panic: every
+//     crossing restores its state in a defer.
+//   - The VM has one stack, so only one goroutine may run it. A host that
+//     holds a VM function may call it from any goroutine, but only while the
+//     VM waits for the host, and one call at a time. Otherwise the call fails
+//     with an error (enter).
 //
-// Errors returned from CallEvalFunc are wrapped into VMError by the VM with
-// the call site's source location, so the implementation does not need to
-// add file/line info itself.
+// A tail call to the other engine replaces the caller, as it does within one, so
+// a loop that crosses on every round runs in constant space (pendingCall). But
+// each crossing converts every value it carries.
+
+// EvalInterop is the VM-side view of the evaluator's functions. The VM uses it
+// for a call whose target prototype is marked EvalOnly: the function is in the
+// program but the bytecode compiler could not compile it. The implementation
+// finds the function by its bytecode.FuncPrototype.Name and passes it to
+// VM.CallEvaluator. No arguments at all means the value of a top-level binding.
+//
+// The VM adds the call site's source location to an error.
 type EvalInterop interface {
 	CallEvalFunc(name string, args []bytecode.Value) (bytecode.Value, error)
+}
+
+// interopState is the part of a VM that calls between engines use.
+type interopState struct {
+	// Evaluator runs evaluator functions. Set together with Interop.
+	Evaluator *eval.CoreEvaluator
+	// running is false while the VM waits for a host call.
+	running atomic.Bool
+	// pending is a call an evaluator function ended with, to be made by
+	// whoever called that function (settle, finishTail).
+	pending *pendingCall
+}
+
+// pendingCall is a tail call from the evaluator to a function of this VM.
+type pendingCall struct {
+	closure bytecode.Value
+	args    []bytecode.Value
+}
+
+// hostFunc is the prototype of a closure that runs on the evaluator.
+type hostFunc struct {
+	fn eval.Value
+}
+
+func (*hostFunc) ProtoName() string    { return "<function>" }
+func (*hostFunc) NumRegisters() uint8  { return 0 }
+func (*hostFunc) NumParameters() uint8 { return 0 }
+
+// vmFunc is the eval.BuiltinFunction.Foreign of a function that runs on a VM.
+type vmFunc struct {
+	vm      *VM
+	closure bytecode.Value
+}
+
+// closureToEval wraps a closure as an evaluator function, or unwraps one that
+// came from the evaluator.
+func (c converter) closureToEval(v bytecode.Value) (eval.Value, error) {
+	if c.vm == nil || c.noFuncs {
+		return nil, fmt.Errorf("bridge: a function value cannot be passed here")
+	}
+	if h, ok := v.AsClosure().Proto.(*hostFunc); ok && !c.host {
+		return h.fn, nil
+	}
+	return c.vm.hostCallable(v, nil), nil
+}
+
+// functionFromEval wraps an evaluator function as a closure, or unwraps one
+// that came from this VM.
+func (c converter) functionFromEval(fn eval.Value) (bytecode.Value, error) {
+	if c.vm == nil {
+		return bytecode.Value{}, fmt.Errorf("bridge: a function value cannot be passed here")
+	}
+	if b, ok := fn.(*eval.BuiltinFunction); ok {
+		if home, ok := b.Foreign.(*vmFunc); ok && home.vm == c.vm {
+			return home.closure, nil
+		}
+	}
+	return bytecode.NewClosure(&hostFunc{fn: fn}, nil), nil
+}
+
+// hostCallable is the evaluator's view of a VM closure. result converts what
+// the closure returns; nil means the ordinary conversion.
+func (vm *VM) hostCallable(closure bytecode.Value, result func(bytecode.Value) (eval.Value, error)) *eval.BuiltinFunction {
+	if result == nil {
+		result = vm.ToEval
+	}
+	return &eval.BuiltinFunction{
+		Name:    closure.AsClosure().Proto.ProtoName(),
+		Foreign: &vmFunc{vm: vm, closure: closure},
+		Fn: func(args []eval.Value) (eval.Value, error) {
+			return vm.callFromHost(closure, args, result)
+		},
+	}
+}
+
+// callFromHost runs a VM closure for the evaluator or a Go built-in.
+func (vm *VM) callFromHost(closure bytecode.Value, args []eval.Value, result func(bytecode.Value) (eval.Value, error)) (eval.Value, error) {
+	leave, err := vm.enter()
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+
+	argv, err := vm.hostArgs(closure, args)
+	if err != nil {
+		return nil, err
+	}
+	out, err := vm.CallClosure(closure, argv)
+	if err != nil {
+		// The limit's own error, without the frame around it: its text must
+		// not grow with every crossing (errWrap).
+		var limit *eval.RecursionLimitError
+		if errors.As(err, &limit) {
+			return nil, limit
+		}
+		return nil, err
+	}
+	return result(out)
+}
+
+// enter takes the VM for a call from the host and returns the function that
+// gives it back. The VM's stack, depth, dynamic frames and budget scope are
+// then as they were, also when the call failed or panicked.
+func (vm *VM) enter() (func(), error) {
+	if !vm.running.CompareAndSwap(false, true) {
+		return nil, fmt.Errorf("a function was called while its program was running: " +
+			"a built-in may call it only before the built-in returns, and from one goroutine at a time")
+	}
+	base, callbacks := len(vm.Stack), vm.callbacks
+	if vm.Evaluator != nil {
+		// CallClosure's frame then has the evaluator's depth.
+		vm.callbacks = base - 1 - vm.Evaluator.RecursionDepth()
+	}
+	charge := 0
+	if vm.Effects != nil {
+		// The host built-in charged its own operation. What the function does
+		// is charged on its own.
+		charge = vm.Effects.SaveAndResetBudgetChargeScope()
+	}
+	return func() {
+		if len(vm.Stack) > base { // a panic: CallClosure cleans up after an error
+			vm.unwindFrameModes(base, errAbandoned)
+			clear(vm.Stack[base:])
+			vm.Stack = vm.Stack[:base]
+		}
+		vm.callbacks = callbacks
+		if vm.Effects != nil {
+			vm.Effects.RestoreBudgetChargeScope(charge)
+		}
+		vm.running.Store(false)
+	}, nil
+}
+
+// errAbandoned marks frames a panic abandons, so that no @min check runs.
+var errAbandoned = errors.New("abandoned by a panic")
+
+// awaitHost gives up the VM for a call to the host, which may call back. It
+// returns the function that takes the VM again.
+func (vm *VM) awaitHost() func() {
+	was := vm.running.Swap(false)
+	return func() { vm.running.Store(was) }
+}
+
+// depth is the number of program calls below the running frame.
+func (vm *VM) depth() int { return max(0, len(vm.Stack)-vm.callbacks-1) }
+
+// CallEvaluator calls an evaluator function with VM values, for an EvalInterop.
+// fn that is not a function is the value of a top-level binding, which takes no
+// arguments. The result only stands once the VM has looked at vm.pending.
+func (vm *VM) CallEvaluator(fn eval.Value, args []bytecode.Value) (bytecode.Value, error) {
+	if vm.Evaluator == nil {
+		return bytecode.Value{}, fmt.Errorf("no evaluator is configured to call a function with")
+	}
+	f, isFunc := fn.(*eval.FunctionValue)
+	if len(args) == 0 && !(isFunc && len(f.Params) == 0) {
+		return vm.FromEval(fn)
+	}
+	depth := vm.depth()
+	if depth > vm.MaxStack {
+		return bytecode.Value{}, vm.recursionLimit()
+	}
+	if isFunc {
+		args = unitArgs(args, len(f.Params))
+	}
+	argv := make([]eval.Value, len(args))
+	for i, a := range args {
+		v, err := vm.ToEval(a)
+		if err != nil {
+			return bytecode.Value{}, fmt.Errorf("argument %d: %w", i+1, err)
+		}
+		argv[i] = v
+	}
+	result, tail, err := func() (eval.Value, *eval.ForeignTail, error) {
+		defer vm.awaitHost()()
+		result, tail, err := vm.Evaluator.CallAtDepth(fn, argv, depth)
+		if tail != nil {
+			if home, ok := tail.Fn.Foreign.(*vmFunc); !ok || home.vm != vm {
+				result, err = tail.Fn.Fn(tail.Args) // another VM's function
+				tail = nil
+			}
+		}
+		return result, tail, err
+	}()
+	if err != nil {
+		return bytecode.Value{}, err
+	}
+	if tail != nil {
+		next := &pendingCall{closure: tail.Fn.Foreign.(*vmFunc).closure}
+		if next.args, err = vm.hostArgs(next.closure, tail.Args); err != nil {
+			return bytecode.Value{}, err
+		}
+		vm.pending = next
+		return bytecode.Value{}, nil
+	}
+	return vm.FromEval(result)
+}
+
+// callOut calls a closure that runs on the evaluator: an evaluator function or
+// a function the compiler could not compile. ok is false for any other closure.
+func (vm *VM) callOut(closure *bytecode.ClosureObj, args []bytecode.Value) (result bytecode.Value, ok bool, err error) {
+	switch p := closure.Proto.(type) {
+	case *hostFunc:
+		result, err = vm.CallEvaluator(p.fn, args)
+		return result, true, err
+	case *bytecode.FuncPrototype:
+		if !p.EvalOnly || len(args) != int(p.NumParams) {
+			return bytecode.Value{}, false, nil
+		}
+		if vm.Interop == nil {
+			return bytecode.Value{}, true, fmt.Errorf("%s is evaluator-only (%s) but no interop bridge is wired",
+				core.DisplayFuncName(p.Name), core.DisplayFuncName(p.EvalReason))
+		}
+		result, err = vm.Interop.CallEvalFunc(p.Name, args)
+		return result, true, err
+	}
+	return bytecode.Value{}, false, nil
+}
+
+// settle makes the call an evaluator function ended with, if it did.
+func (vm *VM) settle(result bytecode.Value, err error) (bytecode.Value, error) {
+	for err == nil && vm.pending != nil {
+		next := vm.pending
+		vm.pending = nil
+		var out bool
+		if result, out, err = vm.callOut(next.closure.AsClosure(), next.args); !out {
+			return vm.CallClosure(next.closure, next.args)
+		}
+	}
+	return result, err
+}
+
+// callForeign runs a call instruction whose callee runs on the evaluator; the
+// arguments follow the callee slot R[A]. It is a call of the program itself, not
+// a callback, so like overApplyCall it cancels the callback CallClosure counts.
+// After a tail call the caller must use finishTail.
+func (vm *VM) callForeign(frame *Frame, closure *bytecode.ClosureObj, inst bytecode.Instruction) (bytecode.Value, error) {
+	args := frameArgs(frame, inst.A(), int(inst.B()))
+	tail := inst.Op() == bytecode.OpTailCall || inst.Op() == bytecode.OpTailCallDirect
+	if !tail {
+		vm.callbacks--
+	}
+	result, ok, err := vm.callOut(closure, args)
+	if !tail {
+		result, err = vm.settle(result, err)
+		vm.callbacks++
+	}
+	if err != nil {
+		return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
+	}
+	if !ok {
+		return bytecode.Value{}, vm.errAt(frame, "call of a closure without a function", inst)
+	}
+	return result, nil
+}
+
+// finishTail ends a tail call that callForeign made. If the evaluator function
+// itself ended in a call to a VM function, frame becomes that function's.
+// Otherwise frame returns result. It returns the frame to go on with, or nil and
+// the result when frame was the entry frame.
+func (vm *VM) finishTail(frame *Frame, result bytecode.Value, inst bytecode.Instruction) (*Frame, bytecode.Value, error) {
+	if next := vm.pending; next != nil {
+		c := next.closure.AsClosure()
+		p, ok := c.Proto.(*bytecode.FuncPrototype)
+		if ok && !p.EvalOnly && int(p.NumParams) == len(next.args) && frame.modes == nil {
+			vm.pending = nil
+			frame.resetWith(p, next.args, c.Captures)
+			if p.Frame != nil {
+				if err := vm.enterFrameModes(frame); err != nil {
+					return nil, bytecode.Value{}, vm.errWrap(frame, "TAIL_CALL: ", err, inst)
+				}
+			}
+			return frame, bytecode.Value{}, nil
+		}
+		var err error
+		if result, err = vm.settle(result, nil); err != nil {
+			return nil, bytecode.Value{}, vm.errWrap(frame, "", err, inst)
+		}
+	}
+	return vm.returnValue(frame, result), result, nil
+}
+
+// hostArgs converts the arguments of a call from the host to closure.
+func (vm *VM) hostArgs(closure bytecode.Value, args []eval.Value) ([]bytecode.Value, error) {
+	argv := make([]bytecode.Value, len(args))
+	for i, a := range args {
+		var err error
+		if argv[i], err = vm.FromEval(a); err != nil {
+			return nil, fmt.Errorf("argument %d: %w", i+1, err)
+		}
+	}
+	if p, ok := closure.AsClosure().Proto.(*bytecode.FuncPrototype); ok {
+		argv = unitArgs(argv, int(p.NumParams))
+	}
+	return argv, nil
+}
+
+// unitArgs adjusts the arguments of a call to a function without parameters:
+// one engine may give it a unit parameter where the other has none.
+func unitArgs(args []bytecode.Value, params int) []bytecode.Value {
+	switch {
+	case len(args) == 0 && params == 1:
+		return []bytecode.Value{bytecode.Unit()}
+	case len(args) == 1 && params == 0 && args[0].Tag == bytecode.TagUnit:
+		return nil
+	}
+	return args
 }

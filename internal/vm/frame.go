@@ -125,3 +125,15 @@ func (f *Frame) resetForTailCall(proto *bytecode.FuncPrototype, argStart, argc i
 		f.Regs[int(proto.NumParams)+i] = c
 	}
 }
+
+// resetWith is resetForTailCall with arguments that are not in this frame.
+func (f *Frame) resetWith(proto *bytecode.FuncPrototype, args, caps []bytecode.Value) {
+	if n := int(proto.NumRegs); n > cap(f.Regs) {
+		f.Regs = make([]bytecode.Value, n)
+	} else {
+		f.Regs = f.Regs[:n]
+	}
+	clear(f.Regs[copy(f.Regs, args):])
+	copy(f.Regs[proto.NumParams:], caps)
+	f.Proto, f.IP = proto, 0
+}

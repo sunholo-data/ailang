@@ -32,7 +32,7 @@ func TestProcessSpawnResultNative(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.AsADT().Ctor != "Err" || v.AsADT().Fields[0].AsADT().Ctor != "NotAllowed" {
+	if v.AsADT().Ctor() != "Err" || v.AsADT().Fields[0].AsADT().Ctor() != "NotAllowed" {
 		t.Fatalf("unexpected result %v", v)
 	}
 	m.Effects.Process.Allowlist = map[string]string{"absent": ""}
@@ -41,7 +41,7 @@ func TestProcessSpawnResultNative(t *testing.T) {
 		t.Fatal(err)
 	}
 	inner := v.AsADT().Fields[0].AsADT()
-	if inner.Ctor != "NotFound" || inner.Tag != 1 {
+	if inner.Ctor() != "NotFound" || inner.Tag != 1 {
 		t.Fatalf("unexpected NotFound %v", inner)
 	}
 }

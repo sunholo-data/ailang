@@ -42,9 +42,9 @@ func builtinMapLookup(args []bytecode.Value) (bytecode.Value, error) {
 		return bytecode.Value{}, fmt.Errorf("map_lookup: %w", err)
 	}
 	if ok {
-		return bytecode.NewADT(0, "Some", []bytecode.Value{v}), nil
+		return bytecode.NewADT(bytecode.OptionType, 0, v), nil
 	}
-	return bytecode.NewADT(1, "None", nil), nil
+	return bytecode.NewADT(bytecode.OptionType, 1), nil
 }
 
 func builtinMapMember(args []bytecode.Value) (bytecode.Value, error) {

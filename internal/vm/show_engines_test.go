@@ -72,7 +72,7 @@ func toVMForShow(t testing.TB, v eval.Value) bytecode.Value {
 		})
 		return bytecode.NewMap(entries)
 	case *eval.TaggedValue:
-		return bytecode.NewADT(0, x.CtorName, conv(x.Fields))
+		return bytecode.UntypedADT(0, x.CtorName, conv(x.Fields))
 	case *eval.BytesValue:
 		return bytecode.NewBytes(&bytecode.BytesObj{B: x.Value, Filename: x.Filename, MimeType: x.MimeType})
 	case *eval.FunctionValue, *eval.BuiltinFunction, *eval.ConstructorClosure:
@@ -266,11 +266,11 @@ func showAllocBytes(render func() string) (perOp int64, out string) {
 func TestShowDeepAndWideAreLinear(t *testing.T) {
 	const depth = 1_000_000
 	var chain eval.Value = sCtor("Z")
-	var vmChain = bytecode.NewADT(0, "Z", nil)
+	var vmChain = bytecode.UntypedADT(0, "Z", nil)
 	var left eval.Value = sCtor("Leaf")
 	for i := 0; i < depth; i++ {
 		chain = sCtor("S", chain)
-		vmChain = bytecode.NewADT(0, "S", []bytecode.Value{vmChain})
+		vmChain = bytecode.UntypedADT(0, "S", []bytecode.Value{vmChain})
 		if i < depth/10 {
 			left = sCtor("Node", left, sInt(1), sCtor("Leaf"))
 		}

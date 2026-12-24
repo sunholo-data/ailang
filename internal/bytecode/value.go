@@ -174,18 +174,6 @@ type ClosureObj struct {
 	Captures []Value
 }
 
-// ADTObj is a tagged algebraic data type instance. Tag is a per-type local
-// ordinal assigned during type elaboration; it is NOT globally unique. Type
-// disambiguation is the compiler's responsibility (§4.3).
-type ADTObj struct {
-	Tag int
-	// Ctor is the constructor name ("Some", "Circle"). It does not take part
-	// in equality or dispatch — Tag does — but `show` needs it to render the
-	// value the way the evaluator does (#1453).
-	Ctor   string
-	Fields []Value
-}
-
 // --- Constructors ------------------------------------------------------------
 
 // NewInt constructs an Int value.
@@ -248,63 +236,6 @@ func (v Value) AsBytes() *BytesObj {
 	return v.Obj.(*BytesObj)
 }
 
-// StdADTTag returns standard ADT constructor ordinals, in declaration order
-// from the supported stdlib declarations. Host conversion and
-// VM match compilation must use the same ordinals.
-func StdADTTag(modulePath, typeName, ctor string) (int, bool) {
-	switch {
-	case modulePath == "std/option" && typeName == "Option":
-		switch ctor {
-		case "Some":
-			return 0, true
-		case "None":
-			return 1, true
-		}
-	case modulePath == "std/result" && typeName == "Result":
-		switch ctor {
-		case "Ok":
-			return 0, true
-		case "Err":
-			return 1, true
-		}
-	case modulePath == "std/process" && typeName == "ProcessHandle" && ctor == "ProcessHandle":
-		return 0, true
-	case modulePath == "std/stream" && typeName == "StreamSource" && ctor == "StreamSource":
-		return 0, true
-	case modulePath == "std/process" && typeName == "ProcessError":
-		for i, name := range []string{"NotAllowed", "NotFound", "PermissionDenied", "Timeout", "OutputLimitExceeded", "SpawnFailed", "AbnormalExit"} {
-			if name == ctor {
-				return i, true
-			}
-		}
-	case modulePath == "std/process" && typeName == "WorkerCancelError":
-		for i, name := range []string{"WorkerHandleInvalid", "WorkerCancelUnsupported", "WorkerCancelTimedOut", "WorkerCancelFailed"} {
-			if name == ctor {
-				return i, true
-			}
-		}
-	case modulePath == "std/terminal":
-		var names []string
-		switch typeName {
-		case "TerminalSession":
-			names = []string{"TerminalSession"}
-		case "TerminalKey":
-			names = []string{"Text", "Up", "Down", "Left", "Right", "Enter", "Escape", "Backspace", "Tab", "Home", "End", "PageUp", "PageDown", "Delete"}
-		case "TerminalEvent":
-			names = []string{"Key", "Resize", "EndOfInput", "Interrupted", "Idle"}
-		case "TerminalError":
-			names = []string{"Unsupported", "NotTTY", "Busy", "InvalidSession", "InvalidTimeout", "InputFailure", "QueryFailure", "CleanupFailure"}
-		}
-		for i, name := range names {
-			if name == ctor {
-				return i, true
-			}
-		}
-
-	}
-	return 0, false
-}
-
 // NewTuple constructs a Tuple value from the given elements.
 func NewTuple(elems []Value) Value {
 	return Value{Tag: TagTuple, Obj: &TupleObj{Elems: elems}}
@@ -328,11 +259,6 @@ func NewRecord(fields []RecordField) Value {
 // NewClosure constructs a Closure value with flat-captured values.
 func NewClosure(proto FuncPrototypeRef, captures []Value) Value {
 	return Value{Tag: TagClosure, Obj: &ClosureObj{Proto: proto, Captures: captures}}
-}
-
-// NewADT constructs an ADT value with the given tag and fields.
-func NewADT(tag int, ctor string, fields []Value) Value {
-	return Value{Tag: TagADT, Obj: &ADTObj{Tag: tag, Ctor: ctor, Fields: fields}}
 }
 
 // --- Accessors (panic on tag mismatch — VM dispatch must check first) -------
@@ -367,14 +293,6 @@ func (v Value) AsClosure() *ClosureObj {
 		panic(fmt.Sprintf("bytecode: AsClosure called on %s", v.Tag))
 	}
 	return v.Obj.(*ClosureObj)
-}
-
-// AsADT returns the underlying ADT object.
-func (v Value) AsADT() *ADTObj {
-	if v.Tag != TagADT {
-		panic(fmt.Sprintf("bytecode: AsADT called on %s", v.Tag))
-	}
-	return v.Obj.(*ADTObj)
 }
 
 // --- Equality ---------------------------------------------------------------

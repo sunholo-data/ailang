@@ -152,7 +152,10 @@ func TestOpCount_Stable(t *testing.T) {
 	if OpListLen != 60 || OpListTail != 62 {
 		t.Errorf("opcode IDs changed: LIST_LEN=%d LIST_TAIL=%d, want 60 and 62", OpListLen, OpListTail)
 	}
-	const expected = 63 // appended LIST_LEN, LIST_GET, LIST_TAIL
+	if OpADTType != 63 {
+		t.Errorf("opcode ID changed: ADT_TYPE=%d, want 63", OpADTType)
+	}
+	const expected = 64 // appended ADT_TYPE
 	if OpCount() != expected {
 		t.Errorf("OpCount() = %d, expected %d — if you added an opcode, update this test and bump bytecode format version", OpCount(), expected)
 	}

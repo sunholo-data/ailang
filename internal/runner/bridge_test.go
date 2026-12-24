@@ -72,42 +72,19 @@ func TestBridge_RoundTrip_Tier1(t *testing.T) {
 	}
 }
 
-// TestBridge_Unsupported_Closure_Errors_Both_Directions confirms that the
-// bridge refuses to silently mis-convert function/closure values. This is
-// the M3 honest scope-narrowing — closures are M-BYTECODE-2E scope and
-// passing them across the boundary must be a loud error.
-func TestBridge_Unsupported_Closure_Errors_Both_Directions(t *testing.T) {
-	// bytecode → eval: a TagClosure should fail.
-	c := bytecode.NewClosure(&bytecode.FuncPrototype{Name: "stub"}, nil)
-	if _, err := vm.BytecodeToEval(c); err == nil {
-		t.Errorf("BytecodeToEval should reject TagClosure")
+// Without a VM there is nothing to run a function on and no declaration of the
+// program's types, so the package-level conversions refuse both.
+func TestBridgeRefusesWhatItCannotName(t *testing.T) {
+	if _, err := vm.BytecodeToEval(bytecode.NewClosure(&bytecode.FuncPrototype{Name: "stub"}, nil)); err == nil {
+		t.Error("BytecodeToEval accepted a closure")
 	}
-
-	// eval → bytecode: a *FunctionValue should fail.
-	fn := &eval.FunctionValue{Params: []string{"x"}}
-	if _, err := vm.EvalToBytecode(fn); err == nil {
-		t.Errorf("EvalToBytecode should reject *FunctionValue")
+	if _, err := vm.EvalToBytecode(&eval.FunctionValue{Params: []string{"x"}}); err == nil {
+		t.Error("EvalToBytecode accepted a function")
 	}
-}
-
-// TestBridge_Unsupported_ADT_Errors confirms that ADT crossings produce a
-// clear error mentioning the deferred milestone, instead of corrupting tag
-// information.
-func TestBridge_Unsupported_ADT_Errors(t *testing.T) {
-	// bytecode → eval
-	v := bytecode.NewADT(0, "Some", []bytecode.Value{bytecode.NewInt(1)})
-	_, err := vm.BytecodeToEval(v)
-	if err == nil {
-		t.Errorf("BytecodeToEval should reject TagADT")
+	if _, err := vm.BytecodeToEval(bytecode.UntypedADT(0, "Some", nil)); err == nil || !strings.Contains(err.Error(), "ADT") {
+		t.Errorf("an ADT without a type: %v", err)
 	}
-	if err != nil && !strings.Contains(err.Error(), "ADT") {
-		t.Errorf("error should mention ADT, got %v", err)
-	}
-
-	// eval → bytecode
-	tagged := &eval.TaggedValue{TypeName: "Option", CtorName: "Some", Fields: []eval.Value{&eval.IntValue{Value: 1}}}
-	_, err = vm.EvalToBytecode(tagged)
-	if err == nil {
-		t.Errorf("EvalToBytecode should reject *TaggedValue")
+	if _, err := vm.EvalToBytecode(&eval.TaggedValue{TypeName: "Option", CtorName: "Some"}); err == nil {
+		t.Error("EvalToBytecode accepted a type without a module")
 	}
 }

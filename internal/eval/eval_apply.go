@@ -40,6 +40,7 @@ type frameContract struct {
 	countDepth   bool // recursionDepth guard (RT_REC_003)
 	trace        bool // RecordFunctionEnter/Exit
 	wrapResolver bool // FallbackResolver over fn.Resolver
+	yieldForeign bool // hand a tail call to another engine to the caller (foreign.go)
 }
 
 var (
@@ -183,6 +184,17 @@ func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name
 					}
 				}
 				continue
+			}
+			if ft, isTail := result.(*ForeignTail); isTail {
+				if first.yieldForeign && !labelScoped && !tracing {
+					return ft, nil
+				}
+				// Not counted: like tailCall, it replaces this frame.
+				result, err = ft.Fn.Fn(ft.Args)
+				if tracing {
+					replayExits(result)
+				}
+				return result, err
 			}
 			if postErr := e.checkPostconditions(fn, result); postErr != nil {
 				if frame.trace && tracing {

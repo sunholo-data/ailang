@@ -1,7 +1,6 @@
 package compiler
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
@@ -36,17 +35,25 @@ func compileProg(t *testing.T, prog *stmt.Program) *bytecode.BytecodeImage {
 	return img
 }
 
-func TestBridgeSafety_ADTArgumentMakesCallerEvalOnly(t *testing.T) {
-	prog := &stmt.Program{
-		TypeDecls: []stmt.TypeDecl{dirADT},
-		FuncDecls: []stmt.FuncDecl{
-			evalOnlyFunc("step", []stmt.Param{dirParam("d"), intParam("n")}, stmt.PrimitiveType{Kind: stmt.PrimInt}),
-			callerOf("main", "step", []stmt.Param{dirParam("d")}, v("d"), lit(5)),
-		},
-	}
-	p := entryProto(t, compileProg(t, prog), "main")
-	if !p.EvalOnly || !strings.Contains(p.EvalReason, "ADT Dir") {
-		t.Fatalf("EvalOnly=%v reason=%q: a native caller passing an ADT to an evaluator-only function must fall back", p.EvalOnly, p.EvalReason)
+var opaque = stmt.NamedType{Name: "Mystery", Pointer: true}
+
+// Every value with a declared type crosses, whatever its static type says.
+func TestBridgeSafety_ConvertibleSignaturesStayNative(t *testing.T) {
+	fn := stmt.FuncType{Params: []stmt.ResolvedType{stmt.InterfaceType{}}, Return: stmt.NamedType{Name: "Dir", Pointer: true}}
+	for name, typ := range map[string]stmt.ResolvedType{
+		"ADT": dirParam("d").Type, "function": fn, "map": stmt.MapType{}, "erased": stmt.InterfaceType{},
+		"list of ADT":     stmt.SliceType{Elem: dirParam("d").Type},
+		"Option":          stmt.NamedType{Name: "Option", Pointer: true, Args: []stmt.ResolvedType{dirParam("d").Type}},
+		"unnamed record":  stmt.StructType{Fields: []stmt.ResolvedType{fn}},
+		"declared record": stmt.NamedType{Name: "Dir"},
+	} {
+		prog := &stmt.Program{TypeDecls: []stmt.TypeDecl{dirADT}, FuncDecls: []stmt.FuncDecl{
+			evalOnlyFunc("step", []stmt.Param{{Name: "d", Type: typ}}, typ),
+			callerOf("main", "step", []stmt.Param{{Name: "d", Type: typ}}, v("d")),
+		}}
+		if p := entryProto(t, compileProg(t, prog), "main"); p.EvalOnly {
+			t.Errorf("%s: main went evaluator-only: %s", name, p.EvalReason)
+		}
 	}
 }
 
@@ -61,36 +68,28 @@ func TestBridgeSafety_PlainSignatureStaysNative(t *testing.T) {
 	}
 }
 
-// Making a function evaluator-only exposes ITS callers in turn.
-func TestBridgeSafety_Transitive(t *testing.T) {
-	prog := &stmt.Program{
-		TypeDecls: []stmt.TypeDecl{dirADT},
-		FuncDecls: []stmt.FuncDecl{
-			evalOnlyFunc("leaf", []stmt.Param{stmt.Param{Name: "f", Type: stmt.FuncType{
-				Params: []stmt.ResolvedType{stmt.PrimitiveType{Kind: stmt.PrimInt}}, Return: stmt.PrimitiveType{Kind: stmt.PrimInt}}}},
-				stmt.PrimitiveType{Kind: stmt.PrimInt}),
-			callerOf("mid", "leaf", []stmt.Param{dirParam("d")}, v("f0")),
-			callerOf("main", "mid", []stmt.Param{dirParam("d")}, v("d")),
-		},
-	}
-	// mid references f0, which is unbound: give mid a real closure argument.
-	prog.FuncDecls[1].Body = []stmt.Stmt{stmt.VarDecl{Name: "f0", Value: stmt.Lambda{Params: []stmt.Param{intParam("x")}, Return: v("x")}}}
+// A type name without a declaration keeps its callers on the evaluator, and
+// theirs in turn. However long the chain, the reason names its cause once.
+func TestBridgeSafety_UndeclaredType(t *testing.T) {
+	param := []stmt.Param{{Name: "m", Type: stmt.SliceType{Elem: opaque}}}
+	prog := &stmt.Program{FuncDecls: []stmt.FuncDecl{
+		evalOnlyFunc("leaf", param, stmt.PrimitiveType{Kind: stmt.PrimInt}),
+		callerOf("mid", "leaf", param, v("m")),
+		callerOf("top", "mid", param, v("m")),
+		callerOf("main", "top", param, v("m")),
+		callerOf("other", "main", nil, lit(1)),
+		evalOnlyFunc("source", nil, stmt.FuncType{Return: opaque}),
+		callerOf("user", "source", nil),
+	}}
 	img := compileProg(t, prog)
-	if mid := entryProto(t, img, "mid"); !mid.EvalOnly || !strings.Contains(mid.EvalReason, "function value") {
-		t.Fatalf("mid: EvalOnly=%v reason=%q, want evaluator-only for passing a closure", mid.EvalOnly, mid.EvalReason)
-	}
-	if main := entryProto(t, img, "main"); !main.EvalOnly || !strings.Contains(main.EvalReason, "mid") {
-		t.Fatalf("main: EvalOnly=%v reason=%q, want evaluator-only through mid", main.EvalOnly, main.EvalReason)
-	}
-}
-
-// A stub whose lowering failed has placeholder types; it must count as unknown.
-func TestBridgeSafety_StubSignatureIsUnknown(t *testing.T) {
-	stub := evalOnlyFunc("broken", []stmt.Param{intParam("n")}, stmt.PrimitiveType{Kind: stmt.PrimUnit})
-	stub.StubSignature = true
-	prog := &stmt.Program{FuncDecls: []stmt.FuncDecl{stub, callerOf("main", "broken", nil, lit(1))}}
-	if p := entryProto(t, compileProg(t, prog), "main"); !p.EvalOnly || !strings.Contains(p.EvalReason, "unknown") {
-		t.Fatalf("EvalOnly=%v reason=%q, want evaluator-only for an unknown signature", p.EvalOnly, p.EvalReason)
+	for name, want := range map[string]string{
+		"mid":  "calls leaf, whose parameter 1 has the undeclared type Mystery; evaluator-only because of leaf: test: evaluator-only",
+		"main": "calls top; evaluator-only because of leaf: test: evaluator-only",
+		"user": "calls source, whose result has the undeclared type Mystery; evaluator-only because of source: test: evaluator-only",
+	} {
+		if p := entryProto(t, img, name); !p.EvalOnly || p.EvalReason != want {
+			t.Errorf("%s: EvalOnly=%v reason %q, want %q", name, p.EvalOnly, p.EvalReason, want)
+		}
 	}
 }
 

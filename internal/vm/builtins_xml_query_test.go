@@ -68,8 +68,8 @@ func assertVMMatchesEvalValue(t *testing.T, label string, got bytecode.Value, wa
 			t.Fatalf("%s: got tag %s, want ADT %s", label, got.Tag, w.CtorName)
 		}
 		adt := got.AsADT()
-		if adt.Ctor != w.CtorName {
-			t.Fatalf("%s: got ctor %q, want %q", label, adt.Ctor, w.CtorName)
+		if adt.Ctor() != w.CtorName {
+			t.Fatalf("%s: got ctor %q, want %q", label, adt.Ctor(), w.CtorName)
 		}
 		if len(adt.Fields) != len(w.Fields) {
 			t.Fatalf("%s: got %d fields, want %d", label, len(adt.Fields), len(w.Fields))
@@ -112,8 +112,8 @@ func parseVMXml(t *testing.T, raw string) bytecode.Value {
 
 func TestBuiltinXmlNodeKind_AllVariants(t *testing.T) {
 	elem := parseVMXml(t, `<root/>`)
-	txt := bytecode.NewADT(xmlNodeTagText, "Text", []bytecode.Value{bytecode.NewString("hi")})
-	cmt := bytecode.NewADT(xmlNodeTagComment, "Comment", []bytecode.Value{bytecode.NewString("c")})
+	txt := bytecode.UntypedADT(xmlNodeTagText, "Text", []bytecode.Value{bytecode.NewString("hi")})
+	cmt := bytecode.UntypedADT(xmlNodeTagComment, "Comment", []bytecode.Value{bytecode.NewString("c")})
 
 	for _, tc := range []struct {
 		name     string
@@ -128,8 +128,8 @@ func TestBuiltinXmlNodeKind_AllVariants(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := assertXmlBuiltinParity(t, "_xml_nodeKind", builtinXmlNodeKind, []bytecode.Value{tc.node})
 			adt := got.AsADT()
-			if adt.Tag != tc.wantTag || adt.Ctor != tc.wantCtor {
-				t.Fatalf("got tag=%d ctor=%q, want tag=%d ctor=%q", adt.Tag, adt.Ctor, tc.wantTag, tc.wantCtor)
+			if adt.Tag != tc.wantTag || adt.Ctor() != tc.wantCtor {
+				t.Fatalf("got tag=%d ctor=%q, want tag=%d ctor=%q", adt.Tag, adt.Ctor(), tc.wantTag, tc.wantCtor)
 			}
 		})
 	}
@@ -139,8 +139,8 @@ func TestBuiltinXmlNodeKind_AllVariants(t *testing.T) {
 	if err != nil {
 		t.Fatalf("non-ADT nodeKind err: %v", err)
 	}
-	if adt := got.AsADT(); adt.Tag != nodeKindTagComment || adt.Ctor != "KindComment" {
-		t.Fatalf("non-ADT fallback got %d/%q, want KindComment", adt.Tag, adt.Ctor)
+	if adt := got.AsADT(); adt.Tag != nodeKindTagComment || adt.Ctor() != "KindComment" {
+		t.Fatalf("non-ADT fallback got %d/%q, want KindComment", adt.Tag, adt.Ctor())
 	}
 
 	// Verify __xml_nodeKind is registered in the VM BuiltinTable at the exact index.
@@ -165,8 +165,8 @@ func TestBuiltinXmlNodeKind_AllVariants(t *testing.T) {
 
 func TestBuiltinXmlQuery_AccessorsAndSerializeParity(t *testing.T) {
 	doc := parseVMXml(t, `<w:document xmlns:w="urn:w"><w:p id="1" class="a&amp;b"><w:t>hello </w:t><w:t>world</w:t></w:p><w:p id="2"><w:t>single</w:t></w:p><w:empty/><!-- note --></w:document>`)
-	txt := bytecode.NewADT(xmlNodeTagText, "Text", []bytecode.Value{bytecode.NewString("raw & <text>")})
-	cmt := bytecode.NewADT(xmlNodeTagComment, "Comment", []bytecode.Value{bytecode.NewString(" c ")})
+	txt := bytecode.UntypedADT(xmlNodeTagText, "Text", []bytecode.Value{bytecode.NewString("raw & <text>")})
+	cmt := bytecode.UntypedADT(xmlNodeTagComment, "Comment", []bytecode.Value{bytecode.NewString(" c ")})
 
 	children := assertXmlBuiltinParity(t, "_xml_getChildren", builtinXmlGetChildren, []bytecode.Value{doc}).AsList()
 	if len(children) != 4 {
@@ -185,7 +185,7 @@ func TestBuiltinXmlQuery_AccessorsAndSerializeParity(t *testing.T) {
 	}
 
 	// Non-standard record attribute (duplicate attr names: getAttr returns first, findAllAttrs returns all).
-	dupNode := bytecode.NewADT(xmlNodeTagElement, "Element", []bytecode.Value{
+	dupNode := bytecode.UntypedADT(xmlNodeTagElement, "Element", []bytecode.Value{
 		bytecode.NewString("item"),
 		bytecode.NewList([]bytecode.Value{
 			bytecode.NewRecord([]bytecode.RecordField{
@@ -273,7 +273,7 @@ func TestBuiltinXmlQuery_NamespaceMatchingParity2608(t *testing.T) {
 
 func TestBuiltinXmlSerialize_DepthLimitAndCData(t *testing.T) {
 	// CData defensive parity.
-	cdata := bytecode.NewADT(xmlNodeTagElement, "CData", []bytecode.Value{bytecode.NewString("a < b")})
+	cdata := bytecode.UntypedADT(xmlNodeTagElement, "CData", []bytecode.Value{bytecode.NewString("a < b")})
 	got, err := builtinXmlSerialize([]bytecode.Value{cdata})
 	if err != nil {
 		t.Fatalf("serialize CData: %v", err)
@@ -283,11 +283,11 @@ func TestBuiltinXmlSerialize_DepthLimitAndCData(t *testing.T) {
 	}
 
 	// Nesting depth > vmXmlMaxDepth must error (matching internal/builtins/xml_serialize.go).
-	node := bytecode.NewADT(xmlNodeTagElement, "Element", []bytecode.Value{
+	node := bytecode.UntypedADT(xmlNodeTagElement, "Element", []bytecode.Value{
 		bytecode.NewString("x"), vmXmlEmptyList, vmXmlEmptyList,
 	})
 	for i := 0; i <= vmXmlMaxDepth; i++ {
-		node = bytecode.NewADT(xmlNodeTagElement, "Element", []bytecode.Value{
+		node = bytecode.UntypedADT(xmlNodeTagElement, "Element", []bytecode.Value{
 			bytecode.NewString("x"), vmXmlEmptyList, bytecode.NewList([]bytecode.Value{node}),
 		})
 	}

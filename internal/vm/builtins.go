@@ -373,12 +373,13 @@ func inspectVMShow(v bytecode.Value) vmShowNode {
 		return vmShowNode{Kind: eval.ShowBytes, Bytes: v.AsBytes().B}
 	case bytecode.TagADT:
 		a := v.AsADT()
-		if a.Ctor == "" {
+		ctor := a.Ctor()
+		if ctor == "" {
 			// Every ADT the VM builds carries its name; an unnamed one is a
 			// construction-site bug, so show it as such rather than guess.
 			return vmShowNode{Text: v.String()}
 		}
-		return vmShowNode{Kind: eval.ShowCtor, Text: a.Ctor, Items: a.Fields}
+		return vmShowNode{Kind: eval.ShowCtor, Text: ctor, Items: a.Fields}
 	case bytecode.TagClosure:
 		return vmShowNode{Text: "<function>"}
 	}

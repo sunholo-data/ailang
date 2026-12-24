@@ -58,10 +58,14 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 				tagOrdinal: make(map[string]int, len(k.Variants)),
 				tagFields:  make(map[string]int, len(k.Variants)),
 			}
+			ctors := make([]string, len(k.Variants))
 			for i, v := range k.Variants {
 				info.tagOrdinal[v.Tag] = i
 				info.tagFields[v.Tag] = len(v.Fields)
+				ctors[i] = v.Tag
 			}
+			info.typ = bytecode.NewADTType(td.Module, td.Name, ctors...)
+			img.AddADTType(info.typ)
 			adtTypes[adtKey(td.Module, td.Name)] = info
 			if td.Module != "" {
 				adtHasQualified[td.Name] = true

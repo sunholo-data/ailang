@@ -3,37 +3,40 @@ package compiler
 import (
 	"fmt"
 	"sort"
-	"strings"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
 )
 
-// Bridge safety net (M-VM-COVERAGE G4, safety net only).
+// Bridge safety net (M-VM-COVERAGE G4, narrowed by M-VM-FULL-COVERAGE).
 //
-// A native function may call an evaluator-only one through the interop
-// bridge, which converts each argument VM→evaluator and the result back.
-// The bridge cannot carry a closure in either direction, nor any ADT from the
-// VM (a VM ADT has no type identity, internal/vm/convert.go), nor a user ADT
-// back from the evaluator. Hitting one of those is a run-time error, often
-// after effects have run, so the runner cannot replay the program on the
-// evaluator (#1545) and a program that is correct on the evaluator fails.
+// A native function may call an evaluator-only one through the interop bridge
+// (internal/vm/interop.go), which converts each argument VM→evaluator and the
+// result back. A value that does not convert is a run-time error, often after
+// effects have run, so the runner cannot replay the program on the evaluator
+// (#1545).
 //
-// Argument and result types are static, so the failure can be predicted at
-// compile time. A native function that references an evaluator-only function
-// whose signature may carry such a value is made evaluator-only too, to a
-// fixed point. If that reaches `main`, the runner hands the whole program to
-// the evaluator before anything runs.
+// The conversion goes by the value, not by its static type, so an erased,
+// polymorphic or unknown type is no obstacle: numbers, text, lists, tuples,
+// arrays, records, maps and functions always convert. An ADT converts when its
+// type is declared, because the declaration gives the constructor's position.
+// Every value the evaluator can make has a declared type: the program's own
+// constructors are declared in it, and Go built-ins may only name std types
+// (internal/vm/host_adt_types_test.go).
 //
-// The check is deliberately conservative: an unknown or erased type counts
-// as unsafe. A false positive costs speed (a function runs on the evaluator);
-// a false negative costs a crash.
+// What remains is a type name in the signature that has no declaration. No
+// value of such a type is known to convert, so a native function that references
+// an evaluator-only one with such a signature is made evaluator-only too, to a
+// fixed point, and the failure cannot happen at run time.
 
 // markBridgeUnsafeCallers runs after every FuncDecl is compiled.
 func markBridgeUnsafeCallers(img *bytecode.BytecodeImage, prog *stmt.Program, funcIdx map[string]int, edges map[int]map[int]bool) {
-	types := declaredTypes{}
+	declared := map[string]bool{}
 	for _, td := range prog.TypeDecls {
-		types[td.Name] = append(types[td.Name], td)
+		declared[td.Name] = true
+	}
+	for _, t := range bytecode.StdADTTypes {
+		declared[t.Name] = true
 	}
 	// Declaration order, so the EvalReason is deterministic when several
 	// edges are unsafe.
@@ -48,6 +51,9 @@ func markBridgeUnsafeCallers(img *bytecode.BytecodeImage, prog *stmt.Program, fu
 		}
 	}
 
+	// cause is the function a chain of evaluator-only callers starts from, with
+	// its reason: the thing to fix. Each caller names it once.
+	cause := map[int]string{}
 	for changed := true; changed; {
 		changed = false
 		for _, caller := range callers {
@@ -60,14 +66,20 @@ func markBridgeUnsafeCallers(img *bytecode.BytecodeImage, prog *stmt.Program, fu
 				if !target.EvalOnly {
 					continue
 				}
-				why := unbridgeableSignature(declOf[callee], types)
+				why := unbridgeableSignature(declOf[callee], declared)
 				if why == "" {
 					continue
 				}
-				// Keep the root cause: the callee's own reason, which is
-				// usually the thing to fix.
-				markEvalOnly(proto, fmt.Sprintf("references evaluator-only %s, whose %s cannot cross the VM/evaluator bridge; %s is evaluator-only because: %s",
-					target.Name, why, target.Name, target.EvalReason))
+				root, chained := cause[callee]
+				if !chained {
+					root = fmt.Sprintf("%s: %s", target.Name, target.EvalReason)
+				}
+				cause[caller] = root
+				reason := fmt.Sprintf("calls %s, whose %s", target.Name, why)
+				if chained {
+					reason = "calls " + target.Name
+				}
+				markEvalOnly(proto, fmt.Sprintf("%s; evaluator-only because of %s", reason, root))
 				changed = true
 				break
 			}
@@ -99,119 +111,42 @@ func sortedKeys(m map[int]bool) []int {
 
 // unbridgeableSignature names the part of fd's signature the bridge may not
 // convert, or returns "" if every argument and the result are safe.
-func unbridgeableSignature(fd *stmt.FuncDecl, types declaredTypes) string {
-	if fd == nil || fd.StubSignature {
-		return "signature (unknown: its lowering failed)"
+func unbridgeableSignature(fd *stmt.FuncDecl, declared map[string]bool) string {
+	if fd == nil {
+		return "declaration is missing"
 	}
 	for i, p := range fd.Params {
-		if why := unsafeType(p.Type, toEvaluator, types, 0); why != "" {
-			return fmt.Sprintf("parameter %d (%s)", i+1, why)
+		if name := undeclaredType(p.Type, declared); name != "" {
+			return fmt.Sprintf("parameter %d has the undeclared type %s", i+1, name)
 		}
 	}
-	if why := unsafeType(fd.ReturnType, toVM, types, 0); why != "" {
-		return fmt.Sprintf("result (%s)", why)
+	if name := undeclaredType(fd.ReturnType, declared); name != "" {
+		return "result has the undeclared type " + name
 	}
 	return ""
 }
 
-type bridgeDir int
-
-const (
-	toEvaluator bridgeDir = iota // an argument: bytecodeToEval
-	toVM                         // a result: EvalToBytecode
-)
-
-// bridgeStdADTs are the ADTs EvalToBytecode can name (bytecode.StdADTTag
-// plus every std ADT it finds by ordinal). A user type of the same name is
-// indistinguishable here; the projection carries no module.
-var bridgeStdADTs = map[string]bool{"Option": true, "Result": true}
-
-// declaredTypes holds every type declaration of the program by bare name. The
-// projection carries no module, so a name stands for all of them.
-type declaredTypes map[string][]stmt.TypeDecl
-
-func unsafeType(t stmt.ResolvedType, dir bridgeDir, types declaredTypes, depth int) string {
-	if depth > 20 {
-		return "a recursive type"
-	}
+// undeclaredType returns the first type name in t without a declaration.
+func undeclaredType(t stmt.ResolvedType, declared map[string]bool) string {
+	var parts []stmt.ResolvedType
 	switch t := t.(type) {
-	case stmt.PrimitiveType:
-		return ""
 	case stmt.SliceType:
-		return unsafeType(t.Elem, dir, types, depth+1)
+		parts = []stmt.ResolvedType{t.Elem}
 	case stmt.TupleType:
-		for _, e := range t.Elems {
-			if why := unsafeType(e, dir, types, depth+1); why != "" {
-				return why
-			}
-		}
-		return ""
+		parts = t.Elems
+	case stmt.StructType:
+		parts = t.Fields
 	case stmt.FuncType:
-		return "a function value"
+		parts = append(append(parts, t.Params...), t.Return)
 	case stmt.NamedType:
-		if !t.Pointer {
-			// A nominal record: its field types are not projected.
-			return "record " + t.Name + " (field types unknown)"
+		if !declared[t.Name] {
+			return t.Name
 		}
-		if dir == toVM && bridgeStdADTs[t.Name] {
-			// EvalToBytecode names the constructor and converts its fields.
-			for _, a := range t.Args {
-				if why := unsafeField(a, types, depth+1); why != "" {
-					return t.Name + " of " + why
-				}
-			}
-			return ""
-		}
-		if len(types[t.Name]) > 0 || dir == toEvaluator {
-			return "ADT " + t.Name
-		}
-		return "opaque type " + t.Name
-	case stmt.MapType:
-		return "a map (element types unknown)"
-	case stmt.InterfaceType, nil:
-		return "an erased or polymorphic type"
+		parts = t.Args
 	}
-	return fmt.Sprintf("type %T", t)
-}
-
-// unsafeField is unsafeType for a value inside an Option or Result that comes
-// back from the evaluator. It looks into declarations, so that a std function
-// returning Result[string, AIError] still crosses.
-func unsafeField(t stmt.ResolvedType, types declaredTypes, depth int) string {
-	if list, ok := t.(stmt.SliceType); ok {
-		return unsafeField(list.Elem, types, depth+1)
-	}
-	if rec, ok := t.(stmt.StructType); ok {
-		for _, f := range rec.Fields {
-			if why := unsafeField(f, types, depth+1); why != "" {
-				return "a record with " + why
-			}
-		}
-		return ""
-	}
-	named, ok := t.(stmt.NamedType)
-	if !ok || depth > 20 || bridgeStdADTs[named.Name] || len(types[named.Name]) == 0 {
-		return unsafeType(t, toVM, types, depth)
-	}
-	for _, a := range named.Args {
-		if why := unsafeField(a, types, depth+1); why != "" {
-			return named.Name + " of " + why
-		}
-	}
-	for _, td := range types[named.Name] {
-		switch kind := td.Kind.(type) {
-		case stmt.ADTDecl:
-			if !strings.HasPrefix(td.Module, "std/") {
-				return "ADT " + named.Name
-			}
-		case stmt.RecordDecl:
-			for _, f := range kind.Fields {
-				if why := unsafeField(f.Type, types, depth+1); why != "" {
-					return fmt.Sprintf("record %s, whose field %s is %s", named.Name, f.Name, why)
-				}
-			}
-		default:
-			return "type " + named.Name
+	for _, p := range parts {
+		if name := undeclaredType(p, declared); name != "" {
+			return name
 		}
 	}
 	return ""

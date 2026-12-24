@@ -25,6 +25,7 @@ func TestNativeEffectRejectsMalformedBoundaryBeforeDispatch(t *testing.T) {
 	m := NewVM(bytecode.NewImage())
 	m.Effects = effects.NewEffContext(nil)
 	m.Effects.Grant(effects.Capability{Name: "IO"})
+	session := stdADTType("std/terminal", "TerminalSession")
 	for _, tc := range []struct {
 		name  string
 		index int
@@ -35,9 +36,10 @@ func TestNativeEffectRejectsMalformedBoundaryBeforeDispatch(t *testing.T) {
 		{"outside table", len(bytecode.EffectBuiltinNames), nil, "unknown effect builtin"},
 		{"missing unit", terminalEffectIndex(t, "__io_readLineOpt"), nil, "expected 1 args"},
 		{"callback passed to IO", terminalEffectIndex(t, "__io_println"), []bytecode.Value{bytecode.NewClosure(&bytecode.FuncPrototype{Name: "fake"}, nil)}, "argument 0"},
-		{"wrong session tag", terminalEffectIndex(t, "__terminal_readEvent"), []bytecode.Value{bytecode.NewADT(1, "TerminalSession", []bytecode.Value{bytecode.NewInt(1)}), bytecode.NewInt(0)}, "invalid terminal handle representation"},
-		{"missing session token", terminalEffectIndex(t, "__terminal_readEvent"), []bytecode.Value{bytecode.NewADT(0, "TerminalSession", nil), bytecode.NewInt(0)}, "invalid terminal handle representation"},
-		{"wrong session token", terminalEffectIndex(t, "__terminal_readEvent"), []bytecode.Value{bytecode.NewADT(0, "TerminalSession", []bytecode.Value{bytecode.NewString("token")}), bytecode.NewInt(0)}, "invalid terminal handle representation"},
+		{"wrong session tag", terminalEffectIndex(t, "__terminal_readEvent"), []bytecode.Value{bytecode.NewADT(session, 1, bytecode.NewInt(1)), bytecode.NewInt(0)}, "invalid TerminalSession handle representation"},
+		{"missing session token", terminalEffectIndex(t, "__terminal_readEvent"), []bytecode.Value{bytecode.NewADT(session, 0), bytecode.NewInt(0)}, "invalid TerminalSession handle representation"},
+		{"no callback", terminalEffectIndex(t, "__terminal_withTerminal"), []bytecode.Value{bytecode.NewRecord(nil), bytecode.NewInt(0)}, "expected a function"},
+		{"wrong session token", terminalEffectIndex(t, "__terminal_readEvent"), []bytecode.Value{bytecode.NewADT(session, 0, bytecode.NewString("token")), bytecode.NewInt(0)}, "invalid TerminalSession handle representation"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := m.callEffectBuiltin(tc.index, tc.args)
@@ -51,11 +53,11 @@ func TestNativeEffectRejectsMalformedBoundaryBeforeDispatch(t *testing.T) {
 	}
 	// A representationally valid fabricated token reaches the authority check,
 	// which returns typed InvalidSession without ever touching stdin.
-	got, err := m.callEffectBuiltin(terminalEffectIndex(t, "__terminal_readEvent"), []bytecode.Value{bytecode.NewADT(0, "TerminalSession", []bytecode.Value{bytecode.NewInt(77)}), bytecode.NewInt(0)})
+	got, err := m.callEffectBuiltin(terminalEffectIndex(t, "__terminal_readEvent"), []bytecode.Value{bytecode.NewADT(session, 0, bytecode.NewInt(77)), bytecode.NewInt(0)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.AsADT().Ctor != "Err" || got.AsADT().Fields[0].AsADT().Ctor != "InvalidSession" {
+	if got.AsADT().Ctor() != "Err" || got.AsADT().Fields[0].AsADT().Ctor() != "InvalidSession" {
 		t.Fatalf("fabricated handle gained authority: %v", got)
 	}
 }
@@ -66,23 +68,24 @@ func TestNativeCallbackBoundaryErrorsRestoreCaller(t *testing.T) {
 	previousOp := effects.Registry["IO"]["withTerminal"]
 	defer func() { effects.Registry["IO"]["withTerminal"] = previousOp }()
 	m := NewVM(bytecode.NewImage())
+	body := &bytecode.FuncPrototype{Name: "body", NumParams: 2}
 	ctx := effects.NewEffContext(nil)
 	ctx.Grant(effects.Capability{Name: "IO"})
 	ctx.FnCaller = func(eval.Value, eval.Value) (eval.Value, error) { return &eval.IntValue{Value: 91}, nil }
 	m.Effects = ctx
 	index := terminalEffectIndex(t, "__terminal_withTerminal")
-	args := []bytecode.Value{bytecode.NewRecord(nil), bytecode.NewInt(0)}
+	args := []bytecode.Value{bytecode.NewRecord(nil), bytecode.NewClosure(body, nil)}
 	for _, tc := range []struct {
 		name, want string
 		invoke     func(*effects.EffContext, []eval.Value) (eval.Value, error)
 	}{
-		{"host arity corruption", "expected session", func(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
+		{"host arity corruption", "expects 2 args", func(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
 			return args[1].(*eval.BuiltinFunction).Fn(nil)
 		}},
 		{"host session corruption", "TaggedValue", func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
 			return ctx.FnCaller(args[1], &eval.TaggedValue{ModulePath: "app", TypeName: "Unknown", CtorName: "Unknown"})
 		}},
-		{"not callable", "CallClosure", func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+		{"wrong arity", "CallClosure", func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
 			return ctx.FnCaller(args[1], &eval.TaggedValue{ModulePath: "std/terminal", TypeName: "TerminalSession", CtorName: "TerminalSession", Fields: []eval.Value{&eval.IntValue{Value: 1}}})
 		}},
 	} {
@@ -138,7 +141,7 @@ func TestTerminalResizeAndKeyResultConversion(t *testing.T) {
 			t.Fatal(err)
 		}
 		converted := got.AsADT().Fields[0].AsADT()
-		if converted.Ctor != event.CtorName || len(converted.Fields) != len(event.Fields) {
+		if converted.Ctor() != event.CtorName || len(converted.Fields) != len(event.Fields) {
 			t.Fatalf("event shape changed: %v", got)
 		}
 		if event.CtorName == "Key" && converted.Fields[0].AsADT().Fields[0].AsString() != "青" {
@@ -148,8 +151,8 @@ func TestTerminalResizeAndKeyResultConversion(t *testing.T) {
 			t.Fatalf("tiny physical size changed: %v", got)
 		}
 	}
-	wrapper := &effectCallbackValue{value: bytecode.Unit()}
-	if wrapper.Type() != "vm_callback_result" {
+	wrapper := &opaqueValue{value: bytecode.Unit()}
+	if wrapper.Type() != "vm_value" {
 		t.Fatal("callback result diagnostic type changed")
 	}
 }

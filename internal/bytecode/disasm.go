@@ -209,6 +209,17 @@ func formatInstruction(inst Instruction, ip int, p *FuncPrototype, img *Bytecode
 	case OpMakeADT:
 		return fmt.Sprintf("MAKE_ADT     r%d, tag=%d, fields=%d", inst.A(), inst.B(), inst.C())
 
+	case OpADTType:
+		base := fmt.Sprintf("ADT_TYPE     #%d", inst.Bx())
+		if t := img.ADTType(int(inst.Bx())); t != nil {
+			made := ""
+			if ip > 0 && p.Instructions[ip-1].Op() == OpMakeADT {
+				made = "." + (&ADTObj{Tag: int(p.Instructions[ip-1].B()), Type: t}).Ctor()
+			}
+			return fmt.Sprintf("%-30s ; %s.%s%s", base, t.Module, t.Name, made)
+		}
+		return base
+
 	case OpMakeList, OpMakeTuple, OpMakeRecord:
 		return fmt.Sprintf("%-12s r%d, src=r%d, count=%d", op, inst.A(), inst.B(), inst.C())
 

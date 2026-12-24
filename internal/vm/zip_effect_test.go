@@ -111,7 +111,7 @@ func TestZipBuiltinsNativeVM(t *testing.T) {
 		bytecode.NewString(textZip),
 		bytecode.NewList(textEntries),
 	})
-	if created.Tag != bytecode.TagADT || created.AsADT().Ctor != "Ok" || created.AsADT().Fields[0].Tag != bytecode.TagUnit {
+	if created.Tag != bytecode.TagADT || created.AsADT().Ctor() != "Ok" || created.AsADT().Fields[0].Tag != bytecode.TagUnit {
 		t.Fatalf("createArchive: got %v, want Ok(())", created)
 	}
 
@@ -130,7 +130,7 @@ func TestZipBuiltinsNativeVM(t *testing.T) {
 	if Show(listedRun) != Show(listed) {
 		t.Fatalf("Run vs callEffectBuiltin listEntries: %s != %s", Show(listedRun), Show(listed))
 	}
-	if listed.Tag != bytecode.TagADT || listed.AsADT().Ctor != "Ok" {
+	if listed.Tag != bytecode.TagADT || listed.AsADT().Ctor() != "Ok" {
 		t.Fatalf("listEntries: got %v, want Ok([string])", listed)
 	}
 	elems := listed.AsADT().Fields[0].AsList()
@@ -153,7 +153,7 @@ func TestZipBuiltinsNativeVM(t *testing.T) {
 		bytecode.NewString(textZip),
 		bytecode.NewString("hello.txt"),
 	})
-	if Show(readRun) != Show(read) || read.AsADT().Ctor != "Ok" || read.AsADT().Fields[0].AsString() != "hello zip" {
+	if Show(readRun) != Show(read) || read.AsADT().Ctor() != "Ok" || read.AsADT().Fields[0].AsString() != "hello zip" {
 		t.Fatalf("readEntry: run=%s got=%s", Show(readRun), Show(read))
 	}
 
@@ -170,7 +170,7 @@ func TestZipBuiltinsNativeVM(t *testing.T) {
 		bytecode.NewString(binZip),
 		bytecode.NewList(binEntries),
 	})
-	if createdBin.Tag != bytecode.TagADT || createdBin.AsADT().Ctor != "Ok" {
+	if createdBin.Tag != bytecode.TagADT || createdBin.AsADT().Ctor() != "Ok" {
 		t.Fatalf("createArchiveWithBytes: got %v, want Ok(())", createdBin)
 	}
 	img, proto = compileNativeEffectProg(t, "__zip_readEntryBytes", []stmt.Expr{
@@ -187,21 +187,21 @@ func TestZipBuiltinsNativeVM(t *testing.T) {
 		bytecode.NewString(binZip),
 		bytecode.NewString("data.bin"),
 	})
-	if Show(readBytesRun) != Show(readBytes) || readBytes.AsADT().Ctor != "Ok" || readBytes.AsADT().Fields[0].AsString() != encoded {
+	if Show(readBytesRun) != Show(readBytes) || readBytes.AsADT().Ctor() != "Ok" || readBytes.AsADT().Fields[0].AsString() != encoded {
 		t.Fatalf("readEntryBytes: run=%s got=%s want=%q", Show(readBytesRun), Show(readBytes), encoded)
 	}
 
 	// Error parity: missing archive, missing entry, path traversal.
-	if got := assertMatchesEvalImpl(t, ctx, "__zip_listEntries", []bytecode.Value{bytecode.NewString(missingZip)}); got.AsADT().Ctor != "Err" {
+	if got := assertMatchesEvalImpl(t, ctx, "__zip_listEntries", []bytecode.Value{bytecode.NewString(missingZip)}); got.AsADT().Ctor() != "Err" {
 		t.Fatalf("missing zip listEntries: got %v, want Err", got)
 	}
-	if got := assertMatchesEvalImpl(t, ctx, "__zip_readEntry", []bytecode.Value{bytecode.NewString(textZip), bytecode.NewString("nope.txt")}); got.AsADT().Ctor != "Err" {
+	if got := assertMatchesEvalImpl(t, ctx, "__zip_readEntry", []bytecode.Value{bytecode.NewString(textZip), bytecode.NewString("nope.txt")}); got.AsADT().Ctor() != "Err" {
 		t.Fatalf("missing entry readEntry: got %v, want Err", got)
 	}
-	if got := assertMatchesEvalImpl(t, ctx, "__zip_readEntry", []bytecode.Value{bytecode.NewString(textZip), bytecode.NewString("../etc/passwd")}); got.AsADT().Ctor != "Err" {
+	if got := assertMatchesEvalImpl(t, ctx, "__zip_readEntry", []bytecode.Value{bytecode.NewString(textZip), bytecode.NewString("../etc/passwd")}); got.AsADT().Ctor() != "Err" {
 		t.Fatalf("path traversal readEntry: got %v, want Err", got)
 	}
-	if got := assertMatchesEvalImpl(t, ctx, "__zip_readEntryBytes", []bytecode.Value{bytecode.NewString(binZip), bytecode.NewString("../secret")}); got.AsADT().Ctor != "Err" {
+	if got := assertMatchesEvalImpl(t, ctx, "__zip_readEntryBytes", []bytecode.Value{bytecode.NewString(binZip), bytecode.NewString("../secret")}); got.AsADT().Ctor() != "Err" {
 		t.Fatalf("path traversal readEntryBytes: got %v, want Err", got)
 	}
 

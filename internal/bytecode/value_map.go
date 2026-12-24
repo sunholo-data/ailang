@@ -73,7 +73,7 @@ func writeMapKey(w *pcoll.KeyWriter, v Value) {
 		w.End()
 	case TagADT:
 		a := v.AsADT()
-		w.BeginCtor(a.Ctor)
+		w.BeginCtor(a.Ctor())
 		for _, f := range a.Fields {
 			writeMapKey(w, f)
 		}

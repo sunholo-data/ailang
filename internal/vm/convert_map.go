@@ -8,16 +8,16 @@ import (
 	"github.com/sunholo-data/ailang/internal/pcoll"
 )
 
-func mapToEval(m *bytecode.MapObj, display bool) (eval.Value, error) {
+func (c converter) mapToEval(m *bytecode.MapObj) (eval.Value, error) {
 	entries := make([]pcoll.Entry[*eval.MapEntry], 0, m.Len())
 	var convErr error
 	m.ForEach(func(k string, e *bytecode.MapEntry) bool {
-		key, err := bytecodeToEval(e.Key, display)
+		key, err := c.toEval(e.Key)
 		if err != nil {
 			convErr = err
 			return false
 		}
-		val, err := bytecodeToEval(e.Value, display)
+		val, err := c.toEval(e.Value)
 		if err != nil {
 			convErr = fmt.Errorf("map[%s]: %w", k, err)
 			return false
@@ -31,16 +31,16 @@ func mapToEval(m *bytecode.MapObj, display bool) (eval.Value, error) {
 	return eval.NewMapFromEntries(entries), nil
 }
 
-func mapFromEval(m *eval.MapValue) (bytecode.Value, error) {
+func (c converter) mapFromEval(m *eval.MapValue) (bytecode.Value, error) {
 	entries := make([]pcoll.Entry[*bytecode.MapEntry], 0, m.Size())
 	var convErr error
 	m.ForEach(func(k string, e *eval.MapEntry) bool {
-		key, err := EvalToBytecode(e.Key)
+		key, err := c.fromEval(e.Key)
 		if err != nil {
 			convErr = err
 			return false
 		}
-		val, err := EvalToBytecode(e.Value)
+		val, err := c.fromEval(e.Value)
 		if err != nil {
 			convErr = fmt.Errorf("map[%s]: %w", k, err)
 			return false

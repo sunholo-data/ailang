@@ -78,7 +78,7 @@ func TestFSBuiltinsNativeVM(t *testing.T) {
 	m = NewVM(img)
 	m.Effects = ctx
 	got, err := m.Run(proto, nil)
-	if err != nil || got.Tag != bytecode.TagADT || got.AsADT().Ctor != "Ok" || got.AsADT().Fields[0].AsString() != "hello!" {
+	if err != nil || got.Tag != bytecode.TagADT || got.AsADT().Ctor() != "Ok" || got.AsADT().Fields[0].AsString() != "hello!" {
 		t.Fatalf("readFileResult: got=%v err=%v", got, err)
 	}
 
@@ -100,14 +100,14 @@ func TestFSBuiltinsNativeVM(t *testing.T) {
 		bytecode.NewString(rawPath),
 		bytecode.NewBytes(&bytecode.BytesObj{B: rawBytes}),
 	})
-	if err != nil || got.Tag != bytecode.TagADT || got.AsADT().Ctor != "Ok" {
+	if err != nil || got.Tag != bytecode.TagADT || got.AsADT().Ctor() != "Ok" {
 		t.Fatalf("writeFileBytesResult: got=%v err=%v", got, err)
 	}
 	img, proto = compileNativeEffectProg(t, "__fs_readFileRaw", []stmt.Expr{stmt.LitString{Value: rawPath}})
 	m = NewVM(img)
 	m.Effects = ctx
 	got, err = m.Run(proto, nil)
-	if err != nil || got.Tag != bytecode.TagADT || got.AsADT().Ctor != "Ok" || string(got.AsADT().Fields[0].AsBytes().B) != string(rawBytes) {
+	if err != nil || got.Tag != bytecode.TagADT || got.AsADT().Ctor() != "Ok" || string(got.AsADT().Fields[0].AsBytes().B) != string(rawBytes) {
 		t.Fatalf("readFileRaw: got=%v err=%v", got, err)
 	}
 

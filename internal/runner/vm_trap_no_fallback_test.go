@@ -206,12 +206,12 @@ func TestVMOpEqTrapsOnClosuresAndPreservesConstantPoolDedup(t *testing.T) {
 			bytecode.NewArray([]bytecode.Value{closA}),
 		},
 		{"ADT-nested closure same tag",
-			bytecode.NewADT(0, "Some", []bytecode.Value{closA}),
-			bytecode.NewADT(0, "Some", []bytecode.Value{closB}),
+			bytecode.UntypedADT(0, "Some", []bytecode.Value{closA}),
+			bytecode.UntypedADT(0, "Some", []bytecode.Value{closB}),
 		},
 		{"ADT-nested closure different tag (Some(f) == None)",
-			bytecode.NewADT(0, "Some", []bytecode.Value{closA}),
-			bytecode.NewADT(1, "None", nil),
+			bytecode.UntypedADT(0, "Some", []bytecode.Value{closA}),
+			bytecode.UntypedADT(1, "None", nil),
 		},
 	}
 
@@ -413,17 +413,13 @@ export func main() -> int ! {IO} {
 		if err := os.MkdirAll("s1", 0o755); err != nil {
 			t.Fatal(err)
 		}
-		// Use an actual compile-ineligible body (takeMap, a builtin the VM has
-		// no port of, with an unbridgeable ADT parameter) — previously
-		// this subtest relied on s1/opt.Option colliding with std/option.Option,
-		// which #2260 fixed.
+		// Both functions are compile-ineligible, and an ADT passes between them.
 		modOpt := `module s1/opt
-import std/list (takeMap, length)
 
 export type Option = Algo(int)
 
 export pure func unwrapAlgo(o: Option) -> int = match o {
-  Algo(n) => n * length(takeMap(1, \x. x, [n]))
+  Algo(n) => { let _ = @EVALUATOR_ONLY@; n }
 }
 `
 		modMain := `module s1/main
@@ -431,14 +427,15 @@ import std/io (println)
 import s1/opt (Option, Algo, unwrapAlgo)
 
 export func main() -> () ! {IO} {
+  let _ = @EVALUATOR_ONLY@;
   println(show(unwrapAlgo(Algo(42))))
 }
 `
-		if err := os.WriteFile(filepath.Join("s1", "opt.ail"), []byte(modOpt), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join("s1", "opt.ail"), []byte(forceEvaluator(modOpt)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		entry := filepath.Join(root, "s1", "main.ail")
-		if err := os.WriteFile(entry, []byte(modMain), 0o644); err != nil {
+		if err := os.WriteFile(entry, []byte(forceEvaluator(modMain)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		res, err := pipeline.Run(pipeline.Config{

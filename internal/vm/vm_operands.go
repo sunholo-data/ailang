@@ -62,19 +62,6 @@ func (vm *VM) directCallee(frame *Frame, inst bytecode.Instruction) (*bytecode.F
 	return proto, nil
 }
 
-// callEvalOnly hands a call to an evaluator-only function to the interop
-// bridge. No frame is pushed; the arguments follow the callee slot R[A].
-func (vm *VM) callEvalOnly(frame *Frame, proto *bytecode.FuncPrototype, inst bytecode.Instruction) (bytecode.Value, error) {
-	if vm.Interop == nil {
-		return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("%s: %s is evaluator-only (%s) but no interop bridge is wired", inst.Op(), core.DisplayFuncName(proto.Name), core.DisplayFuncName(proto.EvalReason)), inst)
-	}
-	result, err := vm.Interop.CallEvalFunc(proto.Name, frameArgs(frame, inst.A(), int(inst.B())))
-	if err != nil {
-		return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
-	}
-	return result, nil
-}
-
 // returnValue pops frame and hands v to its caller, as RETURN does. It returns
 // the caller, or nil when frame was the entry frame.
 func (vm *VM) returnValue(frame *Frame, v bytecode.Value) *Frame {

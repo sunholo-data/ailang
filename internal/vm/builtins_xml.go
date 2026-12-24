@@ -100,11 +100,11 @@ func xmlNodeToBytecode(v eval.Value) (bytecode.Value, error) {
 			}
 			bcChildren[i] = bc
 		}
-		return bytecode.NewADT(xmlNodeTagElement, "Element", []bytecode.Value{
+		return bytecode.NewADT(bytecode.XMLNodeType, xmlNodeTagElement,
 			bytecode.NewString(tag.Value),
 			bytecode.NewList(bcAttrs),
 			bytecode.NewList(bcChildren),
-		}), nil
+		), nil
 
 	case "Text":
 		if len(tv.Fields) < 1 {
@@ -114,9 +114,9 @@ func xmlNodeToBytecode(v eval.Value) (bytecode.Value, error) {
 		if !ok {
 			return bytecode.Value{}, fmt.Errorf("xmlNodeToBytecode: Text content must be string")
 		}
-		return bytecode.NewADT(xmlNodeTagText, "Text", []bytecode.Value{
+		return bytecode.NewADT(bytecode.XMLNodeType, xmlNodeTagText,
 			bytecode.NewString(text.Value),
-		}), nil
+		), nil
 
 	case "Comment":
 		if len(tv.Fields) < 1 {
@@ -126,9 +126,9 @@ func xmlNodeToBytecode(v eval.Value) (bytecode.Value, error) {
 		if !ok {
 			return bytecode.Value{}, fmt.Errorf("xmlNodeToBytecode: Comment content must be string")
 		}
-		return bytecode.NewADT(xmlNodeTagComment, "Comment", []bytecode.Value{
+		return bytecode.NewADT(bytecode.XMLNodeType, xmlNodeTagComment,
 			bytecode.NewString(text.Value),
-		}), nil
+		), nil
 
 	default:
 		return bytecode.Value{}, fmt.Errorf("xmlNodeToBytecode: unknown XmlNode ctor %q", tv.CtorName)
@@ -277,9 +277,9 @@ func builtinXmlElement(args []bytecode.Value) (bytecode.Value, error) {
 	if args[2].Tag != bytecode.TagList {
 		return bytecode.Value{}, fmt.Errorf("_xmlElement: arg 2 must be list")
 	}
-	return bytecode.NewADT(xmlNodeTagElement, "Element", []bytecode.Value{
+	return bytecode.NewADT(bytecode.XMLNodeType, xmlNodeTagElement,
 		args[0], args[1], args[2],
-	}), nil
+	), nil
 }
 
 func builtinXmlText(args []bytecode.Value) (bytecode.Value, error) {
@@ -289,7 +289,7 @@ func builtinXmlText(args []bytecode.Value) (bytecode.Value, error) {
 	if args[0].Tag != bytecode.TagString {
 		return bytecode.Value{}, fmt.Errorf("_xmlText: arg must be string")
 	}
-	return bytecode.NewADT(xmlNodeTagText, "Text", []bytecode.Value{args[0]}), nil
+	return bytecode.NewADT(bytecode.XMLNodeType, xmlNodeTagText, args[0]), nil
 }
 
 func builtinXmlComment(args []bytecode.Value) (bytecode.Value, error) {
@@ -299,7 +299,7 @@ func builtinXmlComment(args []bytecode.Value) (bytecode.Value, error) {
 	if args[0].Tag != bytecode.TagString {
 		return bytecode.Value{}, fmt.Errorf("_xmlComment: arg must be string")
 	}
-	return bytecode.NewADT(xmlNodeTagComment, "Comment", []bytecode.Value{args[0]}), nil
+	return bytecode.NewADT(bytecode.XMLNodeType, xmlNodeTagComment, args[0]), nil
 }
 
 // ---------------------------------------------------------------------------

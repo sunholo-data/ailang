@@ -12,13 +12,11 @@ import (
 	"github.com/sunholo-data/ailang/std"
 )
 
-// stdADTOrdinals maps "module.Type" to constructor ordinals in declaration
-// order, read once from the embedded stdlib. The compiler assigns VM tags
-// from the same declaration order, so an evaluator TaggedValue of any std
-// ADT can cross the bridge. bytecode.StdADTTag is a hand-kept subset; a std
-// type missing from it (std/env EnvError, #1864) used to fail the call.
-var stdADTOrdinals = sync.OnceValue(func() map[string]map[string]int {
-	out := map[string]map[string]int{}
+// stdADTTypes describes every ADT of the standard library by "module.Type",
+// read once from the embedded source. The compiler assigns VM tags from the
+// same declaration order.
+var stdADTTypes = sync.OnceValue(func() map[string]*bytecode.ADTType {
+	out := map[string]*bytecode.ADTType{}
 	_ = fs.WalkDir(std.FS, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".ail") {
 			return nil
@@ -41,27 +39,27 @@ var stdADTOrdinals = sync.OnceValue(func() map[string]map[string]int {
 			if !ok {
 				continue
 			}
-			ords := make(map[string]int, len(adt.Constructors))
+			ctors := make([]string, len(adt.Constructors))
 			for i, c := range adt.Constructors {
-				ords[c.Name] = i
+				ctors[i] = c.Name
 			}
-			out[file.Module.Path+"."+td.Name] = ords
+			out[file.Module.Path+"."+td.Name] = bytecode.NewADTType(file.Module.Path, td.Name, ctors...)
 		}
 		return nil
 	})
 	return out
 })
 
-// stdADTTag returns the VM tag for a std ADT constructor: the hand-kept
-// bytecode.StdADTTag first, then the declaration order in the embedded
-// stdlib source.
-func stdADTTag(modulePath, typeName, ctor string) (int, bool) {
-	if tag, ok := bytecode.StdADTTag(modulePath, typeName, ctor); ok {
-		return tag, true
+// stdADTType returns the description of a std type, or nil. The types that Go
+// built-ins make on the VM are found without reading the library.
+func stdADTType(module, name string) *bytecode.ADTType {
+	if !strings.HasPrefix(module, "std/") {
+		return nil
 	}
-	if !strings.HasPrefix(modulePath, "std/") {
-		return 0, false
+	for _, t := range bytecode.StdADTTypes {
+		if t.Name == name && t.Module == module {
+			return t
+		}
 	}
-	tag, ok := stdADTOrdinals()[modulePath+"."+typeName][ctor]
-	return tag, ok
+	return stdADTTypes()[module+"."+name]
 }

@@ -33,12 +33,12 @@ const (
 
 // Immutable singleton return values for zero-allocation hot paths.
 var (
-	vmXmlKindElement = bytecode.NewADT(nodeKindTagElement, "KindElement", nil)
-	vmXmlKindText    = bytecode.NewADT(nodeKindTagText, "KindText", nil)
-	vmXmlKindComment = bytecode.NewADT(nodeKindTagComment, "KindComment", nil)
+	vmXmlKindElement = bytecode.NewADT(bytecode.NodeKindType, nodeKindTagElement)
+	vmXmlKindText    = bytecode.NewADT(bytecode.NodeKindType, nodeKindTagText)
+	vmXmlKindComment = bytecode.NewADT(bytecode.NodeKindType, nodeKindTagComment)
 	vmXmlEmptyString = bytecode.NewString("")
 	vmXmlEmptyList   = bytecode.NewList(nil)
-	vmXmlOptionNone  = bytecode.NewADT(optionTagNone, "None", nil)
+	vmXmlOptionNone  = bytecode.NewADT(bytecode.OptionType, optionTagNone)
 )
 
 // ---------------------------------------------------------------------------
@@ -111,7 +111,7 @@ func builtinXmlGetText(args []bytecode.Value) (bytecode.Value, error) {
 		}
 		return vmXmlEmptyString, nil
 	case xmlNodeTagElement:
-		if adt.Ctor == "CData" {
+		if adt.Ctor() == "CData" {
 			if len(adt.Fields) >= 1 && adt.Fields[0].Tag == bytecode.TagString {
 				return adt.Fields[0], nil
 			}
@@ -127,7 +127,7 @@ func builtinXmlGetText(args []bytecode.Value) (bytecode.Value, error) {
 		// Zero-alloc fast path for single Text child (the common <w:t>...</w:t> case).
 		if len(children) == 1 && children[0].Tag == bytecode.TagADT {
 			cadt := children[0].AsADT()
-			if (cadt.Tag == xmlNodeTagText || cadt.Ctor == "CData") &&
+			if (cadt.Tag == xmlNodeTagText || cadt.Ctor() == "CData") &&
 				len(cadt.Fields) >= 1 && cadt.Fields[0].Tag == bytecode.TagString {
 				return cadt.Fields[0], nil
 			}
@@ -138,7 +138,7 @@ func builtinXmlGetText(args []bytecode.Value) (bytecode.Value, error) {
 		}
 		return bytecode.NewString(buf.String()), nil
 	default:
-		if adt.Ctor == "CData" && len(adt.Fields) >= 1 && adt.Fields[0].Tag == bytecode.TagString {
+		if adt.Ctor() == "CData" && len(adt.Fields) >= 1 && adt.Fields[0].Tag == bytecode.TagString {
 			return adt.Fields[0], nil
 		}
 		return vmXmlEmptyString, nil
@@ -150,7 +150,7 @@ func collectVMXmlText(node bytecode.Value, buf *strings.Builder) {
 		return
 	}
 	adt := node.AsADT()
-	if adt.Ctor == "CData" || adt.Tag == xmlNodeTagText {
+	if adt.Ctor() == "CData" || adt.Tag == xmlNodeTagText {
 		if len(adt.Fields) >= 1 && adt.Fields[0].Tag == bytecode.TagString {
 			buf.WriteString(adt.Fields[0].AsString())
 		}
@@ -215,7 +215,7 @@ func builtinXmlGetAttr(args []bytecode.Value) (bytecode.Value, error) {
 		if !ok || name != target {
 			continue
 		}
-		return bytecode.NewADT(optionTagSome, "Some", []bytecode.Value{bytecode.NewString(val)}), nil
+		return bytecode.NewADT(bytecode.OptionType, optionTagSome, bytecode.NewString(val)), nil
 	}
 	return vmXmlOptionNone, nil
 }
@@ -377,7 +377,7 @@ func builtinXmlFindFirst(args []bytecode.Value) (bytecode.Value, error) {
 	if !ok {
 		return vmXmlOptionNone, nil
 	}
-	return bytecode.NewADT(optionTagSome, "Some", []bytecode.Value{found}), nil
+	return bytecode.NewADT(bytecode.OptionType, optionTagSome, found), nil
 }
 
 func findFirstVMRecursive(node bytecode.Value, q vmXmlTagQuery, pm *vmPrefixMap) (bytecode.Value, bool) {
@@ -527,7 +527,7 @@ func serializeVMXmlNode(node bytecode.Value, buf *strings.Builder, depth int) er
 		return fmt.Errorf("serialize: expected XmlNode, got %s", node.Tag)
 	}
 	adt := node.AsADT()
-	if adt.Ctor == "CData" {
+	if adt.Ctor() == "CData" {
 		if len(adt.Fields) < 1 {
 			return fmt.Errorf("serialize: CData requires 1 field")
 		}

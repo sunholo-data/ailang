@@ -3,25 +3,20 @@ package vm
 import (
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/sunholo-data/ailang/internal/builtins"
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/types"
 )
 
-// effectCallbackValue carries an arbitrary VM result through the host scope.
-// The host only embeds it in Ok: it never inspects or executes the value.
-// This preserves package ADTs and closures without guessing their identities.
-type effectCallbackValue struct{ value bytecode.Value }
-
-func (v *effectCallbackValue) Type() string { return "vm_callback_result" }
-
-// This diagnostic enters the host effect trace. Keep it bounded even when
-// the callback returns a large model: the real result travels separately.
-func (v *effectCallbackValue) String() string {
-	return fmt.Sprintf("<VM callback result: %s>", v.value.Tag)
-}
-
+// callEffectBuiltin runs an effect built-in's registered Go implementation: the
+// arguments are converted to evaluator values and the result back.
+//
+// A function argument becomes a function the implementation calls through
+// ctx.FnCaller or ctx.FnCallerN, as it does with the evaluator's. The rules for
+// goroutines are in interop.go.
 func (vm *VM) callEffectBuiltin(index int, args []bytecode.Value) (bytecode.Value, error) {
 	if index < 0 || index >= len(bytecode.EffectBuiltinNames) {
 		return bytecode.Value{}, fmt.Errorf("unknown effect builtin index %d", index)
@@ -37,79 +32,174 @@ func (vm *VM) callEffectBuiltin(index int, args []bytecode.Value) (bytecode.Valu
 	if len(args) != spec.NumArgs {
 		return bytecode.Value{}, fmt.Errorf("%s: expected %d args, got %d", name, spec.NumArgs, len(args))
 	}
+	shape := effectShapes()[index]
 	converted := make([]eval.Value, len(args))
 	for i, a := range args {
-		if name == "_terminal_withTerminal" && i == 1 {
-			closure := a
-			converted[i] = &eval.BuiltinFunction{Name: "vm_terminal_body", Fn: func(argv []eval.Value) (eval.Value, error) {
-				if len(argv) != 1 {
-					return nil, fmt.Errorf("terminal callback expected session")
-				}
-				session, err := EvalToBytecode(argv[0])
-				if err != nil {
-					return nil, err
-				}
-				previousCharge := vm.Effects.SaveAndResetBudgetChargeScope()
-				defer vm.Effects.RestoreBudgetChargeScope(previousCharge)
-				result, err := vm.CallClosure(closure, []bytecode.Value{session})
-				if err != nil {
-					return nil, err
-				}
-				return &effectCallbackValue{value: result}, nil
-			}}
-		} else {
-			var err error
-			converted[i], err = effectArgumentToEval(a)
-			if err != nil {
-				return bytecode.Value{}, fmt.Errorf("%s argument %d: %w", name, i, err)
-			}
+		var err error
+		if converted[i], err = shape.argument(vm, i, a); err != nil {
+			return bytecode.Value{}, fmt.Errorf("%s argument %d: %w", name, i, err)
 		}
 	}
-	if name == "_terminal_withTerminal" {
-		previous := vm.Effects.FnCaller
-		vm.Effects.FnCaller = func(fn eval.Value, arg eval.Value) (eval.Value, error) {
-			if fn == converted[1] {
-				return fn.(*eval.BuiltinFunction).Fn([]eval.Value{arg})
-			}
-			if previous == nil {
-				return nil, fmt.Errorf("unconfigured callback")
-			}
-			return previous(fn, arg)
-		}
-		defer func() { vm.Effects.FnCaller = previous }()
+	if shape.callbacks {
+		defer vm.routeCallbacks()()
 	}
+	if ev := vm.Evaluator; ev != nil {
+		// A callback counts its calls from where the program is now.
+		defer ev.SetRecursionDepth(ev.SetRecursionDepth(vm.depth()))
+	}
+	defer vm.awaitHost()()
 	vm.EffectCalls++
 	result, err := builtins.InvokeEffect(vm.Effects, spec, converted)
 	if err != nil {
 		return bytecode.Value{}, err
 	}
-	return EvalToBytecode(result)
+	return vm.FromEval(result)
 }
 
-func effectArgumentToEval(v bytecode.Value) (eval.Value, error) {
-	// These integer handles are representational. Host operations separately
-	// enforce capabilities, execution-local registries and terminal leases.
-	if v.Tag == bytecode.TagADT {
-		a := v.AsADT()
-		var module, typ, kind string
-		switch a.Ctor {
-		case "TerminalSession":
-			module, typ, kind = "std/terminal", "TerminalSession", "terminal"
-		case "ProcessHandle":
-			module, typ, kind = "std/process", "ProcessHandle", "process"
-		case "StreamSource":
-			module, typ, kind = "std/stream", "StreamSource", "stream source"
-		default:
-			return BytecodeToEval(v)
+// routeCallbacks makes ctx.FnCaller and ctx.FnCallerN accept this VM's
+// functions, whoever configured them. It returns the function that undoes it.
+func (vm *VM) routeCallbacks() func() {
+	ctx := vm.Effects
+	one, many := ctx.FnCaller, ctx.FnCallerN
+	ctx.FnCaller = func(fn, arg eval.Value) (eval.Value, error) {
+		if b := vm.ownFunction(fn); b != nil {
+			return b.Fn([]eval.Value{arg})
 		}
-		if a.Tag != 0 || len(a.Fields) != 1 || a.Fields[0].Tag != bytecode.TagInt {
-			return nil, fmt.Errorf("invalid %s handle representation", kind)
+		if one == nil {
+			return nil, fmt.Errorf("unconfigured callback")
 		}
-		id := int(a.Fields[0].Int)
-		if int64(id) != a.Fields[0].Int {
-			return nil, fmt.Errorf("invalid %s handle representation: integer overflow", kind)
-		}
-		return &eval.TaggedValue{ModulePath: module, TypeName: typ, CtorName: a.Ctor, Fields: []eval.Value{&eval.IntValue{Value: id}}}, nil
+		return one(fn, arg)
 	}
-	return BytecodeToEval(v)
+	ctx.FnCallerN = func(fn eval.Value, args []eval.Value) (eval.Value, error) {
+		if b := vm.ownFunction(fn); b != nil {
+			return b.Fn(args)
+		}
+		if many == nil {
+			return nil, fmt.Errorf("unconfigured callback")
+		}
+		return many(fn, args)
+	}
+	return func() { ctx.FnCaller, ctx.FnCallerN = one, many }
+}
+
+func (vm *VM) ownFunction(fn eval.Value) *eval.BuiltinFunction {
+	if b, ok := fn.(*eval.BuiltinFunction); ok {
+		if home, ok := b.Foreign.(*vmFunc); ok && home.vm == vm {
+			return b
+		}
+	}
+	return nil
+}
+
+// opaqueValue is a VM value in a place where the built-in's type has a type
+// variable that its callback uses too, such as the state of a fold. The host
+// can only hand such a value on, so it is not converted: a fold would otherwise
+// convert its whole state twice for every step.
+type opaqueValue struct{ value bytecode.Value }
+
+func (v *opaqueValue) Type() string { return "vm_value" }
+
+// String enters the host effect trace. Keep it bounded even when the value is a
+// large model.
+func (v *opaqueValue) String() string {
+	return fmt.Sprintf("<VM value: %s>", v.value.Tag)
+}
+
+// effectShape is what a built-in's type says about converting its values.
+type effectShape struct {
+	params    []types.Type
+	opaque    map[string]bool // type variables in the type of a callback
+	callbacks bool            // some argument may hold a function
+}
+
+// effectShapes has the shape of every effect built-in, by index.
+var effectShapes = sync.OnceValue(func() []effectShape {
+	out := make([]effectShape, len(bytecode.EffectBuiltinNames))
+	for i, ir := range bytecode.EffectBuiltinNames {
+		if spec, ok := builtins.GetSpec(strings.TrimPrefix(ir, "_")); ok {
+			out[i] = shapeOf(spec.Type())
+		}
+	}
+	return out
+})
+
+func shapeOf(t types.Type) effectShape {
+	fn, ok := t.(*types.TFunc2)
+	if !ok {
+		return effectShape{}
+	}
+	s := effectShape{params: fn.Params, opaque: map[string]bool{}}
+	for _, p := range fn.Params {
+		s.callbacks = s.callbacks || mayHoldFunction(p)
+		if cb, ok := p.(*types.TFunc2); ok {
+			for _, part := range append([]types.Type{cb.Return}, cb.Params...) {
+				bytecode.EachType(part, func(t types.Type) {
+					if name := typeVar(t); name != "" {
+						s.opaque[name] = true
+					}
+				})
+			}
+		}
+	}
+	return s
+}
+
+// mayHoldFunction reports whether a value of type t can be or contain a
+// function. A named type can: its declaration is not at hand.
+func mayHoldFunction(t types.Type) bool {
+	found := false
+	bytecode.EachType(t, func(t types.Type) {
+		switch t := t.(type) {
+		case *types.TFunc2:
+			found = true
+		case *types.TCon:
+			found = found || !bytecode.IsScalarType(t.Name)
+		default:
+			found = found || typeVar(t) != ""
+		}
+	})
+	return found
+}
+
+func typeVar(t types.Type) string {
+	switch t := t.(type) {
+	case *types.TVar:
+		return t.Name
+	case *types.TVar2:
+		return t.Name
+	}
+	return ""
+}
+
+// argument converts argument i for the built-in.
+func (s effectShape) argument(vm *VM, i int, v bytecode.Value) (eval.Value, error) {
+	if i >= len(s.params) {
+		return converter{vm: vm, host: true, noFuncs: true}.toEval(v)
+	}
+	if cb, ok := s.params[i].(*types.TFunc2); ok {
+		if v.Tag != bytecode.TagClosure {
+			return nil, fmt.Errorf("expected a function, got %s", v.Tag)
+		}
+		return vm.hostCallable(v, func(r bytecode.Value) (eval.Value, error) { return s.toHost(vm, cb.Return, r) }), nil
+	}
+	return s.toHost(vm, s.params[i], v)
+}
+
+// toHost converts v, of type t, for the built-in, leaving opaque what it can
+// only hand on.
+func (s effectShape) toHost(vm *VM, t types.Type, v bytecode.Value) (eval.Value, error) {
+	if s.opaque[typeVar(t)] {
+		return &opaqueValue{value: v}, nil
+	}
+	if tup, ok := t.(*types.TTuple); ok && v.Tag == bytecode.TagTuple && len(tup.Elements) == len(v.AsTuple()) {
+		elems := make([]eval.Value, len(tup.Elements))
+		for i, e := range v.AsTuple() {
+			var err error
+			if elems[i], err = s.toHost(vm, tup.Elements[i], e); err != nil {
+				return nil, err
+			}
+		}
+		return &eval.TupleValue{Elements: elems}, nil
+	}
+	return converter{vm: vm, host: true, noFuncs: !s.callbacks}.toEval(v)
 }

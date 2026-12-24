@@ -20,9 +20,8 @@ func TestBatchBytecode_DeduplicatesBridgeAndFallbackWarnings(t *testing.T) {
 		src := `module batch_bridge_warn
 import std/io (println)
 import std/env (getArgs)
-import std/list (takeMap, length)
 
-pure func viaEvalOnly(n: int) -> int = n * length(takeMap(1, \x. x, [n]))
+pure func viaEvalOnly(n: int) -> int { let _ = @EVALUATOR_ONLY@; n }
 
 export func main() -> () ! {IO, Env} {
   let _ = getArgs();
@@ -30,7 +29,7 @@ export func main() -> () ! {IO, Env} {
 }
 `
 		entry := filepath.Join(root, "batch_bridge_warn.ail")
-		if err := os.WriteFile(entry, []byte(src), 0o644); err != nil {
+		if err := os.WriteFile(entry, []byte(forceEvaluator(src)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 
@@ -71,19 +70,18 @@ export func main() -> () ! {IO, Env} {
 		}
 	})
 
-	t.Run("unbridgeable ADT entry warning emitted once per batch run", func(t *testing.T) {
+	t.Run("the same with an ADT that crosses", func(t *testing.T) {
 		root := t.TempDir()
 		t.Chdir(root)
 		if err := os.MkdirAll("bf", 0o755); err != nil {
 			t.Fatal(err)
 		}
 		modOpt := `module bf/opt
-import std/list (takeMap, length)
 
 export type Option = Algo(int)
 
 export pure func unwrapAlgo(o: Option) -> int = match o {
-  Algo(n) => n * length(takeMap(1, \x. x, [n]))
+  Algo(n) => { let _ = @EVALUATOR_ONLY@; n }
 }
 `
 		modMain := `module bf/main
@@ -96,7 +94,7 @@ export func main() -> () ! {IO, Env} {
   println(show(unwrapAlgo(Algo(42))))
 }
 `
-		if err := os.WriteFile(filepath.Join("bf", "opt.ail"), []byte(modOpt), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join("bf", "opt.ail"), []byte(forceEvaluator(modOpt)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		entry := filepath.Join(root, "bf", "main.ail")
@@ -121,7 +119,7 @@ export func main() -> () ! {IO, Env} {
 			code = Run(t.Context(), opts)
 		})
 		if code != 0 {
-			t.Fatalf("batch unbridgeable ADT run exited %d; stderr:\n%s", code, stderr)
+			t.Fatalf("batch run with an ADT exited %d; stderr:\n%s", code, stderr)
 		}
 		if got := strings.Count(stderr, "evaluator-only function(s) reachable from main"); got != 1 {
 			t.Fatalf("bridge warning count = %d, want 1; stderr:\n%s", got, stderr)
@@ -136,7 +134,7 @@ import std/io (println)
 export func main() -> () ! {IO} = println("ok")
 `
 		entry := filepath.Join(root, "bf_fallback.ail")
-		if err := os.WriteFile(entry, []byte(src), 0o644); err != nil {
+		if err := os.WriteFile(entry, []byte(forceEvaluator(src)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		res, err := pipeline.Run(pipeline.Config{Mode: pipeline.ModeCheck, NoCache: true}, pipeline.Source{Filename: entry})

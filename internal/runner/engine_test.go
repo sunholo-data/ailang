@@ -44,14 +44,14 @@ import std/clock (sleep, now)
 import std/rand (randInt, randSeed)
 import std/net (httpGet)
 import std/debug (log)
-import std/list (map, foldl, takeFlatMap)
+import std/list (map, foldl)
 
 func fact(n: int) -> int ! {} requires { n >= 0 } ensures { result >= 1 } = if n == 0 then 1 else n * fact(n - 1)
-func first(n: int) -> [int] = takeFlatMap(1, \x. [x, x], [n]) -- takeFlatMap has no VM implementation
+func first(n: int) -> [int] { let _ = @EVALUATOR_ONLY@; [n] }
 
 export func plain(n: int) -> int ! {IO} { println("n=${show(n)}"); fact(n) }
 export func crosses(n: int) -> int ! {IO} { println(show(first(n))); n + 1 }
-export func evalOnlyEntry(n: int) -> [int] ! {} = takeFlatMap(1, \x. [x, x], [n])
+export func evalOnlyEntry(n: int) -> [int] ! {} { let _ = @EVALUATOR_ONLY@; [n] }
 export func roll(n: int) -> int ! {Rand} { randSeed(n); randInt(1, 1000000) }
 export func env(n: int) -> string ! {Env} = getEnvOr("VMDEF_TEST_VAR", "unset")
 export func nap(n: int) -> int ! {Clock} { sleep(n); n }
@@ -103,7 +103,7 @@ type engineRun struct {
 func writeEngineProgram(t *testing.T) string {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "engines.ail")
-	if err := os.WriteFile(file, []byte(engineProgram), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(forceEvaluator(engineProgram)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return file
@@ -138,7 +138,7 @@ func TestEngineOfProgram(t *testing.T) {
 	}{
 		{name: "everything compiles", entry: "plain", caps: "IO", engine: "vm", reason: "default"},
 		{name: "one function crosses, quietly", entry: "crosses", caps: "IO", engine: "vm", reason: "default; 1 function(s) on the evaluator"},
-		{name: "--verbose names it", entry: "crosses", caps: "IO", verbose: true, engine: "vm", reason: "default; 1 function(s)", stderr: "takeFlatMap"},
+		{name: "--verbose names it", entry: "crosses", caps: "IO", verbose: true, engine: "vm", reason: "default; 1 function(s)", stderr: "engines.first"},
 		{name: "the entry cannot run on the VM, quietly", entry: "evalOnlyEntry", caps: "IO", engine: "evaluator"},
 		{name: "--verbose names the entry", entry: "evalOnlyEntry", caps: "IO", verbose: true, engine: "evaluator", stderr: "evalOnlyEntry"},
 		{name: "deep trace", entry: "plain", caps: "IO", tier: "deep", engine: "evaluator", reason: "deep trace tier"},

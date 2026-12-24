@@ -25,7 +25,7 @@ func TestBuiltinShowPreviewRejectsBadArgs(t *testing.T) {
 // construction-site bug) is shown as the VM's debug form rather than guessed,
 // and vm.Show is the same renderer as the builtin.
 func TestVMShowOddShapes(t *testing.T) {
-	unnamed := bytecode.NewADT(3, "", nil)
+	unnamed := bytecode.UntypedADT(3, "", nil)
 	if got := showValue(unnamed); got != unnamed.String() {
 		t.Fatalf("unnamed ADT: got %q, want its debug form %q", got, unnamed.String())
 	}

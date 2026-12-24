@@ -29,7 +29,6 @@ const (
 	ReasonPolymorphic = "polymorphic: a type variable can carry ADT or closure values the converter cannot name; needs a native port"
 	ReasonMap         = "map-value: map signatures require a native port"
 	ReasonClosure     = "closure-arg: function-typed parameter; needs a native HOF port"
-	ReasonADTParam    = "adt-param: VM ADT values carry no type name, so they cannot be converted to evaluator values"
 	ReasonOpaque      = "opaque-type: a named type the converter does not know"
 	ReasonOpenRecord  = "open-record: row-polymorphic record"
 )
@@ -38,24 +37,66 @@ var scalarTypes = map[string]bool{
 	"int": true, "float": true, "bool": true, "string": true, "bytes": true, "()": true,
 }
 
+// IsScalarType reports whether a type constructor's values contain no other
+// value.
+func IsScalarType(name string) bool { return scalarTypes[name] }
+
+// EachType calls visit for t and every type inside it, except a function's
+// effect row.
+func EachType(t types.Type, visit func(types.Type)) {
+	if t == nil {
+		return
+	}
+	visit(t)
+	each := func(ts ...types.Type) {
+		for _, t := range ts {
+			EachType(t, visit)
+		}
+	}
+	switch t := t.(type) {
+	case *types.TFunc2:
+		each(t.Params...)
+		each(t.Return)
+	case *types.TList:
+		each(t.Element)
+	case *types.TArray:
+		each(t.Element)
+	case *types.TMap:
+		each(t.Key, t.Value)
+	case *types.TTuple:
+		each(t.Elements...)
+	case *types.TRecord:
+		for _, f := range t.Fields {
+			each(f)
+		}
+	case *types.TRecord2:
+		if t.Row != nil {
+			for _, f := range t.Row.Labels {
+				each(f)
+			}
+		}
+	case *types.TApp:
+		each(t.Args...)
+	}
+}
+
 // AdaptReason returns "" when a builtin of type t can run through the generic
-// adapter, or the reason it cannot. Parameters must convert VM→evaluator, so
-// they may not contain ADTs. Results convert evaluator→VM, which also handles
-// std Option and Result (bytecode.StdADTTag).
+// adapter, or the reason it cannot. Parameters convert VM→evaluator
+// and results back; std Option and Result convert both ways.
 func AdaptReason(t types.Type) string {
 	fn, ok := t.(*types.TFunc2)
 	if !ok {
 		return ReasonOpaque
 	}
 	for _, p := range fn.Params {
-		if r := convertReason(p, false); r != "" {
+		if r := convertReason(p); r != "" {
 			return r
 		}
 	}
-	return convertReason(fn.Return, true)
+	return convertReason(fn.Return)
 }
 
-func convertReason(t types.Type, isResult bool) string {
+func convertReason(t types.Type) string {
 	switch t := t.(type) {
 	case *types.TCon:
 		if scalarTypes[t.Name] {
@@ -69,15 +110,15 @@ func convertReason(t types.Type, isResult bool) string {
 	case *types.TMap:
 		return ReasonMap
 	case *types.TArray:
-		return convertReason(t.Element, isResult)
+		return convertReason(t.Element)
 	case *types.TTuple:
-		return firstReason(t.Elements, isResult)
+		return firstReason(t.Elements)
 	case *types.TRecord:
 		fields := make([]types.Type, 0, len(t.Fields))
 		for _, f := range t.Fields {
 			fields = append(fields, f)
 		}
-		return firstReason(fields, isResult)
+		return firstReason(fields)
 	case *types.TRecord2:
 		if t.Row == nil {
 			return ""
@@ -89,7 +130,7 @@ func convertReason(t types.Type, isResult bool) string {
 		for _, f := range t.Row.Labels {
 			fields = append(fields, f)
 		}
-		return firstReason(fields, isResult)
+		return firstReason(fields)
 	case *types.TApp:
 		con, ok := t.Constructor.(*types.TCon)
 		if !ok {
@@ -97,12 +138,9 @@ func convertReason(t types.Type, isResult bool) string {
 		}
 		switch con.Name {
 		case "list", "List", "Array", "array":
-			return firstReason(t.Args, isResult)
+			return firstReason(t.Args)
 		case "Option", "Result":
-			if !isResult {
-				return ReasonADTParam
-			}
-			return firstReason(t.Args, isResult)
+			return firstReason(t.Args)
 		}
 		return ReasonOpaque
 	}
@@ -111,10 +149,10 @@ func convertReason(t types.Type, isResult bool) string {
 
 // firstReason returns the most informative reason among ts, ranked by a fixed
 // order so the result does not depend on map iteration (record fields).
-func firstReason(ts []types.Type, isResult bool) string {
+func firstReason(ts []types.Type) string {
 	best := ""
 	for _, t := range ts {
-		if r := convertReason(t, isResult); r != "" && reasonRank(r) < reasonRank(best) {
+		if r := convertReason(t); r != "" && reasonRank(r) < reasonRank(best) {
 			best = r
 		}
 	}
@@ -122,7 +160,7 @@ func firstReason(ts []types.Type, isResult bool) string {
 }
 
 func reasonRank(r string) int {
-	for i, x := range []string{ReasonClosure, ReasonMap, ReasonADTParam, ReasonPolymorphic, ReasonOpenRecord, ReasonOpaque} {
+	for i, x := range []string{ReasonClosure, ReasonMap, ReasonPolymorphic, ReasonOpenRecord, ReasonOpaque} {
 		if r == x {
 			return i
 		}

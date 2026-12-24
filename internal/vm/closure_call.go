@@ -23,7 +23,7 @@ import (
 // overApply calls closure, which declares fewer parameters than len(args):
 // the first NumParams arguments go to closure, the rest to its result.
 func (vm *VM) overApply(closure bytecode.Value, args []bytecode.Value) (bytecode.Value, error) {
-	proto := closure.AsClosure().Proto.(*bytecode.FuncPrototype)
+	proto := closure.AsClosure().Proto.(*bytecode.FuncPrototype) // checked by the callers
 	n := int(proto.NumParams)
 	head, err := vm.CallClosure(closure, args[:n])
 	if err != nil {
@@ -65,7 +65,11 @@ func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (byteco
 	c := closure.AsClosure()
 	proto, ok := c.Proto.(*bytecode.FuncPrototype)
 	if !ok {
-		return bytecode.Value{}, fmt.Errorf("CallClosure: non-FuncPrototype")
+		if _, foreign := c.Proto.(*hostFunc); !foreign {
+			return bytecode.Value{}, fmt.Errorf("CallClosure: non-FuncPrototype")
+		}
+		result, _, err := vm.callOut(c, args)
+		return vm.settle(result, err)
 	}
 	if len(args) > int(proto.NumParams) {
 		return vm.overApply(closure, args)
@@ -75,11 +79,8 @@ func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (byteco
 			core.DisplayFuncName(proto.Name), proto.NumParams, len(args))
 	}
 	if proto.EvalOnly {
-		if vm.Interop == nil {
-			return bytecode.Value{}, fmt.Errorf("CallClosure: %s is evaluator-only (%s) but no interop bridge",
-				core.DisplayFuncName(proto.Name), core.DisplayFuncName(proto.EvalReason))
-		}
-		return vm.Interop.CallEvalFunc(proto.Name, args)
+		result, _, err := vm.callOut(c, args)
+		return vm.settle(result, err)
 	}
 	// Counted here and not in a wrapper: this runs once per list element.
 	vm.callbacks++

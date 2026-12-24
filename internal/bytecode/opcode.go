@@ -82,8 +82,9 @@ const (
 	OpGetIndex // R[A] = R[B][R[C]]  -- list integer indexing only        (ABC)
 
 	// ADT
-	OpMakeADT // R[A] = ADT{tag=B, fields=R[A+1..A+C]}                      (ABC)
-	OpGetTag  // R[A] = R[B].tag  -- for switch dispatch                    (AB)
+	OpMakeADT // R[A] = ADT{tag=B, fields=R[A+1..A+C]} -- its type from the
+	// immediately following ADT_TYPE                         (ABC)
+	OpGetTag // R[A] = R[B].tag  -- for switch dispatch                    (AB)
 
 	// Builtins
 	OpBuiltinCall // R[A] = BuiltinTable[Bx](R[A+1..A+C])                   (ABx, C)
@@ -146,6 +147,10 @@ const (
 	OpListLen  // R[A] = length of R[B] (AB)
 	OpListGet  // R[A] = element C of R[B] (ABC)
 	OpListTail // R[A] = R[B] without its first C elements (ABC)
+
+	// Operand word of MAKE_ADT: the type is ADTTypes[Bx] of the image. It is
+	// never executed on its own.
+	OpADTType // (ABx)
 
 	// Sentinel — bound the opcode space for tests and disassemblers.
 	opCount
@@ -261,6 +266,8 @@ func (op OpCode) String() string {
 		return "MAKE_ADT"
 	case OpGetTag:
 		return "GET_TAG"
+	case OpADTType:
+		return "ADT_TYPE"
 	case OpBuiltinCall:
 		return "BUILTIN_CALL"
 	case OpBuiltinCallExt:
@@ -344,7 +351,7 @@ func (i Instruction) SBx() int { return int(i.Bx()) - sBxBias }
 func (i Instruction) String() string {
 	op := i.Op()
 	switch op {
-	case OpLoadConst, OpLoadGlobal, OpClosure, OpBuiltinCall, OpBuiltinTrap, OpEffectTrap, OpMatchFail:
+	case OpLoadConst, OpLoadGlobal, OpClosure, OpBuiltinCall, OpBuiltinTrap, OpEffectTrap, OpMatchFail, OpADTType:
 		return fmt.Sprintf("%s r%d, #%d", op, i.A(), i.Bx())
 	case OpJump:
 		return fmt.Sprintf("%s %+d", op, i.SBx())

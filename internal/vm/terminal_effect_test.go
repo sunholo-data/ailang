@@ -34,7 +34,7 @@ func TestTerminalEOFNativeVM(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Tag != bytecode.TagADT || got.AsADT().Ctor != want.ctor {
+		if got.Tag != bytecode.TagADT || got.AsADT().Ctor() != want.ctor {
 			t.Fatalf("got %v, want %s", got, want.ctor)
 		}
 		if want.ctor == "Some" && got.AsADT().Fields[0].AsString() != want.text {
@@ -52,18 +52,6 @@ func TestTerminalEOFNativeVM(t *testing.T) {
 	}
 }
 
-func TestTerminalADTConversion(t *testing.T) {
-	for _, pair := range []struct {
-		typ, ctor string
-		tag       int
-	}{{"TerminalSession", "TerminalSession", 0}, {"TerminalEvent", "Resize", 1}, {"TerminalError", "InvalidTimeout", 4}, {"TerminalKey", "PageDown", 12}} {
-		got, ok := bytecode.StdADTTag("std/terminal", pair.typ, pair.ctor)
-		if !ok || got != pair.tag {
-			t.Errorf("%s.%s: tag=%d ok=%v", pair.typ, pair.ctor, got, ok)
-		}
-	}
-}
-
 // A test host operation isolates the VM callback seam; real terminal ownership
 // and cleanup are exercised by the PTY integration tests.
 func TestTerminalNativeCallbackPreservesCustomADTAndFnCaller(t *testing.T) {
@@ -78,7 +66,7 @@ func TestTerminalNativeCallbackPreservesCustomADTAndFnCaller(t *testing.T) {
 	})
 	img := bytecode.NewImage()
 	body := &bytecode.FuncPrototype{Name: "nativeBody", NumRegs: 2, NumParams: 1}
-	addConstants(img, body, bytecode.NewADT(1, "CustomChoice", []bytecode.Value{bytecode.NewInt(42)}))
+	addConstants(img, body, bytecode.UntypedADT(1, "CustomChoice", []bytecode.Value{bytecode.NewInt(42)}))
 	body.Instructions = []bytecode.Instruction{bytecode.EncodeABx(bytecode.OpLoadConst, 1, 0), bytecode.EncodeABC(bytecode.OpReturn, 1, 0, 0)}
 	img.AddPrototype(body)
 	m := NewVM(img)
@@ -97,11 +85,11 @@ func TestTerminalNativeCallbackPreservesCustomADTAndFnCaller(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Tag != bytecode.TagADT || got.AsADT().Ctor != "Ok" {
+	if got.Tag != bytecode.TagADT || got.AsADT().Ctor() != "Ok" {
 		t.Fatalf("got %v", got)
 	}
 	choice := got.AsADT().Fields[0]
-	if choice.Tag != bytecode.TagADT || choice.AsADT().Ctor != "CustomChoice" || choice.AsADT().Tag != 1 || choice.AsADT().Fields[0].Int != 42 {
+	if choice.Tag != bytecode.TagADT || choice.AsADT().Ctor() != "CustomChoice" || choice.AsADT().Tag != 1 || choice.AsADT().Fields[0].Int != 42 {
 		t.Fatalf("callback result changed: %v", choice)
 	}
 	restored, err := ctx.FnCaller(nil, nil)
@@ -156,7 +144,7 @@ func TestTerminalDemoArgsNativeVM(t *testing.T) {
 
 func TestTerminalCallbackDiagnosticBounded(t *testing.T) {
 	payload := strings.Repeat("x", 1<<20)
-	wrapper := &effectCallbackValue{value: bytecode.NewString(payload)}
+	wrapper := &opaqueValue{value: bytecode.NewString(payload)}
 	if rendered := wrapper.String(); len(rendered) > 80 || strings.Contains(rendered, payload[:100]) {
 		t.Fatalf("callback diagnostic materialized payload: %d bytes", len(rendered))
 	}

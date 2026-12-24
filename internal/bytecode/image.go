@@ -134,6 +134,64 @@ type BytecodeImage struct {
 	// into this slice. Phase 2B uses this only for hand-assembled tests; the
 	// compiler in Phase 2C will populate it from top-level let bindings.
 	Globals []Value
+
+	// ADTTypes describes every algebraic data type the program declares.
+	// MAKE_ADT names one by index; the interop bridge finds one by name
+	// (LookupADTType).
+	ADTTypes []*ADTType
+
+	adtIndex map[adtKey]int
+}
+
+// AddADTType registers a type and returns its index. A type registered twice
+// under one module and name keeps its first description.
+func (img *BytecodeImage) AddADTType(t *ADTType) int {
+	key := adtKey{t.Module, t.Name}
+	if i, ok := img.adtIndex[key]; ok {
+		return i
+	}
+	if img.adtIndex == nil {
+		img.adtIndex = map[adtKey]int{}
+	}
+	img.adtIndex[key] = len(img.ADTTypes)
+	img.ADTTypes = append(img.ADTTypes, t)
+	return len(img.ADTTypes) - 1
+}
+
+// ADTType returns the type at an index, or nil when there is none.
+func (img *BytecodeImage) ADTType(i int) *ADTType {
+	if i < 0 || i >= len(img.ADTTypes) {
+		return nil
+	}
+	return img.ADTTypes[i]
+}
+
+// LookupADTType returns the type that module declares under name, or nil.
+//
+// A single file compiled without module names has its types under "". The other
+// way round, a value the evaluator made without a module (module "") names a
+// type only when a single one in the program has that name.
+func (img *BytecodeImage) LookupADTType(module, name string) *ADTType {
+	if i, ok := img.adtIndex[adtKey{module, name}]; ok {
+		return img.ADTTypes[i]
+	}
+	if i, ok := img.adtIndex[adtKey{"", name}]; ok {
+		return img.ADTTypes[i]
+	}
+	if module != "" {
+		return nil
+	}
+	var found *ADTType
+	for _, t := range img.ADTTypes {
+		if t.Name != name {
+			continue
+		}
+		if found != nil {
+			return nil
+		}
+		found = t
+	}
+	return found
 }
 
 // NewImage returns an empty bytecode image with no entry point.
@@ -292,6 +350,11 @@ func (img *BytecodeImage) validateInstruction(p *FuncPrototype, protoIdx, ip int
 		return checkLocalConst(inst.Bx())
 	case OpLoadNil, OpReturn:
 		return checkReg(inst.A(), "dest")
+	case OpADTType:
+		if ip == 0 || p.Instructions[ip-1].Op() != OpMakeADT {
+			return fmt.Errorf("bytecode: %s: not preceded by MAKE_ADT", loc())
+		}
+		return nil // MAKE_ADT checked the index
 	case OpLoadGlobal:
 		if err := checkReg(inst.A(), "dest"); err != nil {
 			return err
@@ -398,19 +461,15 @@ func (img *BytecodeImage) validateInstruction(p *FuncPrototype, protoIdx, ip int
 			}
 		}
 		if op == OpMakeADT {
-			nameIP := ip + 1
-			if nameIP >= len(p.Instructions) {
-				return fmt.Errorf("bytecode: %s: truncated constructor-name encoding", loc())
+			if ip+1 >= len(p.Instructions) || p.Instructions[ip+1].Op() != OpADTType {
+				return fmt.Errorf("bytecode: %s: expected ADT_TYPE to follow", loc())
 			}
-			nameInst := p.Instructions[nameIP]
-			if nameInst.Op() != OpLoadConst {
-				return fmt.Errorf("bytecode: %s: expected pseudo-LOAD_CONST for constructor name", loc())
+			typ := img.ADTType(int(p.Instructions[ip+1].Bx()))
+			if typ == nil {
+				return fmt.Errorf("bytecode: %s: type index %d out of range [0,%d)", loc(), p.Instructions[ip+1].Bx(), len(img.ADTTypes))
 			}
-			if err := checkLocalConst(nameInst.Bx()); err != nil {
-				return err
-			}
-			if name, _ := p.LookupConstant(int(nameInst.Bx()), img); name.Tag != TagString {
-				return fmt.Errorf("bytecode: %s: constructor-name constant is %s, not String", loc(), name.Tag)
+			if int(inst.B()) >= len(typ.Ctors) {
+				return fmt.Errorf("bytecode: %s: %s has no constructor %d", loc(), typ.Name, inst.B())
 			}
 		}
 		if op == OpUpdateRecord {

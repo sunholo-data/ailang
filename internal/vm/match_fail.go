@@ -19,7 +19,7 @@ func (vm *VM) matchFail(frame *Frame, inst bytecode.Instruction) *VMError {
 	scrut := frame.Regs[inst.A()]
 	switch scrut.Tag {
 	case bytecode.TagADT:
-		mf.Ctor = scrut.AsADT().Ctor
+		mf.Ctor = scrut.AsADT().Ctor()
 	case bytecode.TagList:
 		mf.Shape = ailerrors.ListShape(len(scrut.AsList()))
 	default:

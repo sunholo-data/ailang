@@ -11,18 +11,13 @@ import (
 // `ailang run` of one started with a warning its user could do nothing about.
 const evalOnlyMain = `module quiet_engine
 import std/io (println)
-import std/list (takeMap, length)
 
-type Algo = Algo(int)
-
-pure func unwrap(a: Algo) -> int = match a { Algo(n) => n * length(takeMap(1, \x. x, [n])) }
-
-export func main() -> () ! {IO} = println(show(unwrap(Algo(42))))
+export func main() -> () ! {IO} { let _ = @EVALUATOR_ONLY@; println(show(42)) }
 `
 
 func TestDefaultEngineMovesToTheEvaluatorQuietly(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "quiet_engine.ail")
-	if err := os.WriteFile(file, []byte(evalOnlyMain), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(forceEvaluator(evalOnlyMain)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	const warning = "evaluator-only function(s) reachable from main"

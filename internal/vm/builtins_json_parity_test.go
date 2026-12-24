@@ -55,16 +55,16 @@ func TestVMJSONDecodeMatchesEvaluator(t *testing.T) {
 }
 
 func TestVMJSONEncodeJInt(t *testing.T) {
-	v := bytecode.NewADT(jsonTagJInt, "JInt", []bytecode.Value{bytecode.NewInt(-9223372036854775808)})
+	v := bytecode.UntypedADT(jsonTagJInt, "JInt", []bytecode.Value{bytecode.NewInt(-9223372036854775808)})
 	enc, err := builtinJsonEncode([]bytecode.Value{v})
 	if err != nil || enc.AsString() != "-9223372036854775808" {
 		t.Fatalf("got %v %v", enc, err)
 	}
-	bad := bytecode.NewADT(jsonTagJInt, "JInt", []bytecode.Value{bytecode.NewFloat(1)})
+	bad := bytecode.UntypedADT(jsonTagJInt, "JInt", []bytecode.Value{bytecode.NewFloat(1)})
 	if _, err := builtinJsonEncode([]bytecode.Value{bad}); err == nil {
 		t.Fatal("JInt with a float field must be an error")
 	}
-	if _, err := builtinJsonEncode([]bytecode.Value{bytecode.NewADT(jsonTagJInt, "JInt", nil)}); err == nil {
+	if _, err := builtinJsonEncode([]bytecode.Value{bytecode.UntypedADT(jsonTagJInt, "JInt", nil)}); err == nil {
 		t.Fatal("JInt with no field must be an error")
 	}
 	ev, err := vmJsonToEval(v)
