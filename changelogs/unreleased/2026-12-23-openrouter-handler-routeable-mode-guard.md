@@ -1,5 +1,0 @@
-### Fixed — OpenRouter handler enforces `ErrRoutingRequiresRouteableMode` defence-in-depth guard (2026-12-23)
-
-- `ai.Request` now carries `DeclaredAIMode` (settable on `ai.Handler` via `ai.WithDeclaredAIMode` and forwarded across `Call`, `CallJson`, `CallWithContext`, `GenerateWithDetails`, `Step`, `StepWithStream`, `CallImage*`, and `CallMediaResult`), activating the previously reserved `ai.ErrRoutingRequiresRouteableMode` sentinel (`design_docs/planned/v1_1_0/m-ai-effect-modes-followups.md` Item 1).
-- `ai.ValidateRoutingMode` and `internal/ai/openrouter` (`Generate`, `Step`, `StreamStep`, and `routeFor`) now reject non-zero `AIRoutingPolicy` values before network I/O when `DeclaredAIMode` is `fixed` (or any unknown non-routeable mode), returning a non-retryable `SchemaValidation` `*ai.AIError` that unwraps to `ai.ErrRoutingRequiresRouteableMode` via `ai.NewAIErrorWithCause`.
-- Requests with `DeclaredAIMode` set to `routeable` or `replay-only`, unset `DeclaredAIMode` (`""` for legacy/CLI-pre-validated callers), or `nil`/zero `AIRoutingPolicy` continue to dispatch unchanged.
