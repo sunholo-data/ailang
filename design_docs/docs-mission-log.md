@@ -2069,3 +2069,16 @@ benchmark tests on retry after the build supplied dependencies. Sync and
 build timed out. Example verification could not create temporary files
 (39 failures, nine skips). Restored all six generated changes. The World
 profile supports checkpoints but has no branch commit command.
+
+## 37 — 2026-12-24 — docs-16 completion polling (World, partial verification)
+
+The Bash example now checks up to 30 times, bounds each request and reports
+a timeout separately from a failed task. Documented inbox fallback and how
+to check reported changes against the base and head commits. Checked the
+fields against `internal/ops/coordinator/pubsub_completion_handler.go`.
+The example needs a live coordinator for end-to-end testing.
+
+World returned no run IDs for the four long jobs. Short runs passed all
+29 benchmark tests. Sync and the site build timed out. Example verification
+could not create temporary files (39 failures, nine skips). Restored the five
+generated changes. The profile lacks a branch commit command.

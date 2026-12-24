@@ -357,36 +357,49 @@ For a direct push, verify the target branch and commit separately.
 
 ## Completion Notifications
 
-When the cloud completion handler receives a task result, it posts a `completion` message
-to the agent's configured inbox. The sender is the agent ID, which can differ from the inbox name.
-Use the inbox from the POST response and match the original `message_id` against `correlation_id`.
-The listing endpoint ignores `message_type` and `correlation_id` query parameters, so filter locally.
+The cloud handler sends a `completion` message from the agent ID to its
+configured inbox. If the registry has no inbox mapping, it uses the agent ID
+as the inbox. The listing endpoint ignores `message_type` and `correlation_id`
+query parameters, so match both locally.
 
 ### Polling for Completion
 
-Append this check to the script from [Sending a Message](#sending-a-message).
-It prints the decoded result for a matching completion.
+Append this to [Sending a Message](#sending-a-message). It checks the submitted
+inbox up to 30 times, prints matching results and exits with an error on timeout.
 
 ```bash
 inbox=$(printf '%s' "$submission" | jq -er '.inbox')
 message_id=$(printf '%s' "$submission" | jq -er '.message_id')
-curl --fail-with-body --silent --show-error --get "$COORDINATOR_URL/api/messages" \
-  -H "Authorization: Bearer $COORDINATOR_API_KEY" \
-  --data-urlencode "inbox=$inbox" |
-  jq --arg id "$message_id" '
-    .messages[]
-    | select(.message_type == "completion" and .correlation_id == $id)
-    | .payload | fromjson'
+for ((attempt=1; attempt<=30; attempt++)); do
+  result=$(curl --fail-with-body --silent --show-error --max-time 10 \
+    --get "$COORDINATOR_URL/api/messages" \
+    -H "Authorization: Bearer $COORDINATOR_API_KEY" \
+    --data-urlencode "inbox=$inbox" |
+    jq --arg id "$message_id" '
+      .messages[]
+      | select(.message_type == "completion" and .correlation_id == $id)
+      | .payload | fromjson')
+  if [[ -n "$result" ]]; then
+    printf '%s\n' "$result"
+    break
+  fi
+  if ((attempt == 30)); then
+    echo "No completion found for $message_id in $inbox" >&2
+    exit 1
+  fi
+  sleep 5
+done
 ```
 
-If the request succeeds with no match, retry with a delay and a deadline.
-On a busy inbox, increase `limit` to cover the request window.
+A timeout leaves the task outcome unknown. Check the [inbox mapping](#available-inboxes)
+and increase the [listing limit](#option-1-rest-api-polling-recommended) on busy inboxes.
 
 ### Completion Message Format
 
-The decoded `payload` includes `task_id`, `agent_id`, `status`, `summary` and `error_msg`.
-Inspect `status` before using `branch_name`, `head_commit` or `changed_files`.
-A completion can report failure.
+Check the decoded `status` for each `task_id` and `agent_id`. For `failed`,
+inspect `error_msg`. For `no_changes`, read `summary` for the agent’s explanation.
+For a reported change, compare `base_commit` and `head_commit` to verify
+`changed_files` and check that `branch_name` contains the reported commit.
 
 ## Website Builder Integration
 
