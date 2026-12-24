@@ -281,6 +281,10 @@ func (p effectProgram) runSource(t *testing.T, opts Options, source string) engi
 	}
 	r := runWithDefault(t, true, opts)
 	ids := map[string]string{}
+	// The run's directory in every spelling: a path, a module name (no leading
+	// slash), and on Windows also escaped, with "__" in cache names, and with
+	// the short or the long user name.
+	tempDir := regexp.MustCompile(`[^\s"=()]*` + regexp.QuoteMeta(filepath.Base(filepath.Dir(dir))) + `[\\/_]+` + filepath.Base(dir))
 	scrub := func(s string) string {
 		// Span ids are random: number them, so that the nesting still shows.
 		s = spanID.ReplaceAllStringFunc(s, func(m string) string {
@@ -290,7 +294,7 @@ func (p effectProgram) runSource(t *testing.T, opts Options, source string) engi
 			}
 			return `"` + part[1] + `#":` + ids[part[2]]
 		})
-		s = strings.ReplaceAll(s, strings.TrimPrefix(dir, "/"), "DIR") // module names have no leading slash
+		s = tempDir.ReplaceAllString(s, "DIR")
 		s = vmErrorPlace.ReplaceAllString(s, "")
 		return uuidPattern.ReplaceAllString(traceNoise.ReplaceAllString(s, ""), "UUID")
 	}
