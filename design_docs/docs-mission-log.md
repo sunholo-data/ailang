@@ -2161,3 +2161,15 @@ checkout’s docs/package.json. Short sync timed out. Example verification
 could not create temporary files (39 failed, nine skipped). Nine benchmark
 tests passed and two render suites lacked @babel/core. Restored all four
 generated files. World exposes checkpoints but no branch commit command.
+
+## 44 — 2026-12-24 — docs-16 cloud task inputs (World, partial verification)
+
+Corrected attachment destinations and checksum coverage in Agent Messaging
+and Coordinator Daemon against the README, JSON and agent configuration in
+examples/task_inputs. Both guides kept their line counts. No task was sent.
+
+Long docs-sync passed. Nine benchmark tests passed and two render suites
+could not load @babel/core. Repeated long starts for examples and the build
+returned no run IDs. Short verification could not create temporary files
+(39 failed, nine skipped) and the short build timed out during compilation.
+Restored three generated changes. World offers checkpoints only for this profile.
