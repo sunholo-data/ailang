@@ -4,7 +4,7 @@
 
 - Concise routing index: https://ailang.sunholo.com/llms.txt
 - Active prompt: v0.16.21
-- Last updated: 2026-12-24T13:30:57Z
+- Last updated: 2026-12-24T13:48:55Z
 
 ---
 

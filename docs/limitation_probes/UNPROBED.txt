@@ -3,8 +3,8 @@
 # page = root (docs/LIMITATIONS.md) or site (docs/docs/reference/limitations.md).
 # scripts/check_limitation_probes.sh fails on any row that is neither probed nor
 # listed here, and on any line here whose row no longer exists. Prefer a probe.
-root|List prepend & strict `take`|complexity claim (O(n) per step), not a pass/fail behaviour; re-measure with a timed loop at two sizes
-site|List prepend (`::`, `++`) & strict `take`|same as the root row
+root|List append & strict `take`|complexity claim (O(n) per step), not a pass/fail behaviour; re-measure with a timed loop at two sizes
+site|List append (`++`) & strict `take`|same as the root row
 root|Bytecode VM coverage|count claim (200/227 runnable examples wholly on the VM); re-measure with make vm-parity
 site|Bytecode VM coverage|same as the root row
 site|Type size & WASM checker budgets|needs a generated 65,536-node type and a WASM host; re-measure with the TC_TYPE_SIZE_001 tests in internal/types
