@@ -1,17 +1,135 @@
-# Accepted breaks of the 1.x Stable stdlib surface (docs/docs/reference/stability.md).
+# Accepted breaks of the 1.x Stable surface (docs/docs/reference/stability.md).
 #
-# `make check-stable-surface` fails when a Stable export of std/ is removed, re-typed,
-# changes its effect row, gains a constructor, or loses its tier, compared with the
-# goldens at the last final release tag. An entry here accepts one such break against
-# one baseline; it stops applying when the next final release becomes the baseline,
-# and the release notes list every entry added since the previous final release.
+# `make check-stable-surface` fails when a Stable export of std/, a Stable CLI
+# command, a Stable hosted MCP tool, or a Stable error code is removed,
+# narrowed, re-typed, or loses its tier compared with the goldens at the last
+# final release tag. An entry here accepts one such break against one baseline;
+# it stops applying when the next final release becomes the baseline, and the
+# release notes list every entry added since the previous final release.
 # Every field is required; an unknown field is an error.
-#
-# overrides:
-#   - item: std/list.mapE           # module.export, or std/list for the whole module
-#     baseline: v1.0.0              # the final tag the break is measured against
-#     reason: "soundness fix: ..."  # why breaking it is right
-#     issue: "#2700"                # where it was decided
-#     approved_by: Mark             # who accepted it
 
-overrides: []
+overrides:
+  # M-PLATFORM-SPLIT Phase 3 (Stage 3C-2, ADR-003): executor_oauth/ moved from
+  # public sunholo-data/ailang to private sunholo-data/ailang-ops. The live
+  # hosted OAuth MCP service (https://executor.ailang.sunholo.com/mcp/connect/)
+  # continues serving all 24 tools unchanged from sunholo-data/ailang-ops.
+  - item: mcp:ailang_builtins
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:ailang_check
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:ailang_eval
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:ailang_prompt
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:ailang_run
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:ailang_versions
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:changelog_for_version
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:design_doc
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:design_docs_list
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:docs_nav
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:docs_search
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:effects_catalog
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:example_for_concept
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:example_get
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:examples_list
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:executor_whoami
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves executor_whoami unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:install_guide
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:limitations_list
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:onboarding_guide
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:prompt_get
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:roadmap
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:stdlib_module
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:stdlib_modules
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark
+  - item: mcp:stdlib_search
+    baseline: v1.6.0
+    reason: "M-PLATFORM-SPLIT Phase 3 (ADR-003): executor_oauth/ moved to private sunholo-data/ailang-ops; live OAuth MCP service still serves this tool unchanged"
+    issue: "M-PLATFORM-SPLIT-P3"
+    approved_by: Mark

@@ -27,7 +27,9 @@ const (
 // dispatchGroups are the groups that get an `ailang <group> ...` entry point
 // and a generated `ailang <group> --help`. groupPkg is absent because `pkg`
 // predates the group machinery and keeps its own handler and help.
-var dispatchGroups = []string{groupDev, groupOps, groupEval}
+// groupEval commands live in cmd/ailang-eval and private ailang-ops (delegated
+// via ops_absent.go).
+var dispatchGroups = []string{groupDev, groupOps}
 
 // globalFlags carries the values of the global flags main parses, for the few
 // commands whose behaviour depends on them. main assigns it once after
@@ -173,20 +175,8 @@ func init() {
 var helpFallbackCommands = map[string]bool{
 	"ast-edit":            true,
 	"builtins":            true,
-	"dashboard":           true,
 	"doctor":              true,
-	"eval-chains":         true,
-	"eval-compare":        true,
-	"eval-elo":            true,
-	"eval-matrix":         true,
-	"eval-report":         true,
-	"eval-summary":        true,
-	"eval-sweet-spot":     true,
-	"eval-trend":          true,
 	"internal-dump-iface": true,
-	"observatory":         true,
-	"pi":                  true,
-	"trace":               true,
 	"watch":               true,
 }
 

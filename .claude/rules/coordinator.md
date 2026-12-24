@@ -1,9 +1,6 @@
 ---
 paths:
-  - "internal/ops/coordinator/**"
   - "pkg/executor/**"
-  - "internal/ops/server/**"
-  - "internal/ops/cli/coordinator*"
 ---
 
 # Coordinator & Infrastructure Rules
@@ -26,17 +23,17 @@ Setup and details: [docs/internal/runbooks/coordinator-workers.md](../../docs/in
 ## Adding a New Executor
 
 Claude, Codex, motoko, opencode, pi (CLI-subprocess), and managed_agents (HTTP/SSE) follow one
-uniform contract. A conforming package is auto-discovered by both coordinator and eval harness
+uniform contract. A conforming package is auto-discovered by both coordinator (in private `sunholo-data/ailang-ops`) and eval harness
 with zero changes to either — only a blank import in
-`internal/ops/coordinator/provider_executor.go` and an `agent_cli` string in
-`internal/modelreg/models.yml`. **Full contract:**
+`ailang-ops/internal/coordinator/provider_executor.go` and an `agent_cli` string in
+`pkg/modelreg/models.yml`. **Full contract:**
 [`docs/internal/EXECUTOR_SHAPE.md`](../../docs/internal/EXECUTOR_SHAPE.md).
 
 - `agent_cli: "gemini"` is rejected at config load (Gemini CLI retired v0.22.0; use
-  `managed_agents`). Standard-mode gemini calls go through `internal/ai/gemini`, not an executor.
+  `managed_agents`). Standard-mode gemini calls go through `pkg/ai/gemini`, not an executor.
 - Executors running in a remote sandbox without shared filesystem access must advertise
   `executor.CapRemoteSandbox`; the eval harness then bridges solution files via
-  `internal/ops/eval_harness/managed_agents_bridge.go`.
+  `pkg/evalsuite/eval_harness/managed_agents_bridge.go`.
 
 ## Auditing Agent Work
 

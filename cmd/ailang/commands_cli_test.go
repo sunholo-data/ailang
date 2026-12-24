@@ -146,7 +146,7 @@ func TestCLI_HelpExitsZeroEverywhere(t *testing.T) {
 // printed 16 KB of printHelp() to STDOUT before exiting 1.
 func TestCLI_UnknownCommand(t *testing.T) {
 	bin := cliTestBin(t)
-	res := runCLIIsolated(t, bin, "chian")
+	res := runCLIIsolated(t, bin, "cahce")
 
 	if res.exitCode != 1 {
 		t.Errorf("exit code = %d, want 1", res.exitCode)
@@ -159,67 +159,25 @@ func TestCLI_UnknownCommand(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("stderr has %d non-empty lines, want 2 (the error and the suggestion):\n%s", len(lines), res.stderr)
 	}
-	if !strings.Contains(lines[0], "unknown command 'chian'") {
+	if !strings.Contains(lines[0], "unknown command 'cahce'") {
 		t.Errorf("first stderr line = %q, want it to name the unknown command", lines[0])
 	}
-	if !strings.Contains(lines[1], "chains") {
+	if !strings.Contains(lines[1], "cache") {
 		t.Errorf("second stderr line = %q, want a did-you-mean suggestion", lines[1])
-	}
-}
-
-// TestCLI_DaemonWithNoArgsDoesNotStart pins the most dangerous default in the
-// pre-M1 CLI: `ailang daemon` defaulted its subcommand to "run" and started the
-// daemon in the foreground. The 30s bound in runCLIIsolated is what makes this
-// test unable to hang if the fix is reverted — a started daemon is killed and
-// reported as a timeout, which fails the test.
-func TestCLI_DaemonWithNoArgsDoesNotStart(t *testing.T) {
-	bin := cliTestBin(t)
-	res := runCLIIsolated(t, bin, "daemon")
-
-	if res.timedOut {
-		t.Fatalf("`ailang daemon` did not exit — it is still starting the daemon")
-	}
-	if res.exitCode == 0 {
-		t.Errorf("exit code = 0, want non-zero: a bare `ailang daemon` is a usage error")
-	}
-	out := res.stdout + res.stderr
-	if !strings.Contains(out, "Usage:") || !strings.Contains(out, "ailang daemon <subcommand>") {
-		t.Errorf("no usage block printed:\nstdout: %s\nstderr: %s", res.stdout, res.stderr)
-	}
-	for _, sub := range []string{"run", "install", "uninstall", "status"} {
-		if !strings.Contains(out, sub) {
-			t.Errorf("usage does not name the %q subcommand", sub)
-		}
 	}
 }
 
 // TestCLI_StartupProbesAreObservable is the END-TO-END control on the probe
 // contract, independent of the in-process counting fake in
-// commands_table_test.go. Both startup probes are made observable from outside
-// the process — an oversized observatory DB makes the health check log, and a
-// source tree newer than the binary makes the stale-binary probe warn — and
-// then counted: a platform command emits both, a language command neither.
+// commands_table_test.go. The stale-binary probe is made observable from
+// outside the process — a source tree newer than the binary makes it warn —
+// and then counted: a platform command emits it, a language command does not.
 func TestCLI_StartupProbesAreObservable(t *testing.T) {
-	// No -short gate (gatelint R1: testing.Short is inert in CI). The 2.1 GB
-	// file is sparse — no blocks are allocated — and a filesystem that cannot
-	// make one skips below with the reason.
 	bin := cliTestBin(t)
 
 	home := t.TempDir()
 	stateDir := filepath.Join(home, ".ailang", "state")
 	if err := os.MkdirAll(stateDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// Sparse: no blocks are allocated, only the size the health check stats.
-	db, err := os.Create(filepath.Join(stateDir, "observatory.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Truncate(2200 * 1024 * 1024); err != nil {
-		_ = db.Close()
-		t.Skipf("cannot create a sparse 2.1 GB file here: %v", err)
-	}
-	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -258,22 +216,20 @@ func TestCLI_StartupProbesAreObservable(t *testing.T) {
 		return stderr.String()
 	}
 
-	count := func(stderr string) (obs, stale int) {
-		return strings.Count(stderr, "Observatory:"), strings.Count(stderr, "Binary may be stale")
+	countStale := func(stderr string) int {
+		return strings.Count(stderr, "Binary may be stale")
 	}
 
 	// Positive control FIRST: without it, zero probes on the language command
 	// would only prove the instrument is blind.
-	obs, stale := count(run("chains"))
-	if obs < 1 || stale < 1 {
-		t.Fatalf("platform command emitted observatory=%d stale=%d, want >=1 of each — "+
-			"the instrument cannot see the probes, so the negative result below would mean nothing", obs, stale)
+	if stale := countStale(run("mcp")); stale < 1 {
+		t.Fatalf("platform command emitted stale=%d, want >=1 — "+
+			"the instrument cannot see the probe, so the negative result below would mean nothing", stale)
 	}
 
 	for _, lang := range []string{"version", "check", "fmt", "docs", "builtins"} {
-		obs, stale := count(run(lang))
-		if obs != 0 || stale != 0 {
-			t.Errorf("language command %q emitted observatory=%d stale=%d, want 0 of each", lang, obs, stale)
+		if stale := countStale(run(lang)); stale != 0 {
+			t.Errorf("language command %q emitted stale=%d, want 0", lang, stale)
 		}
 	}
 }

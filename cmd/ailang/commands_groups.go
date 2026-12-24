@@ -122,9 +122,8 @@ func isGroupName(name string) bool {
 // groupSummaries describe each group in `ailang --help`'s footer and at the top
 // of its own help.
 var groupSummaries = map[string]string{
-	groupDev:  "Language-development and diagnostic commands",
-	groupOps:  "Fleet operations: messages, coordinator, quota, chains, models",
-	groupEval: "Benchmarks and eval analysis",
+	groupDev: "Language-development and diagnostic commands",
+	groupOps: "Server and MCP commands (fleet ops delegate to ailang-ops)",
 }
 
 // groupEntryCommands generates the `dev` and `ops` entry points. `eval` is NOT
@@ -178,13 +177,8 @@ func runGroup(group string, args []string) error {
 }
 
 // groupExtraRows are subcommands a group answers to that have no row of their
-// own in allCommands, so the generated list would otherwise omit them.
-//
-// There is exactly one: `ailang eval run` is the bare `ailang eval` benchmark
-// runner, which cannot also be a member row of the group it heads.
-var groupExtraRows = map[string][][2]string{
-	groupEval: {{"run", "Run one benchmark (the bare `ailang eval` form)"}},
-}
+// own in allCommands.
+var groupExtraRows = map[string][][2]string{}
 
 // printGroupHelp renders one group's command list, generated from the table.
 func printGroupHelp(w io.Writer, group string) {

@@ -3,26 +3,6 @@
   "surface": "cli",
   "items": [
     {
-      "name": "access-approvals",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "access-approvals",
-          "ops access-approvals"
-        ]
-      }
-    },
-    {
-      "name": "access-control",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "access-control",
-          "ops access-control"
-        ]
-      }
-    },
-    {
       "name": "agent-prompt",
       "tier": "experimental",
       "kept": {
@@ -53,16 +33,6 @@
       }
     },
     {
-      "name": "budget",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "budget",
-          "ops budget"
-        ]
-      }
-    },
-    {
       "name": "builtins",
       "tier": "internal",
       "kept": {
@@ -84,28 +54,6 @@
       }
     },
     {
-      "name": "chains",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "chains",
-          "chains dashboard",
-          "chains eval",
-          "chains observatory",
-          "chains trace",
-          "dashboard",
-          "eval chains",
-          "eval-chains",
-          "observatory",
-          "ops chains",
-          "ops dashboard",
-          "ops observatory",
-          "ops trace",
-          "trace"
-        ]
-      }
-    },
-    {
       "name": "check",
       "tier": "stable",
       "kept": {
@@ -116,62 +64,12 @@
       }
     },
     {
-      "name": "coordinator",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "coordinator",
-          "ops coordinator"
-        ]
-      }
-    },
-    {
-      "name": "credit-gateway",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "credit-gateway",
-          "ops credit-gateway"
-        ]
-      }
-    },
-    {
-      "name": "daemon",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "daemon",
-          "ops daemon"
-        ]
-      }
-    },
-    {
       "name": "debug",
       "tier": "internal",
       "kept": {
         "spellings": [
           "debug",
           "dev debug"
-        ]
-      }
-    },
-    {
-      "name": "design-quorum",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "design-quorum",
-          "ops design-quorum"
-        ]
-      }
-    },
-    {
-      "name": "design-review",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "design-review",
-          "ops design-review"
         ]
       }
     },
@@ -225,151 +123,11 @@
       }
     },
     {
-      "name": "eval analyze",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "eval analyze",
-          "eval-analyze"
-        ]
-      }
-    },
-    {
-      "name": "eval browser-profile",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "browser-profile",
-          "eval browser-profile"
-        ]
-      }
-    },
-    {
-      "name": "eval censored-pairs",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "eval censored-pairs",
-          "eval-censored-pairs"
-        ]
-      }
-    },
-    {
-      "name": "eval compare",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "eval compare",
-          "eval-compare"
-        ]
-      }
-    },
-    {
-      "name": "eval elo",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "eval elo",
-          "eval-elo"
-        ]
-      }
-    },
-    {
-      "name": "eval matrix",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "eval matrix",
-          "eval-matrix"
-        ]
-      }
-    },
-    {
-      "name": "eval paired",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "eval paired",
-          "eval-paired"
-        ]
-      }
-    },
-    {
-      "name": "eval publish",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "eval publish",
-          "eval-publish"
-        ]
-      }
-    },
-    {
-      "name": "eval report",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "eval report",
-          "eval-report"
-        ]
-      }
-    },
-    {
-      "name": "eval suite",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "eval suite",
-          "eval-suite"
-        ]
-      }
-    },
-    {
-      "name": "eval summary",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "eval summary",
-          "eval-summary"
-        ]
-      }
-    },
-    {
-      "name": "eval sweet-spot",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "eval sweet-spot",
-          "eval-sweet-spot"
-        ]
-      }
-    },
-    {
-      "name": "eval trend",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "eval trend",
-          "eval-trend"
-        ]
-      }
-    },
-    {
       "name": "examples",
       "tier": "experimental",
       "kept": {
         "spellings": [
           "examples"
-        ]
-      }
-    },
-    {
-      "name": "exec",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "exec",
-          "ops exec"
         ]
       }
     },
@@ -389,16 +147,6 @@
       "kept": {
         "spellings": [
           "fmt"
-        ]
-      }
-    },
-    {
-      "name": "generate-extension-registry",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "dev generate-extension-registry",
-          "generate-extension-registry"
         ]
       }
     },
@@ -470,17 +218,6 @@
       }
     },
     {
-      "name": "messages",
-      "tier": "experimental",
-      "kept": {
-        "spellings": [
-          "messages",
-          "msg",
-          "ops messages"
-        ]
-      }
-    },
-    {
       "name": "micro-rag",
       "tier": "internal",
       "kept": {
@@ -489,26 +226,6 @@
           "micro-rag",
           "microrag",
           "urag"
-        ]
-      }
-    },
-    {
-      "name": "models",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "models",
-          "ops models"
-        ]
-      }
-    },
-    {
-      "name": "pi",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "dev pi",
-          "pi"
         ]
       }
     },
@@ -747,41 +464,11 @@
       }
     },
     {
-      "name": "policy-check",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "dev policy-check",
-          "policy-check"
-        ]
-      }
-    },
-    {
-      "name": "policy-tool",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "dev policy-tool",
-          "policy-tool"
-        ]
-      }
-    },
-    {
       "name": "prompt",
       "tier": "stable",
       "kept": {
         "spellings": [
           "prompt"
-        ]
-      }
-    },
-    {
-      "name": "quota",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "ops quota",
-          "quota"
         ]
       }
     },
@@ -801,16 +488,6 @@
         "spellings": [
           "dev replay",
           "replay"
-        ]
-      }
-    },
-    {
-      "name": "rig-gate",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "ops rig-gate",
-          "rig-gate"
         ]
       }
     },
@@ -844,32 +521,12 @@
       }
     },
     {
-      "name": "serve",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "serve",
-          "server"
-        ]
-      }
-    },
-    {
       "name": "serve-api",
       "tier": "experimental",
       "kept": {
         "spellings": [
           "ops serve-api",
           "serve-api"
-        ]
-      }
-    },
-    {
-      "name": "storage",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "ops storage",
-          "storage"
         ]
       }
     },
@@ -907,16 +564,6 @@
         "spellings": [
           "dev watch",
           "watch"
-        ]
-      }
-    },
-    {
-      "name": "workspaces",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "ops workspaces",
-          "workspaces"
         ]
       }
     }

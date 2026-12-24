@@ -33,9 +33,7 @@ func flagRegistrations(t *testing.T, name string) []flagSite {
 	t.Helper()
 
 	fset := token.NewFileSet()
-	// M-PLATFORM-SPLIT M3b: scan cmd/ailang, internal/ops/cli, and internal/clikit
-	// so bool-flag invariants cover every CLI command regardless of package split.
-	scanDirs := []string{".", filepath.Join("..", "..", "internal", "ops", "cli"), filepath.Join("..", "..", "internal", "clikit")}
+	scanDirs := []string{".", filepath.Join("..", "..", "internal", "clikit")}
 	var sites []flagSite
 	for _, dir := range scanDirs {
 		pkgs, err := parser.ParseDir(fset, dir, func(fi fs.FileInfo) bool {

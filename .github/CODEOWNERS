@@ -31,14 +31,6 @@
 /internal/stdlib/      @ailang/compiler
 
 # ---------------------------------------------------------------------------
-# dashboard / apps — services + UI
+# bridge — the sanctioned embedder -> compiler path
 # ---------------------------------------------------------------------------
-/internal/ops/server/       @ailang/dashboard
-/internal/ops/coordinator/  @ailang/dashboard
-/internal/ops/observatory/  @ailang/dashboard
-/internal/ops/messaging/    @ailang/dashboard
-
-# ---------------------------------------------------------------------------
-# bridge — the sanctioned dashboard -> compiler path; both teams review
-# ---------------------------------------------------------------------------
-/internal/embed/       @ailang/compiler @ailang/dashboard
+/pkg/embed/            @ailang/compiler

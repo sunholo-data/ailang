@@ -29,12 +29,10 @@ var updateSurfaceGolden = flag.Bool("update-surface-golden", false, "rewrite .su
 
 const mcpSurfacePath = ".surface-golden/mcp.json"
 
-// mcpDeployments are the hosted services, as deployed: the docs server
-// (docker/Dockerfile.mcp), the IAM executor (docker/Dockerfile.executor-mcp's
-// CMD) and the public OAuth executor (ailang-multivac
-// terraform/cloud_run_executor_mcp.tf: --mcp-connect-only, --oauth-issuer and
-// the extra executor_oauth/ dir). A tool's "surfaces" set names the services
-// that list it; a Stable tool may not leave one.
+// mcpDeployments are the public MCP tool surfaces hosted from sunholo-data/ailang:
+// the docs server (mcp_tools/) and the IAM executor (mcp_tools/ + executor_tools/).
+// The private OAuth wrapper (executor_oauth/) lives in sunholo-data/ailang-ops
+// (M-PLATFORM-SPLIT Phase 3).
 var mcpDeployments = []struct {
 	name        string
 	dirs        []string
@@ -42,7 +40,6 @@ var mcpDeployments = []struct {
 }{
 	{"docs", []string{"mcp_tools/"}, false},
 	{"iam", []string{"mcp_tools/", "executor_tools/"}, false},
-	{"oauth", []string{"mcp_tools/", "executor_tools/", "executor_oauth/"}, true},
 }
 
 type surfaceSnapshot struct {

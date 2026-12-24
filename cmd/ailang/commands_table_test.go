@@ -1,5 +1,3 @@
-//go:build !ailang_lang
-
 package main
 
 import (
@@ -231,10 +229,8 @@ func TestSuggestCommand(t *testing.T) {
 		in   string
 		want string
 	}{
-		{"chian", "chains"}, // a transposition (1) + insert (1) = 2; Levenshtein would tie it with "bin" and "check" at 3
+		{"cahce", "cache"},
 		{"bim", "bin"},
-		{"mesages", "messages"},
-		{"evl-suite", "eval-suite"},
 		{"cheque", "check"},  // 3 edits, still worth offering
 		{"zzzzzzzzzzzz", ""}, // nothing is within three edits
 		{"", ""},

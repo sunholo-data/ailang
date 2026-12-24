@@ -72,7 +72,6 @@ The visible top level: what `ailang --help` lists.
 |---|---|---|
 | `ailang check` | `ailang ai-check` | Type-check files or directories (--verify adds contract verification) |
 | `ailang docs` | — | Show stdlib module documentation (--list to enumerate) |
-| `ailang eval` | — | Benchmarks: run one, or a subcommand (suite, report, elo, ...) |
 | `ailang examples` | — | Search and explore working code examples |
 | `ailang fmt` | — | Format AILANG source (stdout / --write / --check) |
 | `ailang help` | — | Show help for ailang, a group or a command |
@@ -83,7 +82,6 @@ The visible top level: what `ailang --help` lists.
 | `ailang prompt` | — | Display the AILANG teaching prompt (for AI code generation) |
 | `ailang repl` | — | Start the interactive REPL |
 | `ailang run` | — | Run an AILANG program (--bytecode for the VM) |
-| `ailang serve` | `ailang server` | Start the Observatory dashboard server (default port 1957) |
 | `ailang test` | — | Run tests (--package for package mode) |
 | `ailang verify` | — | Verify contracts and proof obligations |
 | `ailang version` | — | Show version, commit hash and build time |
@@ -105,62 +103,21 @@ Reachable as `ailang dev <command>` and, unchanged, as `ailang <command>`.
 | `ailang dev doctor` | `ailang doctor` | Environment diagnostics (builtins, memory, managed_agents, ...) |
 | `ailang dev editor` | `ailang editor` | Install editor syntax highlighting (vscode, vim, neovim) |
 | `ailang dev export-training` | `ailang export-training` | Export traces as AI training data |
-| `ailang dev generate-extension-registry` | `ailang generate-extension-registry` | Emit the static extension dispatch file from [extensions] |
 | `ailang dev inspect` | `ailang inspect` | Semantic module X-ray (types, signatures, effects, contracts, calls; --state: implicit state machines) |
 | `ailang dev micro-rag` | `ailang micro-rag`, `ailang microrag`, `ailang urag` | Micro-RAG index and retrieval operations |
-| `ailang dev pi` | `ailang pi` | Manage pi extensions (install, uninstall, status) |
-| `ailang dev policy-check` | `ailang policy-check` | Evaluate a policy program against its cases |
-| `ailang dev policy-tool` | `ailang policy-tool` | Typed tool endpoint of the ailang_only lane: one JSON request on stdin, one response on stdout |
 | `ailang dev replay` | `ailang replay` | Replay and verify against a recorded trace |
 | `ailang dev sandbox-check` | `ailang sandbox-check` | Diagnose FS sandbox path resolution (AILANG_FS_SANDBOX) |
 | `ailang dev select-best` | `ailang select-best` | Pick the best candidate from generated variants |
 | `ailang dev watch` | `ailang watch` | Watch a file for changes and re-run it |
 
-## `ailang ops` — Fleet operations: messages, coordinator, quota, chains, models
+## `ailang ops` — Server and MCP commands (fleet ops delegate to ailang-ops)
 
 Reachable as `ailang ops <command>` and, unchanged, as `ailang <command>`.
 
 | Command | Top-level spelling | What it does |
 |---|---|---|
-| `ailang ops access-approvals` | `ailang access-approvals` | Durable local access approvals: JSON request, decide, claim and execute (dummy only) |
-| `ailang ops access-control` | `ailang access-control` | Access control management |
-| `ailang ops budget` | `ailang budget` | Budget monitoring |
-| `ailang ops chains` | `ailang chains` | Execution chains, traces, observatory and dashboard queries |
-| `ailang ops coordinator` | `ailang coordinator` | Manage the autonomous agent daemon |
-| `ailang ops credit-gateway` | `ailang credit-gateway` | Serve the guarded Claude API credit gateway |
-| `ailang ops daemon` | `ailang daemon` | Local ailang daemon: run, install, uninstall, status |
-| `ailang ops design-quorum` | `ailang design-quorum` | N-reviewer design quorum, reject-by-default |
-| `ailang ops design-review` | `ailang design-review` | AI review of a design document |
-| `ailang ops exec` | `ailang exec` | Unified AI execution for programmatic use |
 | `ailang ops mcp` | `ailang mcp` | Model Context Protocol server operations |
-| `ailang ops messages` | `ailang messages`, `ailang msg` | Agent message plane: list, send, read, ack |
-| `ailang ops models` | `ailang models` | Model registry: role, source, publish |
-| `ailang ops quota` | `ailang quota` | Subscription quota ledger, provider usage checks, and cloud ration overrides |
-| `ailang ops rig-gate` | `ailang rig-gate` | GPU admission gateway in front of ollama (rig lock lease) |
 | `ailang ops serve-api` | `ailang serve-api` | Serve AILANG exports as REST endpoints; --static sends security headers, --static-header overrides, --no-static-security-headers opts out |
-| `ailang ops storage` | `ailang storage` | Storage plane status (which backend each store resolved to) |
-| `ailang ops workspaces` | `ailang workspaces` | Workspace management |
-
-## `ailang eval` — Benchmarks and eval analysis
-
-Reachable as `ailang eval <command>` and, unchanged, as `ailang <command>`.
-
-| Command | Top-level spelling | What it does |
-|---|---|---|
-| `ailang eval analyze` | `ailang eval-analyze` | Analyze eval results and generate design docs |
-| `ailang eval browser-profile` | `ailang browser-profile` | Manage persistent authenticated browser identities |
-| `ailang eval censored-pairs` | `ailang eval-censored-pairs` | Censored fmt pairs with treatment/order integrity gates |
-| `ailang eval compare` | `ailang eval-compare` | Compare two eval runs |
-| `ailang eval elo` | `ailang eval-elo` | Per-language (AILANG vs Python) ELO leaderboard and benchmark difficulty |
-| `ailang eval matrix` | `ailang eval-matrix` | Performance matrix with statistics |
-| `ailang eval paired` | `ailang eval-paired` | Paired A/B comparison + McNemar (not aggregate rates) |
-| `ailang eval publish` | `ailang eval-publish` | Per-release Docusaurus publication of eval results |
-| `ailang eval report` | `ailang eval-report` | Generate a comprehensive eval report |
-| `ailang eval run` | `ailang eval` | Run one benchmark (the bare `ailang eval` form) |
-| `ailang eval suite` | `ailang eval-suite` | Run the full benchmark suite (parallel) |
-| `ailang eval summary` | `ailang eval-summary` | Summarize eval results |
-| `ailang eval sweet-spot` | `ailang eval-sweet-spot` | Cost-vs-time-vs-success sweet-spot ranking |
-| `ailang eval trend` | `ailang eval-trend` | Failure-feedback candidate triage across eval history |
 
 ## Compatibility spellings
 
@@ -171,16 +128,12 @@ caller keeps working; new code should use the canonical spelling.
 |---|---|---|
 | `ailang add` | `ailang pkg add` | Add a dependency (--path, --git or --registry) |
 | `ailang bin` | `ailang pkg bin` | List or uninstall the [bin] command shims (list, uninstall \<name\>) |
-| `ailang dashboard` | `ailang chains dashboard` | Dashboard operations for task visualization |
-| `ailang eval-chains` | `ailang chains eval` | Link eval runs to their execution chains |
 | `ailang install` | `ailang pkg install` | Install a package (omit the version for latest); [bin] commands go on PATH |
 | `ailang internal-dump-iface`, `ailang dump-iface` | — | Dump a package's canonical interface JSON (internal) |
 | `ailang lock` | `ailang pkg lock` | Resolve dependencies and write the lockfile |
-| `ailang observatory` | `ailang chains observatory` | Observatory analytics |
 | `ailang pkg-docs` | `ailang pkg docs` | Display a package's AGENT.md (AI usage guide) |
 | `ailang publish` | `ailang pkg publish` | Publish the current package (--key-file PATH or legacy env key) |
 | `ailang search` | `ailang pkg search` | Search the registry by keyword or tag |
-| `ailang trace` | `ailang chains trace` | Distributed trace management |
 | `ailang tree` | `ailang pkg tree` | Show the dependency tree |
 | `ailang unpublish` | `ailang pkg unpublish` | Remove a package version from the registry |
 

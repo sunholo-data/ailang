@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,39 +38,5 @@ func TestRunPolicy_Chdir(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "--chdir") || !strings.Contains(stderr, "outside fs_sandbox") {
 		t.Fatalf("refusal does not name --chdir and the sandbox:\n%s", stderr)
-	}
-}
-
-// policy-tool reads its request from --request-file when the caller cannot
-// pipe stdin; the policy still decides (a path escaping the sandbox is refused).
-func TestPolicyTool_RequestFile(t *testing.T) {
-	bin := buildAilang(t)
-	dir := t.TempDir()
-	pol := writePolicyFixture(t, dir, `"IO","FS"`)
-	sandbox := filepath.Join(dir, "sandbox")
-	if err := os.WriteFile(filepath.Join(sandbox, "note.txt"), []byte("inside"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	ask := func(req string) map[string]any {
-		t.Helper()
-		f := filepath.Join(dir, "req.json")
-		if err := os.WriteFile(f, []byte(req), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		stdout, stderr, code := runAilangBin(t, bin, "policy-tool", "--policy", pol, "--request-file", f)
-		if code != 0 {
-			t.Fatalf("policy-tool exit %d\nstderr: %s", code, stderr)
-		}
-		var resp map[string]any
-		if err := json.Unmarshal([]byte(stdout), &resp); err != nil {
-			t.Fatalf("response is not JSON: %v\n%s", err, stdout)
-		}
-		return resp
-	}
-	if r := ask(`{"op":"read","path":"note.txt"}`); r["ok"] != true || r["content"] != "inside" {
-		t.Fatalf("read inside the sandbox via --request-file: %v", r)
-	}
-	if r := ask(`{"op":"read","path":"../policy.toml"}`); r["ok"] == true {
-		t.Fatalf("a path escaping the sandbox was read via --request-file: %v", r)
 	}
 }

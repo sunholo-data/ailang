@@ -155,28 +155,38 @@ if [[ "$SMOKE" -eq 1 ]]; then
 
   smokehome="$(mktemp -d)"
 
+  # Verify standalone language-only binary rejects ops commands cleanly (exit 2).
+  set +e
+  absent_out="$(PATH=/usr/bin:/bin "$bin" coordinator 2>&1)"
+  absent_rc=$?
+  set -e
+  if [[ "$absent_rc" -ne 2 ]] || ! grep -q 'ailang-ops' <<<"$absent_out"; then
+    echo "::error::standalone ailang coordinator exited $absent_rc (want 2 naming ailang-ops): $absent_out" >&2
+    exit 1
+  fi
+
+  # Verify language execution (check + run).
+  cat > "$smokehome/smoke.ail" <<'EOF'
+module smoke
+import std/io (println)
+export func main() -> () ! {IO} = println("baseline-smoke-ok")
+EOF
+  HOME="$smokehome" "$bin" check "$smokehome/smoke.ail"
+  HOME="$smokehome" "$bin" run --caps IO --entry main "$smokehome/smoke.ail" | grep -q "baseline-smoke-ok"
+
   if [[ -n "$ops_bin" ]]; then
-    # Verify standalone language-only binary rejects ops commands cleanly (exit 2).
-    set +e
-    absent_out="$(PATH=/usr/bin:/bin "$bin" coordinator 2>&1)"
-    absent_rc=$?
-    set -e
-    if [[ "$absent_rc" -ne 2 ]] || ! grep -q 'ailang-ops' <<<"$absent_out"; then
-      echo "::error::standalone ailang coordinator exited $absent_rc (want 2 naming ailang-ops): $absent_out" >&2
-      exit 1
-    fi
     # Place ailang-ops beside ailang to test transparent delegation + cgo SQLite.
     cp "$ops_bin" "$workdir/ailang-ops"
     chmod +x "$workdir/ailang-ops"
     "$bin" version | grep -q '^Ops:'
+
+    HOME="$smokehome" AILANG_STORAGE_MESSAGING=local \
+      "$bin" messages send user "linux-amd64-baseline-smoke" \
+        --title "baseline-smoke" --from "ci-smoke" --no-envelope --force
+
+    HOME="$smokehome" AILANG_STORAGE_MESSAGING=local \
+      "$bin" messages list --inbox user | grep -q "baseline-smoke"
   fi
 
-  HOME="$smokehome" AILANG_STORAGE_MESSAGING=local \
-    "$bin" messages send user "linux-amd64-baseline-smoke" \
-      --title "baseline-smoke" --from "ci-smoke" --no-envelope --force
-
-  HOME="$smokehome" AILANG_STORAGE_MESSAGING=local \
-    "$bin" messages list --inbox user | grep -q "baseline-smoke"
-
-  echo "Baseline execution, delegation, and local SQLite round-trip smoke passed."
+  echo "Baseline execution and smoke checks passed."
 fi

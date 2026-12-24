@@ -68,12 +68,14 @@ Use this table whenever deciding where a new package, tool, or doc belongs:
    - Created private `sunholo-data/ailang-ops` as the landing zone for new Cloud, Ops, hosted World Cloud, and R&D work.
    - Kept `sunholo-data/ailang-world` public under Apache-2.0 + root `NOTICE` (Option W1, amended 2026-12-21 for PLE competition compliance).
    - Keep new mission diaries, strategy memos, and fine-tuning recipes out of the public repo; keep public language RFCs in `design_docs/planned/`.
-3. **Phase 2 — Cut the technical seam (`m-platform-split.md` M0–M3, queued `inbox_1797851869449_d0524ef5`):**
+3. **Phase 2 — Cut the technical seam (`m-platform-split.md` M0–M3, shipped in `v1.4.0`):**
    - Cut the 4 package edges (`ai/openai → riglock`, `ai/ollama → riglock`, `docsearch → messaging`, `apiserver → feedback`) and 8 `cmd/ailang` imports identified in [m-platform-split.md](../planned/v1_1_0/m-platform-split.md).
-   - Consolidate the D-64 Internal tier behind `internal/ops/` and gate the language-only binary (`-tags ailang_lang`, ≤45 third-party Go modules).
-4. **Phase 3 — Extract `internal/ops/` to private `sunholo-data/ailang-ops`:**
-   - Move `internal/ops/`, `deploy/`, `docker/`, `executor_oauth/`, `missions/`, and `tools/launchd/` into `sunholo-data/ailang-ops`, importing public `github.com/sunholo-data/ailang` via its stable public/CLI/embed boundaries (`internal/embed` or `ailang` binary).
-   - Keep `sunholo-data/ailang-multivac` as the private GCP/Terraform deployment repository consuming `ailang-ops` images.
+   - Consolidated the D-64 Internal tier behind `internal/ops/` and gated the language-only binary (`-tags ailang_lang`).
+4. **Phase 3 — Extract `internal/ops/` to private `sunholo-data/ailang-ops` (completed `2026-12-24`, `v1.6.0`):**
+   - Stage 3A: Promoted curated `pkg/*` API (`pkg/embed`, `pkg/embedder`, `pkg/ai/*`, `pkg/modelreg`, `pkg/policy`, `pkg/executor`, `pkg/evalsuite`, `pkg/statedir`, `pkg/sqliteopen`, `pkg/simhash`, `pkg/serveapicli`, etc.), stood up standalone `cmd/ailang-eval` and `cmd/ailang-ops`, and enforced 0 direct `internal/*` imports from ops (`#2921`, `#2925`, `#2929`, `#2930`).
+   - Stage 3B: Populated private `sunholo-data/ailang-ops` consuming published `github.com/sunholo-data/ailang@v1.6.0` (zero `replace`), verified CI + 19/19 Docker images + live `ailang-multivac-dev` services.
+   - Stage 3C: Cut over Cloud Build release triggers to `sunholo-data/ailang-ops`, promoted `v1.6.0` to `ailang-multivac` PROD, upgraded Studio binaries, and pruned `internal/ops/`, `cmd/ailang-ops/`, `docker/`, `deploy/`, `executor_oauth/`, `tools/finetune/`, and `cloudbuild-*.yaml` from public `sunholo-data/ailang`.
+   - `sunholo-data/ailang-multivac` remains the private GCP/Terraform deployment repository consuming `ailang-ops` images.
 
 ---
 

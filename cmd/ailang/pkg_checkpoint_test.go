@@ -1,5 +1,3 @@
-//go:build !ailang_lang
-
 package main
 
 import (
@@ -13,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/pkg"
+	"github.com/sunholo-data/ailang/pkg/pkgmsg"
 )
 
 // M-PKG-PARALLEL-AGENTS Sprint 3, M3 + M4: pkg checkpoint and checkpoint
@@ -60,7 +58,7 @@ func checkpointWorkspace(t *testing.T) (ws string) {
 	t.Setenv("AILANG_CHECKPOINT_ROOT", t.TempDir())
 	old := measureCheckpoint
 	measureCheckpoint = func(dir string, _ *pkg.PackageManifest) (string, []string, error) {
-		sigs := []string{messaging.SignatureContractsMarker}
+		sigs := []string{pkgmsg.SignatureContractsMarker}
 		files, _ := filepath.Glob(filepath.Join(dir, "*.ail"))
 		for _, f := range files {
 			data, _ := os.ReadFile(f)

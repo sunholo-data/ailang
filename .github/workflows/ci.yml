@@ -144,13 +144,6 @@ jobs:
     - name: Build binaries
       run: make install
 
-    # Same reason, for AILANG registry packages: executor_oauth/ (the OAuth
-    # executor's tool dir) pins registry packages in its ailang.lock, and
-    # TestMCPSurfaceGolden loads it under the poisoned step below. Checking it
-    # here fetches them into ~/.ailang/cache/registry, which that step reads.
-    - name: Prefetch registry packages for executor_oauth/
-      run: '"$(go env GOPATH)/bin/ailang" check executor_oauth/oauth.ail'
-
     # Without z3, every SMT/contract-verification integration test
     # (internal/smt TestSolve_*_Z3, internal/bestof TestZ3VerifyEndToEnd, …)
     # t.Skip()s — they had silently never run in CI until 2026-07-10.
@@ -514,19 +507,6 @@ jobs:
 
     - name: Issue autoclose gate self-test
       run: make test-check-autoclose
-
-    # M-PLATFORM-SPLIT Stage 3B temporary freeze: blocks uncoordinated edits to
-    # ops/deploy trees copied at v1.6.0-rc.1 into private sunholo-data/ailang-ops
-    # until Stage 3C-2 prunes them.
-    - name: Check Stage 3B ops-path freeze
-      if: github.event_name == 'pull_request'
-      shell: bash
-      run: |
-        jq -r '.pull_request.title // "", .pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/stage3b-pr-text"
-        bash scripts/check_stage3b_freeze.sh \
-          "${{ github.event.pull_request.base.sha }}" \
-          "${{ github.event.pull_request.head.sha }}" \
-          "$RUNNER_TEMP/stage3b-pr-text"
 
     - name: Referenced-path gate self-test
       run: make test-check-referenced-paths
@@ -896,12 +876,6 @@ jobs:
         name: ailang-binary
         path: bin/ailang
 
-    - name: Upload ops binary artifact
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: ailang-ops-binary
-        path: bin/ailang-ops
-
   docs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1142,9 +1116,14 @@ jobs:
           echo "expected exit 2 naming ailang-ops for excluded command, got rc=$rc output=$out" >&2
           exit 1
         fi
-        # With ailang-ops beside it, ops commands delegate transparently and version reports Ops:.
-        go build -o ./bin/langonly/ailang-ops ./cmd/ailang
-        ./bin/langonly/ailang messages --help >/dev/null
+        # With a stub ailang-ops beside it, ops commands delegate transparently and version reports Ops:.
+        cat > ./bin/langonly/ailang-ops <<'EOF'
+        #!/usr/bin/env bash
+        if [ "${1:-}" = "--version" ]; then echo "AILANG ops-stub"; exit 0; fi
+        echo "delegated:$*"
+        EOF
+        chmod +x ./bin/langonly/ailang-ops
+        ./bin/langonly/ailang messages --help | grep -q '^delegated:messages --help$'
         ./bin/langonly/ailang version | grep -q '^Ops:'
 
   # Feeds GitHub's dependency graph (and so Dependabot's Go alerts) the module

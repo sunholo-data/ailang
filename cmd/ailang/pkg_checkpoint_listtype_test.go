@@ -1,12 +1,10 @@
-//go:build !ailang_lang
-
 package main
 
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/pkg"
+	"github.com/sunholo-data/ailang/pkg/pkgmsg"
 )
 
 // Filling in a todo body with a list literal moves an export's measured type
@@ -19,7 +17,7 @@ import (
 // classifyCheckpointChange's diffLines; added/removed are non-empty.
 func TestCheckpointChangeListSpellingIsNoChange(t *testing.T) {
 	meta := func(sigs ...string) *pkg.CheckpointMeta {
-		m := map[string]string{messaging.SignatureContractsMarker: ""}
+		m := map[string]string{pkgmsg.SignatureContractsMarker: ""}
 		for _, s := range sigs {
 			m[s] = ""
 		}
