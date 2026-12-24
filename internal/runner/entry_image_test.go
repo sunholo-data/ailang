@@ -114,7 +114,7 @@ func TestCompileReachableIsCompile(t *testing.T) {
 	}
 }
 
-// TST-STARTUP-05: a function that main does not reach costs no compiling.
+// TST-STARTUP-24: a function that main does not reach costs no compiling.
 func TestStartCompilesOnlyWhatIsReached(t *testing.T) {
 	compiled := func(unused int) int {
 		t.Helper()

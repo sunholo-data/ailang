@@ -1,8 +1,8 @@
 # M-STARTUP-TIME: from `ailang run` to the program's first instruction
 
-**Status**: Planned
-**Target**: v1.7.0 for Phases 1, 2a and 2b. Phase 3 follows Phase 2 of M-VM-SINGLE-ENGINE
-**Priority**: P1. The `--batch` cost in Phase 1 is a regression in v1.6.0 and should ship first
+**Status**: Phase 1 done (for v1.6.2). Phases 2a to 4 planned
+**Target**: v1.6.2 for Phase 1, v1.7.0 for Phases 2a and 2b. Phase 3 follows Phase 2 of M-VM-SINGLE-ENGINE
+**Priority**: P1
 **Estimated**: 12 to 20 agent-days. This is a guess, not a measurement
 **Dependencies**: Phases 1 and 2a, and package init in Phase 4: none. Phase 2b: Phase 2a. Phase 3: Phase 2b, [M-VM-SINGLE-ENGINE](m-vm-single-engine.md) Phase 2 and [M-VM-FULL-COVERAGE](m-vm-full-coverage.md)
 **Planner-Lane**: opus-required for Phases 2 and 3, codex-ok for Phase 1
@@ -286,12 +286,12 @@ take 1.8 MB, or 0.15 MB with gzip. All of `std` would add under 1% to the 68 MB 
   arguments are applied to each new effect context. The VM checks capabilities at the call (`internal/builtins/invoke.go`), so an image
   cannot grant one. `--caps auto` reads the entry's effects from the stored interface, as it does from the module cache today. `@limit`
   budgets are part of the code and are in the image.
-- **Flags that change the code are in the key.** This is not true today: `--no-mono` is not in the module key, so on a warm cache it
-  changes nothing (checked). Phase 1 fixes that. A test lists every field of `pipeline.Config`, and a new field must be marked "in the
+- **Flags that change the code are in the key.** Until Phase 1 `--no-mono` was not in the module key, so on a warm cache it changed
+  nothing (checked). A test lists every field of `pipeline.Config`, and a new field must be marked "in the
   key" or "does not change the code".
 - **Concurrent writers.** Write a temporary file in the same directory, then rename. Images and modules are named by key, so either
-  writer's copy is valid. Phase 3 describes the index. `manifest.json` is written in place today. Eight cold starts at once gave correct
-  results, but the last writer wins and entries can be lost. Phase 1 makes it a rename, and Phase 2a removes the file.
+  writer's copy is valid. Phase 3 describes the index. `manifest.json` was written in place before Phase 1. Eight cold starts at once gave correct
+  results, but the last writer wins and entries can be lost. Phase 1 made it a rename, and Phase 2a removes the file.
 - **Corrupt files.** Length and SHA-256 are checked before decoding, with a size limit. A failure is a miss with one `CACHE_INVALID`
   line. `Validate` checks only the destination register of a built-in call today. Phase 2b makes it check, for every opcode, each
   register against the function's count, and each constant, function, type and built-in index against its table.
@@ -315,14 +315,43 @@ does not read this directory. Also, whoever sets `AILANG_CACHE_DIR` chooses whom
 
 ## Phases
 
-- [ ] **Phase 1: stop repeated work (2 to 3 days).** Options A and B, `--no-mono` in the key, manifest written by rename. *Exit:*
-  TST-STARTUP-01 to -04.
+- [x] **Phase 1: stop repeated work.** Options A and B, `--no-mono` in the key, manifest written by rename. *Exit:* TST-STARTUP-01 to
+  -04 and -24. See [Phase 1 results](#phase-1-results).
 - [ ] **Phase 2a: move the module cache (2 to 3 days).** One cache root, entries named by key, paths in the key, owner check, removal of
   old entries, `ailang cache` commands. *Exit:* TST-STARTUP-15 to -19. It ships alone and is useful alone.
 - [ ] **Phase 2b: store the image (3 to 4 days, after 2a).** Codec, key, store, stronger `Validate`. *Exit:* TST-STARTUP-05 to -09, -20.
 - [ ] **Phase 3: start from the image (4 to 7 days, after 2b and M-VM-SINGLE-ENGINE Phase 2).** `Resolver`, index, stored part of the
   loaded program. *Exit:* TST-STARTUP-10 to -13, -21 to -23.
 - [ ] **Phase 4: the floor (1 to 3 days).** Registries on first use. Precompiled `std` only if D2 says yes. *Exit:* TST-STARTUP-14.
+
+### Phase 1 results
+
+Measured 2026-12-24 against `18dcf63d3`. CPU time, median, arms in turn, own cache for each arm, 6 to 9 rounds (batch of 20: 2). The
+load average was about 18 on 16 cores. "Bad" exits are the expected "file not found" of `ailang_parse` without a document.
+
+| Program, warm | Default, before | Default, after | `--evaluator`, before | `--evaluator`, after |
+|---|---|---|---|---|
+| hello world | 17.9 | 16.8 | 17.8 | 15.7 |
+| 5 `std` imports | 31.8 | 27.6 | 29.2 | 26.9 |
+| `examples/chess/cli.ail` | 44.7 | 40.4 | 39.9 | 37.5 |
+| `ailang_parse` | 973.6 | 605.3 | 564.5 | 492.6 |
+| `ailang_parse --batch`, 1 file | 969.0 | 610.2 | 566.3 | 487.1 |
+| `ailang_parse --batch`, 20 files | 9257.2 | 699.7 | 702.6 | 615.5 |
+| each further file | 436 | 4.7 | 7.2 | 6.8 |
+
+The 5-import script is a new one, not that of the first table.
+
+Beyond options A and B, a run now compiles only what its entry function reaches (`compiler.CompileReachable`). Bytecode names another
+function only through `NestedProtos`, so following those from the entry finds everything the VM can call. The rest stay as stubs.
+`disasm`, `check --strict-bytecode` and `test` still compile everything. In `ailang_parse` 805 of 4668 declarations are left out: its
+`main` runs on the VM since M-VM-FULL-COVERAGE, and reaches the others.
+
+**What is left:** the default engine needs about 110 ms more than `--evaluator` for `ailang_parse`: about 45 ms to lower and 45 ms to
+compile, and the rest for memory. Lowering still covers the whole program. Phase 2b removes both. For small programs the
+difference is 1 to 3 ms.
+
+**One image, many items.** Nothing writes to an image after it is compiled: a test compares it before and after 11 kinds of run, in
+parallel and under `-race`. What a run computes, top-level values included, belongs to its VM.
 
 ### Files to Modify/Create
 
@@ -347,8 +376,9 @@ of `internal/loader`, `internal/pkg` and `internal/stdlibroot` (~250).
 4. **Must still work:** `examples/chess/cli.ail`; `examples/runnable/adt_option.ail` (no module line);
    `internal/testing/testdata/engine_parity/mixed.ail`; `examples/runnable/contracts/quantifier_verify.ail` with `--verify-contracts`;
    a module whose unused top-level value fails; a read-only cache directory.
-5. **Deliberate changes:** `--no-mono` works on a warm cache. The manifest loses a field, so the cache version goes up once. The
-   module cache moves, so each project is cold once, and a cache baked into a project is no longer used. A relative `AILANG_CACHE_DIR`
+5. **Deliberate changes:** `--no-mono` works on a warm cache. The manifest loses a field that nothing read. Functions inside a
+   function are numbered per function (`main$lambda1`), so that the number does not depend on what else was compiled. The module cache
+   moves, so each project is cold once, and a cache baked into a project is no longer used. A relative `AILANG_CACHE_DIR`
    becomes an error. `std/debug` positions follow the working directory on a warm cache too.
 
 ## Axiom Compliance
@@ -366,7 +396,7 @@ counters are fields on the run's state (`cacheRuntime`, which already counts hit
 |---|---|---|
 | TST-STARTUP-01 | integration | Given `--batch` with four inputs, when run on the VM, then the image is compiled once |
 | TST-STARTUP-02 | unit | Given a package with 50 modules that import each other, when loaded, then `ailang.toml` is parsed once |
-| TST-STARTUP-03 | unit | Given a function with twice as many temporaries or constants, when compiled, then allocations grow at most 2.2 times, and the bytecode of the examples does not change |
+| TST-STARTUP-03 | unit | Given a function with twice as many temporaries or constants, when compiled, then the memory for the temporaries grows at most 3 times, constants are found through an index, and the bytecode does not change |
 | TST-STARTUP-04 | unit | Given each `pipeline.Config` field, when it can change the code, then changing it changes the key. A field without a mark fails the test |
 | TST-STARTUP-05 | property | Given every image of the parity programs, when encoded and decoded, then it is equal, also with budgets, `Rand` modes and scopes |
 | TST-STARTUP-06 | integration | Given a warm run, when nothing changed, then no function is lowered or compiled |
@@ -387,6 +417,7 @@ counters are fields on the run's state (`cacheRuntime`, which already counts hit
 | TST-STARTUP-21 | integration | Given each row of the "Noticed by" table, when that change is made to a warm program, then the output equals a run with `AILANG_NO_CACHE=1` |
 | TST-STARTUP-22 | unit | Given an index with the right name and other stored inputs, or one whose image is gone or has another key, then it is a miss |
 | TST-STARTUP-23 | gate | Given a file in the resolution packages that calls `os` directly, then lint fails |
+| TST-STARTUP-24 | integration | Given a program with 200 functions that `main` does not reach, when started, then as many functions are compiled as with one. For every export of every runnable example, the code reached is that of a full compile |
 
 **Regression gate.** A CI test runs hello world, the 5-import script and chess warm, and compares the counters and allocated bytes with
 limits stored in the repository, 10% above the current values. The limits go down with each phase. CPU time against Python goes into
@@ -394,7 +425,7 @@ the monthly `make perf-sweep`, where it is reported on one machine class and doe
 
 ## Success Criteria
 
-- [ ] No repeated work, and no flag ignored on a warm cache: TST-STARTUP-01 to -04
+- [x] No repeated work, and no flag ignored on a warm cache: TST-STARTUP-01 to -04
 - [ ] No code from a project's cache runs, and projects do not disturb each other: TST-STARTUP-15 to -20
 - [ ] A stored image is exact, fresh and safe to read, and cannot widen authority: TST-STARTUP-05 to -09, -13
 - [ ] Warm starts neither parse nor decode Core, and notice every change: TST-STARTUP-10 to -12, -21 to -23
