@@ -30,10 +30,9 @@ type Server struct {
 
 	logger *zap.Logger
 
-	// client pushes diagnostics. Run sets it after protocol.NewServer has
-	// started serving, so handlers on the connection's goroutines read it
-	// concurrently: always through clientNow (a race the nightly race job
-	// found, 2026-12-09).
+	// client pushes diagnostics. Run sets it while handlers on the connection's
+	// goroutines may already run, so read it only through clientNow (a race the
+	// nightly race job found, 2026-12-09).
 	clientMu sync.RWMutex
 	client   protocol.Client
 
@@ -77,8 +76,10 @@ func NewServer(logger *zap.Logger) *Server {
 // (shutdown + exit), and non-nil if exit arrived without a prior shutdown.
 func (s *Server) Run(ctx context.Context, rwc io.ReadWriteCloser) error {
 	stream := jsonrpc2.NewStream(rwc)
-	_, conn, client := protocol.NewServer(ctx, s, stream, s.logger)
+	// NewServer serves before it returns. The lock makes a handler that runs in
+	// that gap wait for the client, or its diagnostics would be lost.
 	s.clientMu.Lock()
+	_, conn, client := protocol.NewServer(ctx, s, stream, s.logger)
 	s.client = client
 	s.clientMu.Unlock()
 
