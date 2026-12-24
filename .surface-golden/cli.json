@@ -464,6 +464,26 @@
       }
     },
     {
+      "name": "policy-check",
+      "tier": "internal",
+      "kept": {
+        "spellings": [
+          "dev policy-check",
+          "policy-check"
+        ]
+      }
+    },
+    {
+      "name": "policy-tool",
+      "tier": "internal",
+      "kept": {
+        "spellings": [
+          "dev policy-tool",
+          "policy-tool"
+        ]
+      }
+    },
+    {
       "name": "prompt",
       "tier": "stable",
       "kept": {
