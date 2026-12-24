@@ -20,11 +20,27 @@ import (
 
 func policyFixturePIDs(t *testing.T, root string) []int {
 	t.Helper()
+	// ps reads a process's group before its arguments, so a worker that starts
+	// in between shows its own arguments with its parent's group. Look again.
+	for try := 0; ; try++ {
+		pids, foreign := policyFixtureInventory(t, root)
+		if foreign == "" {
+			return pids
+		}
+		if try == 20 {
+			t.Fatalf("fixture does not own group: %q", foreign)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// policyFixtureInventory also returns the first row that does not lead its group.
+func policyFixtureInventory(t *testing.T, root string) (pids []int, foreign string) {
+	t.Helper()
 	out, err := exec.Command("ps", "-axo", "pid,ppid,pgid,args").Output()
 	if err != nil {
 		t.Fatalf("policy fixture inventory: %v", err)
 	}
-	var pids []int
 	for _, line := range strings.Split(string(out), "\n") {
 		if !strings.Contains(line, root) || !strings.Contains(line, "run --policy") {
 			continue
@@ -35,12 +51,15 @@ func policyFixturePIDs(t *testing.T, root string) []int {
 		}
 		pid, err := strconv.Atoi(fields[0])
 		group, groupErr := strconv.Atoi(fields[2])
-		if err != nil || groupErr != nil || pid <= 1 || group != pid {
-			t.Fatalf("fixture does not own group: %q", line)
+		if err != nil || groupErr != nil || pid <= 1 {
+			t.Fatalf("invalid inventory row %q", line)
+		}
+		if group != pid {
+			return nil, line
 		}
 		pids = append(pids, pid)
 	}
-	return pids
+	return pids, ""
 }
 
 func policySleepFixture(t *testing.T, root string, count int) {
