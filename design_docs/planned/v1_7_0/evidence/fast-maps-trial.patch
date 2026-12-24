@@ -264,10 +264,10 @@ index 000000000..7320342cd
 +}
 diff --git a/internal/bytecode/trial_map_table.go b/internal/bytecode/trial_map_table.go
 new file mode 100644
-index 000000000..1ad22337b
+index 000000000..c3685a65a
 --- /dev/null
 +++ b/internal/bytecode/trial_map_table.go
-@@ -0,0 +1,538 @@
+@@ -0,0 +1,543 @@
 +// TRIAL ONLY, NOT FOR MERGING. See design_docs/planned/v1_7_0/m-vm-fast-maps.md.
 +package bytecode
 +
@@ -314,6 +314,9 @@ index 000000000..1ad22337b
 +
 +// MapWork counts entries copied or converted, for the test of the bound.
 +var MapWork atomic.Int64
++
++// MapBuilds counts trees built from a table, MapReplayed changes replayed on one.
++var MapBuilds, MapReplayed atomic.Int64
 +
 +// ranked is a slot with the first bytes of its key's order, so that most
 +// comparisons in a sort touch neither the slot nor the key.
@@ -526,6 +529,7 @@ index 000000000..1ad22337b
 +	}
 +	tree := *c.tree.Load()
 +	MapWork.Add(int64(len(chain)))
++	MapReplayed.Add(int64(len(chain)))
 +	for i := len(chain) - 1; i >= 0; i-- {
 +		c := chain[i]
 +		if c.undoSlot < 0 {
@@ -548,6 +552,7 @@ index 000000000..1ad22337b
 +// treeOf builds m's tree from the table and the changes since m, oldest first.
 +func (t *table) treeOf(m *MapObj, chain []*MapObj, text []string) pcoll.Map[*MapEntry] {
 +	MapWork.Add(int64(m.ents) + int64(len(chain)))
++	MapBuilds.Add(1)
 +	old := map[int32]*Value{}
 +	for i := len(chain) - 1; i >= 0; i-- {
 +		if c := chain[i]; c.undoSlot >= 0 && c.undoSlot < m.ents {
@@ -1751,6 +1756,138 @@ index 000000000..e8e8f589a
 +		}
 +	}
 +	t.Logf("back to a kept version after each 200,000 updates, best of 4, ms: %v", best)
++}
+diff --git a/internal/vm/trial_counts_test.go b/internal/vm/trial_counts_test.go
+new file mode 100644
+index 000000000..9d25fc7b9
+--- /dev/null
++++ b/internal/vm/trial_counts_test.go
+@@ -0,0 +1,10 @@
++// TRIAL ONLY, NOT FOR MERGING. See design_docs/planned/v1_7_0/m-vm-fast-maps.md.
++package vm
++
++import "github.com/sunholo-data/ailang/internal/bytecode"
++
++func init() {
++	trialCounts = func() (builds, replayed int64) {
++		return bytecode.MapBuilds.Load(), bytecode.MapReplayed.Load()
++	}
++}
+diff --git a/internal/vm/trial_gaps_test.go b/internal/vm/trial_gaps_test.go
+new file mode 100644
+index 000000000..9dfbc6e37
+--- /dev/null
++++ b/internal/vm/trial_gaps_test.go
+@@ -0,0 +1,110 @@
++// TRIAL ONLY, NOT FOR MERGING. See design_docs/planned/v1_7_0/m-vm-fast-maps.md.
++package vm
++
++import (
++	"fmt"
++	"os"
++	"runtime"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/sunholo-data/ailang/internal/bytecode"
++)
++
++// trialCounts is set only where the trial is applied, so that this test also
++// runs on the tree before it.
++var trialCounts = func() (builds, replayed int64) { return 0, 0 }
++
++// TestTrialReplayGaps is the attack of quorum round 2. A map of 200,000 entries
++// has room, and every version is kept through 90,000 replacements. Then old
++// versions are changed, the newest first, so that each call replays the next gap.
++func TestTrialReplayGaps(t *testing.T) {
++	const n, k = 200_000, 90_000
++	kinds := []struct {
++		name string
++		key  func(int) bv
++	}{
++		{"int", func(i int) bv { return bytecode.NewInt(int64(i)) }},
++		{"string", func(i int) bv { return bytecode.NewString(fmt.Sprint(i)) }},
++		{"tuple", func(i int) bv {
++			return bytecode.NewTuple([]bv{bytecode.NewInt(int64(i % 500)), bytecode.NewInt(int64(i / 500))})
++		}},
++	}
++	down := func(gap int) (at []int) {
++		for v := k - gap; v >= 0; v -= gap {
++			at = append(at, v)
++		}
++		return at
++	}
++	orders := []struct {
++		name string
++		at   []int
++	}{
++		{"review", []int{85_000, 80_000, 60_000, 40_000, 20_000, 0}},
++		{"gap 5000", down(5000)},
++		{"gap 1000", down(1000)},
++	}
++	one := bytecode.NewInt(1)
++	for _, kind := range kinds {
++		if only := os.Getenv("TRIAL_KIND"); only != "" && only != kind.name {
++			continue
++		}
++		keys := make([]bv, n+2)
++		for i := range keys {
++			keys[i] = kind.key(i)
++		}
++		for _, o := range orders {
++			type call struct{ builds, replayed int64 }
++			best := make([]time.Duration, len(o.at)+1)
++			calls := make([]call, len(o.at)+1)
++			updates, whole := time.Hour, time.Hour
++			for try := 0; try < 3; try++ {
++				runtime.GC()
++				start := time.Now()
++				_, m := trialMap(n, func(i int) bv { return keys[i] })
++				m = must(m.AsMap().Insert(keys[n], one)) // the next table has room
++				kept := make([]bv, 0, k+1)
++				s := time.Now()
++				for i := 0; i < k; i++ {
++					kept = append(kept, m)
++					m = must(m.AsMap().Insert(keys[i], one))
++				}
++				updates = min(updates, time.Since(s))
++				step := func(i int, m bv) {
++					b, r := trialCounts()
++					s := time.Now()
++					sink = must(m.AsMap().Insert(keys[n+1], one))
++					d := time.Since(s)
++					b2, r2 := trialCounts()
++					calls[i] = call{b2 - b, r2 - r}
++					if try == 0 || d < best[i] {
++						best[i] = d
++					}
++				}
++				for i, v := range o.at {
++					step(i, kept[v])
++				}
++				step(len(o.at), m) // and the newest
++				whole = min(whole, time.Since(start))
++			}
++			var b strings.Builder
++			var sum, worst time.Duration
++			over := 0
++			for i, d := range best {
++				sum += d
++				worst = max(worst, d)
++				if d > 2*time.Millisecond {
++					over++
++					v := "newest"
++					if i < len(o.at) {
++						v = fmt.Sprint(o.at[i])
++					}
++					fmt.Fprintf(&b, " %s:%.1f/%d/%d", v, float64(d.Microseconds())/1000, calls[i].builds, calls[i].replayed)
++				}
++			}
++			t.Logf("%s, %s: %d calls, %d over 2 ms, sum %.0f ms, longest %.0f ms, the 90,000 updates %.0f ms, whole program %.0f ms\n   version:ms/builds/replayed%s",
++				kind.name, o.name, len(best), over, float64(sum.Microseconds())/1000, float64(worst.Microseconds())/1000, float64(updates.Microseconds())/1000, float64(whole.Microseconds())/1000, b.String())
++		}
++	}
 +}
 diff --git a/internal/vm/trial_map_bench_test.go b/internal/vm/trial_map_bench_test.go
 new file mode 100644

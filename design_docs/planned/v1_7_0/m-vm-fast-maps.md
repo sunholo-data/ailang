@@ -7,31 +7,61 @@
 **Dependencies**: None. Builds on [M-VM-MAP-COST](../../implemented/v1_6_0/m-vm-map-cost.md)
 **Planner-Lane**: opus-required for Phase 1, codex-ok for Phase 2
 
-## What the user accepted, and what it means
+## The pauses: D3 is open again
 
-D1 and D2 were accepted on 2026-12-24, and D3 after that: **a map that has become a tree stays a tree.** All numbers
-marked "this plan" are for exactly this variant, with the lock. Earlier variants were measured apart.
+The user accepted "once a tree, always a tree" on the promise of **one rare pause of about 115 ms per map**. The second
+review showed that this promise does not hold. **What holds is a limit on the longest step and on the sum for each
+table. The number of steps has no fixed limit:** it grows with the number of old versions that a program keeps and uses.
+All numbers are for this plan, 200,000 entries, with the lock:
 
-| Longest single step, 200,000 entries, string keys unless noted | This plan |
-|---|---|
-| Inserting 200,000 keys one by one, or replacing every value: a copy of the table | 1.5 to 2 ms |
-| Changing an old version for the first time | 23 ms |
-| Reading a version 190,000 changes old | 30 ms |
-| **The worst found**: two old versions, kept through as many changes as one table allows | 71 to 80 ms |
-| The same with `(int, int)` keys | **120 to 131 ms** |
+| Longest single step | int or string keys | `(int, int)` keys |
+|---|---|---|
+| Inserting keys one by one, or replacing every value: a copy of the table | 1.5 to 2 ms | |
+| Changing an old version for the first time | 23 to 35 ms | 78 to 111 ms |
+| Reading a version 190,000 changes old | 30 ms | |
+| **The worst found**: a second old version, after as many changes as one table allows | 71 to 80 ms | **120 to 131 ms** |
 
-- **D3 was accepted at about 115 ms.** With the rules measured then, the worst was in fact 125 to 137 ms, and
-  230 to 267 ms for tuple keys. Two changes brought it down: a table is worn out after half as many replacements, which costs `map_count` 7%,
-  and a long conversion makes each key text once. Tuple keys are still slightly above 115 ms. When the
-  machine is busy, each step can take longer.
-- **"Once per map" is precise only for a family of maps**, defined under Solution Design. A family has at most three
-  such steps while it has a table: two when old versions are used, and one when its newest version follows. After that
-  no version made in the family can cause one. One exception: each older table of the family, if the
-  program kept versions from it, can cause two more, when those versions are used: 23 to 31 ms for the first, and at
-  worst the last rows of the table above for the second.
-- **A program can cause the pause many times** by making many large maps, since each `fromList`, `filter` or `union`
-  starts a new family. The worst such program was 1.5 times slower than today.
-- **The price of D3:** a map that continues from an old version runs at today's speed for good. See Risks.
+The attack of the second review keeps every version through 90,000 replacements, then changes old ones, the newest
+first, and at last the newest version. The times are from one session. A busier one took up to 30% longer, with more
+calls over 2 ms. Each entry is `version: ms (changes replayed)`; `B` marks one tree built:
+
+| Keys | Every call over 2 ms | All calls | v1.6.1 |
+|---|---|---|---|
+| int | 85,000: 26.6 B; 60,000: 7.7 (20,000); 40,000: 7.1 (20,000); 20,000: 7.4 (20,000); 0: 10.2 (20,000); newest: 14.6 B | 76 ms | none over 2 ms |
+| string | 85,000: 26.2 B; 60,000: 7.6 (20,000); 40,000: 7.6 (20,000); 20,000: 7.5 (20,000); 0: 10.7 (20,000); newest: 14.2 B | 76 ms | none over 2 ms |
+| tuple | 85,000: 84.0 B; 80,000: 2.7 (5,000); 60,000: 11.5 (20,000); 40,000: 11.6 (20,000); 20,000: 11.5 (20,000); 0: 16.1 (20,000); newest: 36.6 B | 174 ms | none over 2 ms |
+
+- **With a kept version every 5,000 changes** a tuple map takes 19 calls over 2 ms: 87.7 B, then 17 of 2.6 to 4.4 ms
+  (5,000 each), then 36.0 B; 176 ms in all. Int and string maps take 5 to 11 calls over 2 ms, 73 to 93 ms
+  in all.
+- **With one every 1,000 changes** only the two builds are over 2 ms, but the sum is the same: 73 to 89 ms, tuple 173 to 186 ms.
+- **The sum does not depend on the pattern.** Each table builds at most two trees, and replays each of its changes
+  at most once. For the worst case that is about 100 ms for string keys and 210 ms for tuple keys.
+- **The work before was faster.** The 90,000 replacements took 3 to 6 ms, against 40 to 67 ms in v1.6.1. The whole
+  program, building included, took 1.3 to 1.6 times as long as in v1.6.1, and 1.8 to 2.1 times with tuple keys.
+- **Pauses do not come back for new versions.** After two old versions of a family were used, all its later versions are
+  trees. Kept versions of its older tables can still cause steps, with the same limits for each table.
+- **Many large maps** cause them many times: each `fromList`, `filter` or `union` starts a new family. That ran 1.5 times
+  slower than today. When the machine is busy, each step can take longer.
+- **The price:** a map that continues from an old version runs at today's speed for good. See Risks.
+
+**Would it help to convert all kept versions together with the second one?** Yes, it makes three steps for each table,
+and it is practical, but it does not make one.
+- The table cannot find older versions today. Links go only from old to new, so that unused versions can be freed.
+- We tried a link back to the version before. `Strong` keeps all versions of a table alive, at most about 0.8 for each
+  entry. `Weak` keeps none, but needs one more allocation for each update.
+
+| | count | insert | lookup | Steps over 2 ms in the attack, string keys | Tuple keys |
+|---|---|---|---|---|---|
+| This plan | 0.094 s, 58 MB | 0.173 s, 186 MB | 0.426 s | 6 | 7 |
+| Strong links | 0.093 s, 60 MB | 0.184 s, 201 MB | 0.451 s | 3: 25, 40 and 14 ms | 3: 82, 52 and 37 ms |
+| Weak links | 0.133 s, 65 MB | 0.267 s, 203 MB | 0.430 s | 3: 26, 35 and 15 ms | 3: 78, 55 and 34 ms |
+
+- The sum stays the same, and so does the worst single step: 71 and 123 ms with strong links.
+- With strong links every program keeps its replaced values until the table is copied, also when it holds no old
+  version. Text stays under 8 MB, but nested lists and records are not counted.
+- Weak links lose about a quarter of the gain on count and insert. If the user wants few steps, take strong links.
+  They are not part of this plan.
 
 ## Problem Statement
 
@@ -198,14 +228,22 @@ So `M.fromList(M.toList(m))` gives a tree its table back, at the cost of one bui
 So a program with `u` updates on maps built from `b` entries does `O((u + b) log n)` work, as with today's tree.
 TST-FASTMAP-14 counts the entries moved. In eleven attacks the most was 7 for each update, and 18 for maps under 32
 entries. In time, the worst of 23 attack programs was 1.8 times slower than today, on a map of 8 entries that is
-changed 20,000 times from an old version (0.25 against 0.14 µs). On larger maps the worst was 1.5 times.
+changed 20,000 times from an old version (0.25 against 0.14 µs). On larger maps the worst was the attack at the top,
+with tuple keys: 1.8 to 2.1 times.
 
-**Why pauses are bounded.** Let `n` be the entries of a table. A conversion builds one tree of `n` entries and replays
-the changes between the old version and the newest: at most `n/2` replacements and the keys added to that table, at most
-half of it. A family has two such steps and one build for its newest version. Every older table of the family can
-cause two steps, and only when versions that were kept from it are used. If many versions of one table are kept and
-used in a bad order, the replay is split over more steps. Each version is converted once, so together they replay no
-more than one longest step does. No other step is longer than a copy, which takes 2 ms.
+**What bounds the pauses.** Let `n` be the entries of a table.
+- A step does at most two things: it builds one tree of at most `n` entries, and it replays changes. A version replays
+  only up to the next newer version that already left the table.
+- A table builds at most two trees: one for the first old version, one for its newest version. The first also
+  reads the changes since that version, which costs little: 30 against 23 ms after 190,000 changes.
+- A table holds at most about `n/2` replacements and `n/2` added keys, and each change is replayed at most once.
+- So the sum for one table is at most two builds and one replay of all its changes, and no step is longer than that.
+- **The number of steps is not bounded by a constant.** If many old versions are kept and the newest are used first,
+  each call replays the next gap. A step over 2 ms needs about 4,000 to 5,000 changes, so a table of 200,000 entries
+  can cause about 40 of them. More calls mean shorter ones.
+- After a family gave up, no new table is made in it. The sum for a family is the sum for the tables it has had.
+
+No other step is longer than a copy, which takes 2 ms.
 
 **Why memory is bounded.** An old version that is still held keeps its table and the newer versions in it alive. A
 table is at most about twice as long as any version in it, so this is a constant times the size of the held version,
@@ -277,14 +315,14 @@ they need a design of their own. What that design must settle, from reading the 
 |---|---|---|---|---|
 | D1: accept one pause of O(n) when an old version of a large map is changed | About 30 ms at 200,000 entries. D3 replaces this | human: accepted, Mark, 2026-12-24 | design | medium |
 | D2: a shared table, not a hash trie | Every map in every program uses it | human: accepted, Mark, 2026-12-24 | design | high |
-| D3: a map that became a tree stays one; one rare pause of about 115 ms per map at 200,000 entries | No repeated pauses. Maps that continue from an old version keep today's speed | human: accepted, the user, 2026-12-24 | design | medium |
+| D3: a map that became a tree stays one | No new pauses after a family gave up. Maps that continue from an old version keep today's speed. The number of steps has no fixed limit, only their sum and the longest one | **reopened: the accepted promise was one pause per map** | before Phase 1 | medium |
 | One lock per table from Phase 1 | Adding it after the server moves means shipping a race first | agent | design | low |
 | No ownership analysis | It is the only way further down, for 10 to 20% | agent | design | medium |
 
 **Design freeze:**
 - [x] D1: the pause is acceptable (2026-12-24)
 - [x] D2: the shared table (2026-12-24)
-- [x] D3: once a tree, always a tree (2026-12-24)
+- [ ] D3: once a tree, always a tree. Reopened 2026-12-24: the accepted promise was one pause per map, and it is false
 
 **Deferred, agent may choose by measurement:** the limits 8, 32 and 8 MB, and the half in rule 2; building the tree
 straight from the sorted slots to shorten the pause; `update` as one built-in, which saves 17 to 42 ns by the step costs.
@@ -313,7 +351,7 @@ straight from the sorted slots to shorten the pause; `update` as one built-in, w
 | A6: Concurrency | 0 | Versions stay values; the lock keeps shared ones safe |
 | A7: Machines First | +1 | Counting, grouping and visited sets are what models write |
 | A8: Minimal Syntax | +1 | No new API such as a mutable builder is needed |
-| A9: Cost Visibility | 0 | A constant number of moved entries per update on average, proved above and counted by TST-FASTMAP-14. A family has at most three long steps, plus two for each older table that the program kept versions of. The code does not show which call takes one. The module's cost notes say so |
+| A9: Cost Visibility | 0 | A constant number of moved entries per update on average, proved above and counted by TST-FASTMAP-14. For each table the sum of its long steps and the longest one are bounded, their number is not. The code does not show which call takes one. The module's cost notes say so |
 | A2, A3, A4, A5, A10, A11, A12 | 0 | Not touched. Z3 works on Core, not on map objects |
 
 **Net score: +2**, no −1. Proceed.
@@ -333,10 +371,13 @@ H and the time per step. Code claims were read on dev at `18dcf63d3`.
 | Old versions stay valid | `TestTrialModel`: 2,000 runs of 400 steps from random versions, both zeros included, against a Go map | Pass |
 | The rules of the first draft had no bound (first) | Three attack programs, 5,000 to 40,000 updates | 1.1 to 1.4 s, today 0.03 to 0.05 s |
 | The rules here have one | `TestTrialWorkIsBounded`: eleven attacks, entries moved for each update | 1 to 7, and 3 to 18 on maps under 32 entries |
-| No attack is far slower than today | `BenchmarkAttack` on both trees, 23 cases, best of 3 to 6 | 0.19 to 1.22 times today; 1.5 for many large maps; 1.1 to 1.8 for maps of 2 to 32 entries always changed from one version |
+| No attack is far slower than today | `BenchmarkAttack` on both trees, 23 cases, best of 3 to 6 | 0.19 to 1.22 times today; 1.5 for many large maps; up to 2.1 for `TestTrialReplayGaps` with tuple keys, building included; 1.1 to 1.8 for maps of 2 to 32 entries always changed from one version |
 | Keeping 64 versions and changing them at random | `adv_turn`, 100,000 updates | 0.158 s, v1.6.1 0.154 s |
 | Gains against v1.6.1 and Python | The programs, best of 7, arms alternating, two sessions | The tables above |
-| The length of each pause | `TestTrialPauses`, best of 5, three sessions | The table at the top |
+| The length of each pause | `TestTrialPauses`, best of 5, four sessions | The table at the top |
+| Many old versions, the newest used first | `TestTrialReplayGaps`: the attack of round 2 and gaps of 5,000 and 1,000, three kinds of keys, best of 3, builds and replays counted for each call, load 17 to 32; the same test on v1.6.1 | The tables at the top. One build and no replay for the first call, then 0 builds and one gap each, then one build |
+| A replay stops at the next version that left | The same: version 80,000 after 85,000 | 5,000 changes replayed. The review expected all versions from 80,000 on |
+| Links back to older versions | `TestTrialReplayGaps`, `TestTrialPauses` and three programs, best of 7, with a strong and a weak link. That code is not in the patch | The table at the top |
 | Pauses do not come back | The same: go back to a kept version after each 200,000 updates, 8 rounds, best of 4 | 30 and 47 ms, then 0.004 ms. Without the family rule: 35 to 40 ms in every round |
 | Versions kept from older tables still cost a step | The same: eight versions from eight tables | 23 to 31 ms each |
 | Many large maps | `BenchmarkAttack/many-large-maps`: 5 maps of 20,000, each changed twice from its first version, best of 6 | 17.3 ms, today 11.8 ms |
@@ -365,13 +406,23 @@ Two reviewers answered. Two were absent, since their provider was paused.
 | codex: inserts of `-0.0` and `0.0` in turn copy the table each time | The first one gives the map a tree, for good. 0.031 s, v1.6.1 0.030 s. codex proposed to save the old key with the old value. That made a removed key that comes back ambiguous, and the tree is simpler |
 | codex: one 1 MB string replaced again and again does the same | The 8 MB rule copies only when enough updates paid for it, else the map gets a tree, as codex proposed. 0.044 s, v1.6.1 0.043 s. It proposed a way back to a table after `n` updates. D3 rules that out |
 | codex: add a test that counts copies, and check old keys against the evaluator | TST-FASTMAP-14 and -15. The first exists in the trial |
-| codex: revise the proof and the A9 score | Proof rewritten. A9 stays 0: the average is bounded, the long steps are bounded in number, and both are in the cost notes |
+| codex: revise the proof and the A9 score | Proof rewritten. A9 stays 0: the average, the longest step and the sum for each table are bounded, and the cost notes say so |
 | gemini: the targets need Phases 2 and 3 | They no longer do. The targets are what Phase 1 measured, with the lock |
 | gemini: how does a call without a frame keep `(in std/map.insert at ...)`, and which files | Taken out of this plan. What a later design must settle is listed under Phases |
 | gemini: the conflict surface of `Some` in one allocation | Taken out, as above |
 | gemini: does `switch.go` know single readers, and what is the protocol for a lookup without `Option` | It does not know them. Taken out, as above |
 | gemini: "cost less than we could measure" contradicts 0.344 to 0.365 s | Corrected: 6% on lookup, and all numbers for this plan include the lock |
-| gemini: the log said D1 and D2 need a human, though they were accepted | Removed. D1 to D3 are accepted |
+| gemini: the log said D1 and D2 need a human, though they were accepted | Removed. D1 and D2 are accepted, D3 is open again |
+
+### Quorum round 2, blocked, 2026-12-24
+
+codex answered. gemini timed out, and two reviewers were paused.
+
+| Objection | Answer |
+|---|---|
+| codex: with 90,000 kept replacements, branching from versions 85,000, 80,000, 60,000, 40,000, 20,000 and 0 causes a long step each time, so "at most three long steps" is false | Right. Reproduced: 6 calls over 2 ms with int and string keys, 7 with tuple keys. The claim is replaced by a limit on the longest step and on the sum for each table. D3 is open again |
+| codex: the second conversion covers versions 80,000 onward | It covers 80,000 to 85,000, since 85,000 had left the table. The newest version follows at its own next change. The conclusion is the same |
+| codex: TST-FASTMAP-14 counts the sum and cannot show the number of pauses | Right. The test now also counts trees and replayed changes for each call |
 
 ## Testing Strategy
 
@@ -389,7 +440,7 @@ Two reviewers answered. Two were absent, since their provider was paused.
 | TST-FASTMAP-10 | integration | Given keys that are functions, lists or NaN, when used in every operation on both engines, then the message is the same as today, on both engines |
 | TST-FASTMAP-11 | integration | Given an error inside a map function, then the message and trace are those of today |
 | TST-FASTMAP-13 | benchmark | Given `bench/lang_compare`, when old and new alternate, then the targets hold and no other program is over 3% slower |
-| TST-FASTMAP-14 | unit | Given each attack of the trial (both zeros in turn, one large string, one base changed again and again, the version at each limit changed again and again, all versions kept and changed or read in turn, one version of each table kept and all of them changed, new keys in and old keys out, a map emptied and then branched), when `k` updates run on `n` entries, then at most `5(n + k)` entries are moved, or 80 for each update of a map under 32 entries. Given a family that gave up, when 5 `n` more updates run, then nothing more is moved. Given a map made from a tree by `fromList`, `filter` or a set operation, then it has a table |
+| TST-FASTMAP-14 | unit | Given each attack of the trial (both zeros in turn, one large string, one base changed again and again, the version at each limit changed again and again, all versions kept and changed or read in turn, one version of each table kept and all of them changed, new keys in and old keys out, a map emptied and then branched), when `k` updates run on `n` entries, then at most `5(n + k)` entries are moved, or 80 for each update of a map under 32 entries. Given the attack of round 2, and kept versions every 5,000 and 1,000 changes, when each call is counted, then a table builds at most 2 trees in all, no change is replayed twice, a call replays only the gap to the next version that left, and the calls together replay at most the changes of the table. Given a family that gave up, when 5 `n` more updates run, then nothing more is moved. Given a map made from a tree by `fromList`, `filter` or a set operation, then it has a table |
 | TST-FASTMAP-15 | property | Given both zeros as keys, alone and inside tuples, when versions are changed at random, then each version prints its own keys, as on the evaluator |
 
 Only TST-FASTMAP-13 looks at time, and it is not a CI gate.
@@ -399,8 +450,9 @@ Only TST-FASTMAP-13 looks at time, and it is not a CI gate.
 - [ ] Same answers as the evaluator and the model, also when shared: TST-FASTMAP-01, -02, -03, -09, -10, -11, -15
 - [ ] Allocation and memory limits: TST-FASTMAP-04 to -08
 - [ ] The bound on moved entries, and once a tree, always a tree: TST-FASTMAP-08, -14
-- [ ] Longest step at 200,000 entries, measured by hand as in the table at the top: at most 30 ms for the first change of
-      an old version, 90 ms for the worst case with string keys and 140 ms with tuple keys
+- [ ] Longest step at 200,000 entries, measured by hand as in the tables at the top: 35 ms for the first change of an old
+      version (110 ms with tuple keys), 90 ms for the worst case (140 ms with tuple keys). The sum for one table: 120 ms
+      (240 ms with tuple keys)
 - [ ] The targets: TST-FASTMAP-13
 - [ ] `make test`, `make vm-parity` and `make verify-examples` pass
 
@@ -421,7 +473,7 @@ Parity is not reachable in every case for a map that is a value:
 | Risk | Mitigation |
 |---|---|
 | A wrong answer from an old version: the logic is new and subtle | TST-FASTMAP-01 on random versions, which found a mistake in the trial. The tree stays as the fallback |
-| A pause when an old version of a large map is changed or read | Paid for by the updates before it, and at most three times for a family. In the module's cost notes. D3 |
+| A pause when an old version of a large map is changed or read | Paid for by the updates before it. The longest step and the sum for each table are bounded. Their number is not: a program that keeps many old versions and uses them can cause many. In the module's cost notes. D3 |
 | A map that continues from an old version is a tree for good: the second of two maps built from one shared base, or a loop that tries an insert and goes on with the map before it | Speed as in v1.6.1, not slower: `map_derived`, and 0.99 times today for the loop. The cost notes name `fromList(toList(m))` as the way back |
 | Maps with both `0.0` and `-0.0` as keys, or a few very large strings replaced often | They run on today's tree, at today's speed, for good |
 | Search programs that branch at every step gain nothing | `map_branch` was 3% slower than v1.6.1. The limit is 15% |
