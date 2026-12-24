@@ -154,7 +154,8 @@ func shapeOf(t types.Type) effectShape {
 }
 
 // mayHoldFunction reports whether a value of type t can be or contain a
-// function. A named type can: its declaration is not at hand.
+// function. A named type can: its declaration is not at hand, and a handle may
+// stand for one the host keeps, as a StreamConn does for its handler.
 func mayHoldFunction(t types.Type) bool {
 	found := false
 	bytecode.EachType(t, func(t types.Type) {
