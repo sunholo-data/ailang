@@ -2082,3 +2082,16 @@ World returned no run IDs for the four long jobs. Short runs passed all
 29 benchmark tests. Sync and the site build timed out. Example verification
 could not create temporary files (39 failures, nine skips). Restored the five
 generated changes. The profile lacks a branch commit command.
+
+## 38 — 2026-12-24 — docs-16 coordinator invocation (World, partial verification)
+
+Replaced the duplicate setup table with a link to the coordinator reference.
+Documented all four invocation modes and how omitted configuration falls
+back to agent defaults or raw task content. Checked against agent_registry.go,
+agent_registry_effective.go and stage_execution.go. Setup shrank by 12 lines.
+The reference grew by 17. Keep docs-16 open for further consolidation.
+
+All four long starts failed without run IDs. Short runs passed 29 benchmark
+tests. Sync and build timed out. Temporary file creation was denied during
+example verification (39 failures, nine skips). Restored five generated
+changes. World exposes checkpoints only for this profile.

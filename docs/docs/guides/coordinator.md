@@ -52,12 +52,29 @@ auto_approve_handoffs: false
 | `provider` / `executor_variant` / `model` | string | Executor (`claude`, `codex`, `motoko`, `opencode`, `pi`, `managed_agents`), Cloud Run job variant, and model override |
 | `tool_policy` / `policy_path` | string | `ailang_only` disables shell and limits tools to read/edit/write + `ailang_check`/`ailang_run` under operator policy TOML (see [Agent tool policy](./agent-tool-policy.md)) |
 | `inputs_allow` | list | Exact `owner/repo` grants for cloud `inputs` (`--inputs-file`, max 256 MiB copied to `.incoming/`, SHA256-verified) |
-| `invoke` | object | Execution mode: `skill`, `agent`, `prompt` (`{{.TaskID}}`, `{{.Content}}`), or `script` (`env_from_payload: true`) |
+| `invoke` | object | [Choose how the agent handles a task](#invocation-modes) |
 | `trigger_on_complete` / `output_markers` | list | Downstream agents to trigger and markers to capture from output |
 | `auto_approve_handoffs` / `auto_merge` | bool | Combined `merge_handoff` gate (`false`/`false`), `merge`-only (`true`/`false`), or autonomous (`true`/`true`) |
 | `auto_merge_code` / `auto_merge_required_checks` | bool/list | Opt-in code PR auto-merge gated on checks, `artifact_patterns`, and non-author approver secret |
 | `session_continuity` / `timeout` / `idle_timeout` | bool/dur | Reuse worktree + `--resume` across handoffs/rejections; ceilings (default `60m` / `3m`) |
 | `plugin_dirs` / `plugins` / `plugin_repo` | list/obj | Local `--plugin-dir`, marketplace installs, or cloud-cloned plugin repo |
+| `auth_mode` | string | `"oauth"` (default) or `"apikey"` with `credit_account` |
+| `coordinator.max_worktrees` | int | Max concurrent worktrees per local-lane agent (`>= 1`, default `3`; overridden by `--max-worktrees`) |
+| `coordinator.cloud_dispatch_batch` | int | Max pending tasks fetched per cloud dispatch tick (`>= 1`, default `5`) |
+| `max_concurrent_tasks` | int | Per-agent in-flight concurrency cap enforced by cloud dispatch (`>= 1`, default `1`) |
+
+### Invocation modes
+
+If you omit `invoke`, the coordinator uses the default for the agent ID. If there is no default, it passes the task content through unchanged.
+
+| `invoke.type` | What to set inside `invoke` |
+|---|---|
+| `skill` | Set `name` to the skill to run. |
+| `agent` | Set `name` to the agent the executor should hand the task to. |
+| `prompt` | Supply an inline `template` or a [template file](https://github.com/sunholo-data/ailang/tree/dev/templates) via `template_file`. |
+| `script` | Set `command` to a script path or shell command. |
+
+Prompt templates support literal substitutions such as `{{.Content}}`, `{{.TaskID}}`, `{{.GithubIssue}}`, `{{.Stage}}` and `{{.OutputMarkers}}`.
 
 <details>
 <summary>Script agents, plugins, and declared cloud task inputs</summary>
