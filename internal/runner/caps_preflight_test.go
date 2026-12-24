@@ -3,12 +3,14 @@ package runner
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -44,15 +46,32 @@ func captureRunStreams(t *testing.T, fn func() int) (int, string, string) {
 		os.Stderr = origErr
 	}()
 
+	// Read while fn runs: a pipe holds little (4 KB on Windows), and fn would
+	// block for ever on output that nobody reads.
+	var outBuf, errBuf bytes.Buffer
+	var readers sync.WaitGroup
+	readers.Go(func() { _, _ = io.Copy(&outBuf, outR) })
+	readers.Go(func() { _, _ = io.Copy(&errBuf, errR) })
 	code := fn()
 	outW.Close()
 	errW.Close()
-	var outBuf, errBuf bytes.Buffer
-	_, _ = io.Copy(&outBuf, outR)
-	_, _ = io.Copy(&errBuf, errR)
+	readers.Wait()
 	outR.Close()
 	errR.Close()
 	return code, outBuf.String(), errBuf.String()
+}
+
+// More output than any pipe holds must not block the program under test.
+func TestCaptureRunStreamsReadsWhileTheProgramRuns(t *testing.T) {
+	big := strings.Repeat("x", 1<<20)
+	code, out, errOut := captureRunStreams(t, func() int {
+		fmt.Fprint(os.Stdout, big)
+		fmt.Fprint(os.Stderr, big)
+		return 3
+	})
+	if code != 3 || out != big || errOut != big {
+		t.Errorf("code %d, %d bytes out, %d bytes err; want 3 and %d each", code, len(out), len(errOut), len(big))
+	}
 }
 
 // TST-RC1-15

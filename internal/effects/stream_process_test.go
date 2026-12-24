@@ -4,6 +4,9 @@ package effects
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -272,29 +275,40 @@ func TestProcessSource_SignalExit(t *testing.T) {
 	}
 }
 
+// echoThenWait gives a shell command that prints a, then b only after release.
+// A source that held a back until the process ended would never deliver it, so
+// the tests need no clock.
+func echoThenWait(t *testing.T) (cmd string, release func()) {
+	t.Helper()
+	gate := filepath.Join(t.TempDir(), "gate")
+	cmd = fmt.Sprintf("echo a; while [ ! -e '%s' ]; do sleep 0.05; done; echo b", filepath.ToSlash(gate))
+	return cmd, func() {
+		if err := os.WriteFile(gate, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestProcessLineSource_LowLatencyAndExit(t *testing.T) {
-	start := time.Now()
-	src, err := NewProcessLineSource(context.Background(), "sh", []string{"-c", "echo a; sleep 0.25; echo b"}, "lines", 5, 1024*1024)
+	cmd, release := echoThenWait(t)
+	src, err := NewProcessLineSource(context.Background(), "sh", []string{"-c", cmd}, "lines", 5, 1024*1024)
 	if err != nil {
 		t.Fatalf("NewProcessLineSource: %v", err)
 	}
 	defer src.Close()
 
-	// First line must arrive well before the 250ms sleep finishes
+	// The first line must arrive while the process still runs.
 	select {
 	case evt, ok := <-src.Events():
 		if !ok {
 			t.Fatal("channel closed before first line")
 		}
-		elapsed := time.Since(start)
 		if evt.kind != "source_text" || evt.sourceName != "lines" || evt.text != "a" {
 			t.Fatalf("event[0] = %+v, want source_text(lines, \"a\")", evt)
 		}
-		if elapsed > 200*time.Millisecond {
-			t.Errorf("first line took %v, expected < 200ms (low latency before sleep completes)", elapsed)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("timeout waiting for first line")
+		release()
+	case <-time.After(30 * time.Second):
+		t.Fatal("the first line did not arrive while the process was still running")
 	}
 
 	// Remaining events: "b" then ProcessExited("lines", 0)
@@ -339,8 +353,8 @@ func TestProcessLineSource_StripsCRLF(t *testing.T) {
 }
 
 func TestProcessStreamSource_LowLatencyAndExit(t *testing.T) {
-	start := time.Now()
-	src, err := NewProcessStreamSource(context.Background(), "sh", []string{"-c", "echo a; sleep 0.25; echo b"}, "raw", 5, 4096)
+	cmd, release := echoThenWait(t)
+	src, err := NewProcessStreamSource(context.Background(), "sh", []string{"-c", cmd}, "raw", 5, 4096)
 	if err != nil {
 		t.Fatalf("NewProcessStreamSource: %v", err)
 	}
@@ -352,15 +366,12 @@ func TestProcessStreamSource_LowLatencyAndExit(t *testing.T) {
 		if !ok {
 			t.Fatal("channel closed before first chunk")
 		}
-		elapsed := time.Since(start)
 		if evt.kind != "source_bytes" || evt.sourceName != "raw" || string(evt.data) != "a\n" {
 			t.Fatalf("event[0] = (%q, %q, %q), want (source_bytes, raw, \"a\\n\")", evt.kind, evt.sourceName, string(evt.data))
 		}
-		if elapsed > 200*time.Millisecond {
-			t.Errorf("first chunk took %v, expected < 200ms (low latency before sleep completes)", elapsed)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("timeout waiting for first chunk")
+		release()
+	case <-time.After(30 * time.Second):
+		t.Fatal("the first chunk did not arrive while the process was still running")
 	}
 
 	var rest []streamEvent
