@@ -281,3 +281,26 @@ func TestLowerTypeDecl_Record(t *testing.T) {
 		t.Errorf("expected first field x, got %s", rec.Fields[0].Name)
 	}
 }
+
+func TestProjectASTType_PreservesTypeAppArgs(t *testing.T) {
+	got := ProjectASTType(&ast.TypeApp{
+		Constructor: "Result",
+		Args: []ast.Type{
+			&ast.SimpleType{Name: "Color"},
+			&ast.SimpleType{Name: "string"},
+		},
+	})
+	named, ok := got.(stmt.NamedType)
+	if !ok {
+		t.Fatalf("expected NamedType, got %T", got)
+	}
+	if named.Name != "Result" || len(named.Args) != 2 {
+		t.Fatalf("got %+v, want Result with 2 args", named)
+	}
+	if arg0, ok := named.Args[0].(stmt.NamedType); !ok || arg0.Name != "Color" {
+		t.Errorf("arg 0 = %#v, want NamedType{Color}", named.Args[0])
+	}
+	if arg1, ok := named.Args[1].(stmt.PrimitiveType); !ok || arg1.Kind != stmt.PrimString {
+		t.Errorf("arg 1 = %#v, want PrimString", named.Args[1])
+	}
+}

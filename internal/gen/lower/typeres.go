@@ -298,8 +298,17 @@ func projectTypeApp(t *ast.TypeApp, depth int) stmt.ResolvedType {
 		// Option[T] → *T or interface{} (erased)
 		return stmt.InterfaceType{}
 	default:
-		// Named generic type — ignore type args, use the constructor name.
-		return stmt.NamedType{Name: t.Constructor, Pointer: true}
+		// Preserve type arguments so the VM/evaluator bridge safety check can
+		// inspect generic applications inside record declarations (e.g.
+		// Result[Color, string], FoldStep[Color]).
+		var args []stmt.ResolvedType
+		if len(t.Args) > 0 {
+			args = make([]stmt.ResolvedType, len(t.Args))
+			for i, a := range t.Args {
+				args[i] = projectASTType(a, depth+1)
+			}
+		}
+		return stmt.NamedType{Name: t.Constructor, Pointer: true, Args: args}
 	}
 }
 
