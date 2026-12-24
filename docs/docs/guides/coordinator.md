@@ -10,11 +10,9 @@ The AILANG Coordinator is an always-on daemon that watches message inboxes, rout
 
 ## Quick Start
 
-```bash
-make services-start   # Start dashboard API (:1957) + coordinator daemon
-ailang messages send coordinator "Fix the bug in parser.go" --title "Bug: Parser error" --from "user"
-ailang coordinator status
-```
+Follow [Coordinator Setup](./coordinator-setup.md) to register an agent and [send a test task](./coordinator-setup.md#start-and-verify) to its configured inbox.
+
+In an AILANG source checkout, `make services-start` starts both the dashboard API and the coordinator.
 
 ## Architecture
 
