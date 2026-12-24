@@ -1,6 +1,8 @@
 package bytecode
 
 import (
+	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -293,5 +295,31 @@ func TestValidate_NestedProtoOutOfRange(t *testing.T) {
 	err := img.Validate()
 	if err == nil || !strings.Contains(err.Error(), "prototype table index") {
 		t.Errorf("expected nested proto error, got %v", err)
+	}
+}
+
+// The index gives the pool a search for an Equal value would give.
+func TestAddConstantFindsWhatEqualFinds(t *testing.T) {
+	negZero, nan2 := math.Copysign(0, -1), math.Float64frombits(math.Float64bits(math.NaN())^1)
+	vals := []Value{Unit(), NewInt(0), NewInt(1), NewInt(-1), NewBool(false), NewBool(true), NewFloat(0), NewFloat(negZero), NewFloat(1),
+		NewFloat(math.NaN()), NewFloat(nan2), NewFloat(math.Inf(1)), NewFloat(math.Inf(-1)), NewFloat(5e-324), NewInt(math.MinInt64),
+		NewString(""), NewString("NaN"), NewString("1"), NewString("a"), NewString("a\x00"),
+		NewList([]Value{NewInt(1)}), NewList([]Value{NewInt(1)}), NewList([]Value{NewFloat(1)})}
+	img := NewImage()
+	var pool []Value
+	for round := range 2 {
+		for _, v := range vals {
+			want := slices.IndexFunc(pool, func(p Value) bool { return p.Equal(v) })
+			if want < 0 {
+				want = len(pool)
+				pool = append(pool, v)
+			}
+			if got := img.AddConstant(v); got != want {
+				t.Errorf("round %d: %v is constant %d, want %d", round, v, got, want)
+			}
+		}
+	}
+	if len(img.Constants) != len(pool) || len(img.constIndex) != len(pool)-2 { // the two lists have no key
+		t.Errorf("%d constants, %d in the index, want %d and %d", len(img.Constants), len(img.constIndex), len(pool), len(pool)-2)
 	}
 }

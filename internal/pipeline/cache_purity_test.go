@@ -49,7 +49,7 @@ func TestCachePurity_RejectsV6AlwaysTrueMetadata(t *testing.T) {
 	// Identical compiler identity and key: the format version alone must evict
 	// old always-true interface metadata, even for same-build dev binaries.
 	key := ModuleCacheKey("same-build", "source", nil)
-	cs.Store("purity", &CacheEntry{CacheKey: key, IfaceJSON: []byte(`{"exports":{"effectful":{"purity":true}}}`)})
+	cs.Store("purity", &CacheEntry{CacheKey: key})
 	if err := cs.Save(); err != nil {
 		t.Fatal(err)
 	}

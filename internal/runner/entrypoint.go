@@ -39,6 +39,7 @@ type ModuleExecParams struct {
 	Quiet          bool
 	PipelineResult *pipeline.Result
 	bytecodeWarns  *bytecodeWarnDeduper
+	image          *imageOnce // nil: this run compiles its own
 }
 
 // quietEngine reports that nobody asked for an engine, or for details. A

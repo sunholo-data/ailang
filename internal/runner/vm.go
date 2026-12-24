@@ -30,16 +30,22 @@ import (
 // `main` that sorted ahead of the entry module, or a local `run_main` declared
 // before `main`, ran in place of the requested entry (ailang#2052).
 func FindEntryProto(img *bytecode.BytecodeImage, entryModule, name string) *bytecode.FuncPrototype {
-	want := name
-	if entryModule != "" {
-		want = entryModule + "." + name
-	}
+	want := protoName(entryModule, name)
 	for _, p := range img.Prototypes {
 		if p.Name == want {
 			return p
 		}
 	}
 	return nil
+}
+
+// protoName is the name of the prototype of a module's function ("" = a
+// single-module image).
+func protoName(module, name string) string {
+	if module == "" {
+		return name
+	}
+	return module + "." + name
 }
 
 // EntryModuleID returns the key of the entry module in res.Modules — the
@@ -59,14 +65,22 @@ func EntryModuleID(res pipeline.Result) string {
 }
 
 // CompileBytecodeFromResult lowers an already-typechecked pipeline result and
-// compiles it to a BytecodeImage. This is the shared back-half of the bytecode
-// compile pipeline used by both `ailang disasm` (which runs the pipeline
-// itself) and `ailang run --bytecode` (which reuses the pipeline result that
-// the evaluator path already produced, avoiding a double compile).
+// compiles every function in it to a BytecodeImage, for `ailang disasm`,
+// `ailang check --strict-bytecode` and `ailang test`. A run needs only what its
+// entry function reaches (compileEntry).
 //
 // pkgName is the package label stamped onto the resulting stmt.Program; it
 // affects only diagnostics and disassembly headers, not name resolution.
 func CompileBytecodeFromResult(res pipeline.Result, pkgName string) (*bytecode.BytecodeImage, error) {
+	prog, err := lowerResult(res, pkgName)
+	if err != nil {
+		return nil, err
+	}
+	return compiler.Compile(prog)
+}
+
+// lowerResult lowers a pipeline result to the compiler's input.
+func lowerResult(res pipeline.Result, pkgName string) (*stmt.Program, error) {
 	if res.Artifacts.Core == nil || res.Artifacts.AST == nil {
 		return nil, fmt.Errorf("compile from result: missing AST/Core artifacts")
 	}
@@ -133,7 +147,7 @@ func CompileBytecodeFromResult(res pipeline.Result, pkgName string) (*bytecode.B
 			}
 			prog.FuncDecls = append(prog.FuncDecls, modProg.FuncDecls...)
 		}
-		return compiler.Compile(prog)
+		return prog, nil
 	}
 
 	// Single-file mode: no imported modules, lower the entry Core directly.
@@ -150,15 +164,15 @@ func CompileBytecodeFromResult(res pipeline.Result, pkgName string) (*bytecode.B
 		return nil, fmt.Errorf("lower: %w", err)
 	}
 	prog.FuncDecls = append(prog.FuncDecls, fileProg.FuncDecls...)
-	return compiler.Compile(prog)
+	return prog, nil
 }
 
-// tryRunEntryViaVM compiles the entry module to bytecode (reusing the
-// pipeline result that the evaluator path already produced) and runs the
-// named entry function on the VM. Functions the compiler couldn't lower are
-// dispatched back to the evaluator through bytecodeBridge — that bridge
-// requires the module instance to already be evaluated, which is why this
-// helper runs *after* rt.LoadAndEvaluate.
+// tryRunEntryViaVM compiles what the entry function reaches to bytecode
+// (reusing the pipeline result that the evaluator path already produced, and in
+// a --batch run the image of the first item) and runs it on the VM. Functions
+// the compiler couldn't lower are dispatched back to the evaluator through
+// bytecodeBridge — that bridge requires the module instance to already be
+// evaluated, which is why this helper runs *after* rt.LoadAndEvaluate.
 //
 // Returns (true, nil) on a successful VM run (result already printed).
 // Returns (true, err) when an evaluator-only entry ran on the evaluator and
@@ -175,47 +189,23 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, inst *runtime.ModuleInstance, p
 		return false, err
 	}
 
-	// Recover from lower/compile panics so they degrade to a normal compile
-	// error and let the caller fall back to the evaluator in non-strict mode.
-	// The lower pass still contains a few `panic(...)` fast-fails for shapes
-	// that haven't been bridged yet (e.g. non-tail-position match lowering);
-	// treating them as compile errors is the M3 contract.
-	var img *bytecode.BytecodeImage
-	var err error
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				err = fmt.Errorf("compile panic: %v", r)
-			}
-		}()
-		img, err = CompileBytecodeFromResult(*params.PipelineResult, params.Iface.Module)
-	}()
+	compiled, err := params.image.get(func() (*entryImage, error) {
+		return compileEntry(*params.PipelineResult, params.Iface.Module, entry)
+	})
 	if err != nil {
-		return false, fmt.Errorf("compile: %w", err)
+		return false, err
 	}
-	if err := img.Validate(); err != nil {
-		return false, fmt.Errorf("validate: %w", err)
-	}
-
-	entryModule := EntryModuleID(*params.PipelineResult)
-	if entryModule == "" && len(params.PipelineResult.Modules) > 0 {
-		return false, fmt.Errorf("internal: entry module not found among %d compiled modules", len(params.PipelineResult.Modules))
-	}
-	proto := FindEntryProto(img, entryModule, entry)
-	if proto == nil {
-		return false, fmt.Errorf("entry function %q not found in bytecode image", entry)
-	}
+	proto, evalOnly := compiled.proto, compiled.evalOnly
 
 	// Strict-VM coverage report: every evaluator-only function the entry can
 	// reach. Strict mode rejects the image here, before dispatch, instead of
 	// trapping mid-run on the first CALL; non-strict mode says what it bridges
 	// rather than falling back silently.
-	evalOnly := img.EvalOnlyReachable([]int{img.ProtoIndex(proto)})
 	if params.StrictBytecode && len(evalOnly) > 0 {
 		return false, StrictEvalOnlyError(entry, evalOnly)
 	}
 
-	machine := vm.NewVM(img)
+	machine := vm.NewVM(compiled.img)
 	bcArgs := make([]bytecode.Value, 0, len(args))
 	for i, a := range args {
 		bv, err := machine.FromEval(a)

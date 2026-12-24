@@ -1,6 +1,9 @@
 package bytecode
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 // FuncPrototype is a compiled function: instructions, register layout,
 // constant references, nested prototype indices (for closures), and source
@@ -141,6 +144,9 @@ type BytecodeImage struct {
 	ADTTypes []*ADTType
 
 	adtIndex map[adtKey]int
+
+	// constIndex finds a scalar or string in Constants (constKeyOf).
+	constIndex map[constKey]int
 }
 
 // AddADTType registers a type and returns its index. A type registered twice
@@ -202,17 +208,63 @@ func NewImage() *BytecodeImage {
 }
 
 // AddConstant adds a value to the constant pool, deduplicating by structural
-// equality (Value.Equal). Returns the pool index. The dedup is intentionally
-// linear — Phase 2B images are tiny. If profiling later shows this matters,
-// we can add a hash table keyed by a canonical representation.
+// equality (Value.Equal). Returns the pool index. A large program has thousands
+// of constants, so the kinds the compiler emits are found through an index; a
+// compound value (only tests add one) is searched for.
 func (img *BytecodeImage) AddConstant(v Value) int {
-	for i, existing := range img.Constants {
-		if existing.Equal(v) {
+	key, indexed := constKeyOf(v)
+	if indexed {
+		if i, ok := img.constIndex[key]; ok {
 			return i
+		}
+		if img.constIndex == nil {
+			img.constIndex = map[constKey]int{}
+		}
+		img.constIndex[key] = len(img.Constants)
+	} else {
+		for i, existing := range img.Constants {
+			if existing.Equal(v) {
+				return i
+			}
 		}
 	}
 	img.Constants = append(img.Constants, v)
 	return len(img.Constants) - 1
+}
+
+// constKey identifies a scalar or string constant.
+type constKey struct {
+	tag ValueTag
+	n   int64
+	s   string
+}
+
+// constKeyOf returns the key of v: two values have the same key exactly when
+// Value.Equal holds. ok is false for a compound value, which has no key.
+func constKeyOf(v Value) (key constKey, ok bool) {
+	key.tag = v.Tag
+	switch v.Tag {
+	case TagUnit:
+	case TagInt:
+		key.n = v.Int
+	case TagBool:
+		if v.Bool {
+			key.n = 1
+		}
+	case TagString:
+		key.s = v.AsString()
+	case TagFloat:
+		// Equal does not tell 0.0 from -0.0, nor one NaN from another.
+		switch x := v.Float(); {
+		case math.IsNaN(x):
+			key.s = "NaN"
+		case x != 0:
+			key.n = v.Int
+		}
+	default:
+		return constKey{}, false
+	}
+	return key, true
 }
 
 // AddPrototype appends a prototype and returns its index. The returned index

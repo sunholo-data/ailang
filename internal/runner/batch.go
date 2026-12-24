@@ -51,8 +51,9 @@ func checkBatchEntrypoint(programIface *iface.Iface, entry string) error {
 		entry, len(fnType.Params))
 }
 
-// ExecuteBatchItem runs one batch input with a fresh runtime and effect context.
-// The pipeline result (compilation) is reused — only the execution is per-input.
+// ExecuteBatchItem runs one batch input with a fresh runtime, effect context and
+// VM. The pipeline result and the bytecode image, both read-only by now, are
+// reused — only the execution is per-input.
 // M-PERF7: This avoids re-compiling 19 modules per input file.
 //
 // routingPolicy and attr are resolved once per batch run by the caller (the
@@ -152,10 +153,7 @@ func ExecuteBatchItem(ctx context.Context, result pipeline.Result, input string,
 	// Execute module entrypoint
 	// M-BYTECODE-BATCH: thread --bytecode / --strict-bytecode and the
 	// precompiled pipeline result through so each batch item runs on the
-	// VM path (via tryRunEntryViaVM). The BytecodeImage is currently
-	// recompiled per item because CompileBytecodeFromResult is cheap
-	// relative to per-item runtime setup; a shared-image optimization is
-	// tracked for a follow-up.
+	// VM path (via tryRunEntryViaVM), on its own VM over the batch's image.
 	choice := SelectEngine(opts, defaultToVM)
 	execParams := ModuleExecParams{
 		Filename:          opts.Filename,
@@ -172,7 +170,9 @@ func ExecuteBatchItem(ctx context.Context, result pipeline.Result, input string,
 		StrictBytecode:    opts.StrictBytecode,
 		Quiet:             opts.Quiet,
 		PipelineResult:    &result,
-		bytecodeWarns:     opts.bytecodeWarns,
+	}
+	if opts.batch != nil {
+		execParams.bytecodeWarns, execParams.image = opts.batch.warns, opts.batch.image
 	}
 	return runBatchItemEntrypoint(rt, execParams)
 }

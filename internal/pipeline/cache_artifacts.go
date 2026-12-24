@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -372,7 +373,11 @@ func (cs *CacheStore) readBoundedArtifact(path string, fileLimit int64, fileScop
 		_ = file.Close()
 		return nil, artifactTooLarge("verification", path, scope, limit)
 	}
-	data, readErr := io.ReadAll(io.LimitReader(file, limit+1))
+	// The size is known, so read into a buffer that fits. It may still grow, up
+	// to the limit, if the file does.
+	buf := bytes.NewBuffer(make([]byte, 0, info.Size()+bytes.MinRead))
+	_, readErr := buf.ReadFrom(io.LimitReader(file, limit+1))
+	data := buf.Bytes()
 	closeErr := file.Close()
 	if readErr != nil {
 		return nil, artifactFailure("verification", path, readErr)

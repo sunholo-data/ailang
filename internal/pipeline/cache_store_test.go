@@ -25,7 +25,6 @@ func TestCacheStore_RoundTrip(t *testing.T) {
 	cs.Store("std/list", &CacheEntry{
 		CacheKey:      "abc123",
 		IfaceDigest:   "digest456",
-		IfaceJSON:     []byte(`{"module":"std/list"}`),
 		CompileTimeMs: 5,
 		Timestamp:     time.Now(),
 	})
@@ -48,9 +47,6 @@ func TestCacheStore_RoundTrip(t *testing.T) {
 	}
 	if entry.IfaceDigest != "digest456" {
 		t.Errorf("digest mismatch: got %s", entry.IfaceDigest)
-	}
-	if string(entry.IfaceJSON) != `{"module":"std/list"}` {
-		t.Errorf("iface JSON mismatch: got %s", string(entry.IfaceJSON))
 	}
 
 	// Lookup with wrong key = miss
@@ -558,7 +554,6 @@ func TestNewCacheStore_HonorsEnvOverride(t *testing.T) {
 	cs.Store("std/test", &CacheEntry{
 		CacheKey:      "k1",
 		IfaceDigest:   "d1",
-		IfaceJSON:     []byte(`{}`),
 		CompileTimeMs: 1,
 		Timestamp:     time.Now(),
 	})
@@ -589,7 +584,6 @@ func TestNewCacheStore_EmptyEnvFallsBackToProjectDir(t *testing.T) {
 	cs.Store("std/test", &CacheEntry{
 		CacheKey:      "k1",
 		IfaceDigest:   "d1",
-		IfaceJSON:     []byte(`{}`),
 		CompileTimeMs: 1,
 		Timestamp:     time.Now(),
 	})
@@ -600,5 +594,55 @@ func TestNewCacheStore_EmptyEnvFallsBackToProjectDir(t *testing.T) {
 	// Manifest in projectDir (default behavior).
 	if _, err := os.Stat(projectDir + "/.ailang/cache/compile/manifest.json"); err != nil {
 		t.Errorf("expected default-path manifest, got: %v", err)
+	}
+}
+
+// The manifest is read on every start. It says which artifacts are valid; the
+// interfaces are in the artifacts, and a copy here was most of the file.
+// Replacing it leaves no temporary file and keeps the old one if that fails.
+func TestManifestIsSmallAndReplacedWhole(t *testing.T) {
+	t.Setenv("AILANG_CACHE_DIR", "")
+	root := t.TempDir()
+	src := filepath.Join(root, "m.ail")
+	if err := os.WriteFile(src, []byte("module m\nexport func f(x: int) -> int = x + 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // write it, then replace it
+		if res, err := Run(Config{Mode: ModeCheck, RelaxModules: true}, Source{Filename: src}); err != nil || len(res.Errors) > 0 {
+			t.Fatal(err, res.Errors)
+		}
+	}
+	dir := filepath.Join(root, ".ailang", "cache", "compile")
+	data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "iface_json") {
+		t.Errorf("the manifest holds interfaces:\n%s", data)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) != 0 {
+		t.Errorf("temporary files left: %v", left)
+	}
+
+	path := filepath.Join(t.TempDir(), "manifest.json")
+	if err := replaceFile(path, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := replaceFile(path, []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(before, after) {
+		t.Error("the file was written in place: a reader could see half of it")
+	}
+	if err := replaceFile(filepath.Join(path, "below-a-file"), nil, 0o644); err == nil {
+		t.Error("no error for a path that cannot be written")
 	}
 }

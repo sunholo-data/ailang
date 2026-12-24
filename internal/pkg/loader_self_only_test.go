@@ -132,3 +132,28 @@ func TestSelfOnlyPackageLoader_RespectsExportsList(t *testing.T) {
 		t.Errorf("ResolveInternalImport = %q, want suffix internal_helper.ail", got)
 	}
 }
+
+// TST-STARTUP-02: a loader reads its own ailang.toml once, not once per import.
+func TestSelfReferenceReadsTheManifestOnce(t *testing.T) {
+	dir := writeSelfOnlyPackage(t, "sunholo/linkedin", []string{"sunholo/linkedin/types"},
+		map[string]string{"types.ail": "module sunholo/linkedin/types\n"})
+	loader, err := NewSelfOnlyPackageLoader(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !loader.isSelfReference("sunholo/linkedin") || loader.isSelfReference("sunholo/other") {
+		t.Fatal("wrong self reference")
+	}
+	if err := os.Remove(filepath.Join(dir, ManifestFile)); err != nil {
+		t.Fatal(err)
+	}
+	if !loader.isSelfReference("sunholo/linkedin") {
+		t.Error("ailang.toml was read a second time")
+	}
+
+	// A directory without one is not a package, whatever the name asked for.
+	bare := &PackageLoader{rootDir: t.TempDir()}
+	if bare.isSelfReference("") || bare.isSelfReference("sunholo/linkedin") {
+		t.Error("a directory without ailang.toml is a self reference")
+	}
+}

@@ -73,7 +73,8 @@ func currentCompilerIdentity(cfg Config) (string, error) {
 // compilerIdentity is the cache-key component that must change whenever the
 // same source would compile to different Core: the build commit, a per-build
 // fingerprint when the commit does not identify the build (version.Dirty),
-// and every Config flag that alters the emitted program.
+// and every Config flag that alters the emitted program
+// (TestConfigFieldsAreInTheCacheKey lists them all).
 //
 // Without the fingerprint, every rebuild of a dirty tree shared one identity
 // and was served its predecessor's verdicts: a fixed type checker reported
@@ -86,6 +87,18 @@ func compilerIdentity(commit, fingerprint string, cfg Config) string {
 	}
 	if cfg.ReleaseMode {
 		id += "+release"
+	}
+	if cfg.DisableMonomorphization {
+		id += "+no-mono"
+	}
+	if cfg.DisableVarResolution {
+		id += "+no-var-resolution"
+	}
+	if cfg.ExperimentalBinopShim && !cfg.RequireLowering {
+		id += "+operators-not-lowered"
+	}
+	if cfg.ExperimentalBinopShim && cfg.FailOnShim {
+		id += "+fail-on-shim" // a refusal, which a cached module would skip
 	}
 	return id
 }
@@ -173,11 +186,9 @@ func (st *modulePipelineState) publishFreshModule(modID, cacheKey string, unit *
 	if st.moduleCache == nil || st.moduleCache.store == nil || cacheKey == "" {
 		return
 	}
-	ifaceJSON, _ := unit.Iface.ToNormalizedJSON()
 	entry := &CacheEntry{
 		CacheKey:      cacheKey,
 		IfaceDigest:   unit.Iface.Digest,
-		IfaceJSON:     ifaceJSON,
 		CompileTimeMs: 0, // TODO: per-module timing
 		Timestamp:     time.Now(),
 	}

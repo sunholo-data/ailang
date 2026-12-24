@@ -117,9 +117,8 @@ type Options struct {
 	// restricted mode, the FS transfer cap, the operator budgets.
 	Policy *policy.Resolved
 
-	// bytecodeWarns deduplicates non-strict bytecode bridge/fallback warnings
-	// across items of a single --batch run.
-	bytecodeWarns *bytecodeWarnDeduper
+	// batch is set by runBatch, for the items of a single --batch run.
+	batch *batchShared
 }
 
 // Run compiles and executes one AILANG file per opts and returns the process
@@ -423,9 +422,9 @@ func runBatch(ctx context.Context, result pipeline.Result, opts Options) int {
 	// Build OpenRouter attribution overrides if any flag is set
 	attr := attribution(opts)
 
-	// Deduplicate bytecode bridge/fallback warnings across items in this batch run.
-	if opts.bytecodeWarns == nil {
-		opts.bytecodeWarns = newBytecodeWarnDeduper()
+	// The items share one compiled image, and print a bridge or fallback warning once.
+	if opts.batch == nil {
+		opts.batch = newBatchShared()
 	}
 
 	batchErrors := 0

@@ -34,7 +34,7 @@ func (fc *funcCompiler) compileLambda(lam stmt.Lambda) (uint8, error) {
 
 	// 2. Build & register the inner prototype.
 	innerProto := &bytecode.FuncPrototype{
-		Name:        fmt.Sprintf("%s$lambda%d", fc.proto.Name, len(fc.img.Prototypes)),
+		Name:        fmt.Sprintf("%s$lambda%d", fc.proto.Name, fc.nextNested()),
 		NumParams:   uint8(len(lam.Params)),
 		NumCaptures: uint8(len(captures)),
 	}
@@ -120,15 +120,25 @@ func freeVarsLambda(lam stmt.Lambda) []string {
 }
 
 type freeVarVisitor struct {
-	bound  map[string]bool
-	seen   map[string]bool
-	order  []string
-	counts map[string]int // when non-nil, every read of every name, bound or not
+	bound map[string]bool
+	seen  map[string]bool
+	order []string
+
+	// tally, when set, is called for every read of every name, bound or not,
+	// and nothing else is recorded: the maps above stay nil.
+	tally func(name string)
+}
+
+func (v *freeVarVisitor) bind(name string) {
+	if v.tally == nil {
+		v.bound[name] = true
+	}
 }
 
 func (v *freeVarVisitor) recordFree(name string) {
-	if v.counts != nil {
-		v.counts[name]++
+	if v.tally != nil {
+		v.tally(name)
+		return
 	}
 	if v.bound[name] || v.seen[name] {
 		return
@@ -144,10 +154,10 @@ func (v *freeVarVisitor) visitStmt(s stmt.Stmt) {
 		// the group is bound before the value is visited. Otherwise an
 		// enclosing lambda would capture an outer binding of that name.
 		for _, n := range s.RecGroup {
-			v.bound[n] = true
+			v.bind(n)
 		}
 		v.visitExpr(s.Value)
-		v.bound[s.Name] = true
+		v.bind(s.Name)
 	case stmt.AssignStmt:
 		v.visitExpr(s.Value)
 	case stmt.ReturnStmt:
@@ -170,8 +180,8 @@ func (v *freeVarVisitor) visitStmt(s stmt.Stmt) {
 			// Bindings are scoped to the case body — track and untrack them.
 			added := make([]string, 0, len(c.Bindings))
 			for _, b := range c.Bindings {
-				if !v.bound[b.Name] {
-					v.bound[b.Name] = true
+				if v.tally == nil && !v.bound[b.Name] {
+					v.bind(b.Name)
 					added = append(added, b.Name)
 				}
 			}
@@ -238,9 +248,12 @@ func (v *freeVarVisitor) visitExpr(e stmt.Expr) {
 	case stmt.Lambda:
 		// Inner lambda: anything it references that ISN'T its own params and
 		// ISN'T already in our bound set is free *to us*.
-		inner := &freeVarVisitor{bound: copyMap(v.bound), seen: map[string]bool{}, counts: v.counts}
+		inner := &freeVarVisitor{tally: v.tally}
+		if v.tally == nil {
+			inner.bound, inner.seen = copyMap(v.bound), map[string]bool{}
+		}
 		for _, p := range e.Params {
-			inner.bound[p.Name] = true
+			inner.bind(p.Name)
 		}
 		for _, s := range e.Body {
 			inner.visitStmt(s)

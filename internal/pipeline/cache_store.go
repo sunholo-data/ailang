@@ -43,7 +43,6 @@ type CacheManifest struct {
 type CacheEntry struct {
 	CacheKey      string    `json:"cache_key"`
 	IfaceDigest   string    `json:"iface_digest"`
-	IfaceJSON     []byte    `json:"iface_json,omitempty"`
 	CompileTimeMs int64     `json:"compile_time_ms"`
 	Timestamp     time.Time `json:"timestamp"`
 }
@@ -79,7 +78,7 @@ func NewCacheStore(projectDir string) (*CacheStore, error) {
 		artifactIO:     productionCacheArtifactIO(),
 		artifactCodec:  productionCacheArtifactCodec(),
 		artifactLimits: productionArtifactLimits(),
-		writeManifest:  os.WriteFile,
+		writeManifest:  replaceFile,
 	}
 	if err := cs.load(); err != nil {
 		// Corrupted cache — start fresh
@@ -113,6 +112,21 @@ func (cs *CacheStore) Save() error {
 	}
 	path := filepath.Join(cs.dir, "manifest.json")
 	return cs.writeManifest(path, data, 0644)
+}
+
+// replaceFile writes data beside path and renames it into place, so that a
+// process that starts at the same time reads the old file or the new one, never
+// half of one. os.CreateTemp would ignore perm.
+func replaceFile(path string, data []byte, perm fs.FileMode) error {
+	tmp := fmt.Sprintf("%s.%d-%d.tmp", path, os.Getpid(), time.Now().UnixNano())
+	err := os.WriteFile(tmp, data, perm)
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
 }
 
 // Clear removes all cache entries and compiled module artifacts.

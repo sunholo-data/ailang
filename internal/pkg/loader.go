@@ -17,6 +17,10 @@ type PackageLoader struct {
 	// verified caches checkpoint directories already verified by this loader,
 	// so a checkpoint is hashed once per build, not once per import.
 	verified map[string]bool
+	// selfName is the name in rootDir's ailang.toml ("" if it cannot be
+	// loaded), read on the first import that needs it: a large package imports
+	// its own modules hundreds of times.
+	selfName *string
 }
 
 // NewPackageLoader creates a loader from a lock file and root directory.
@@ -237,11 +241,13 @@ func (pl *PackageLoader) LoadManifestByName(pkgName string) (*PackageManifest, e
 // isSelfReference checks if the import matches the current package being compiled.
 // This supports intra-package imports where a module imports a sibling via pkg/ prefix.
 func (pl *PackageLoader) isSelfReference(pkgName string) bool {
-	manifest, err := LoadManifest(pl.rootDir)
-	if err != nil {
-		return false
+	if pl.selfName == nil {
+		pl.selfName = new(string)
+		if manifest, err := LoadManifest(pl.rootDir); err == nil {
+			*pl.selfName = manifest.Package.Name
+		}
 	}
-	return manifest.Package.Name == pkgName
+	return *pl.selfName != "" && *pl.selfName == pkgName
 }
 
 // HasPackage returns true if the named package exists in the lock file.

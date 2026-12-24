@@ -1,6 +1,10 @@
 package pipeline
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -116,5 +120,87 @@ func TestCompilerIdentity_DirtyFingerprint(t *testing.T) {
 	}
 	if rel := compilerIdentity("abc", "100-1", Config{ReleaseMode: true}); rel == a {
 		t.Errorf("release mode must still separate the key: %q", rel)
+	}
+}
+
+// TST-STARTUP-04: every Config field either changes the cache key or is listed
+// here with the reason why it need not. A new field fails until it is decided.
+func TestConfigFieldsAreInTheCacheKey(t *testing.T) {
+	const (
+		reports = "changes only what is printed or recorded"
+		always  = "acts before the cache is read, on every run"
+		repl    = "passed in by the REPL and tests"
+	)
+	notInKey := map[string]string{
+		"SkipTestRowValidation": always, "StrictSyntaxMode": always, "RelaxModules": always,
+		"Mode": "both modes compile alike", "JSON": reports, "Compact": reports,
+		"DumpCore": reports, "DumpCoreLowered": reports, "DumpTyped": reports, "TraceDefaulting": reports,
+		"DryLink": reports, "TrackInstantiations": reports, "LedgerHook": reports, "DebugCompile": reports,
+		"DebugTypes": reports, "DebugTypesNode": reports,
+		"RequireLowering": "matters only with ExperimentalBinopShim (below)",
+		"FailOnShim":      "matters only with ExperimentalBinopShim (below)",
+		"NoCache":         "turns the cache off",
+		"TypeEnv":         repl, "InstEnv": repl, "DictReg": repl, "Instances": repl, "EvalEnv": repl, "GlobalResolver": repl,
+		"PackageDir": "selects files, whose content is in the key", "TransientRoot": "the root is not cached",
+		"pkg": "set by the pipeline from ailang.toml",
+	}
+	plain := compilerIdentity("abc", "", Config{})
+	typ := reflect.TypeFor[Config]()
+	for i := range typ.NumField() {
+		name := typ.Field(i).Name
+		_, listed := notInKey[name]
+		inKey := false
+		if typ.Field(i).Type.Kind() == reflect.Bool {
+			var cfg Config
+			reflect.ValueOf(&cfg).Elem().Field(i).SetBool(true)
+			inKey = compilerIdentity("abc", "", cfg) != plain
+		}
+		if inKey == listed {
+			t.Errorf("Config.%s: in the cache key %v, listed as not needing it %v. If it changes the compiled code, add it to compilerIdentity; if not, list it with the reason", name, inKey, listed)
+		}
+	}
+	seen := map[string]Config{}
+	for _, cfg := range []Config{
+		{}, {ReleaseMode: true}, {DisableMonomorphization: true}, {DisableVarResolution: true},
+		{ExperimentalBinopShim: true}, {ExperimentalBinopShim: true, FailOnShim: true},
+		{ExperimentalBinopShim: true, FailOnShim: true, RequireLowering: true},
+	} {
+		id := compilerIdentity("abc", "", cfg)
+		if other, dup := seen[id]; dup {
+			t.Errorf("%+v and %+v share the identity %q", cfg, other, id)
+		}
+		seen[id] = cfg
+	}
+}
+
+// --no-mono used to be ignored when a normal run had filled the cache, and the
+// other way round.
+func TestNoMonoIsKeptApartInTheCache(t *testing.T) {
+	t.Setenv("AILANG_CACHE_DIR", t.TempDir())
+	src := filepath.Join(t.TempDir(), "m.ail")
+	code := "module m\nexport func f(k: int) -> int { let g = \\x. k; g(0) + g(\"a\") }\n" // g is specialized at each call
+	if err := os.WriteFile(src, []byte(code), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	compiled := func(cfg Config) string {
+		t.Helper()
+		cfg.Mode, cfg.RelaxModules = ModeCheck, true
+		res, err := Run(cfg, Source{Filename: src})
+		if err != nil || len(res.Errors) > 0 {
+			t.Fatal(err, res.Errors)
+		}
+		return fmt.Sprint(res.Modules[res.RootModuleKey].Core.Decls)
+	}
+	mono, noMono := compiled(Config{NoCache: true}), compiled(Config{NoCache: true, DisableMonomorphization: true})
+	if mono == noMono {
+		t.Fatalf("the program compiles to %s either way: it shows nothing", mono)
+	}
+	for range 2 { // cold, then warm
+		if got := compiled(Config{}); got != mono {
+			t.Errorf("default: %s, want %s", got, mono)
+		}
+		if got := compiled(Config{DisableMonomorphization: true}); got != noMono {
+			t.Errorf("--no-mono: %s, want %s", got, noMono)
+		}
 	}
 }

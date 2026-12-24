@@ -26,20 +26,33 @@ func inlineCtorTemps(stmts []stmt.Stmt) []stmt.Stmt {
 		return stmts
 	}
 	reads := map[string]int{}
-	v := &freeVarVisitor{bound: map[string]bool{}, seen: map[string]bool{}, counts: reads}
+	v := &freeVarVisitor{tally: func(name string) { reads[name]++ }}
 	for _, s := range stmts {
 		v.visitStmt(s)
 	}
 	out := make([]stmt.Stmt, 0, len(stmts))
+	needed := map[string]bool{}
+	need := &freeVarVisitor{tally: func(name string) { needed[name] = true }}
 	for _, s := range stmts {
-		// The pending run: trailing single-use $tmp decls already in out.
+		// The pending run: trailing single-use $tmp decls already in out. All
+		// of a suffix must move into s together, so the run ends at the first
+		// one that neither s nor a later one reads.
 		start := len(out)
-		for start > 0 {
-			d, ok := out[start-1].(stmt.VarDecl)
-			if !ok || !strings.HasPrefix(d.Name, "$tmp") || reads[d.Name] != 1 {
-				break
+		if start > 0 && isPendingTemp(out[start-1], reads) && canAbsorbInto(s) {
+			clear(needed)
+			need.visitStmt(s)
+			for start > 0 && isPendingTemp(out[start-1], reads) && needed[out[start-1].(stmt.VarDecl).Name] {
+				start--
+				need.visitStmt(out[start])
 			}
-			start--
+		}
+		// If the last one cannot move on its own, no suffix can: a longer one
+		// only adds reasons to refuse. Trying them all would cost the square
+		// of the run.
+		if last := len(out) - 1; start < last {
+			if _, ok := absorbTemps(out[last:], s); !ok {
+				start = len(out)
+			}
 		}
 		// Try the longest suffix of the run first; a shorter suffix is still
 		// order-safe because it is the latest-declared part.
@@ -64,6 +77,21 @@ func inlineBodyCtorTemps(body []stmt.Stmt, ret stmt.Expr) ([]stmt.Stmt, stmt.Exp
 	}
 	all := inlineCtorTemps(append(append([]stmt.Stmt(nil), body...), stmt.ReturnStmt{Value: ret}))
 	return all[:len(all)-1], all[len(all)-1].(stmt.ReturnStmt).Value
+}
+
+// isPendingTemp reports whether s declares a compiler temp that is read once.
+func isPendingTemp(s stmt.Stmt, reads map[string]int) bool {
+	d, ok := s.(stmt.VarDecl)
+	return ok && strings.HasPrefix(d.Name, "$tmp") && reads[d.Name] == 1
+}
+
+// canAbsorbInto reports whether s is of a kind absorbTemps rewrites.
+func canAbsorbInto(s stmt.Stmt) bool {
+	switch s.(type) {
+	case stmt.VarDecl, stmt.ReturnStmt, stmt.ExprStmt, stmt.AssignStmt:
+		return true
+	}
+	return false
 }
 
 // hasCtorTempCandidate is a cheap prefilter: any $tmp decl at all.
@@ -284,12 +312,15 @@ func (c *ctorSubst) exprs(es []stmt.Expr) []stmt.Expr {
 
 // readsRun reports whether an opaque expression reads a not-yet-used temp.
 func (c *ctorSubst) readsRun(e stmt.Expr) bool {
-	v := &freeVarVisitor{bound: map[string]bool{}, seen: map[string]bool{}}
-	v.visitExpr(e)
-	for _, name := range v.order {
-		if _, ok := c.vals[name]; ok {
-			return true
-		}
+	if len(c.vals) == 0 {
+		return false
 	}
-	return false
+	found := false
+	v := &freeVarVisitor{tally: func(name string) {
+		if _, ok := c.vals[name]; ok {
+			found = true
+		}
+	}}
+	v.visitExpr(e)
+	return found
 }

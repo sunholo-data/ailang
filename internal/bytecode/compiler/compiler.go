@@ -36,6 +36,27 @@ import (
 // On success, the returned image has been validated via BytecodeImage.Validate().
 // A validation failure is treated as a compiler bug and surfaces as an error.
 func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
+	return compile(prog, nil)
+}
+
+// NotCompiled is the EvalReason of a function CompileReachable left out.
+const NotCompiled = "not compiled: the entry function does not reach it"
+
+// CompileReachable is Compile for a program that starts at entry, a canonical
+// name ("module/path.name", or the bare name in a single-module program). It
+// compiles only the functions that entry reaches through compiled code: those
+// are all the VM can call, because bytecode names another function only through
+// NestedProtos, and a function on the evaluator calls the rest there.
+//
+// What the VM runs is the same as with Compile. Every other function keeps its
+// prototype, at the same index, as an evaluator-only stub with the reason
+// NotCompiled. If entry is not in the program nothing is compiled.
+func CompileReachable(prog *stmt.Program, entry string) (*bytecode.BytecodeImage, error) {
+	return compile(prog, &entry)
+}
+
+// compile compiles the functions root reaches, or all of them if root is nil.
+func compile(prog *stmt.Program, root *string) (*bytecode.BytecodeImage, error) {
 	if prog == nil {
 		return nil, fmt.Errorf("compiler: nil program")
 	}
@@ -127,15 +148,15 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 	// producing this FuncDecl (LowerError set), skip compilation entirely and
 	// tag the proto EvalOnly with the lower-pass reason, so the bridge
 	// dispatches the call to the evaluator transparently.
-	for i := range prog.FuncDecls {
-		fd := &prog.FuncDecls[i]
-		proto := img.Prototypes[funcIdx[canonicalFuncName(fd.Module, fd.Name)]]
+	compileDecl := func(fd *stmt.FuncDecl) {
+		topIdx := funcIdx[canonicalFuncName(fd.Module, fd.Name)]
+		proto := img.Prototypes[topIdx]
 
 		if fd.LowerError != "" {
 			proto.Frame = nil
 			proto.EvalOnly = true
 			proto.EvalReason = fd.LowerError
-			continue
+			return
 		}
 
 		// Snapshot the prototype-table length so we can roll back any partial
@@ -168,7 +189,6 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 		// function with a clean body can still have a buggy child — we must
 		// walk the appended range, not just the top-level proto.
 		if compileErr == nil {
-			topIdx := funcIdx[canonicalFuncName(fd.Module, fd.Name)]
 			if vErr := img.ValidatePrototype(topIdx); vErr != nil {
 				compileErr = vErr
 			} else {
@@ -192,19 +212,17 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 			// Reset any partial state on the failed prototype itself and tag
 			// it as an evaluator-only stub. Name, NumParams and File stay
 			// intact so the bridge can still resolve and call it.
-			proto.Instructions = nil
-			proto.LineInfo = nil
-			proto.DivPos = nil
-			proto.Constants = nil
-			proto.NestedProtos = nil
-			proto.NumRegs = 0
-			proto.NumCaptures = 0
-			proto.Frame = nil // the evaluator pushes the frame itself
-			proto.EvalOnly = true
-			proto.EvalReason = compileErr.Error()
+			markEvalOnly(proto, compileErr.Error())
 		} else {
-			edges[funcIdx[canonicalFuncName(fd.Module, fd.Name)]] = fc.edges
+			edges[topIdx] = fc.edges
 		}
+	}
+	if root == nil {
+		for i := range prog.FuncDecls {
+			compileDecl(&prog.FuncDecls[i])
+		}
+	} else {
+		compileFrom(img, prog, funcIdx, edges, *root, compileDecl)
 	}
 
 	// Phase 2b: a native function must not reach an evaluator-only one with
@@ -236,6 +254,35 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 	}
 
 	return img, nil
+}
+
+// compileFrom calls compileDecl for root and for each function that compiled
+// code references, once each, and marks the rest NotCompiled.
+func compileFrom(img *bytecode.BytecodeImage, prog *stmt.Program, funcIdx map[string]int, edges map[int]map[int]bool, root string, compileDecl func(*stmt.FuncDecl)) {
+	// Before the first compile, the prototypes are those of prog.FuncDecls in
+	// the same order. Later ones belong to the function that made them.
+	reached := make([]bool, len(prog.FuncDecls))
+	var next []int
+	if idx, ok := funcIdx[root]; ok {
+		reached[idx] = true
+		next = append(next, idx)
+	}
+	for len(next) > 0 {
+		idx := next[0]
+		next = next[1:]
+		compileDecl(&prog.FuncDecls[idx])
+		for _, callee := range sortedKeys(edges[idx]) {
+			if callee < len(reached) && !reached[callee] {
+				reached[callee] = true
+				next = append(next, callee)
+			}
+		}
+	}
+	for idx, ok := range reached {
+		if !ok {
+			markEvalOnly(img.Prototypes[idx], NotCompiled)
+		}
+	}
 }
 
 // dropFuncIdxFrom deletes every funcIdx key whose prototype was among the
@@ -290,6 +337,17 @@ type funcCompiler struct {
 	// bridge-safety pass (bridge_safety.go).
 	decls map[string]*stmt.FuncDecl
 	edges map[int]bool
+
+	// nested counts the functions inside this top-level function. It numbers
+	// their names, which error messages show: a count over the whole image
+	// would depend on which other functions were compiled first.
+	nested *int
+}
+
+// nextNested returns the number of the next function inside fc's.
+func (fc *funcCompiler) nextNested() int {
+	*fc.nested++
+	return *fc.nested
 }
 
 // child returns a compiler for a prototype nested inside fc's function (a
@@ -305,6 +363,7 @@ func (fc *funcCompiler) child(proto *bytecode.FuncPrototype) *funcCompiler {
 	inner.currentLine = fc.currentLine
 	inner.decls = fc.decls
 	inner.edges = fc.edges
+	inner.nested = fc.nested
 	return inner
 }
 
@@ -327,6 +386,7 @@ func newFuncCompiler(img *bytecode.BytecodeImage, proto *bytecode.FuncPrototype,
 		funcIdx: funcIdx,
 		regs:    alloc,
 		locals:  newScopeStack(alloc),
+		nested:  new(int),
 	}
 }
 

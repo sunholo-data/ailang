@@ -155,7 +155,7 @@ func (fc *funcCompiler) compileRecGroup(group []stmt.VarDecl) error {
 	protos := make([]*bytecode.FuncPrototype, len(group))
 	for i, d := range group {
 		p := &bytecode.FuncPrototype{
-			Name:        fmt.Sprintf("%s$letrec$%s$%d", fc.proto.Name, d.Name, len(fc.img.Prototypes)),
+			Name:        fmt.Sprintf("%s$letrec$%s$%d", fc.proto.Name, d.Name, fc.nextNested()),
 			NumParams:   uint8(len(lams[i].Params)),
 			NumCaptures: uint8(len(captures)),
 		}
