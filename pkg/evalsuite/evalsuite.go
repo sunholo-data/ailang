@@ -26,17 +26,35 @@ func GenerateAgentPromptsWithSystemPrompt(spec *BenchmarkSpec, cfg AgentBenchmar
 	return eval_harness.GenerateAgentPromptsWithSystemPrompt(spec, cfg, lang, promptVersion, solutionPath)
 }
 
-// Analysis, comparison, and chain-summary types/functions.
+// Analysis, comparison, paired KPI, and chain-summary types/functions.
 type (
 	BenchmarkResult    = eval_analysis.BenchmarkResult
 	DashboardJSON      = eval_analysis.DashboardJSON
 	PerformanceMatrix  = eval_analysis.PerformanceMatrix
 	ComparisonReport   = eval_analysis.ComparisonReport
 	ChainSummaryReader = eval_analysis.ChainSummaryReader
+	PairedResult       = eval_analysis.PairedResult
+	Pair               = eval_analysis.Pair
+	McNemarResult      = eval_analysis.McNemarResult
+	Headroom           = eval_analysis.Headroom
+	HarnessKPIConfig   = eval_analysis.HarnessKPIConfig
+	HarnessKPIDefect   = eval_analysis.HarnessKPIDefect
+	HarnessArmSummary  = eval_analysis.HarnessArmSummary
+	HarnessKPIReport   = eval_analysis.HarnessKPIReport
 )
 
-// HeadlineKpiCostPerVerifiedSuccess is the additive key under headlineKpis.
-const HeadlineKpiCostPerVerifiedSuccess = eval_analysis.HeadlineKpiCostPerVerifiedSuccess
+// Headline KPI keys and default local rotation harness model IDs.
+const (
+	HeadlineKpiCostPerVerifiedSuccess  = eval_analysis.HeadlineKpiCostPerVerifiedSuccess
+	HeadlineKpiMotokoHarnessComparison = eval_analysis.HeadlineKpiMotokoHarnessComparison
+	HarnessMotoko                      = eval_analysis.HarnessMotoko
+	HarnessPi                          = eval_analysis.HarnessPi
+	HarnessOpenCode                    = eval_analysis.HarnessOpenCode
+	DefaultLocalMotokoModel            = eval_analysis.DefaultLocalMotokoModel
+	DefaultLocalPiModel                = eval_analysis.DefaultLocalPiModel
+	DefaultLocalOpenCodeModel          = eval_analysis.DefaultLocalOpenCodeModel
+	DefaultHeadroomCeiling             = eval_analysis.DefaultHeadroomCeiling
+)
 
 // RegisterChainSummaryReader installs the process-wide ChainSummaryReader
 // (wired by ailang-ops for Observatory reads).
@@ -70,6 +88,42 @@ func LoadResultsFromEvalChainsSince(after time.Time) ([]*BenchmarkResult, error)
 // AttachHeadlineKpi attaches a JSON-serializable KPI object to dashboard.
 func AttachHeadlineKpi(dashboard *DashboardJSON, res any) error {
 	return eval_analysis.AttachHeadlineKpi(dashboard, res)
+}
+
+// AttachMotokoHarnessKpi attaches a paired cross-harness KPI report to dashboard.
+func AttachMotokoHarnessKpi(dashboard *DashboardJSON, res *HarnessKPIReport) error {
+	return eval_analysis.AttachMotokoHarnessKpi(dashboard, res)
+}
+
+// LocalQwen38HarnessKPIConfig returns the standard local GPU-rotation KPI config.
+func LocalQwen38HarnessKPIConfig(since time.Time) HarnessKPIConfig {
+	return eval_analysis.LocalQwen38HarnessKPIConfig(since)
+}
+
+// LoadAndAnalyzeHarnessKPI loads raw results from dirs and computes the 3-way
+// paired cross-harness KPI (motoko vs pi vs opencode).
+func LoadAndAnalyzeHarnessKPI(dirs []string, cfg HarnessKPIConfig) (*HarnessKPIReport, error) {
+	return eval_analysis.LoadAndAnalyzeHarnessKPI(dirs, cfg)
+}
+
+// AnalyzeHarnessKPI computes the 3-way paired cross-harness KPI over loaded rows.
+func AnalyzeHarnessKPI(rows []*BenchmarkResult, cfg HarnessKPIConfig) (*HarnessKPIReport, error) {
+	return eval_analysis.AnalyzeHarnessKPI(rows, cfg)
+}
+
+// FormatHarnessKPI formats a HarnessKPIReport as human-readable Markdown.
+func FormatHarnessKPI(rep *HarnessKPIReport) string {
+	return eval_analysis.FormatHarnessKPI(rep)
+}
+
+// LoadArmForPairing loads one A/B arm directory preserving every trial.
+func LoadArmForPairing(dir string) ([]*BenchmarkResult, error) {
+	return eval_analysis.LoadArmForPairing(dir)
+}
+
+// PairArms performs paired benchmark+lang+trial comparison with McNemar and headroom checks.
+func PairArms(on, off []*BenchmarkResult) *PairedResult {
+	return eval_analysis.PairArms(on, off)
 }
 
 // GenerateMatrix aggregates benchmark results into a PerformanceMatrix.

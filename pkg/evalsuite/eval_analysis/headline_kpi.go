@@ -17,6 +17,10 @@ import (
 // HeadlineKpiCostPerVerifiedSuccess is the map key under headlineKpis.
 const HeadlineKpiCostPerVerifiedSuccess = "costPerVerifiedSuccess"
 
+// HeadlineKpiMotokoHarnessComparison is the additive map key under headlineKpis
+// for the paired motoko vs pi vs opencode cross-harness KPI (Motoko Mission Row 23).
+const HeadlineKpiMotokoHarnessComparison = "motokoHarnessComparison"
+
 func isNilResult(v any) bool {
 	if v == nil {
 		return true
@@ -67,5 +71,25 @@ func AttachHeadlineKpi(dashboard *DashboardJSON, res any) error {
 		dashboard.HeadlineKpis = make(map[string]interface{})
 	}
 	dashboard.HeadlineKpis[HeadlineKpiCostPerVerifiedSuccess] = obj
+	return nil
+}
+
+// AttachMotokoHarnessKpi snapshots a paired cross-harness KPI report into the
+// dashboard's additive headlineKpis map under HeadlineKpiMotokoHarnessComparison.
+func AttachMotokoHarnessKpi(dashboard *DashboardJSON, res *HarnessKPIReport) error {
+	if dashboard == nil {
+		return fmt.Errorf("dashboard is nil")
+	}
+	if res == nil {
+		return fmt.Errorf("motoko harness KPI report is nil")
+	}
+	obj, err := headlineKpiObject(res)
+	if err != nil {
+		return err
+	}
+	if dashboard.HeadlineKpis == nil {
+		dashboard.HeadlineKpis = make(map[string]interface{})
+	}
+	dashboard.HeadlineKpis[HeadlineKpiMotokoHarnessComparison] = obj
 	return nil
 }

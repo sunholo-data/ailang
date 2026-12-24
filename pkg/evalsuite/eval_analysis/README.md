@@ -9,6 +9,8 @@ This package was reorganized in November 2025 to comply with the 800-line file s
 ### Core Analysis Files
 
 - **comparison.go** (195 lines) - Baseline comparison and regression detection
+- **paired.go** - Two-arm paired McNemar + headroom analysis (`PairArms`)
+- **harness_kpi.go** - Three-way paired cross-harness KPI (`motoko` vs `pi` vs `opencode`) with time-window filtering, explicit harness-defect exclusion/listing, discordant-pair counts, and headroom warnings (`AnalyzeHarnessKPI`, `LoadAndAnalyzeHarnessKPI`, `FormatHarnessKPI`)
 - **matrix.go** (242 lines) - Performance matrix generation and aggregation
 - **loader.go** - Analysis-side adapter over `eval_harness.LoadRows` (the ONE row loader: walk, decode, dedup, validity filter) — wraps rows in `BenchmarkResult` and adds the read-side refusal annotation. Pass/fail is `RunMetrics.Passed()` (D2), never `StdoutOk` alone
 - **validate.go** (221 lines) - Result validation and health checks
