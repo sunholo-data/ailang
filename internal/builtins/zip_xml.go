@@ -125,7 +125,7 @@ func zipXmlScanFoldStepImpl(ctx *effects.EffContext, args []eval.Value) (eval.Va
 		return ctx.FnCallerN(handler, []eval.Value{currentAcc, node})
 	})
 	if foldErr != nil {
-		return zipMakeErr("fold handler error: " + eval.ProgramText(foldErr)), nil
+		return zipMakeErr("fold handler error: " + eval.ErrorText(foldErr)), nil
 	}
 	return zipMakeOk(finalAcc), nil
 }
@@ -242,7 +242,7 @@ func zipXmlScanFoldImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value,
 		return ctx.FnCallerN(handler, []eval.Value{currentAcc, node})
 	})
 	if foldErr != nil {
-		return zipMakeErr("fold handler error: " + eval.ProgramText(foldErr)), nil
+		return zipMakeErr("fold handler error: " + eval.ErrorText(foldErr)), nil
 	}
 
 	return zipMakeOk(acc), nil

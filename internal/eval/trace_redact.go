@@ -86,6 +86,8 @@ func (redactedValue) String() string { return RedactedMarker }
 // inspectTrace is inspectShow with credentials replaced by redactedValue.
 func inspectTrace(x Value) ShowNode[Value] {
 	switch val := x.(type) {
+	case Handle:
+		return inspectTrace(val.EvalValue())
 	case redactedValue:
 		return ShowNode[Value]{Text: RedactedMarker}
 	case *StringValue:

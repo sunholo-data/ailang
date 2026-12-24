@@ -141,7 +141,7 @@ func (sc *StreamConnection) ndjsonReadLoop() {
 		status := sc.status
 		sc.mu.Unlock()
 		if status != StreamStatusClosed && status != StreamStatusClosing {
-			sc.eventBuffer <- streamEvent{kind: "closed", code: 0, reason: "NDJSON stream ended"}
+			sc.deliver(streamEvent{kind: "closed", code: 0, reason: "NDJSON stream ended"})
 		}
 	}()
 
@@ -157,11 +157,11 @@ func (sc *StreamConnection) ndjsonReadLoop() {
 
 		if !scanner.Scan() {
 			if err := scanner.Err(); err != nil {
-				sc.eventBuffer <- streamEvent{
+				sc.deliver(streamEvent{
 					kind:    "error",
 					errType: "ProtocolError",
 					text:    fmt.Sprintf("NDJSON read error: %s", err.Error()),
-				}
+				})
 			}
 			return
 		}
@@ -176,11 +176,11 @@ func (sc *StreamConnection) ndjsonReadLoop() {
 		sc.bytesRecv += int64(len(line))
 		sc.mu.Unlock()
 
-		sc.eventBuffer <- streamEvent{
+		sc.deliver(streamEvent{
 			kind:         "sse_data",
 			text:         line,
 			sseEventType: "message",
-		}
+		})
 	}
 }
 

@@ -200,7 +200,7 @@ func (b *bridgeRun) onFrame(state eval.Value, leg *bridgeLeg, evt streamEvent) (
 	stepUS := time.Since(start).Microseconds()
 	if err != nil {
 		b.log(leg, text, len(data), "StepFailed", stepUS)
-		return state, bridgeEnd{ctor: "StepFailed", reason: err.Error()}, true
+		return state, bridgeEnd{ctor: "StepFailed", reason: eval.ErrorText(err)}, true
 	}
 	b.log(leg, text, len(data), verdict.CtorName, stepUS)
 
@@ -258,6 +258,9 @@ func (b *bridgeRun) callStep(state, frame eval.Value) (next eval.Value, verdict 
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
+				if exit, ok := r.(*eval.EvalExitCode); ok {
+					panic(exit) // exit() ends the program, not only the bridge
+				}
 				err = fmt.Errorf("step panic: %v", r)
 			}
 		}()

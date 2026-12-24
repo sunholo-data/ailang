@@ -90,6 +90,13 @@ Rules for every package:
   may use a real key or the network.
 - If the engines differ, the evaluator is right unless the documentation says otherwise.
 
+**Kept functions (package D).** `onEvent` keeps the handler, and a later `runEventLoop` calls it. This
+needs no new mechanism. The rule for a call into the VM is about the moment of the call, not about which
+built-in makes it: the VM must be waiting for a built-in, and only one goroutine may call at a time. The
+stream loops call the handler on the goroutine of the built-in that runs the loop, so both hold. The
+function carries its VM and its captured values. Its effects are charged to the budget around the loop,
+not to the one around `onEvent`, as on the evaluator. After the program ended every call fails.
+
 ### Phases
 
 - [ ] **Phase 1:** packages A, B and C at the same time.

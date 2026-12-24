@@ -74,4 +74,11 @@ var EffectBuiltinNames = []string{
 	"__dom_apply_patch_result", "__dom_apply_batch_result",
 	"__dom_subscribe", "__msg_subscribe", "__sharedmem_cas",
 	"__zip_xml_scanFold", "__zip_xml_scanFoldStep",
+	// M-VM-FULL-COVERAGE, package D: the rest of std/stream and std/stream/bridge.
+	"__stream_connect", "__stream_send", "__stream_transmit_binary",
+	"__stream_onEvent", "__stream_runEventLoop", "__stream_close",
+	"__stream_status", "__stream_sse_connect", "__stream_sse_post",
+	"__stream_ndjson_post", "__stream_httpStreamPost", "__stream_sseResponse",
+	"__stream_source_of_conn", "__stream_async_read_stdin_lines", "__stream_select_events",
+	"__stream_select_events_with", "__stream_bridge",
 }

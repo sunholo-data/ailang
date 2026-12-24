@@ -687,6 +687,9 @@ func callHandlerSafe(fnCaller func(eval.Value, eval.Value) (eval.Value, error), 
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
+				if exit, ok := r.(*eval.EvalExitCode); ok {
+					panic(exit) // exit() ends the program, not only the loop
+				}
 				callErr = fmt.Errorf("handler panic: %v", r)
 			}
 		}()

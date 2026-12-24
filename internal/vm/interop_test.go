@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
+	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/types"
 )
@@ -314,5 +315,46 @@ func TestCallbackStateIsOpaqueToTheHost(t *testing.T) {
 	pure := shapeOf(&types.TFunc2{Params: []types.Type{frame}, Return: frame})
 	if _, err := pure.argument(vm, 0, pair); err == nil {
 		t.Error("a built-in without callbacks got a function")
+	}
+}
+
+// A host may keep a function, as onEvent does with a stream's handler. A later
+// built-in may call it, but nothing may when the program has ended.
+func TestAKeptFunctionEndsWithTheProgram(t *testing.T) {
+	vm := shapesVM()
+	fn, err := effectShape{callbacks: true}.toHost(vm, &types.TCon{Name: "Handler"}, square())
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func() (eval.Value, error) {
+		defer vm.routeCallbacks()()
+		return vm.Effects.FnCaller(fn, &eval.IntValue{Value: 3})
+	}
+	vm.Effects = effects.NewEffContext(nil)
+	vm.running.Store(true)
+	done := vm.awaitHost() // the built-in that calls it, not the one that got it
+	if v, err := call(); err != nil || eval.Show(v) != "9" {
+		t.Errorf("a later built-in got %v (%v)", v, err)
+	}
+	done()
+	if _, err := vm.Run(square().AsClosure().Proto.(*bytecode.FuncPrototype), []bytecode.Value{i64(2)}); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := call(); err == nil || !strings.Contains(err.Error(), "after its program ended") {
+		t.Errorf("a call after the program ended gave %v (%v)", v, err)
+	}
+}
+
+// A trace shows the state of a fold as the evaluator's does, credentials withheld.
+func TestOpaqueValuesInTraces(t *testing.T) {
+	field := func(name string, v bytecode.Value) bytecode.RecordField {
+		return bytecode.RecordField{Name: name, Value: v}
+	}
+	state := bytecode.NewRecord([]bytecode.RecordField{
+		field("authorization", bytecode.NewString("hunter2")), field("f", square()),
+		field("shape", bytecode.NewADT(shapeA, 0, i64(1))), field("text", bytecode.NewString("x"))})
+	pair := &eval.TupleValue{Elements: []eval.Value{&opaqueValue{state}, &eval.IntValue{Value: 1}}}
+	if got, want := eval.ShowTraceBounded(pair, 0), `({authorization: [REDACTED], f: <function>, shape: Circle(1), text: "x"}, 1)`; got != want {
+		t.Errorf("the trace shows %s, want %s", got, want)
 	}
 }

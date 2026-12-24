@@ -23,6 +23,7 @@ type converter struct {
 
 	display bool // name an ADT of unknown type by its constructor
 	noFuncs bool // refuse functions: the receiver has no way to call one
+	anyFunc bool // convert a function to one that only shows as a function
 	// host marks values for a Go built-in instead of the evaluator. A function
 	// is then always wrapped, even one that came from the evaluator, because
 	// the built-in may call it with opaque values (effects.go).

@@ -87,19 +87,29 @@ func (e *CoreEvaluator) CallAtDepth(fn Value, args []Value, depth int) (Value, *
 	return v, nil, err
 }
 
-// ProgramText is err's text for a built-in that puts a failed callback's error
-// into a value, such as Err(text). An error from another engine may say in
-// Error where it happened; that is for whoever reads the message, not for the
-// program, whose values must not depend on the engine. Such an error has a
-// method ProgramText.
-func ProgramText(err error) string {
+// placedError is an error of another engine whose text also names the place
+// where it happened.
+type placedError interface {
+	error
+	TextWithoutPlace() string
+}
+
+// ErrorText is err's text for a program to read. A built-in that turns a failed
+// callback into a value of the program must use it instead of err.Error(): the
+// VM adds a function and a line to its errors, the evaluator does not, and the
+// program's data must not depend on the engine.
+func ErrorText(err error) string {
 	text := err.Error()
-	var foreign interface {
-		error
-		ProgramText() string
+	var placed placedError
+	if !errors.As(err, &placed) {
+		return text
 	}
-	if errors.As(err, &foreign) {
-		text = strings.Replace(text, foreign.Error(), foreign.ProgramText(), 1)
-	}
-	return text
+	return strings.Replace(text, placed.Error(), placed.TextWithoutPlace(), 1)
+}
+
+// Handle is a value that another engine left in its own form because the host
+// can only pass it on. EvalValue converts it, for a trace.
+type Handle interface {
+	Value
+	EvalValue() Value
 }

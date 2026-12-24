@@ -33,6 +33,13 @@ import (
 // empties that queue. The program calls _cog_drain itself, so the VM then waits
 // for the host. Events still in the queue when the program ends are dropped.
 //
+// The host may keep a function for a later built-in, as onEvent does with the
+// handler that runEventLoop calls. The rule above is about the time of the call,
+// not about which built-in makes it: the function carries its VM and its
+// captured values, and the call takes the depth, the budget and the capabilities
+// of the built-in that makes it. When the program has ended no built-in is
+// left to wait for, so the call fails.
+//
 // A tail call to the other engine replaces the caller, as it does within one, so
 // a loop that crosses on every round runs in constant space (pendingCall). But
 // each crossing converts every value it carries.
@@ -52,7 +59,7 @@ type EvalInterop interface {
 type interopState struct {
 	// Evaluator runs evaluator functions. Set together with Interop.
 	Evaluator *eval.CoreEvaluator
-	// running is false while the VM waits for a host call.
+	// running is false while the VM waits for a host call, and outside Run.
 	running atomic.Bool
 	// ended is true after Run. Only whoever holds running reads or writes it.
 	ended bool
@@ -85,6 +92,9 @@ type vmFunc struct {
 // closureToEval wraps a closure as an evaluator function, or unwraps one that
 // came from the evaluator.
 func (c converter) closureToEval(v bytecode.Value) (eval.Value, error) {
+	if c.anyFunc {
+		return &eval.BuiltinFunction{Name: v.AsClosure().Proto.ProtoName()}, nil
+	}
 	if c.vm == nil || c.noFuncs {
 		return nil, fmt.Errorf("bridge: a function value cannot be passed here")
 	}
@@ -148,7 +158,7 @@ func (vm *VM) callFromHost(closure bytecode.Value, args []eval.Value, result fun
 func (vm *VM) enter() (func(), error) {
 	if !vm.running.CompareAndSwap(false, true) {
 		return nil, fmt.Errorf("a function was called while its program was running: " +
-			"a built-in may call it only before the built-in returns, and from one goroutine at a time")
+			"the host may call it only while the program waits for a built-in, and from one goroutine at a time")
 	}
 	if vm.ended {
 		vm.running.Store(false)

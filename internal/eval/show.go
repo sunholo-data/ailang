@@ -393,6 +393,8 @@ func writeShowBytes(w *showWriter, b []byte) {
 // inspectShow describes an evaluator value for RenderShow.
 func inspectShow(x Value) ShowNode[Value] {
 	switch val := x.(type) {
+	case Handle:
+		return inspectShow(val.EvalValue())
 	case *IntValue:
 		return ShowNode[Value]{Kind: ShowInt, Int: int64(val.Value)}
 	case *FloatValue:

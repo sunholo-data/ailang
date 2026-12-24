@@ -97,8 +97,8 @@ func selectEventsLoop(
 					adtVal := eventToADT(evt)
 					shouldContinue, err := callHandlerSafe(fnCaller, handler, adtVal)
 					if err != nil {
-						deliverErrorAndReturn(fnCaller, handler, "handler error: "+err.Error())
-						return selectStopReason{kind: "HandlerError", msg: err.Error()}, nil
+						deliverErrorAndReturn(fnCaller, handler, "handler error: "+eval.ErrorText(err))
+						return selectStopReason{kind: "HandlerError", msg: eval.ErrorText(err)}, nil
 					}
 					if !shouldContinue {
 						return selectStopReason{kind: "HandlerStopped"}, nil
@@ -160,8 +160,8 @@ func selectEventsLoop(
 			adtVal := eventToADT(evt)
 			shouldContinue, err := callHandlerSafe(fnCaller, handler, adtVal)
 			if err != nil {
-				deliverErrorAndReturn(fnCaller, handler, "handler error: "+err.Error())
-				return selectStopReason{kind: "HandlerError", msg: err.Error()}, nil
+				deliverErrorAndReturn(fnCaller, handler, "handler error: "+eval.ErrorText(err))
+				return selectStopReason{kind: "HandlerError", msg: eval.ErrorText(err)}, nil
 			}
 			if !shouldContinue {
 				return selectStopReason{kind: "HandlerStopped"}, nil

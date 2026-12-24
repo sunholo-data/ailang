@@ -99,8 +99,17 @@ type opaqueValue struct{ value bytecode.Value }
 
 func (v *opaqueValue) Type() string { return "vm_value" }
 
-// String enters the host effect trace. Keep it bounded even when the value is a
-// large model.
+// EvalValue implements eval.Handle: a trace shows the value itself, as the
+// evaluator's does. Only a trace converts it.
+func (v *opaqueValue) EvalValue() eval.Value {
+	out, err := converter{display: true, anyFunc: true}.toEval(v.value)
+	if err != nil {
+		return &eval.StringValue{Value: v.String()}
+	}
+	return out
+}
+
+// String is for diagnostics. Keep it bounded even when the value is a large model.
 func (v *opaqueValue) String() string {
 	return fmt.Sprintf("<VM value: %s>", v.value.Tag)
 }

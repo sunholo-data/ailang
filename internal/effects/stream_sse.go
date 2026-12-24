@@ -147,7 +147,7 @@ func (sc *StreamConnection) sseReadLoop() {
 		status := sc.status
 		sc.mu.Unlock()
 		if status != StreamStatusClosed && status != StreamStatusClosing {
-			sc.eventBuffer <- streamEvent{kind: "closed", code: 0, reason: "SSE stream ended"}
+			sc.deliver(streamEvent{kind: "closed", code: 0, reason: "SSE stream ended"})
 		}
 	}()
 
@@ -176,12 +176,12 @@ func (sc *StreamConnection) sseReadLoop() {
 		}
 		sc.mu.Unlock()
 
-		sc.eventBuffer <- streamEvent{
+		sc.deliver(streamEvent{
 			kind:         "sse_data",
 			text:         data,
 			sseEventType: eventType,
 			sseID:        eventID,
-		}
+		})
 
 		// Reset for next event
 		dataLines = nil
@@ -199,11 +199,11 @@ func (sc *StreamConnection) sseReadLoop() {
 		if !scanner.Scan() {
 			// EOF or read error
 			if err := scanner.Err(); err != nil {
-				sc.eventBuffer <- streamEvent{
+				sc.deliver(streamEvent{
 					kind:    "error",
 					errType: "ProtocolError",
 					text:    fmt.Sprintf("SSE read error: %s", err.Error()),
-				}
+				})
 			}
 			return
 		}

@@ -68,25 +68,14 @@ type VMError struct {
 // Unwrap returns the underlying cause, or nil.
 func (e *VMError) Unwrap() error { return e.Cause }
 
-// textWithoutPlace is err's text without the " (in f at file:line)" that Error
-// adds, at any depth. A built-in that turns a failed callback into a value uses
-// it: that text is program data, and the evaluator's has no place in it.
-func textWithoutPlace(err error) string {
-	text := err.Error()
-	var e *VMError
-	if !errors.As(err, &e) {
-		return text
+// TextWithoutPlace is Error's text without the " (in f at file:line)" that Error
+// adds, at any depth, for eval.ErrorText.
+func (e *VMError) TextWithoutPlace() string {
+	if e.Cause == nil {
+		return e.Msg
 	}
-	msg := e.Msg
-	if e.Cause != nil {
-		msg = strings.Replace(msg, e.Cause.Error(), textWithoutPlace(e.Cause), 1)
-	}
-	return strings.Replace(text, e.Error(), msg, 1)
+	return strings.Replace(e.Msg, e.Cause.Error(), eval.ErrorText(e.Cause), 1)
 }
-
-// ProgramText is Error without the place, for a Go built-in that puts the text
-// into a value (eval.ProgramText).
-func (e *VMError) ProgramText() string { return textWithoutPlace(e) }
 
 // Error is the text a user or a model sees. It is the evaluator's text for the
 // same failure (M-VM-DEFAULT), followed by the function and line when the

@@ -53,6 +53,8 @@ func zeroArg(t *testing.T, typ types.Type) bytecode.Value {
 				return bytecode.NewADT(adt, 0, bytecode.NewInt(0))
 			}
 		}
+	case *types.TVar2:
+		return bytecode.Unit()
 	case *types.TFunc2:
 		return bytecode.NewClosure(&bytecode.FuncPrototype{Name: "callback", NumParams: 1, NumRegs: 1}, nil)
 	case *types.TRecord:
@@ -69,8 +71,6 @@ func zeroArg(t *testing.T, typ types.Type) bytecode.Value {
 		return bytecode.NewRecord(fields)
 	case *types.TList:
 		return bytecode.NewList(nil)
-	case *types.TVar2: // the state of a fold
-		return bytecode.NewInt(0)
 	case *types.TApp:
 		if con, ok := typ.Constructor.(*types.TCon); ok && strings.EqualFold(con.Name, "list") {
 			return bytecode.NewList(nil)
@@ -134,6 +134,7 @@ func gateContext(caps ...string) *effects.EffContext {
 	ctx.Budget = effects.NewBudgetContext(nil)
 	ctx.Trace = ailtrace.NewCollector()
 	ctx.IOWriter, ctx.IOReader = io.Discard, strings.NewReader("")
+	ctx.Stream = effects.NewStreamContext()
 	return ctx
 }
 
@@ -197,12 +198,15 @@ func gateCall(ctx *effects.EffContext, call func() error) (r gateRun) {
 
 var traceNoise = regexp.MustCompile(`"(timestamp_ns|duration_ns|trace_id|span_id|parent_span_id)":("[^"]*"|\d+),?`)
 
+// sourceHandle numbers go on within the process.
+var sourceHandle = regexp.MustCompile(`StreamSource\(\d+\)`)
+
 func traceLine(e ailtrace.TraceEvent) string {
 	line, err := json.Marshal(e)
 	if err != nil {
 		return err.Error()
 	}
-	return traceNoise.ReplaceAllString(string(line), "")
+	return sourceHandle.ReplaceAllString(traceNoise.ReplaceAllString(string(line), ""), "StreamSource(N)")
 }
 
 func errText(err error) string {

@@ -18,10 +18,7 @@
   },
   "examples/runnable/ai_stream_openai.ail": {
     "crosses": {
-      "std/ai/streaming.openaiCompatStream": "compiler: effectful builtin \"__ai_stream_call\" not yet wired (Phase 2E)",
-      "std/stream.disconnect": "compiler: effectful builtin \"__stream_close\" not yet wired (Phase 2E)",
-      "std/stream.onEvent": "compiler: effectful builtin \"__stream_onEvent\" not yet wired (Phase 2E)",
-      "std/stream.runEventLoop": "compiler: effectful builtin \"__stream_runEventLoop\" not yet wired (Phase 2E)"
+      "std/ai/streaming.openaiCompatStream": "compiler: effectful builtin \"__ai_stream_call\" not yet wired (Phase 2E)"
     }
   },
   "examples/runnable/ai_streaming.ail": {
@@ -78,31 +75,8 @@
   "examples/runnable/simple.ail": {
     "evaluator": "a file without a module line runs on the evaluator"
   },
-  "examples/runnable/stream_multi_source.ail": {
-    "crosses": {
-      "std/stream.asyncReadStdinLines": "compiler: effectful builtin \"__stream_async_read_stdin_lines\" not yet wired (Phase 2E)",
-      "std/stream.selectEvents": "compiler: effectful builtin \"__stream_select_events\" not yet wired (Phase 2E)"
-    }
-  },
   "examples/runnable/stream_process_source.ail": {
     "skip": "a subprocess and the program write to the same output in no fixed order"
-  },
-  "examples/runnable/stream_sse.ail": {
-    "crosses": {
-      "std/stream.disconnect": "compiler: effectful builtin \"__stream_close\" not yet wired (Phase 2E)",
-      "std/stream.onEvent": "compiler: effectful builtin \"__stream_onEvent\" not yet wired (Phase 2E)",
-      "std/stream.runEventLoop": "compiler: effectful builtin \"__stream_runEventLoop\" not yet wired (Phase 2E)",
-      "std/stream.sseConnect": "compiler: effectful builtin \"__stream_sse_connect\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/stream_websocket.ail": {
-    "crosses": {
-      "std/stream.connect": "compiler: effectful builtin \"__stream_connect\" not yet wired (Phase 2E)",
-      "std/stream.disconnect": "compiler: effectful builtin \"__stream_close\" not yet wired (Phase 2E)",
-      "std/stream.onEvent": "compiler: effectful builtin \"__stream_onEvent\" not yet wired (Phase 2E)",
-      "std/stream.runEventLoop": "compiler: effectful builtin \"__stream_runEventLoop\" not yet wired (Phase 2E)",
-      "std/stream.transmit": "compiler: effectful builtin \"__stream_send\" not yet wired (Phase 2E)"
-    }
   },
   "examples/runnable/test_guard_bool.ail": {
     "evaluator": "a file without a module line runs on the evaluator"

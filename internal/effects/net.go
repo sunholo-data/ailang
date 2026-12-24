@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -717,9 +719,10 @@ func validateHeaderName(name string) error {
 // makeHeadersList converts http.Header to AILANG List[{name, value}]
 func makeHeadersList(headers http.Header) *eval.ListValue {
 	var headerRecords []eval.Value
-	for name, values := range headers {
+	// By name: a map's own order would differ from run to run.
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
 		// Preserve all values (including multiple Set-Cookie, etc.)
-		for _, value := range values {
+		for _, value := range headers[name] {
 			headerRecords = append(headerRecords, &eval.RecordValue{
 				Fields: map[string]eval.Value{
 					"name":  &eval.StringValue{Value: name},
