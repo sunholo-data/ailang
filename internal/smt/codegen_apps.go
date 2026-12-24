@@ -208,12 +208,18 @@ func encodeBuiltinOp(smtOp string, args []core.CoreExpr) (string, error) {
 		return fmt.Sprintf("(%s %s)", smtOp, arg), nil
 	}
 	if len(args) == 2 {
-		// Binary: (>= x 0)
-		left, err := EncodeExpr(args[0])
+		// Binary: (>= x 0), (= a b)
+		hint := ""
+		if smtOp == "=" || smtOp == "distinct" {
+			if hint = namedSortOfExpr(args[0]); hint == "" {
+				hint = namedSortOfExpr(args[1])
+			}
+		}
+		left, err := encodeExprWithSortHint(args[0], hint)
 		if err != nil {
 			return "", err
 		}
-		right, err := EncodeExpr(args[1])
+		right, err := encodeExprWithSortHint(args[1], hint)
 		if err != nil {
 			return "", err
 		}
@@ -364,7 +370,7 @@ func isUnitLiteral(e core.CoreExpr) bool {
 }
 
 // encodeConstructorApp encodes an ADT constructor application.
-func encodeConstructorApp(ctorName string, args []core.CoreExpr) (string, error) {
+func encodeConstructorApp(ctorName string, args []core.CoreExpr, fieldHints []string) (string, error) {
 	if len(args) == 0 {
 		return ctorName, nil
 	}
@@ -374,7 +380,11 @@ func encodeConstructorApp(ctorName string, args []core.CoreExpr) (string, error)
 			encodedArgs[i] = fmt.Sprintf("(as seq.empty %s)", sort) // JArray([])
 			continue
 		}
-		encoded, err := EncodeExpr(arg)
+		hint := ""
+		if i < len(fieldHints) {
+			hint = fieldHints[i]
+		}
+		encoded, err := encodeExprWithSortHint(arg, hint)
 		if err != nil {
 			return "", fmt.Errorf("constructor arg %d: %w", i, err)
 		}

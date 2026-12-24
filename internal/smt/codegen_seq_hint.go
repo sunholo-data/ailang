@@ -2,9 +2,11 @@ package smt
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/core"
+	"github.com/sunholo-data/ailang/internal/types"
 )
 
 // An empty list literal carries no element type of its own, but SMT-LIB is
@@ -75,6 +77,15 @@ func encodeExprWithSortHint(expr core.CoreExpr, expectedSort string) (string, er
 	case *core.List:
 		return encodeListWithSortHint(e, expectedSort)
 
+	case *core.Record:
+		return encodeRecordWithHint(e, expectedSort)
+
+	case *core.Match:
+		if activeCallFacts != nil {
+			return encodeFactMatchHint(e, expectedSort)
+		}
+		return encodeMatchHint(e, expectedSort)
+
 	case *core.If:
 		if activeCallFacts != nil {
 			return encodeFactIfHint(e, expectedSort)
@@ -99,7 +110,7 @@ func encodeExprWithSortHint(expr core.CoreExpr, expectedSort string) (string, er
 		// `if room <= 0 then [] else take(…)` under a let otherwise typed its
 		// [] as (Seq Int) whatever the declared element sort. Same binding
 		// hygiene and call-facts scoping as encodeLet / encodeFactLet.
-		value, err := encodeLetValue(e)
+		value, err := encodeLetValueWithHint(e, expectedSort)
 		if err != nil {
 			return "", fmt.Errorf("let value: %w", err)
 		}
@@ -204,12 +215,238 @@ func inlineEmptyListBindings(expr core.CoreExpr) core.CoreExpr {
 // use whose other operand has a known list type. Otherwise it is encoded as
 // usual.
 func encodeLetValue(let *core.Let) (string, error) {
+	return encodeLetValueWithHint(let, "")
+}
+
+func encodeLetValueWithHint(let *core.Let, bodyExpectedSort string) (string, error) {
 	if isEmptyListLiteral(let.Value) {
 		if sort := emptyListSortFromUse(let.Name, let.Body); sort != "" {
 			return fmt.Sprintf("(as seq.empty %s)", sort), nil
 		}
 	}
+	if hint := letValueSortHint(let, bodyExpectedSort); hint != "" {
+		return encodeExprWithSortHint(let.Value, hint)
+	}
 	return EncodeExpr(let.Value)
+}
+
+// letValueSortHint resolves the declared SMT sort of a let-bound expression
+// from its checked type, a tail return of Var(let.Name) under bodyExpectedSort,
+// or unshadowed uses of Var(let.Name) in let.Body (#2933). When ANF hoists a
+// record literal into `let $tmp = {...} in Some($tmp)` (or a user writes
+// `let out = {...}; out` where two loaded record aliases share the same field
+// set), the use site carries the instantiated nominal sort even when the raw
+// literal node in CoreTI is unannotated.
+func letValueSortHint(let *core.Let, bodyExpectedSort string) string {
+	if s := namedSortOfExpr(let.Value); s != "" {
+		return s
+	}
+	if bodyExpectedSort != "" && letBodyReturnsVar(let.Body, let.Name) {
+		return bodyExpectedSort
+	}
+	return varSortFromUse(let.Name, let.Body)
+}
+
+func namedSortOfExpr(expr core.CoreExpr) string {
+	if activeADTContext != nil && activeADTContext.resultSort != "" {
+		if v, ok := expr.(*core.Var); ok && v.Name == "result" {
+			return activeADTContext.resultSort
+		}
+	}
+	t := hofExprType(expr)
+	if t == nil {
+		return ""
+	}
+	if tr, ok := t.(*types.TRecord); ok && tr.TypeName == "" {
+		return ""
+	}
+	s, err := MapType(t)
+	if err != nil || strings.Contains(s, "Record_") {
+		return ""
+	}
+	return s
+}
+
+func letBodyReturnsVar(expr core.CoreExpr, name string) bool {
+	if expr == nil {
+		return false
+	}
+	switch e := expr.(type) {
+	case *core.Var:
+		return e.Name == name
+	case *core.Let:
+		if e.Name == name {
+			return false
+		}
+		return letBodyReturnsVar(e.Body, name)
+	case *core.If:
+		return letBodyReturnsVar(e.Then, name) || letBodyReturnsVar(e.Else, name)
+	case *core.Match:
+		for _, arm := range e.Arms {
+			if slices.Contains(patternBinders(arm.Pattern), name) {
+				continue
+			}
+			if letBodyReturnsVar(arm.Body, name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func varSortFromUse(name string, body core.CoreExpr) string {
+	found := ""
+	var walk func(e core.CoreExpr)
+	walk = func(expr core.CoreExpr) {
+		if found != "" || expr == nil {
+			return
+		}
+		switch e := expr.(type) {
+		case *core.Var:
+			if e.Name == name {
+				found = namedSortOfExpr(e)
+			}
+		case *core.App:
+			if s := userCallArgAnySort(e, name); s != "" {
+				found = s
+				return
+			}
+			if s := constructorArgSeqSort(e, name); s != "" {
+				found = s
+				return
+			}
+			if len(e.Args) == 2 && isEqualityBuiltinApp(e.Func) {
+				if v, ok := e.Args[0].(*core.Var); ok && v.Name == name {
+					found = namedSortOfExpr(e.Args[1])
+				} else if v, ok := e.Args[1].(*core.Var); ok && v.Name == name {
+					found = namedSortOfExpr(e.Args[0])
+				}
+			}
+			walk(e.Func)
+			for _, a := range e.Args {
+				walk(a)
+			}
+		case *core.DictApp:
+			if len(e.Args) == 2 && (e.Method == "eq" || e.Method == "neq") {
+				if v, ok := e.Args[0].(*core.Var); ok && v.Name == name {
+					found = namedSortOfExpr(e.Args[1])
+				} else if v, ok := e.Args[1].(*core.Var); ok && v.Name == name {
+					found = namedSortOfExpr(e.Args[0])
+				}
+			}
+			for _, a := range e.Args {
+				walk(a)
+			}
+		case *core.BinOp:
+			if e.Op == "==" || e.Op == "!=" {
+				if v, ok := e.Left.(*core.Var); ok && v.Name == name {
+					found = namedSortOfExpr(e.Right)
+				} else if v, ok := e.Right.(*core.Var); ok && v.Name == name {
+					found = namedSortOfExpr(e.Left)
+				}
+			}
+			walk(e.Left)
+			walk(e.Right)
+		case *core.Let:
+			walk(e.Value)
+			if e.Name == name {
+				return
+			}
+			walk(e.Body)
+		case *core.Lambda:
+			if slices.Contains(e.Params, name) {
+				return
+			}
+			walk(e.Body)
+		case *core.If:
+			walk(e.Cond)
+			walk(e.Then)
+			walk(e.Else)
+		case *core.Match:
+			walk(e.Scrutinee)
+			for _, arm := range e.Arms {
+				if slices.Contains(patternBinders(arm.Pattern), name) {
+					continue
+				}
+				walk(arm.Guard)
+				walk(arm.Body)
+			}
+		case *core.Record:
+			if info, err := recordForLiteral(e); err == nil && info != nil {
+				for field, v := range e.Fields {
+					if vv, ok := v.(*core.Var); ok && vv.Name == name && info.FieldSorts[field] != "" {
+						found = info.FieldSorts[field]
+						return
+					}
+				}
+			}
+			for _, v := range e.Fields {
+				walk(v)
+			}
+		case *core.RecordUpdate:
+			if info, err := lookupRecordForUpdate(e); err == nil && info != nil {
+				for field, v := range e.Updates {
+					if vv, ok := v.(*core.Var); ok && vv.Name == name && info.FieldSorts[field] != "" {
+						found = info.FieldSorts[field]
+						return
+					}
+				}
+			}
+			walk(e.Base)
+			for _, v := range e.Updates {
+				walk(v)
+			}
+		case *core.List:
+			if elemSort, ok := seqElemSort(seqSortOf(e)); ok {
+				for _, elem := range e.Elements {
+					if vv, ok := elem.(*core.Var); ok && vv.Name == name {
+						found = elemSort
+						return
+					}
+				}
+			}
+			for _, elem := range e.Elements {
+				walk(elem)
+			}
+		case *core.RecordAccess:
+			walk(e.Record)
+		case *core.UnOp:
+			walk(e.Operand)
+		}
+	}
+	walk(body)
+	return found
+}
+
+func isEqualityBuiltinApp(fn core.CoreExpr) bool {
+	vg, ok := fn.(*core.VarGlobal)
+	if !ok || vg.Ref.Module != "$builtin" {
+		return false
+	}
+	op := BuiltinToSMTOp[vg.Ref.Name]
+	return op == "=" || op == "distinct"
+}
+
+func userCallArgAnySort(app *core.App, name string) string {
+	var head string
+	switch f := app.Func.(type) {
+	case *core.Var:
+		head = f.Name
+	case *core.VarGlobal:
+		head = f.Ref.Name
+	default:
+		return ""
+	}
+	sorts, ok := activeUserParamSorts[head]
+	if !ok || len(sorts) != len(app.Args) {
+		return ""
+	}
+	for i, a := range app.Args {
+		if v, ok := a.(*core.Var); ok && v.Name == name {
+			return sorts[i]
+		}
+	}
+	return ""
 }
 
 // emptyListSortFromUse finds, in body, the first two-operand application with
@@ -318,8 +555,8 @@ func emptyListSortFromUse(name string, body core.CoreExpr) string {
 // recordFieldSortOfVar is the declared sort of the field of rec whose value is
 // Var(name), when rec's field set names a declared record ("" otherwise).
 func recordFieldSortOfVar(rec *core.Record, name string) string {
-	info := lookupRecordByFields(rec.Fields)
-	if info == nil {
+	info, err := recordForLiteral(rec)
+	if err != nil || info == nil {
 		return ""
 	}
 	for field, v := range rec.Fields {

@@ -20,7 +20,7 @@ func hasNestedConstructorPattern(p core.CorePattern) bool {
 	return false
 }
 
-func encodeNestedMatch(m *core.Match, scrutinee string) (string, error) {
+func encodeNestedMatch(m *core.Match, scrutinee, expectedSort string) (string, error) {
 	c := activeADTContext
 	if c == nil {
 		return "", fmt.Errorf("%w: nested constructor match requires checked types", ErrUnresolvableTypes)
@@ -53,7 +53,7 @@ func encodeNestedMatch(m *core.Match, scrutinee string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		body, err := encodePatternScoped(arm.Body, arm.Pattern)
+		body, err := encodePatternScopedHint(arm.Body, arm.Pattern, expectedSort)
 		if err != nil {
 			return "", err
 		}
