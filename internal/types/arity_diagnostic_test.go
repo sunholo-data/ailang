@@ -3,6 +3,8 @@ package types
 import (
 	"strings"
 	"testing"
+
+	"github.com/sunholo-data/ailang/internal/core"
 )
 
 // M-ARITY-STYLE golden tests for the TC_ARITY_001 coded, directional,
@@ -142,5 +144,174 @@ func TestArityDiagnostic_CurriedFlattenStillReconciles(t *testing.T) {
 
 	if _, err := u.Unify(curried, tupled, Substitution{}); err != nil {
 		t.Fatalf("curried↔tupled (equal flattened arity) must still unify, got: %v", err)
+	}
+}
+
+// TestArityDiagnostic_TuplePassedToMultiParamFunc covers #2891: `(A, B) -> C`
+// parses as a 2-argument function type in AILANG, not a 1-tuple-parameter
+// function type `((A, B)) -> C`. When called with 1 tuple `(A, B)` (including
+// after a curried first application `f(i)(x)`), TC_ARITY_001 must explain the
+// tuple-vs-multi-arg syntax and show `((A, B)) -> C` rather than blaming
+// partial application.
+func TestArityDiagnostic_TuplePassedToMultiParamFunc(t *testing.T) {
+	strPair := &TTuple{Elements: []Type{TString, TString}}
+
+	// Exact #2891 shape: `f: int -> (string, string) -> string`, `x: (string, string)`,
+	// call `f(i)(x)`.
+	tc := NewCoreTypeChecker()
+	ctx := NewInferenceContext()
+	fType := &TFunc2{
+		Params: []Type{TInt},
+		Return: &TFunc2{
+			Params:    []Type{TString, TString},
+			Return:    TString,
+			EffectRow: EmptyEffectRow(),
+		},
+		EffectRow: EmptyEffectRow(),
+	}
+	ctx.env.BindType("f", fType)
+	ctx.env.BindType("i", TInt)
+	ctx.env.BindType("x", strPair)
+
+	app := &core.App{
+		Func: &core.App{
+			Func: &core.Var{Name: "f"},
+			Args: []core.CoreExpr{&core.Var{Name: "i"}},
+		},
+		Args: []core.CoreExpr{&core.Var{Name: "x"}},
+	}
+
+	_, _, err := tc.inferApp(ctx, app)
+	if err == nil {
+		t.Fatal("expected TC_ARITY_001 when passing 1 tuple to (string, string) -> string")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		"TC_ARITY_001",
+		"expects 2 argument(s), but 1 provided",
+		"Suggestion:",
+		"`(string, string) -> string`",
+		"`((string, string)) -> string`",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("tuple-to-multi-param diagnostic missing %q\ngot:\n%s", want, msg)
+		}
+	}
+	if strings.Contains(msg, "partial application") {
+		t.Errorf("tuple-to-multi-param diagnostic must not blame partial application\ngot:\n%s", msg)
+	}
+}
+
+func TestArityDiagnostic_TupleViaAliasAndPriorConstraint(t *testing.T) {
+	t.Run("alias_tuple_argument", func(t *testing.T) {
+		pairCon := &TCon{Name: "Pair"}
+		aliases := map[string]Type{
+			pairCon.KeyOf(): &TTuple{Elements: []Type{TInt, TString}},
+		}
+		u := NewUnifierWithAliasesAndParams(aliases, nil)
+		expected := &TFunc2{Params: []Type{TInt, TString}, Return: TBool}
+		actual := &TFunc2{Params: []Type{pairCon}, Return: &TVar2{Name: "α1", Kind: Star}}
+
+		_, err := u.Unify(expected, actual, Substitution{})
+		if err == nil {
+			t.Fatal("expected arity mismatch")
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, "`((int, string)) -> bool`") {
+			t.Errorf("alias-tuple arity diagnostic missing `((int, string)) -> bool`\ngot:\n%s", msg)
+		}
+		if strings.Contains(msg, "partial application") {
+			t.Errorf("alias-tuple arity diagnostic must not mention partial application\ngot:\n%s", msg)
+		}
+	})
+
+	t.Run("prior_constraint_before_app_checkpoint", func(t *testing.T) {
+		// Mirrors `match optPair { Some(x) => f(x) }` where x is a fresh TVar
+		// constrained to `(string, string)` by an equality added BEFORE inferApp's
+		// local checkpoint.
+		tc := NewCoreTypeChecker()
+		ctx := NewInferenceContext()
+		xVar := ctx.freshTypeVar()
+		optCon := &TCon{Name: "Option"}
+		ctx.addConstraint(TypeEq{
+			Left:  &TApp{Constructor: optCon, Args: []Type{&TTuple{Elements: []Type{TString, TString}}}},
+			Right: &TApp{Constructor: optCon, Args: []Type{xVar}},
+			Path:  []string{"constructor pattern Some result"},
+		})
+
+		ctx.env.BindType("f", &TFunc2{Params: []Type{TString, TString}, Return: TString, EffectRow: EmptyEffectRow()})
+		ctx.env.BindType("x", xVar)
+
+		_, _, err := tc.inferApp(ctx, &core.App{
+			Func: &core.Var{Name: "f"},
+			Args: []core.CoreExpr{&core.Var{Name: "x"}},
+		})
+		if err == nil {
+			t.Fatal("expected TC_ARITY_001")
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, "`((string, string)) -> string`") {
+			t.Errorf("prior-constraint tuple diagnostic missing `((string, string)) -> string`\ngot:\n%s", msg)
+		}
+		if strings.Contains(msg, "partial application") {
+			t.Errorf("prior-constraint tuple diagnostic must not mention partial application\ngot:\n%s", msg)
+		}
+	})
+}
+
+func TestArityDiagnostic_SeparateArgsPassedToTupleParamFunc(t *testing.T) {
+	// Reverse direction: `sumPair: ((int, int)) -> int` called as `sumPair(1, 2)`.
+	u := NewUnifier()
+	expected := &TFunc2{
+		Params: []Type{&TTuple{Elements: []Type{TInt, TInt}}},
+		Return: TInt,
+	}
+	actual := &TFunc2{
+		Params: []Type{TInt, TInt},
+		Return: &TVar2{Name: "α1", Kind: Star},
+	}
+
+	_, err := u.Unify(expected, actual, Substitution{})
+	if err == nil {
+		t.Fatal("expected TC_ARITY_001 when passing 2 args to ((int, int)) -> int")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		"TC_ARITY_001",
+		"expects 1 argument(s), but 2 provided",
+		"Suggestion:",
+		"`((int, int)) -> int`",
+		"`(int, int) -> int`",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("separate-args-to-tuple diagnostic missing %q\ngot:\n%s", want, msg)
+		}
+	}
+	if strings.Contains(msg, "Remove the extra") {
+		t.Errorf("separate-args-to-tuple diagnostic must not suggest removing an argument\ngot:\n%s", msg)
+	}
+}
+
+func TestArityDiagnostic_NonMatchingTupleStillHintsPartialApplication(t *testing.T) {
+	// Genuine partial application: `g: ((int, string), bool) -> int` takes 2
+	// arguments (first a 2-tuple, second a bool). Calling `g((1, "hi"))` is
+	// missing the 2nd `bool` argument, NOT a `(int, string) -> int` typo.
+	u := NewUnifier()
+	expected := &TFunc2{
+		Params: []Type{&TTuple{Elements: []Type{TInt, TString}}, TBool},
+		Return: TInt,
+	}
+	actual := &TFunc2{
+		Params: []Type{&TTuple{Elements: []Type{TInt, TString}}},
+		Return: &TVar2{Name: "α1", Kind: Star},
+	}
+
+	_, err := u.Unify(expected, actual, Substitution{})
+	if err == nil {
+		t.Fatal("expected TC_ARITY_001")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "no partial application") {
+		t.Errorf("genuine partial application with tuple first arg must still hint no partial application\ngot:\n%s", msg)
 	}
 }

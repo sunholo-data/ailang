@@ -73,6 +73,7 @@ func binderName(b core.CoreExpr) string {
 // unification failure itself, or TC_AMBIGUOUS_CTOR_001 when an ambiguous
 // constructor is behind it.
 func (ctx *InferenceContext) unifyFailure(eq TypeEq, sub Substitution, err error) error {
+	err = ctx.refineTupleArityFailure(eq, sub, err)
 	failure := fmt.Errorf("type unification failed at %v: %w", effectArgumentPath(eq, err), err)
 	if cause := ctx.explainCtorFailure(eq, sub, failure); cause != nil {
 		return cause
@@ -84,6 +85,47 @@ func (ctx *InferenceContext) unifyFailure(eq TypeEq, sub Substitution, err error
 		return hinted
 	}
 	return failure
+}
+
+// refineTupleArityFailure re-evaluates a generic TC_ARITY_001 failure after
+// folding preceding TypeEq constraints in ctx.constraints into a scratch
+// substitution. inferApp's solveLocalEqualities solves only the application
+// suffix, so a binder constrained earlier (e.g. `match opt { Some(x) => f(x) }`)
+// may still be an unresolved TVar until the enclosing equalities are folded (#2891).
+func (ctx *InferenceContext) refineTupleArityFailure(eq TypeEq, sub Substitution, err error) error {
+	if err == nil || ctx == nil {
+		return err
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, TC_ARITY_001) ||
+		(!strings.Contains(msg, "no partial application") && !strings.Contains(msg, "Remove the extra")) {
+		return err
+	}
+	scratch := ctx.unifier.scratchUnifier()
+	trialSub := cloneSubstitution(sub)
+	for _, c := range ctx.constraints {
+		teq, ok := c.(TypeEq)
+		if !ok {
+			continue
+		}
+		nextSub := cloneSubstitution(trialSub)
+		if merged, uErr := scratch.Unify(
+			ApplySubstitution(nextSub, teq.Left),
+			ApplySubstitution(nextSub, teq.Right),
+			nextSub,
+		); uErr == nil {
+			trialSub = merged
+		}
+	}
+	_, retryErr := scratch.Unify(
+		ApplySubstitution(trialSub, eq.Left),
+		ApplySubstitution(trialSub, eq.Right),
+		trialSub,
+	)
+	if retryErr != nil && strings.Contains(retryErr.Error(), TC_ARITY_001) {
+		return retryErr
+	}
+	return err
 }
 
 const testCheckPathPrefix = "non-final expression in test body at "

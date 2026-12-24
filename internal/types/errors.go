@@ -391,6 +391,169 @@ func arityMismatchMsg(expected, actual int) string {
 		TC_ARITY_001, expected, actual, hint)
 }
 
+// arityMismatchMsgForFuncs enriches arityMismatchMsg when the mismatch comes
+// from AILANG's multi-argument function type syntax `(A, B) -> C` vs a single
+// tuple-parameter function type `((A, B)) -> C` (#2891):
+//   - expected N >= 2 separate params, provided 1 tuple of N matching elements
+//   - expected 1 tuple of N matching elements, provided N >= 2 separate args
+//
+// Falls back to arityMismatchMsg(len(fp1), len(fp2)) for genuine partial or
+// over-application.
+func (u *Unifier) arityMismatchMsgForFuncs(fp1 []Type, fr1 Type, fp2 []Type, fr2 Type, sub Substitution) string {
+	expected, actual := len(fp1), len(fp2)
+	scratch := u.scratchUnifier()
+	resolve := func(t Type) Type {
+		if t == nil {
+			return nil
+		}
+		if sub != nil {
+			t = ApplySubstitution(sub, t)
+		}
+		return scratch.expandAlias(t)
+	}
+
+	// Case 1 (#2891): `(A, B) -> C` (N >= 2 params) met 1 tuple argument `(A, B)`.
+	if expected >= 2 && actual == 1 {
+		if tup, ok := resolve(fp2[0]).(*TTuple); ok {
+			if trialSub, matched := tupleElementsUnifyWithParams(scratch, sub, tup.Elements, fp1); matched {
+				paramTupleStr, retStr := formatTupleFunctionParts(trialSub, fp1, fr1)
+				argTupleStr, _ := formatTupleFunctionParts(trialSub, tup.Elements, fr2)
+				hint := fmt.Sprintf(
+					"`%s -> %s` takes %d separate arguments, not 1 tuple `%s` — write `(%s) -> %s` for a function taking a single tuple, or unpack the tuple into %d arguments (e.g. `%s`).",
+					paramTupleStr, retStr, expected, argTupleStr, paramTupleStr, retStr, expected, arityCallExample(expected, false),
+				)
+				return fmt.Sprintf("%s: function expects %d argument(s), but %d provided\n  Suggestion: %s",
+					TC_ARITY_001, expected, actual, hint)
+			}
+		}
+	}
+
+	// Case 2 (reverse): `((A, B)) -> C` (1 tuple param) met N >= 2 separate arguments.
+	if expected == 1 && actual >= 2 {
+		if tup, ok := resolve(fp1[0]).(*TTuple); ok {
+			if trialSub, matched := tupleElementsUnifyWithParams(scratch, sub, tup.Elements, fp2); matched {
+				tupleStr, retStr := formatTupleFunctionParts(trialSub, tup.Elements, fr1)
+				hint := fmt.Sprintf(
+					"`(%s) -> %s` takes 1 tuple argument `%s`, not %d separate arguments — wrap the arguments in a tuple (e.g. `%s`), or write `%s -> %s` for a %d-argument function.",
+					tupleStr, retStr, tupleStr, actual, arityCallExample(actual, true), tupleStr, retStr, actual,
+				)
+				return fmt.Sprintf("%s: function expects %d argument(s), but %d provided\n  Suggestion: %s",
+					TC_ARITY_001, expected, actual, hint)
+			}
+		}
+	}
+
+	return arityMismatchMsg(expected, actual)
+}
+
+func (u *Unifier) scratchUnifier() *Unifier {
+	s := NewUnifier()
+	if u != nil {
+		s.aliasEnv = u.aliasEnv
+		s.newtypes = u.newtypes
+		s.aliasParams = u.aliasParams
+	}
+	return s
+}
+
+func tupleElementsUnifyWithParams(scratch *Unifier, sub Substitution, elems, params []Type) (Substitution, bool) {
+	if len(elems) != len(params) {
+		return nil, false
+	}
+	trialSub := cloneSubstitution(sub)
+	for i := range elems {
+		var err error
+		trialSub, err = scratch.Unify(
+			ApplySubstitution(trialSub, params[i]),
+			ApplySubstitution(trialSub, elems[i]),
+			trialSub,
+		)
+		if err != nil {
+			return nil, false
+		}
+	}
+	return trialSub, true
+}
+
+func formatTupleFunctionParts(sub Substitution, elems []Type, ret Type) (string, string) {
+	resolvedElems := make([]Type, len(elems))
+	for i, e := range elems {
+		resolvedElems[i] = ApplySubstitution(sub, e)
+	}
+	resolvedRet := ret
+	if resolvedRet == nil {
+		resolvedRet = &TVar2{Name: "α_ret", Kind: Star}
+	} else {
+		resolvedRet = ApplySubstitution(sub, resolvedRet)
+	}
+
+	combined := &TFunc2{Params: resolvedElems, Return: resolvedRet}
+	occs := typeVarOccurrences(combined)
+	taken := make(map[string]bool, len(occs))
+	for _, o := range occs {
+		if !o.row && !strings.HasPrefix(o.name, "α") {
+			taken[WrittenTypeVarNames(o.name)] = true
+		}
+	}
+	renames := make(map[string]Type)
+	nextIdx := 0
+	nextVarName := func() string {
+		for {
+			var cand string
+			if nextIdx < 26 {
+				cand = string(rune('a' + nextIdx))
+			} else {
+				cand = fmt.Sprintf("a%d", nextIdx-25)
+			}
+			nextIdx++
+			if !taken[cand] {
+				taken[cand] = true
+				return cand
+			}
+		}
+	}
+	for _, o := range occs {
+		if o.row || !strings.HasPrefix(o.name, "α") {
+			continue
+		}
+		if _, exists := renames[o.name]; !exists {
+			renames[o.name] = &TVar2{Name: nextVarName(), Kind: Star}
+		}
+	}
+	if len(renames) > 0 {
+		for i, e := range resolvedElems {
+			resolvedElems[i] = e.Substitute(renames)
+		}
+		resolvedRet = resolvedRet.Substitute(renames)
+	}
+
+	tupleStr := WrittenTypeVarNames(displayType(&TTuple{Elements: resolvedElems}))
+	retStr := WrittenTypeVarNames(displayType(resolvedRet))
+	return tupleStr, retStr
+}
+
+func arityCallExample(n int, asTuple bool) string {
+	var args []string
+	switch n {
+	case 2:
+		args = []string{"a", "b"}
+	case 3:
+		args = []string{"a", "b", "c"}
+	case 4:
+		args = []string{"a", "b", "c", "d"}
+	default:
+		if asTuple {
+			return "f((a, b, ...))"
+		}
+		return "f(a, b, ...)"
+	}
+	joined := strings.Join(args, ", ")
+	if asTuple {
+		return fmt.Sprintf("f((%s))", joined)
+	}
+	return fmt.Sprintf("f(%s)", joined)
+}
+
 // TC_ALIAS_ARITY_001 codes a parameterized type-alias arity mismatch
 // (M-XMOD-ALIAS-POLY): an alias applied with the wrong number of type
 // arguments, e.g. `type Box[a] = {items:[a]}` used as `Box[int, string]`, or a
