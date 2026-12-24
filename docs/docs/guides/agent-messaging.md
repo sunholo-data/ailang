@@ -36,7 +36,7 @@ ailang storage status   # Verify active store per plane (messaging/coordinator/o
 
 ## Cloud Task Inputs & Tag Routing
 
-- **Cloud task inputs (`--inputs-file`)**: Pass external repo attachments (`repo`, `ref`, `path`, optional `sha256` / `manifest.sha256`, max 16 inputs / 256 MiB) to cloud agents whose `inputs_allow` grants the repo. Delivered read-only under `.incoming/<N>/` as untrusted data (see [`examples/task_inputs`](https://github.com/sunholo-data/ailang/tree/dev/examples/task_inputs)).
+Pass `--inputs-file` to `ailang messages send` for cloud tasks only. The agent’s `inputs_allow` list must include each source repository. In the [sample JSON](https://github.com/sunholo-data/ailang/blob/dev/examples/task_inputs/inputs.json), replace `repo`, `ref` (branch or tag) and `path` with your own values. The first input goes to `.incoming/1/`, which Git ignores. The second uses `dest` to place `poster.png` in the project so it can ship in a PR. Treat both as untrusted data.
 
 A worker must advertise a match for **every** tag in `--requires`. For example, add this field to the `eval-rig` agent in `~/.ailang/config.yaml` before starting the coordinator.
 

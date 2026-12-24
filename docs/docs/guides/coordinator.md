@@ -49,7 +49,7 @@ auto_approve_handoffs: false
 | `id` / `inbox` / `workspace` | string | Unique agent ID, inbox name, and repo path (cloud registry: `ailang-multivac/config/config.cloud.yaml`; inspect via `ailang coordinator agents`) |
 | `provider` / `executor_variant` / `model` | string | Executor (`claude`, `codex`, `motoko`, `opencode`, `pi`, `managed_agents`), Cloud Run job variant, and model override |
 | `tool_policy` / `policy_path` | string | `ailang_only` disables shell and limits tools to read/edit/write + `ailang_check`/`ailang_run` under operator policy TOML (see [Agent tool policy](./agent-tool-policy.md)) |
-| `inputs_allow` | list | Exact `owner/repo` grants for cloud `inputs` (`--inputs-file`, max 256 MiB copied to `.incoming/`, SHA256-verified) |
+| `inputs_allow` | list | Allow cloud task inputs from exact, case-sensitive `owner/repo` names. An empty list denies all inputs. |
 | `invoke` | object | [Choose how the agent handles a task](#invocation-modes) |
 | `trigger_on_complete` / `output_markers` | list | Downstream agents to trigger and markers to capture from output |
 | `auto_approve_handoffs` / `auto_merge` | bool | Combined `merge_handoff` gate (`false`/`false`), `merge`-only (`true`/`false`), or autonomous (`true`/`true`) |
@@ -78,7 +78,7 @@ Prompt templates support literal substitutions such as `{{.Content}}`, `{{.TaskI
 <summary>Script agents, plugins, and declared cloud task inputs</summary>
 
 - **Script agents (`invoke.type: script`)**: Run deterministic shell scripts (`$0.00` AI cost). With `env_from_payload: true`, JSON payload keys become uppercase env vars alongside `AILANG_TASK_ID`, `AILANG_MESSAGE_ID`, and `AILANG_WORKSPACE` (see `scripts/coordinator/echo_payload.sh`).
-- **Cloud task inputs (`AILANG_TASK_INPUTS`)**: Cloud-only (`inputs_allow` must grant each repo). The job parent shallow-clones refs with its fleet credential, verifies `sha256` / `manifest.sha256`, rejects symlinks/traversal/overwrites, and stages bytes before agent startup (see [`examples/task_inputs`](https://github.com/sunholo-data/ailang/tree/dev/examples/task_inputs)).
+- **Cloud task inputs (`AILANG_TASK_INPUTS`)**: [Send up to 16 inputs](./agent-messaging.md#cloud-task-inputs--tag-routing) totaling 256 MiB or less, including manifests. Before the agent starts, the job rejects symlinks, path traversal and overwrites. An optional `sha256` pins one file. A directory’s `manifest.sha256` pins only the files it lists. See the [staging rules](https://github.com/sunholo-data/ailang/tree/dev/examples/task_inputs).
 - **Auto-merge examples** (docs-only vs check-gated code PRs):
 
 ```yaml
