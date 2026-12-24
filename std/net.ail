@@ -21,7 +21,7 @@ export type NetError =
 -- HTTP response with full metadata
 export type HttpResponse = {
   status: int,                           -- HTTP status code (200, 404, etc.)
-  headers: List[{name: string, value: string}], -- Response headers (preserved order)
+  headers: List[{name: string, value: string}], -- Response headers, sorted by name
   body: string,                          -- Response body as UTF-8 (lossy for binary payloads)
   bodyBytes: bytes,                      -- Response body as raw bytes (always exact)
   ok: bool                               -- true if status 200-299

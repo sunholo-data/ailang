@@ -716,10 +716,11 @@ func validateHeaderName(name string) error {
 	return nil
 }
 
-// makeHeadersList converts http.Header to AILANG List[{name, value}]
+// makeHeadersList converts http.Header to AILANG List[{name, value}], sorted by
+// name: http.Header is a map, so the order on the wire is lost, and the order of
+// a Go map would differ from run to run. Values of one name keep their order.
 func makeHeadersList(headers http.Header) *eval.ListValue {
 	var headerRecords []eval.Value
-	// By name: a map's own order would differ from run to run.
 	for _, name := range slices.Sorted(maps.Keys(headers)) {
 		// Preserve all values (including multiple Set-Cookie, etc.)
 		for _, value := range headers[name] {

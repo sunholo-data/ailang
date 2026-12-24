@@ -5,43 +5,6 @@
   "examples/runnable/adt_simple.ail": {
     "evaluator": "a file without a module line runs on the evaluator"
   },
-  "examples/runnable/ai_caching.ail": {
-    "crosses": {
-      "std/ai.stepWithCache": "compiler: effectful builtin \"__ai_step_with_cache\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/ai_file_slicing.ail": {
-    "crosses": {
-      "std/ai.callMediaResult": "compiler: effectful builtin \"__ai_call_media_result\" not yet wired (Phase 2E)",
-      "std/ai.step": "compiler: effectful builtin \"__ai_step\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/ai_stream_openai.ail": {
-    "crosses": {
-      "std/ai/streaming.openaiCompatStream": "compiler: effectful builtin \"__ai_stream_call\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/ai_streaming.ail": {
-    "crosses": {
-      "std/ai.stepWithStream": "compiler: effectful builtin \"__ai_step_with_stream\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/ai_streaming_effect_rows.ail": {
-    "crosses": {
-      "std/ai.stepWithStream": "compiler: effectful builtin \"__ai_step_with_stream\" not yet wired (Phase 2E)",
-      "std/ai.stepWithStreamRecorded": "compiler: effectful builtin \"__ai_step_with_stream_recorded\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/ai_tool_loop.ail": {
-    "crosses": {
-      "std/ai.step": "compiler: effectful builtin \"__ai_step\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/ai_vision_input.ail": {
-    "crosses": {
-      "std/ai.step": "compiler: effectful builtin \"__ai_step\" not yet wired (Phase 2E)"
-    }
-  },
   "examples/runnable/complex_types.ail": {
     "not_run": "Error: module examples/runnable/complex_types exports no functions, so there is no entrypoint 'main' to run; add 'export func main() ...', or use 'ailang check' to type-check a library module"
   },
@@ -86,12 +49,6 @@
   },
   "examples/runnable/uuid.ail": {
     "skip": "prints a new UUID on each run"
-  },
-  "examples/runnable/web_search.ail": {
-    "crosses": {
-      "std/web.webFetch": "compiler: effectful builtin \"__web_fetch\" not yet wired (Phase 2E)",
-      "std/web.webSearch": "compiler: effectful builtin \"__web_search\" not yet wired (Phase 2E)"
-    }
   },
   "examples/runnable/xml_walk_perf.ail": {
     "skip": "prints its own timings"

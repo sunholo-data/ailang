@@ -1,10 +1,6 @@
 package eval
 
-import (
-	"errors"
-	"fmt"
-	"strings"
-)
+import "fmt"
 
 // Calls between the evaluator and another engine (the bytecode VM,
 // internal/vm/interop.go). One program may run on both: each hands the other
@@ -85,26 +81,6 @@ func (e *CoreEvaluator) CallAtDepth(fn Value, args []Value, depth int) (Value, *
 		return nil, &tail.call, nil
 	}
 	return v, nil, err
-}
-
-// placedError is an error of another engine whose text also names the place
-// where it happened.
-type placedError interface {
-	error
-	TextWithoutPlace() string
-}
-
-// ErrorText is err's text for a program to read. A built-in that turns a failed
-// callback into a value of the program must use it instead of err.Error(): the
-// VM adds a function and a line to its errors, the evaluator does not, and the
-// program's data must not depend on the engine.
-func ErrorText(err error) string {
-	text := err.Error()
-	var placed placedError
-	if !errors.As(err, &placed) {
-		return text
-	}
-	return strings.Replace(text, placed.Error(), placed.TextWithoutPlace(), 1)
 }
 
 // Handle is a value that another engine left in its own form because the host

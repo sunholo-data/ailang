@@ -179,6 +179,7 @@ func TestBuiltinGlobalRef_RollbackOnFailedCaller(t *testing.T) {
 }
 
 func TestBuiltinGlobalRef_UnknownAndUnwiredMarkEvalOnly(t *testing.T) {
+	unwireEffect(t, "__uuid4")
 	prog := &stmt.Program{
 		FuncDecls: []stmt.FuncDecl{
 			{
@@ -187,7 +188,7 @@ func TestBuiltinGlobalRef_UnknownAndUnwiredMarkEvalOnly(t *testing.T) {
 			},
 			{
 				Name:   "unwired",
-				Return: stmt.GlobalRef{Module: "$builtin", Name: "_net_httpRequestWith"},
+				Return: stmt.GlobalRef{Module: "$builtin", Name: "_uuid4"},
 			},
 		},
 	}

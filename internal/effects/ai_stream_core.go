@@ -93,7 +93,7 @@ func aiStreamDispatch(ctx *EffContext, model *eval.StringValue, messagesArg, too
 		if _, callErr := ctx.FnCaller(onChunkFn, encoded); callErr != nil {
 			ctx.RecordAIEffect(opName+".callback",
 				[]string{fmt.Sprintf("chunk:%d", providerChunks)},
-				fmt.Sprintf(errResultPrefix, callErr.Error()), nil)
+				fmt.Sprintf(errResultPrefix, eval.ErrorText(callErr)), nil)
 		}
 	}
 

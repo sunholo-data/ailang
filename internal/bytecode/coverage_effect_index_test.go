@@ -22,7 +22,18 @@ func TestCoverageEffectBuiltinIndices(t *testing.T) {
 		__ai_call_image __ai_call_image_base64 __ai_call_image_base64_result __ai_call_image_with_refs
 		__ai_call_image_base64_with_refs __ai_call_image_base64_with_refs_result __ai_call_speech
 		__ai_call_speech_with_usage __ai_call_stream __ollama_embed __ollama_embed_result
-		__ollama_embed_media __ollama_embed_media_result`)
+		__ollama_embed_media __ollama_embed_media_result
+		__dom_apply_patch __dom_apply_batch __dom_apply_patch_result __dom_apply_batch_result
+		__dom_subscribe __msg_subscribe __sharedmem_cas __zip_xml_scanFold __zip_xml_scanFoldStep
+		__stream_connect __stream_send __stream_transmit_binary __stream_onEvent
+		__stream_runEventLoop __stream_close __stream_status __stream_sse_connect __stream_sse_post
+		__stream_ndjson_post __stream_httpStreamPost __stream_sseResponse __stream_source_of_conn
+		__stream_async_read_stdin_lines __stream_select_events __stream_select_events_with
+		__stream_bridge
+		__ai_step __ai_step_with_cache __ai_step_with_options __ai_step_with_usage
+		__ai_step_with_stream __ai_step_with_stream_recorded __ai_step_with_stream_options
+		__ai_step_with_stream_options_recorded __ai_call_media_result __ai_stream_call
+		__net_httpRequestWith __net_httpRequestBytesWith __secret_read __web_fetch __web_search`)
 	const base = 64
 	if len(EffectBuiltinNames) < base+len(want) || !slices.Equal(EffectBuiltinNames[base:base+len(want)], want) {
 		t.Fatalf("EffectBuiltinNames[%d:] changed:\n got %q\nwant %q", base, EffectBuiltinNames[base:], want)

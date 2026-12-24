@@ -81,4 +81,11 @@ var EffectBuiltinNames = []string{
 	"__stream_ndjson_post", "__stream_httpStreamPost", "__stream_sseResponse",
 	"__stream_source_of_conn", "__stream_async_read_stdin_lines", "__stream_select_events",
 	"__stream_select_events_with", "__stream_bridge",
+	// M-VM-FULL-COVERAGE, package E: AI steps, streams and media, HTTP with options,
+	// secrets and web.
+	"__ai_step", "__ai_step_with_cache", "__ai_step_with_options",
+	"__ai_step_with_usage", "__ai_step_with_stream", "__ai_step_with_stream_recorded",
+	"__ai_step_with_stream_options", "__ai_step_with_stream_options_recorded", "__ai_call_media_result",
+	"__ai_stream_call", "__net_httpRequestWith", "__net_httpRequestBytesWith",
+	"__secret_read", "__web_fetch", "__web_search",
 }

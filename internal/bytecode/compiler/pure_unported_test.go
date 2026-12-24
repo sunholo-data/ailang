@@ -30,10 +30,22 @@ func TestCompile_PureUnportedBuiltinSaysPure(t *testing.T) {
 // TestCompile_EffectfulBuiltinStillPhase2E pins the other side: effectful
 // builtins keep the Phase 2E message.
 func TestCompile_EffectfulBuiltinStillPhase2E(t *testing.T) {
-	reason := evalReasonOf(t, "__net_httpRequestWith")
-	if !strings.Contains(reason, `effectful builtin "__net_httpRequestWith" not yet wired (Phase 2E)`) {
+	unwireEffect(t, "__uuid4")
+	reason := evalReasonOf(t, "__uuid4")
+	if !strings.Contains(reason, `effectful builtin "__uuid4" not yet wired (Phase 2E)`) {
 		t.Errorf("EvalReason = %q, want the Phase 2E effectful message", reason)
 	}
+}
+
+// unwireEffect takes an effect builtin out of the compiler's table for a test.
+func unwireEffect(t *testing.T, ir string) {
+	t.Helper()
+	idx, ok := effectBuiltinIndex[ir]
+	if !ok {
+		t.Fatalf("%s is not an effect builtin", ir)
+	}
+	delete(effectBuiltinIndex, ir)
+	t.Cleanup(func() { effectBuiltinIndex[ir] = idx })
 }
 
 func evalReasonOf(t *testing.T, builtin string) string {
