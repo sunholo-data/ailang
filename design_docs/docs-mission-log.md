@@ -2095,3 +2095,16 @@ All four long starts failed without run IDs. Short runs passed 29 benchmark
 tests. Sync and build timed out. Temporary file creation was denied during
 example verification (39 failures, nine skips). Restored five generated
 changes. World exposes checkpoints only for this profile.
+
+## 39 — 2026-12-24 — docs-16 coordinator quick start (World, partial verification)
+
+Replaced the hard-coded recipient with links to agent registration and the
+matching test message in Coordinator Setup. Verified inbox routing against
+`agent_registry.go` and the checkout startup target in `make/services.mk`.
+The reference shrank by two lines. Keep docs-16 open for the cloud guides.
+
+World could not start long sync or example runs. Short sync timed out and
+temporary file creation failed during example checks (39 failed, 9 skipped).
+Long benchmark tests passed 9 checks but two suites could not load
+`@babel/core`. The client build lacked permission to read the host checkout’s
+`docs/package.json`. Restored four generated files. Checkpoint only.
