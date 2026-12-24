@@ -609,7 +609,7 @@ func readCompileManifestEntry(t *testing.T, cacheRoot string) (moduleID, cacheKe
 }
 
 func compileArtifactDir(cacheRoot, moduleID string) string {
-	name := strings.NewReplacer("/", "__", "\\", "__").Replace(moduleID)
+	name := strings.NewReplacer("/", "__", "\\", "__", ":", "_").Replace(moduleID)
 	return filepath.Join(cacheRoot, "compile", "modules", name)
 }
 

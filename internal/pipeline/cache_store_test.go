@@ -628,21 +628,30 @@ func TestManifestIsSmallAndReplacedWhole(t *testing.T) {
 	if err := replaceFile(path, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	before, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	before := statOpen(t, path)
 	if err := replaceFile(path, []byte("new"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	after, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if os.SameFile(before, after) {
+	if os.SameFile(before, statOpen(t, path)) {
 		t.Error("the file was written in place: a reader could see half of it")
 	}
 	if err := replaceFile(filepath.Join(path, "below-a-file"), nil, 0o644); err == nil {
 		t.Error("no error for a path that cannot be written")
 	}
+}
+
+// statOpen stats a file through a handle. On Windows, os.Stat leaves the file's
+// identity to os.SameFile, which would look at whatever has the path by then.
+func statOpen(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
 }
