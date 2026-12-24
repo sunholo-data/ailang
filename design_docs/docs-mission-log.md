@@ -2122,3 +2122,17 @@ file creation failed during example checks (39 failed, 9 skipped). Nine benchmar
 tests passed and two suites lacked `@babel/core`. The client build could not
 read the host checkout's `docs/package.json`. Restored four generated files.
 World provides checkpoints only.
+
+## 41 — 2026-12-24 — docs-16 coordinator storage and CLI setup (World, partial verification)
+
+Corrected the local execution row against `internal/config/storage.go` and
+its tests. Local workers can use Firestore. Cloud execution requires both
+messaging and coordinator stores in Firestore. Linked setup to the shared
+`ailang-ops` prerequisite verified in `cmd/ailang/ops_absent.go`.
+The three guides grew by three lines in total.
+
+Long docs-sync passed. Example verification could not create temporary
+files (39 failures, nine skips). Nine benchmark tests passed and two
+render suites lacked `@babel/core`, including on a short retry. The client
+build could not read the host checkout's `docs/package.json`. Checkpoint
+only because the World profile lacks Git.

@@ -168,7 +168,11 @@ A run that stops on a cap ends **escalated** with `cap_reached`, not failed. A w
 
 ## Cloud Mode (Cloud Run + Pub/Sub + Firestore)
 
-Enable cloud mode with `COORDINATOR_MODE=cloud` and `AILANG_STORAGE=gcp` (`AILANG_CLOUD_PROJECT`, `AILANG_CLOUD_REGION`, `AILANG_TOPIC_PREFIX`, `AILANG_WORKSPACE`, `GITHUB_WEBHOOK_SECRET`).
+With `COORDINATOR_MODE` unset or set to `local`, tasks run in local worktrees even when `AILANG_STORAGE=gcp` puts state in Firestore.
+
+For Cloud Run Jobs, set `COORDINATOR_MODE=cloud` and `AILANG_STORAGE=gcp`. Both the messaging and coordinator stores must use Firestore. If startup reports a storage conflict, check for `AILANG_STORAGE_MESSAGING=local` or `AILANG_STORAGE_COORDINATOR=local` in the daemon’s environment.
+
+Deployment settings include `AILANG_CLOUD_PROJECT`, `AILANG_CLOUD_REGION`, `AILANG_TOPIC_PREFIX`, `AILANG_WORKSPACE` and `GITHUB_WEBHOOK_SECRET`.
 
 ```mermaid
 flowchart TB
@@ -185,9 +189,8 @@ flowchart TB
     PubSub --> Push
 ```
 
-| Local vs Cloud | Local Mode | Cloud Mode (`COORDINATOR_MODE=cloud`) |
+| Feature | Local execution | Cloud execution |
 |---|---|---|
-| Message & task state | SQLite (`collaboration.db`, `coordinator.db`) | Firestore |
 | Task trigger & GitHub | 30s/60s/5m polling (`ailang messages import-github`) | Pub/Sub push (`/pubsub/push`) + webhook (`/github/webhook`) |
 | Execution & logs | Local worktrees + file logs | Cloud Run Jobs (`AILANG_TASK_ID`, `AILANG_AGENT_ID`, `AILANG_DIRECTIVE`, `AILANG_REPO_URL`, `AILANG_BRANCH`) + stderr Cloud Logging |
 
