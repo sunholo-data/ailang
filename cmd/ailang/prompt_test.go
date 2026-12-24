@@ -439,7 +439,9 @@ func TestMain(m *testing.M) {
 		}
 	}
 
+	removeCache := testutil.IsolateUserCache()
 	code := m.Run()
+	removeCache()
 	if ailangBinPath != "" {
 		_ = os.RemoveAll(filepath.Dir(ailangBinPath))
 	}

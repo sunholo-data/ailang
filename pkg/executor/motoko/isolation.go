@@ -25,14 +25,15 @@ var noopCleanup = func() { /* intentionally empty: nothing to clean up on error 
 // setupTaskCacheDir creates a per-task AILANG cache directory and returns
 // (path, cleanup, err). The path is intended to be set as AILANG_CACHE_DIR
 // in the spawned motoko subprocess so AILANG's NewCacheStore writes to it
-// instead of the shared <projectDir>/.ailang/cache/.
+// instead of the user's shared cache.
 //
 // Background (M-MOTOKO-PARALLEL-EXECUTION-ISOLATION v0.18.2): Phase 1
 // investigation showed parallel motoko sessions racing on writes to the
 // same .gob compile-cache files in MOTOKO_REPO/src/core/.ailang/cache/.
 // Last writer wins, partial writes corrupt the file, subsequent reads
 // crash before the AILANG runtime initializes — manifesting as dur_s=0
-// and 0-byte session JSONLs in the adapter Result.
+// and 0-byte session JSONLs in the adapter Result. AILANG since publishes each
+// entry with one rename (M-STARTUP-TIME phase 2a); the directory per task stays.
 //
 // Cleanup is idempotent and best-effort: if the deferred cleanup runs while
 // the subprocess still has open file descriptors in the dir, os.RemoveAll

@@ -116,10 +116,24 @@ func formatPos(pos ast.Pos) string {
 // as given. Always slash-separated so the location is the same on every OS.
 func displayPath(file string) string {
 	if filepath.IsAbs(file) {
-		if cwd, err := os.Getwd(); err == nil {
-			if rel, err := filepath.Rel(cwd, file); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-				file = rel
-			}
+		return displayPathFrom(workingDir(), file)
+	}
+	return filepath.ToSlash(file)
+}
+
+// workingDir is the directory displayPath refers to, "" when it is unknown.
+func workingDir() string {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	return cwd
+}
+
+func displayPathFrom(cwd, file string) string {
+	if cwd != "" && filepath.IsAbs(file) {
+		if rel, err := filepath.Rel(cwd, file); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			file = rel
 		}
 	}
 	return filepath.ToSlash(file)

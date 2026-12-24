@@ -80,9 +80,9 @@ func cacheCommand() {
 	case "put-vector":
 		runCachePutVector(args)
 	case "compile-clear":
-		runCompileCacheClear()
+		runCompileCacheClear(args)
 	case "compile-stats":
-		runCompileCacheStats()
+		runCompileCacheStats(args)
 	case "--help", "-h", "help":
 		printCacheHelp()
 	default:
@@ -488,6 +488,9 @@ Subcommands:
   embed               Backfill embeddings for frames missing them
   stats               Show brain statistics
   gc                  Garbage collect expired frames
+  compile-stats       Show the compile cache (compiled modules of all projects)
+  compile-clear       Empty it; --project removes the unused .ailang/cache/compile
+                      that an older AILANG left in this directory
   export              Export all frames as JSONL (stdout)
   import              Import frames from JSONL (stdin)
 

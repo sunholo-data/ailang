@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/pkg/policy"
@@ -45,30 +44,9 @@ func startPolicyWorker(cmd *exec.Cmd, res *policy.Resolved, start func() error) 
 	return cache, nil
 }
 
-// Resolve the nearest existing ancestor so missing leaves below a symlink
-// cannot hide an operator cache inside the sandbox. Entry admission is unchanged.
+// cacheInsideSandbox resolves symbolic links as far as the path exists, so a
+// missing leaf below one cannot hide an operator cache inside the sandbox.
 func cacheInsideSandbox(root, path string) bool {
-	if root == "" {
-		return false
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return false
-	}
-	ancestor := abs
-	var missing []string
-	for {
-		if real, err := filepath.EvalSymlinks(ancestor); err == nil {
-			for i := len(missing) - 1; i >= 0; i-- {
-				real = filepath.Join(real, missing[i])
-			}
-			return entryInsideSandbox(root, real)
-		}
-		parent := filepath.Dir(ancestor)
-		if parent == ancestor {
-			return entryInsideSandbox(root, abs)
-		}
-		missing = append(missing, filepath.Base(ancestor))
-		ancestor = parent
-	}
+	_, inside := policy.RelInSandbox(root, path)
+	return inside
 }

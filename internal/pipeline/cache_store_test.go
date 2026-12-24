@@ -4,9 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
@@ -14,265 +14,75 @@ import (
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
-func TestCacheStore_RoundTrip(t *testing.T) {
-	dir := t.TempDir()
-	cs, err := NewCacheStore(dir)
-	if err != nil {
-		t.Fatalf("NewCacheStore: %v", err)
-	}
-
-	// Store an entry
-	cs.Store("std/list", &CacheEntry{
-		CacheKey:      "abc123",
-		IfaceDigest:   "digest456",
-		CompileTimeMs: 5,
-		Timestamp:     time.Now(),
-	})
-
-	// Save to disk
-	if err := cs.Save(); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-
-	// Reload from disk
-	cs2, err := NewCacheStore(dir)
-	if err != nil {
-		t.Fatalf("NewCacheStore reload: %v", err)
-	}
-
-	// Lookup with correct key
-	entry, ok := cs2.Lookup("std/list", "abc123")
-	if !ok {
-		t.Fatal("expected cache hit for std/list")
-	}
-	if entry.IfaceDigest != "digest456" {
-		t.Errorf("digest mismatch: got %s", entry.IfaceDigest)
-	}
-
-	// Lookup with wrong key = miss
-	_, ok = cs2.Lookup("std/list", "wrong_key")
-	if ok {
-		t.Error("expected cache miss for wrong key")
-	}
-
-	// Lookup missing module = miss
-	_, ok = cs2.Lookup("std/nonexistent", "abc123")
-	if ok {
-		t.Error("expected cache miss for missing module")
-	}
-}
-
+// Clear removes the entries of every format and what older versions left under
+// the same root, and nothing else.
 func TestCacheStore_Clear(t *testing.T) {
-	dir := t.TempDir()
-	cs, err := NewCacheStore(dir)
-	if err != nil {
-		t.Fatalf("NewCacheStore: %v", err)
-	}
-
-	cs.Store("mod1", &CacheEntry{CacheKey: "k1", Timestamp: time.Now()})
-	cs.Store("mod2", &CacheEntry{CacheKey: "k2", Timestamp: time.Now()})
-	if err := cs.Save(); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-
-	entries, _ := cs.Stats()
-	if entries != 2 {
-		t.Errorf("expected 2 entries, got %d", entries)
-	}
-
-	if err := cs.Clear(); err != nil {
-		t.Fatalf("Clear: %v", err)
-	}
-
-	entries, _ = cs.Stats()
-	if entries != 0 {
-		t.Errorf("expected 0 entries after clear, got %d", entries)
-	}
-}
-
-func TestCacheStore_ClearArtifacts(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		override bool
-	}{
-		{name: "default"},
-		{name: "override", override: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			testRoot := t.TempDir()
-			projectDir := filepath.Join(testRoot, "project")
-			if tc.override {
-				t.Setenv("AILANG_CACHE_DIR", filepath.Join(testRoot, "session-cache"))
-			} else {
-				t.Setenv("AILANG_CACHE_DIR", "")
-			}
-
-			cs, err := NewCacheStore(projectDir)
-			if err != nil {
-				t.Fatalf("NewCacheStore: %v", err)
-			}
-			seedClearArtifacts(t, cs)
-
-			compileSentinel := filepath.Join(cs.dir, "keep.txt")
-			if err := os.WriteFile(compileSentinel, []byte("keep compile sibling"), 0o644); err != nil {
+	seed := func(t *testing.T) (*CacheStore, string) {
+		root := t.TempDir()
+		cs, err := openCacheStore(root, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(cs.Close)
+		mustStoreArtifacts(t, cs, "valid/module", "valid-key", testCachedModule("valid/module", 42))
+		for path, data := range map[string]string{
+			"compile/v9/0ldkey/core.gob":         "another format",
+			"compile/manifest.json":              "v21",
+			"compile/modules/legacy/core.gob":    "v21",
+			"compile/keep.txt":                   "keep",
+			"prompts/v0.1/full.md":               "keep",
+			"other-session/compile/v9/x/keep.md": "keep",
+		} {
+			path = filepath.Join(root, filepath.FromSlash(path))
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			cacheParentSentinel := filepath.Join(filepath.Dir(cs.dir), "package-cache", "keep.txt")
-			if err := os.MkdirAll(filepath.Dir(cacheParentSentinel), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(cacheParentSentinel, []byte("keep cache sibling"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			otherSessionSentinel := filepath.Join(testRoot, "other-session-cache", "compile", "modules", "keep.txt")
-			if err := os.MkdirAll(filepath.Dir(otherSessionSentinel), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(otherSessionSentinel, []byte("keep other session"), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			mustWriteArtifactTest(t, path, []byte(data))
+		}
+		return cs, root
+	}
 
+	t.Run("removes only the cache", func(t *testing.T) {
+		cs, root := seed(t)
+		if got := cs.Stats(); got.Entries != 2 || got.Bytes == 0 {
+			t.Fatalf("Stats before = %+v, want 2 entries", got)
+		}
+		for range 2 { // the second Clear finds nothing and succeeds
 			if err := cs.Clear(); err != nil {
 				t.Fatalf("Clear: %v", err)
 			}
-			if _, err := os.Stat(filepath.Join(cs.dir, "modules")); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("modules subtree still exists or stat failed: %v", err)
-			}
-			for _, sentinel := range []string{compileSentinel, cacheParentSentinel, otherSessionSentinel} {
-				if data, err := os.ReadFile(sentinel); err != nil || !strings.HasPrefix(string(data), "keep") {
-					t.Errorf("sentinel %s was changed or removed: data=%q err=%v", sentinel, data, err)
-				}
-			}
-
-			reopened, err := NewCacheStore(projectDir)
-			if err != nil {
-				t.Fatalf("reopen: %v", err)
-			}
-			if entries, _ := reopened.Stats(); entries != 0 {
-				t.Fatalf("reopened cache has %d entries, want 0", entries)
-			}
-			if reopened.manifest.Version != cacheKeyVersion {
-				t.Fatalf("manifest version = %q, want %q", reopened.manifest.Version, cacheKeyVersion)
-			}
-			if err := reopened.Clear(); err != nil {
-				t.Fatalf("idempotent Clear: %v", err)
-			}
-		})
-	}
-
-	t.Run("remove failure", func(t *testing.T) {
-		t.Setenv("AILANG_CACHE_DIR", filepath.Join(t.TempDir(), "cache"))
-		cs, err := NewCacheStore(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
 		}
-		seedClearArtifacts(t, cs)
+		if got := cs.Stats(); got.Entries != 0 {
+			t.Fatalf("Stats after = %+v", got)
+		}
+		var left []string
+		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				rel, _ := filepath.Rel(root, path)
+				left = append(left, filepath.ToSlash(rel))
+			}
+			return err
+		})
+		if want := []string{"compile/keep.txt", "other-session/compile/v9/x/keep.md", "prompts/v0.1/full.md"}; !slices.Equal(left, want) {
+			t.Fatalf("Clear left %v, want %v", left, want)
+		}
+		mustStoreArtifacts(t, cs, "valid/module", "valid-key", testCachedModule("valid/module", 42)) // still usable
+	})
+
+	t.Run("a failed removal is reported", func(t *testing.T) {
+		cs, _ := seed(t)
 		removeErr := errors.New("injected remove failure")
 		cs.artifactIO.removeAll = func(string) error { return removeErr }
-		err = cs.Clear()
-		if !errors.Is(err, removeErr) || !strings.Contains(err.Error(), "remove compilation cache artifacts") {
+		if err := cs.Clear(); !errors.Is(err, removeErr) || !strings.Contains(err.Error(), "remove compilation cache artifacts") {
 			t.Fatalf("Clear error = %v, want contextual removal error", err)
 		}
-		if _, statErr := os.Stat(filepath.Join(cs.dir, "modules")); statErr != nil {
-			t.Fatalf("failed removal unexpectedly removed modules: %v", statErr)
-		}
 	})
-
-	t.Run("save failure", func(t *testing.T) {
-		t.Setenv("AILANG_CACHE_DIR", filepath.Join(t.TempDir(), "cache"))
-		cs, err := NewCacheStore(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
-		seedClearArtifacts(t, cs)
-		saveErr := errors.New("injected save failure")
-		cs.writeManifest = func(string, []byte, os.FileMode) error { return saveErr }
-		err = cs.Clear()
-		if !errors.Is(err, saveErr) || !strings.Contains(err.Error(), "save empty compilation cache manifest") {
-			t.Fatalf("Clear error = %v, want contextual save error", err)
-		}
-		// Ordering is load-bearing, not incidental: the manifest is what
-		// authorises the artifacts, so a clear that cannot RECORD itself must
-		// not have already destroyed them. Removing first would leave a saved
-		// manifest still naming blobs that are gone. This arm pins Save before
-		// removeAll; without it, swapping the two halves of Clear passes the
-		// whole package.
-		if _, statErr := os.Stat(filepath.Join(cs.dir, "modules")); statErr != nil {
-			t.Fatalf("artifacts were removed despite the manifest save failing: %v", statErr)
-		}
-	})
-}
-
-func seedClearArtifacts(t *testing.T, cs *CacheStore) {
-	t.Helper()
-	cs.Store("valid/module", &CacheEntry{CacheKey: "valid-key", Timestamp: time.Now()})
-	if err := cs.StoreArtifacts("valid/module", "valid-key", testCachedModule("valid/module", 42)); err != nil {
-		t.Fatalf("StoreArtifacts: %v", err)
-	}
-	if err := cs.Save(); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-	for path, data := range map[string]string{
-		filepath.Join(cs.dir, "modules", "legacy__orphan", "core.gob"):          "legacy",
-		filepath.Join(cs.dir, "modules", "partial__module", "iface.json"):       "partial",
-		filepath.Join(cs.dir, "modules", "temp__module", ".artifacts-dead.tmp"): "temporary stamp",
-	} {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func TestCacheStore_CorruptedManifest(t *testing.T) {
-	dir := t.TempDir()
-
-	// Create corrupt manifest
-	cacheDir := dir + "/.ailang/cache/compile"
-	os.MkdirAll(cacheDir, 0755)
-	os.WriteFile(cacheDir+"/manifest.json", []byte("not json"), 0644)
-
-	// Should handle gracefully
-	cs, err := NewCacheStore(dir)
-	if err != nil {
-		t.Fatalf("NewCacheStore should not fail on corrupt: %v", err)
-	}
-
-	entries, _ := cs.Stats()
-	if entries != 0 {
-		t.Errorf("expected 0 entries for fresh cache, got %d", entries)
-	}
-}
-
-func TestCacheStore_Stats(t *testing.T) {
-	dir := t.TempDir()
-	cs, err := NewCacheStore(dir)
-	if err != nil {
-		t.Fatalf("NewCacheStore: %v", err)
-	}
-
-	cs.Store("mod1", &CacheEntry{CacheKey: "k1", CompileTimeMs: 10, Timestamp: time.Now()})
-	cs.Store("mod2", &CacheEntry{CacheKey: "k2", CompileTimeMs: 20, Timestamp: time.Now()})
-
-	entries, totalMs := cs.Stats()
-	if entries != 2 {
-		t.Errorf("expected 2 entries, got %d", entries)
-	}
-	if totalMs != 30 {
-		t.Errorf("expected 30ms total, got %d", totalMs)
-	}
 }
 
 // M-INCREMENTAL-TYPECHECK: Round-trip test for CachedModule serialization.
 
 func TestCacheStore_ArtifactRoundTrip(t *testing.T) {
-	tmpDir := t.TempDir()
-	cs, err := NewCacheStore(tmpDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	cs := newArtifactTestStore(t)
 
 	cm := &CachedModule{
 		Core: &core.Program{
@@ -437,11 +247,7 @@ func TestCacheStore_ArtifactRoundTrip(t *testing.T) {
 }
 
 func TestCacheStore_ArtifactRoundTrip_DiverseExprTypes(t *testing.T) {
-	tmpDir := t.TempDir()
-	cs, err := NewCacheStore(tmpDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	cs := newArtifactTestStore(t)
 
 	cm := &CachedModule{
 		Core: &core.Program{
@@ -532,126 +338,4 @@ func TestCacheStore_ArtifactRoundTrip_DiverseExprTypes(t *testing.T) {
 	} else if dr.ClassName != "Num" {
 		t.Errorf("DictRef.ClassName: got %q", dr.ClassName)
 	}
-}
-
-// TestNewCacheStore_HonorsEnvOverride covers M-MOTOKO-PARALLEL-EXECUTION-
-// ISOLATION (v0.18.2) M2a — when AILANG_CACHE_DIR is set, NewCacheStore
-// uses the override instead of <projectDir>/.ailang/cache. This lets
-// orchestrators (e.g. the motoko adapter) give parallel sessions
-// isolated cache dirs without copying source trees.
-func TestNewCacheStore_HonorsEnvOverride(t *testing.T) {
-	override := t.TempDir()
-	projectDir := t.TempDir() // Should be ignored when env is set.
-
-	t.Setenv("AILANG_CACHE_DIR", override)
-
-	cs, err := NewCacheStore(projectDir)
-	if err != nil {
-		t.Fatalf("NewCacheStore: %v", err)
-	}
-
-	// Cache must live under the override path, not under projectDir.
-	cs.Store("std/test", &CacheEntry{
-		CacheKey:      "k1",
-		IfaceDigest:   "d1",
-		CompileTimeMs: 1,
-		Timestamp:     time.Now(),
-	})
-	if err := cs.Save(); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-
-	// Manifest must exist in the override dir, NOT projectDir.
-	if _, err := os.Stat(override + "/compile/manifest.json"); err != nil {
-		t.Errorf("manifest not found in override dir: %v", err)
-	}
-	if _, err := os.Stat(projectDir + "/.ailang/cache/compile/manifest.json"); err == nil {
-		t.Error("manifest UNEXPECTEDLY created in projectDir; should be in override only")
-	}
-}
-
-// TestNewCacheStore_EmptyEnvFallsBackToProjectDir verifies that an EMPTY
-// AILANG_CACHE_DIR is treated as unset (back-compat: operators with stale
-// env from a previous session must not break).
-func TestNewCacheStore_EmptyEnvFallsBackToProjectDir(t *testing.T) {
-	projectDir := t.TempDir()
-	t.Setenv("AILANG_CACHE_DIR", "")
-
-	cs, err := NewCacheStore(projectDir)
-	if err != nil {
-		t.Fatalf("NewCacheStore: %v", err)
-	}
-	cs.Store("std/test", &CacheEntry{
-		CacheKey:      "k1",
-		IfaceDigest:   "d1",
-		CompileTimeMs: 1,
-		Timestamp:     time.Now(),
-	})
-	if err := cs.Save(); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-
-	// Manifest in projectDir (default behavior).
-	if _, err := os.Stat(projectDir + "/.ailang/cache/compile/manifest.json"); err != nil {
-		t.Errorf("expected default-path manifest, got: %v", err)
-	}
-}
-
-// The manifest is read on every start. It says which artifacts are valid; the
-// interfaces are in the artifacts, and a copy here was most of the file.
-// Replacing it leaves no temporary file and keeps the old one if that fails.
-func TestManifestIsSmallAndReplacedWhole(t *testing.T) {
-	t.Setenv("AILANG_CACHE_DIR", "")
-	root := t.TempDir()
-	src := filepath.Join(root, "m.ail")
-	if err := os.WriteFile(src, []byte("module m\nexport func f(x: int) -> int = x + 1\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 { // write it, then replace it
-		if res, err := Run(Config{Mode: ModeCheck, RelaxModules: true}, Source{Filename: src}); err != nil || len(res.Errors) > 0 {
-			t.Fatal(err, res.Errors)
-		}
-	}
-	dir := filepath.Join(root, ".ailang", "cache", "compile")
-	data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(data), "iface_json") {
-		t.Errorf("the manifest holds interfaces:\n%s", data)
-	}
-	if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) != 0 {
-		t.Errorf("temporary files left: %v", left)
-	}
-
-	path := filepath.Join(t.TempDir(), "manifest.json")
-	if err := replaceFile(path, []byte("old"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	before := statOpen(t, path)
-	if err := replaceFile(path, []byte("new"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if os.SameFile(before, statOpen(t, path)) {
-		t.Error("the file was written in place: a reader could see half of it")
-	}
-	if err := replaceFile(filepath.Join(path, "below-a-file"), nil, 0o644); err == nil {
-		t.Error("no error for a path that cannot be written")
-	}
-}
-
-// statOpen stats a file through a handle. On Windows, os.Stat leaves the file's
-// identity to os.SameFile, which would look at whatever has the path by then.
-func statOpen(t *testing.T, path string) os.FileInfo {
-	t.Helper()
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return info
 }

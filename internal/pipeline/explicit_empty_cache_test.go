@@ -17,7 +17,7 @@ func TestExplicitEmptyAliasDigest(t *testing.T) {
 	b.ConcreteEffectContract = true
 	ia := newAliasDigestFixture(a)
 	ib := newAliasDigestFixture(&b)
-	if aliasDigest(ia) == aliasDigest(ib) {
+	if interfaceDigest(t, ia) == interfaceDigest(t, ib) {
 		t.Fatal("dependency alias contract edit cannot invalidate cache")
 	}
 }
@@ -100,7 +100,8 @@ func TestExplicitEmptyCacheExportAndConstructorEdits(t *testing.T) {
 			root := t.TempDir()
 			t.Chdir(root)
 			t.Setenv("AILANG_NO_CACHE", "")
-			t.Setenv("AILANG_CACHE_DIR", filepath.Join(root, "cache"))
+			cacheRoot := filepath.Join(root, "cache")
+			t.Setenv("AILANG_CACHE_DIR", cacheRoot)
 			write := func(file, src string) {
 				t.Helper()
 				if err := os.WriteFile(file, []byte(src), 0600); err != nil {
@@ -138,26 +139,14 @@ func TestExplicitEmptyCacheExportAndConstructorEdits(t *testing.T) {
 			if decoded == 0 {
 				t.Fatal("instrument failure: no warm artifact decoded")
 			}
-			store, err := NewCacheStore(root)
-			if err != nil {
-				t.Fatal(err)
-			}
-			before := store.manifest.Entries["main"]
-			depBefore := store.manifest.Entries["dep"]
-			if before == nil || depBefore == nil {
-				t.Fatal("instrument failure: expected cached main and dep")
-			}
+			before, depBefore := storedModule(t, cacheRoot, "main"), storedModule(t, cacheRoot, "dep")
 			write("dep.ail", dep(true))
 			if err := check(); ctor {
 				if err != nil {
 					t.Fatalf("pure constructor argument must remain accepted: %v", err)
 				}
-				store, err = NewCacheStore(root)
-				if err != nil {
-					t.Fatal(err)
-				}
-				after, depAfter := store.manifest.Entries["main"], store.manifest.Entries["dep"]
-				if after == nil || depAfter == nil || before.CacheKey == after.CacheKey || depBefore.IfaceDigest == depAfter.IfaceDigest {
+				newStoredModule(t, cacheRoot, "main", before)
+				if depAfter := newStoredModule(t, cacheRoot, "dep", depBefore); depBefore.ifaceDigest() == depAfter.ifaceDigest() {
 					t.Fatal("constructor contract edit did not invalidate dependency and importer identities")
 				}
 				write("bad.ail", "module bad\nimport dep (Box)\nimport std/io (println)\nfunc noisy(x:int)->int ! {IO} = { println(\"not run\"); x }\nfunc caller()->Box ! {IO} = Box(noisy)\n")

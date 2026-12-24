@@ -79,7 +79,7 @@ comes from the fallback the description names. The `DEBUG_*` compiler knobs are 
 | Variable | Default | What it does |
 |---|---|---|
 | `AILANG_BROWSER_PROFILE_DIR` | — | Root for browser profiles used by the browser commands; unset derives one under the state dir. |
-| `AILANG_CACHE_DIR` | — | Root of the compile cache (&lt;dir&gt;/compile) and the prompt cache; unset means &lt;project&gt;/.ailang/cache and $XDG_CACHE_HOME/ailang (else ~/.cache/ailang) respectively. Restricted `run --policy` honours non-empty overrides; empty/unset uses a private per-run temp directory outside `fs_sandbox`, removed after the worker exits (cold compilation). Operator directories are retained; inside-sandbox overrides warn about cache poisoning and `fs_deny_write`. An inside-sandbox `TMPDIR` is refused. `trusted_host` keeps normal defaults. |
+| `AILANG_CACHE_DIR` | — | Absolute root of the compile cache (&lt;dir&gt;/compile) and the prompt cache; unset means $XDG_CACHE_HOME/ailang, else ~/.cache/ailang. A project's own .ailang/cache is never read. The compile directory must belong to you or root and be writable by nobody else, or it is not used. Restricted `run --policy` honours non-empty overrides, and the program cannot write them; empty/unset uses a private per-run temp directory outside `fs_sandbox`, removed after the worker exits (cold compilation). An inside-sandbox `TMPDIR` is refused. `trusted_host` keeps normal defaults. |
 | `AILANG_CHECKPOINT_ROOT` | — | Root of the package checkpoint store (&lt;root&gt;/&lt;checkout-id&gt;/&lt;vendor&gt;/&lt;name&gt;/); unset means &lt;state dir&gt;/checkpoints. Must lie outside every package directory, or a checkpoint would change the hash it is keyed by. |
 | `AILANG_DELEGATED_FROM` | — | 1-hop loop guard set by ailang or ailang-ops before exec-delegating a command to its companion binary; refuses a second hop with exit code 2. |
 | `AILANG_EXAMPLES` | — | Directory `ailang examples` reads instead of searching upward from the binary. Unset tries next to the binary, ~/.ailang/examples, the working directory (not when AILANG_AGENT_POLICY is set), then the corpus built into the binary. |
@@ -92,7 +92,7 @@ comes from the fallback the description names. The `DEBUG_*` compiler knobs are 
 | `APPDATA` | — | Windows application-data base; the installed stdlib lives under it. |
 | `GOPATH` | — | Go workspace; the eval harness looks for $GOPATH/bin/ailang after PATH and ./bin. |
 | `HOME` | — | The user's home directory as the shell set it; used where a plist or a data-dir convention needs the literal value rather than os.UserHomeDir. |
-| `XDG_CACHE_HOME` | — | XDG cache base; the prompt cache lives at $XDG_CACHE_HOME/ailang when AILANG_CACHE_DIR is unset. |
+| `XDG_CACHE_HOME` | — | XDG cache base; the compile and prompt caches live at $XDG_CACHE_HOME/ailang when AILANG_CACHE_DIR is unset. A relative value is ignored. |
 | `XDG_DATA_HOME` | — | XDG data base on Linux/BSD; the installed stdlib lives under it (else ~/.local/share). |
 
 ## Tracing

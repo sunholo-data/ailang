@@ -40,7 +40,7 @@
    - Target: Alice EPUB ≤1.0s (from 1.67s), Moby Dick ≤1.8s (from 2.35s)
    - Need to run from `/Users/mark/dev/sunholo/ailang-parse`:
      ```bash
-     rm -rf .ailang/cache/compile
+     ailang cache compile-clear
      time ailang run --debug-compile -caps IO,FS,Env docparse/main.ail -- data/test_files/gutenberg_alice.epub
      # Then repeat for warm cache timing
      ```
@@ -72,7 +72,7 @@
 2. **Run docparse benchmarks** (from ailang-parse dir):
    ```bash
    cd /Users/mark/dev/sunholo/ailang-parse
-   rm -rf .ailang/cache/compile
+   ailang cache compile-clear
    time ailang run -caps IO,FS,Env docparse/main.ail -- data/test_files/gutenberg_alice.epub  # cold
    time ailang run -caps IO,FS,Env docparse/main.ail -- data/test_files/gutenberg_alice.epub  # warm
    time ailang run -caps IO,FS,Env docparse/main.ail -- data/test_files/gutenberg_moby_dick.epub  # cold
@@ -83,10 +83,9 @@
 
 ### Architecture Notes
 
-- **Cache location**: per-project `.ailang/cache/compile/modules/<mod_id>/`
+- **Cache location** (since v1.7): one per user, `~/.cache/ailang/compile/<format>/<cache key>/`; see `m-startup-time.md` phase 2a
 - **Cache format**: `core.gob` (gob-encoded Program), `coretypeinfo.json`, `iface.json`, `constructors.json`
-- **Module ID sanitization**: `std/list` → `std__list` for directory names
-- **Cache key unchanged**: Still `SHA-256(compiler_version + source_hash + dep_iface_digests)`
+- **Cache key**: `internal/pipeline/cache_key_inputs.go`
 - **Invalidation**: Automatic via cache key mismatch (source change or dependency change)
 - **Bypass**: `AILANG_NO_CACHE=1` environment variable
 - **Fallback**: If LoadArtifacts fails, falls through to normal compilation silently
@@ -95,4 +94,4 @@
 
 The warm cache currently shows "20 hits, 37 misses" on first run of docparse because the old manifest entries (from system ailang) don't have artifact files. After one full cold run with the new binary, all entries will have artifacts and subsequent runs will SKIP.
 
-The `ailang cache compile-clear` command only clears the root project's cache, not caches in subdirectories. Each `.ail` file's cache is in the directory where that file lives.
+Until v1.6 each `.ail` file's cache was in the directory where that file lives. Those directories are unused now; `ailang cache compile-clear --project` removes the one in the current directory.

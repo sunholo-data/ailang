@@ -139,7 +139,7 @@ func TestCacheIFCRejectsAuthenticatedBadSchema(t *testing.T) {
 			cm.Iface = iface.NewIface("ifc/lib")
 			cm.Iface.AddExport("f", &types.Scheme{Type: &types.TFunc2{Params: []types.Type{types.TString}, Return: types.TString}}, true)
 			mustStoreArtifacts(t, cs, "ifc/lib", "key", cm)
-			rewriteIFCArtifact(t, cs.moduleArtifactDir("ifc/lib"), tc.mutate)
+			rewriteIFCArtifact(t, cs.entryDir("key"), tc.mutate)
 			if got, err := cs.LoadArtifacts("ifc/lib", "key"); err == nil || got != nil {
 				t.Fatalf("bad IFC served: %v %v", got, err)
 			}
@@ -163,26 +163,15 @@ func TestCacheIFCValidatesInjectedDecoder(t *testing.T) {
 	}
 }
 
+// The format version alone separates keys: a build of the same commit with an
+// older format has other keys, and its entries lie in another directory.
 func TestCacheIFCPreviousVersionKeyMisses(t *testing.T) {
 	const source = "module lib\nexport func f() -> int { 42 }\n"
-	current := ModuleCacheKey("test-compiler", source, nil)
-	// v11 (#2228, type identity) and older: pre-tier blobs (no Iface.Tier /
-	// ReplacedBy) must miss.
-	for version := 1; version <= 11; version++ {
-		t.Run(fmt.Sprintf("v%d", version), func(t *testing.T) {
-			old := sha256.New()
-			fmt.Fprintf(old, "ailang-cache:v%d:test-compiler\n", version)
-			fmt.Fprintf(old, "source:%x\n", sha256.Sum256([]byte(source)))
-			oldKey := hex.EncodeToString(old.Sum(nil))
-			cs := newArtifactTestStore(t)
-			cs.Store("lib", &CacheEntry{CacheKey: oldKey})
-			if _, hit := cs.Lookup("lib", oldKey); !hit {
-				t.Fatal("invalid old-key fixture")
-			}
-			if _, hit := cs.Lookup("lib", current); hit {
-				t.Fatalf("pre-summary v%d key served under current epoch %s", version, cacheKeyVersion)
-			}
-		})
+	h := sha256.New()
+	fmt.Fprintf(h, "ailang-cache:%s:test-compiler\n", cacheKeyVersion)
+	fmt.Fprintf(h, "source:%x\n", sha256.Sum256([]byte(source)))
+	if got := ModuleCacheKey("test-compiler", source, nil); got != hex.EncodeToString(h.Sum(nil)) {
+		t.Fatalf("the key %s does not start with the format version", got)
 	}
 }
 

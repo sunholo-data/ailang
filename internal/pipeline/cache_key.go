@@ -102,11 +102,14 @@ import (
 // make_<T>_<C>[@<module>] to make_<T>::<C>[@<module>] so underscores in type
 // and constructor names cannot collide or mis-split. v20 core.gob entries hold
 // old factory names and must miss.
-const cacheKeyVersion = "v21"
+// v21 -> v22 (M-STARTUP-TIME phase 2a): one cache for all projects. An entry is
+// a directory named by its key (no manifest), artifacts.json gained `created`,
+// and the key covers module id, paths, resolved imports, settings, platform and
+// each dependency's stored interface and numeric variants (cache_key_inputs.go).
+const cacheKeyVersion = "v22"
 
 // CacheFormatVersion is cacheKeyVersion, for code outside the package that
-// writes or reads a compile-cache manifest (tests seeding one), so a bump
-// cannot leave a stale copy behind.
+// names the cache's format directory, so a bump cannot leave a stale copy behind.
 func CacheFormatVersion() string { return cacheKeyVersion }
 
 // ModuleCacheKey computes a deterministic cache key for a module.
@@ -118,22 +121,23 @@ func CacheFormatVersion() string { return cacheKeyVersion }
 //     rebuild of a dirty tree used to share one identity and be served its
 //     predecessor's verdicts (#1275). For tests, any stable string works.
 //   - Module source content hash
-//   - Sorted dependency interface digests (invalidates when any dep changes)
+//   - Everything else the compile reads, sorted by name (moduleKeyInputs):
+//     dependency digests, and settings under names that start with "$"
 //
 // Returns hex-encoded SHA-256.
-func ModuleCacheKey(compilerVersion string, sourceContent string, depDigests map[string]string) string {
+func ModuleCacheKey(compilerVersion string, sourceContent string, inputs map[string]string) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "ailang-cache:%s:%s\n", cacheKeyVersion, compilerVersion)
 	fmt.Fprintf(h, "source:%x\n", sha256.Sum256([]byte(sourceContent)))
 
 	// Sort dependency names for determinism
-	deps := make([]string, 0, len(depDigests))
-	for dep := range depDigests {
+	deps := make([]string, 0, len(inputs))
+	for dep := range inputs {
 		deps = append(deps, dep)
 	}
 	sort.Strings(deps)
 	for _, dep := range deps {
-		fmt.Fprintf(h, "dep:%s:%s\n", dep, depDigests[dep])
+		fmt.Fprintf(h, "dep:%s:%s\n", dep, inputs[dep])
 	}
 
 	return hex.EncodeToString(h.Sum(nil))

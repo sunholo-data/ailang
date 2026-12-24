@@ -43,7 +43,7 @@ import (
 var workerEnvAllow = []string{
 	"PATH", "HOME", "TMPDIR", "TMP", "TEMP", "TZ", "LANG", "LC_ALL", "LC_CTYPE",
 	"USER", "LOGNAME", "AILANG_STDLIB_PATH", "AILANG_QUIET_WARNINGS", "AILANG_TRACE",
-	"AILANG_SEED", "AILANG_CACHE_DIR", "GOCACHE", "GOFLAGS",
+	"AILANG_SEED", "AILANG_CACHE_DIR", "XDG_CACHE_HOME", "GOCACHE", "GOFLAGS",
 }
 
 // supervisePolicyRun runs the worker and returns the exit code the parent
@@ -106,7 +106,7 @@ func supervisePolicyRun(policyPath, filename string, w runPolicyWidening, argsAf
 	}
 	guard := newStderrGuard(os.Stderr)
 	if res.Restricted() && config.CacheDir() != "" && cacheInsideSandbox(res.Root, config.CacheDir()) {
-		guard.supervisorLine("warning: AILANG_CACHE_DIR is inside fs_sandbox; program writes can poison the compile cache; use fs_deny_write to deny cache writes")
+		guard.supervisorLine("warning: AILANG_CACHE_DIR is inside fs_sandbox; the program can read the compile cache there, and is refused every write to it")
 	}
 	// The worker holds the write ends now.
 	_ = ctrlW.Close()

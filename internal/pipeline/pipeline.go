@@ -111,8 +111,7 @@ type Config struct {
 	// carries no module identity, so for the ROOT module only: MOD010/MOD014
 	// path validation is skipped (it would warn about the ephemeral file name)
 	// and the compile cache is bypassed (the path is unique per run, so an entry
-	// could never be hit). With PackageDir set, the compile cache for the other
-	// modules lives in PackageDir rather than next to the temp file.
+	// could never be hit). The other modules are cached as in any run.
 	TransientRoot bool
 
 	// pkg is the package this run compiles, set by the module pipeline once

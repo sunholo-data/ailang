@@ -30,6 +30,8 @@ func TestRunPolicy_CacheDirectory(t *testing.T) {
 			pol := writePolicy(t, dir, body)
 			f := writeAil(t, sandbox, "prog.ail", "module prog\nexport func main() -> () ! {IO} = println(\"cache-run\")\n")
 			t.Setenv("TMPDIR", base)
+			userCache := t.TempDir()
+			t.Setenv("XDG_CACHE_HOME", userCache)
 			cache := ""
 			switch mode {
 			case "outside":
@@ -59,7 +61,7 @@ func TestRunPolicy_CacheDirectory(t *testing.T) {
 			inside := mode == "inside" || mode == "symlink-leaf"
 			warnings := strings.Count(stderr, "warning: AILANG_CACHE_DIR")
 			if inside {
-				if warnings != 1 || !strings.Contains(stderr, "poison") || !strings.Contains(stderr, "fs_deny_write") {
+				if warnings != 1 || !strings.Contains(stderr, "refused every write") {
 					t.Fatalf("warning: %s", stderr)
 				}
 			} else if warnings != 0 {
@@ -78,15 +80,12 @@ func TestRunPolicy_CacheDirectory(t *testing.T) {
 					}
 				}
 			}
-			if !inside && mode != "trusted" {
-				if _, err := os.Stat(filepath.Join(sandbox, ".ailang")); !os.IsNotExist(err) {
-					t.Fatalf("sandbox .ailang: %v", err)
-				}
+			if _, err := os.Stat(filepath.Join(sandbox, ".ailang")); !os.IsNotExist(err) {
+				t.Fatalf("sandbox .ailang: %v", err)
 			}
-			if mode == "trusted" {
-				if _, err := os.Stat(filepath.Join(sandbox, ".ailang", "cache", "compile")); err != nil {
-					t.Fatalf("trusted default changed: %v", err)
-				}
+			// A trusted run uses the user's cache; a restricted one never does.
+			if _, err := os.Stat(filepath.Join(userCache, "ailang", "compile")); (err == nil) != (mode == "trusted") {
+				t.Fatalf("user cache: %v", err)
 			}
 		})
 	}

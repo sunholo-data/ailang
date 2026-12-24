@@ -5,11 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
@@ -42,10 +45,13 @@ const (
 	artifactTooLargeReason = "ARTIFACT_TOO_LARGE"
 )
 
+// artifactStamp is artifacts.json. Its modification time is when the entry was
+// last used, to the day (touch); cleaning removes the oldest first.
 type artifactStamp struct {
 	Version  string            `json:"version"`
 	ModuleID string            `json:"module_id"`
 	CacheKey string            `json:"cache_key"`
+	Created  time.Time         `json:"created"`
 	SHA256   map[string]string `json:"sha256"`
 }
 
@@ -69,35 +75,94 @@ type artifactReadFile interface {
 	Close() error
 }
 
-type artifactTempFile interface {
-	io.Writer
-	Close() error
-	Name() string
-}
-
+// cacheArtifactIO is every file operation on the cache directory. Paths are
+// absolute and lie under it; production runs them through the os.Root that
+// passed the owner check, never through the path again.
+//
+// open and writeFile are for the files of one entry at a time: they keep its
+// directory open until endEntry, so each file costs one lookup, and all files
+// that one readEntry sees belong to the same directory.
 type cacheArtifactIO struct {
 	open       func(string) (artifactReadFile, error)
-	mkdirAll   func(string, fs.FileMode) error
+	endEntry   func()
+	mkdir      func(string, fs.FileMode) error
 	writeFile  func(string, []byte, fs.FileMode) error
-	createTemp func(string, string) (artifactTempFile, error)
+	appendFile func(string, []byte, fs.FileMode) error
 	rename     func(string, string) error
-	remove     func(string) error
 	removeAll  func(string) error
+	stat       func(string) (fs.FileInfo, error)
+	touch      func(string, time.Time) error
+	readDir    func(string) ([]fs.DirEntry, error)
 }
 
-func productionCacheArtifactIO() cacheArtifactIO {
+func productionCacheArtifactIO(cs *CacheStore) cacheArtifactIO {
+	root, dir := cs.base, cs.compileDir
+	rel := func(path string) string {
+		if path == dir {
+			return "."
+		}
+		return strings.TrimPrefix(path, dir+string(filepath.Separator))
+	}
+	var entry *os.Root
+	var entryPath string
+	endEntry := func() {
+		if entry != nil {
+			_ = entry.Close()
+			entry = nil
+		}
+	}
+	entryOf := func(path string) (*os.Root, error) {
+		if dir := filepath.Dir(path); entry == nil || dir != entryPath {
+			endEntry()
+			opened, err := cs.format.OpenRoot(filepath.Base(dir))
+			if err != nil {
+				return nil, err
+			}
+			entry, entryPath = opened, dir
+		}
+		return entry, nil
+	}
+	write := func(f *os.File, err error, data []byte) error {
+		if err != nil {
+			return err
+		}
+		_, err = f.Write(data)
+		return errors.Join(err, f.Close())
+	}
 	return cacheArtifactIO{
 		open: func(path string) (artifactReadFile, error) {
-			return os.Open(path)
+			dir, err := entryOf(path)
+			if err != nil {
+				return nil, err
+			}
+			return dir.Open(filepath.Base(path))
 		},
-		mkdirAll:  os.MkdirAll,
-		writeFile: os.WriteFile,
-		createTemp: func(dir, pattern string) (artifactTempFile, error) {
-			return os.CreateTemp(dir, pattern)
+		endEntry: endEntry,
+		mkdir:    func(path string, mode fs.FileMode) error { return root.Mkdir(rel(path), mode) },
+		writeFile: func(path string, data []byte, mode fs.FileMode) error {
+			dir, err := entryOf(path)
+			if err != nil {
+				return err
+			}
+			f, err := dir.OpenFile(filepath.Base(path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+			return write(f, err, data)
 		},
-		rename:    os.Rename,
-		remove:    os.Remove,
-		removeAll: os.RemoveAll,
+		appendFile: func(path string, data []byte, mode fs.FileMode) error {
+			f, err := root.OpenFile(rel(path), os.O_WRONLY|os.O_CREATE|os.O_APPEND, mode)
+			return write(f, err, data)
+		},
+		rename:    func(from, to string) error { return root.Rename(rel(from), rel(to)) },
+		removeAll: func(path string) error { return root.RemoveAll(rel(path)) },
+		stat:      func(path string) (fs.FileInfo, error) { return root.Lstat(rel(path)) },
+		touch:     func(path string, t time.Time) error { return root.Chtimes(rel(path), t, t) },
+		readDir: func(path string) ([]fs.DirEntry, error) {
+			f, err := root.Open(rel(path))
+			if err != nil {
+				return nil, err
+			}
+			entries, err := f.ReadDir(-1)
+			return entries, errors.Join(err, f.Close())
+		},
 	}
 }
 
@@ -172,7 +237,7 @@ type encodedArtifact struct {
 	data []byte
 }
 
-func (cs *CacheStore) encodeArtifacts(moduleID string, cm *CachedModule) ([]encodedArtifact, error) {
+func (cs *CacheStore) encodeArtifacts(cacheKey string, cm *CachedModule) ([]encodedArtifact, error) {
 	encoders := []struct {
 		name string
 		fn   func() ([]byte, error)
@@ -188,7 +253,7 @@ func (cs *CacheStore) encodeArtifacts(moduleID string, cm *CachedModule) ([]enco
 	var accepted int64
 	for _, encoder := range encoders {
 		data, err := encoder.fn()
-		path := filepath.Join(cs.moduleArtifactDir(moduleID), encoder.name)
+		path := filepath.Join(cs.entryDir(cacheKey), encoder.name)
 		if err != nil {
 			return nil, artifactFailure("encoding", path, err)
 		}
@@ -225,9 +290,9 @@ func bindingArtifactLimit(fileLimit, remaining int64, fileScope string) (int64, 
 
 func (cs *CacheStore) storeArtifacts(moduleID, cacheKey string, cm *CachedModule) error {
 	if cacheKey == "" {
-		return artifactFailure("encoding", cs.moduleArtifactDir(moduleID), fmt.Errorf("empty cache key"))
+		return artifactFailure("encoding", cs.entryDir(cacheKey), fmt.Errorf("empty cache key"))
 	}
-	artifacts, err := cs.encodeArtifacts(moduleID, cm)
+	artifacts, err := cs.encodeArtifacts(cacheKey, cm)
 	if err != nil {
 		return err
 	}
@@ -235,7 +300,7 @@ func (cs *CacheStore) storeArtifacts(moduleID, cacheKey string, cm *CachedModule
 	digests := make(map[string]string, len(artifacts))
 	var accepted int64
 	for _, artifact := range artifacts {
-		accepted += int64(len(artifact.data))
+		accepted += int64(len(artifact.data)) // of the module limit
 		sum := sha256.Sum256(artifact.data)
 		digests[artifact.name] = hex.EncodeToString(sum[:])
 	}
@@ -243,9 +308,10 @@ func (cs *CacheStore) storeArtifacts(moduleID, cacheKey string, cm *CachedModule
 		Version:  cacheKeyVersion,
 		ModuleID: moduleID,
 		CacheKey: cacheKey,
+		Created:  time.Now().UTC(),
 		SHA256:   digests,
 	}, "", "  ")
-	stampPath := filepath.Join(cs.moduleArtifactDir(moduleID), artifactStampName)
+	stampPath := filepath.Join(cs.entryDir(cacheKey), artifactStampName)
 	if err != nil {
 		return artifactFailure("encoding", stampPath, err)
 	}
@@ -253,44 +319,96 @@ func (cs *CacheStore) storeArtifacts(moduleID, cacheKey string, cm *CachedModule
 		return err
 	}
 
-	modDir := cs.moduleArtifactDir(moduleID)
-	if err := cs.artifactIO.mkdirAll(modDir, 0o755); err != nil {
-		return artifactFailure("publication", modDir, err)
+	artifacts = append(artifacts, encodedArtifact{name: artifactStampName, data: stampData})
+	if err := cs.publishEntry(cacheKey, artifacts); err != nil {
+		return err
 	}
-	for _, artifact := range artifacts {
-		path := filepath.Join(modDir, artifact.name)
-		if err := cs.artifactIO.writeFile(path, artifact.data, 0o644); err != nil {
-			return artifactFailure("publication", path, err)
-		}
-	}
-
-	tmp, err := cs.artifactIO.createTemp(modDir, ".artifacts-*.tmp")
-	if err != nil {
-		return artifactFailure("publication", stampPath, err)
-	}
-	tmpPath := tmp.Name()
-	cleanup := func() { _ = cs.artifactIO.remove(tmpPath) }
-	if n, writeErr := tmp.Write(stampData); writeErr != nil || n != len(stampData) {
-		if writeErr == nil {
-			writeErr = io.ErrShortWrite
-		}
-		_ = tmp.Close()
-		cleanup()
-		return artifactFailure("publication", tmpPath, writeErr)
-	}
-	if err := tmp.Close(); err != nil {
-		cleanup()
-		return artifactFailure("publication", tmpPath, err)
-	}
-	if err := cs.artifactIO.rename(tmpPath, stampPath); err != nil {
-		cleanup()
-		return artifactFailure("publication", stampPath, err)
+	cm.ifaceDigest = digests[artifactIfaceName]
+	cs.used[cacheKey] = true
+	for _, file := range artifacts {
+		cs.written += diskSize(int64(len(file.data)))
 	}
 	return nil
 }
 
-func (cs *CacheStore) loadArtifacts(moduleID, expectedCacheKey string) (*CachedModule, error) {
-	modDir := cs.moduleArtifactDir(moduleID)
+// publishEntry writes the files to a temporary directory and renames it to the
+// entry's name, so the entry appears complete or not at all.
+func (cs *CacheStore) publishEntry(cacheKey string, files []encodedArtifact) error {
+	entry := cs.entryDir(cacheKey)
+	tmp := cs.tempName(tempPrefix, cacheKey)
+	if err := cs.artifactIO.mkdir(tmp, cs.dirMode); err != nil {
+		return artifactFailure("publication", entry, err)
+	}
+	defer cs.artifactIO.endEntry()
+	for _, file := range files {
+		if err := cs.artifactIO.writeFile(filepath.Join(tmp, file.name), file.data, cs.fileMode); err != nil {
+			cs.artifactIO.endEntry()
+			_ = cs.artifactIO.removeAll(tmp)
+			return artifactFailure("publication", filepath.Join(entry, file.name), err)
+		}
+	}
+	cs.artifactIO.endEntry() // Windows renames no directory that is open
+	if cs.invalid[cacheKey] {
+		// The entry there failed to load: move it out of the way first.
+		cs.retireEntry(cacheKey)
+	}
+	err := cs.artifactIO.rename(tmp, entry)
+	if err == nil {
+		delete(cs.invalid, cacheKey)
+		return nil
+	}
+	_ = cs.artifactIO.removeAll(tmp)
+	if !cs.invalid[cacheKey] {
+		// Another process published this key first. The key covers everything
+		// the compile read, so its entry is as good as ours. (Windows reports
+		// the taken name as a refused access; look for the entry then.)
+		_, statErr := cs.artifactIO.stat(filepath.Join(entry, artifactStampName))
+		if statErr == nil || errors.Is(err, fs.ErrExist) {
+			return nil
+		}
+	}
+	return artifactFailure("publication", entry, err)
+}
+
+// retireEntry removes an entry in two steps, a rename and a removal, so that a
+// reader never meets half of it. It reports whether the entry is gone.
+func (cs *CacheStore) retireEntry(cacheKey string) bool {
+	old := cs.tempName(removedPrefix, cacheKey)
+	if err := cs.artifactIO.rename(cs.entryDir(cacheKey), old); err != nil {
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	_ = cs.artifactIO.removeAll(old)
+	return true
+}
+
+// loadArtifacts reads and verifies the entry of cacheKey. errCacheMiss means
+// there is none; any other error means there is one that must not be used.
+func (cs *CacheStore) loadArtifacts(moduleID, cacheKey string) (*CachedModule, error) {
+	var cm *CachedModule
+	var err error
+	for range 3 {
+		cm, err = cs.readEntry(moduleID, cacheKey)
+		if err == nil {
+			cs.used[cacheKey] = true
+			return cm, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		// Never published, or removed while we read it: not a fault. If there
+		// is an entry, somebody published it again meanwhile, so read that one;
+		// an entry that stays without one of its files is a fault.
+		if _, statErr := cs.artifactIO.stat(cs.entryDir(cacheKey)); errors.Is(statErr, fs.ErrNotExist) {
+			return nil, errCacheMiss
+		}
+	}
+	cs.invalid[cacheKey] = true
+	return nil, err
+}
+
+func (cs *CacheStore) readEntry(moduleID, expectedCacheKey string) (*CachedModule, error) {
+	defer cs.artifactIO.endEntry()
+	modDir := cs.entryDir(expectedCacheKey)
 	stampPath := filepath.Join(modDir, artifactStampName)
 	var accepted int64
 	stampData, err := cs.readBoundedArtifact(stampPath, cs.artifactLimits.stamp, "stamp", &accepted)
@@ -350,7 +468,10 @@ func (cs *CacheStore) loadArtifacts(moduleID, expectedCacheKey string) (*CachedM
 	if err != nil {
 		return nil, artifactFailure("decoding", filepath.Join(modDir, artifactMatchWarningsName), err)
 	}
-	return &CachedModule{Core: program, CoreTI: coreTI, Iface: ifc, Constructors: constructors, MatchWarnings: matchWarnings}, nil
+	return &CachedModule{
+		Core: program, CoreTI: coreTI, Iface: ifc, Constructors: constructors, MatchWarnings: matchWarnings,
+		Created: stamp.Created, ifaceDigest: stamp.SHA256[artifactIfaceName],
+	}, nil
 }
 
 func (cs *CacheStore) readBoundedArtifact(path string, fileLimit int64, fileScope string, accepted *int64) ([]byte, error) {
@@ -368,6 +489,13 @@ func (cs *CacheStore) readBoundedArtifact(path string, fileLimit int64, fileScop
 	if !info.Mode().IsRegular() {
 		_ = file.Close()
 		return nil, artifactFailure("verification", path, fmt.Errorf("not a regular file"))
+	}
+	if reason := untrustedOwner(info); reason != "" {
+		_ = file.Close()
+		return nil, artifactFailure("verification", path, errors.New(reason))
+	}
+	if fileScope == "stamp" {
+		cs.touch(path, info.ModTime())
 	}
 	if info.Size() > limit {
 		_ = file.Close()
@@ -442,6 +570,6 @@ func unmarshalMatchWarnings(data []byte) ([]*types.MatchWarning, error) {
 	return out, nil
 }
 
-func (cs *CacheStore) moduleArtifactDir(moduleID string) string {
-	return filepath.Join(cs.dir, "modules", sanitizeModuleID(moduleID))
+func (cs *CacheStore) entryDir(cacheKey string) string {
+	return filepath.Join(cs.dir, cacheKey)
 }

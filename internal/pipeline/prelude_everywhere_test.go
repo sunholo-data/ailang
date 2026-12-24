@@ -2,7 +2,6 @@ package pipeline
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -117,23 +116,19 @@ func TestPreludeLibraryCacheKeyCoversImplicitImports(t *testing.T) {
 		"lib/m.ail": src,
 		"main.ail":  "module main\nimport lib/m (run)\nexport pure func go() -> int = 0\n",
 	})
-	manifestPath := filepath.Join(os.Getenv("AILANG_CACHE_DIR"), "compile", "manifest.json")
+	cache := os.Getenv("AILANG_CACHE_DIR")
 	var keys []string
 	for range 2 { // cold, then warm
 		if _, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "main.ail"}, productionCacheDependencies()); err != nil {
 			t.Fatal(err)
 		}
-		m := readCacheManifest(t, manifestPath)
-		entry := m.Entries["lib/m"]
-		if entry == nil || m.Entries["std/option"] == nil {
-			t.Fatalf("manifest lacks lib/m or std/option: %v", m.Entries)
-		}
-		keys = append(keys, entry.CacheKey)
+		storedModule(t, cache, "std/option")
+		keys = append(keys, storedModule(t, cache, "lib/m").CacheKey)
 	}
 	if keys[0] != keys[1] {
 		t.Errorf("warm key %s differs from cold key %s", keys[1], keys[0])
 	}
-	if keys[0] == ModuleCacheKey(testCompilerIdentity(t), src, nil) {
+	if keys[0] == ModuleCacheKey(testCompilerIdentity(t), src, testKeyInputs("lib/m", "lib/m.ail")) {
 		t.Error("lib/m's key is the source-only key: its implicit std/option import is not covered")
 	}
 }

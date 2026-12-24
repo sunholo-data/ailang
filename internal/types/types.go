@@ -221,7 +221,7 @@ func recordFieldStrings(fieldTypes map[string]Type, row Type, tailMark string) [
 
 // sortedFieldStrings renders record fields as "name: type" in label order.
 // Map order is random per iteration, and the rendering feeds the compile-cache
-// key (pipeline.aliasDigest hashes alias bodies), so an unsorted print gave a
+// key (alias bodies are part of the stored interface, which it hashes), so an unsorted print gave a
 // module importing a record alias a new key on every run — it was never served
 // from cache (v0.45.0 regression, reported by Daneel 2026-09-28).
 func sortedFieldStrings(fields map[string]Type) []string {

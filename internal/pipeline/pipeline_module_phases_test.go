@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/elaborate"
 	"github.com/sunholo-data/ailang/internal/loader"
@@ -248,19 +249,10 @@ func TestPipelineModulePhases_AfterLoadFirstOnly(t *testing.T) {
 // compile, a verified warm hit, and an invalidated artifact miss.
 func TestPipelineModulePhases_DebugCacheFormsAndCounters(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		// Pre-existing platform divergence (NOT introduced by this sprint; the
-		// sprint changed no cache-key or publication code — verified by the
-		// iter342 independent evaluation). Windows CI shows two symptoms this
-		// test cannot characterize: path-named modules fail cache publication
-		// with `mkdir ... The directory name is invalid` because the sanitized
-		// cache directory name retains the drive-letter colon (`C:__Users__...`),
-		// and this test's warm phase captures only the std-module SKIP forms —
-		// no entry-module line and no Summary line — so the cold/warm/invalid
-		// counter scenario is not achievable on Windows today. The precise
-		// mechanism (key-derivation mismatch vs publication failure) is not
-		// established; the divergence is queued for a dedicated item in the V1
-		// mission charter (Windows drive-letter cache paths).
-		t.Skip("cold/warm/invalid debug cache forms are not achievable on windows (pre-existing drive-letter cache divergence; see V1 charter queue)")
+		// Skipped since the cache directories were named after module ids,
+		// which kept a drive letter's colon. They are named by key now
+		// (cache_store.go), so this may pass; nobody has run it there yet.
+		t.Skip("cold/warm/invalid debug cache forms are not achievable on windows (not run since the drive-letter fix; see V1 charter queue)")
 	}
 	root := t.TempDir()
 	t.Chdir(root)
@@ -280,7 +272,7 @@ func TestPipelineModulePhases_DebugCacheFormsAndCounters(t *testing.T) {
 	if !strings.Contains(cold, "[CACHE] answer: MISS") {
 		t.Fatalf("cold miss diagnostic missing: %q", cold)
 	}
-	if !strings.Contains(cold, "[CACHE] Summary: 0 hits, 3 misses (3 modules cached)") {
+	if !strings.Contains(cold, "[CACHE] Summary: 0 hits, 3 misses (") {
 		t.Fatalf("cold summary counters missing: %q", cold)
 	}
 
@@ -293,12 +285,12 @@ func TestPipelineModulePhases_DebugCacheFormsAndCounters(t *testing.T) {
 	if !strings.Contains(warm, "[CACHE] answer: SKIP (cached ") {
 		t.Fatalf("warm skip diagnostic missing: %q", warm)
 	}
-	if !strings.Contains(warm, "[CACHE] Summary: 3 hits, 0 misses (3 modules cached)") {
+	if !strings.Contains(warm, "[CACHE] Summary: 3 hits, 0 misses (") {
 		t.Fatalf("warm summary counters missing: %q", warm)
 	}
 
 	// Invalidate answer's artifact stamp -> verified lookup fails -> recompiles.
-	stampPath := filepath.Join(root, "cache", "compile", "modules", "answer", artifactStampName)
+	stampPath := filepath.Join(storedModule(t, filepath.Join(root, "cache"), "answer").dir, artifactStampName)
 	if err := os.Remove(stampPath); err != nil {
 		t.Fatalf("remove artifact stamp: %v", err)
 	}
@@ -313,7 +305,7 @@ func TestPipelineModulePhases_DebugCacheFormsAndCounters(t *testing.T) {
 	if !strings.Contains(invalid, "[CACHE] answer: INVALID, recompiling") {
 		t.Fatalf("invalid-miss diagnostic missing: %q", invalid)
 	}
-	if !strings.Contains(invalid, "[CACHE] Summary: 2 hits, 1 misses (3 modules cached)") {
+	if !strings.Contains(invalid, "[CACHE] Summary: 2 hits, 1 misses (") {
 		t.Fatalf("invalid summary counters missing: %q", invalid)
 	}
 }
@@ -353,12 +345,12 @@ func TestPipelineModulePhases_WarningOutputFreshThenWarm(t *testing.T) {
 	}
 
 	var revCoreReads int
-	warmDeps := cacheDependencies{stderr: io.Discard, newStore: func(projectDir string) (*CacheStore, error) {
-		store, openErr := NewCacheStore(projectDir)
+	warmDeps := cacheDependencies{stderr: io.Discard, newStore: func() (*CacheStore, error) {
+		store, openErr := NewCacheStore()
 		if openErr == nil {
 			open := store.artifactIO.open
 			store.artifactIO.open = func(path string) (artifactReadFile, error) {
-				if filepath.Base(filepath.Dir(path)) == "rev" && filepath.Base(path) == artifactCoreName {
+				if isStoredFile(t, path, "rev", artifactCoreName) {
 					revCoreReads++
 				}
 				return open(path)
@@ -418,12 +410,12 @@ func TestPipelineModulePhases_MixedVerifiedCachedDependencyAndFreshImporter(t *t
 		t.Fatalf("write main v2: %v", err)
 	}
 	var depCoreReads, freshEncodes int
-	deps := cacheDependencies{stderr: io.Discard, newStore: func(projectDir string) (*CacheStore, error) {
-		store, openErr := NewCacheStore(projectDir)
+	deps := cacheDependencies{stderr: io.Discard, newStore: func() (*CacheStore, error) {
+		store, openErr := NewCacheStore()
 		if openErr == nil {
 			open := store.artifactIO.open
 			store.artifactIO.open = func(path string) (artifactReadFile, error) {
-				if filepath.Base(filepath.Dir(path)) == "dep" && filepath.Base(path) == artifactCoreName {
+				if isStoredFile(t, path, "dep", artifactCoreName) {
 					depCoreReads++
 				}
 				return open(path)
@@ -457,8 +449,8 @@ func TestPipelineModulePhases_MixedVerifiedCachedDependencyAndFreshImporter(t *t
 func newForcedNilPayloadDeps(targetModule string, forcedNilLoads, freshEncodes *int) cacheDependencies {
 	return cacheDependencies{
 		stderr: io.Discard,
-		newStore: func(projectDir string) (*CacheStore, error) {
-			store, openErr := NewCacheStore(projectDir)
+		newStore: func() (*CacheStore, error) {
+			store, openErr := NewCacheStore()
 			if openErr == nil {
 				encode := store.artifactCodec.encodeCore
 				store.artifactCodec.encodeCore = func(program *core.Program) ([]byte, error) {
@@ -481,13 +473,13 @@ func newForcedNilPayloadDeps(targetModule string, forcedNilLoads, freshEncodes *
 // assertServeFromCacheNilPayloadCountsHit verifies directly on serveFromCache
 // that a verified hit with a nil payload increments cacheHits before returning
 // false, emits no warm SKIP line, and leaves compiledUnits untouched.
-func assertServeFromCacheNilPayloadCountsHit(t *testing.T, root, seedKey string) {
+func assertServeFromCacheNilPayloadCountsHit(t *testing.T, seedKey string) {
 	t.Helper()
 	var forcedLoads, freshEncodes int
 	deps := newForcedNilPayloadDeps("main", &forcedLoads, &freshEncodes)
 	st := newModulePipelineState(t.Context(), Config{Mode: ModeCheck, DebugCompile: true}, Source{Filename: "main.ail"}, deps, nil)
 	st.compiledUnits = make(map[string]*CompileUnit)
-	st.moduleCache = newCacheRuntime(root, deps)
+	st.moduleCache = newCacheRuntime(deps)
 
 	var served bool
 	stderr := capturePipelineStderr(func() {
@@ -512,7 +504,7 @@ func assertServeFromCacheNilPayloadCountsHit(t *testing.T, root, seedKey string)
 
 // TestPipelineModulePhases_VerifiedNilPayloadFallsThroughToFreshCompile freezes
 // serveFromCache's nil-payload guard: when cacheRuntime.load reports a verified
-// manifest hit (verified=true) with a nil CachedModule payload, serveFromCache
+// hit (cacheHit) with a nil CachedModule payload, serveFromCache
 // counts the hit, returns false without panicking or logging SKIP, and
 // compileOneModule falls through to compileFreshModule.
 func TestPipelineModulePhases_VerifiedNilPayloadFallsThroughToFreshCompile(t *testing.T) {
@@ -527,13 +519,7 @@ func TestPipelineModulePhases_VerifiedNilPayloadFallsThroughToFreshCompile(t *te
 	if _, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, src, productionCacheDependencies()); err != nil {
 		t.Fatalf("seed compile: %v", err)
 	}
-	manifestPath := filepath.Join(cacheRoot, "compile", "manifest.json")
-	seed := readCacheManifest(t, manifestPath).Entries["main"]
-	if seed == nil {
-		t.Fatal("seed compile published no manifest entry for main")
-	}
-
-	assertServeFromCacheNilPayloadCountsHit(t, root, seed.CacheKey)
+	assertServeFromCacheNilPayloadCountsHit(t, storedModule(t, cacheRoot, "main").CacheKey)
 
 	var forcedNilLoads, freshEncodes int
 	deps := newForcedNilPayloadDeps("main", &forcedNilLoads, &freshEncodes)
@@ -554,15 +540,15 @@ func TestPipelineModulePhases_VerifiedNilPayloadFallsThroughToFreshCompile(t *te
 
 // newModuleCoreReadCounterDeps wraps NewCacheStore to count verified core.gob
 // opens for targetModule during a warm pipeline run.
-func newModuleCoreReadCounterDeps(targetModule string, coreReads *int) cacheDependencies {
+func newModuleCoreReadCounterDeps(t *testing.T, targetModule string, coreReads *int) cacheDependencies {
 	return cacheDependencies{
 		stderr: io.Discard,
-		newStore: func(projectDir string) (*CacheStore, error) {
-			store, openErr := NewCacheStore(projectDir)
+		newStore: func() (*CacheStore, error) {
+			store, openErr := NewCacheStore()
 			if openErr == nil {
 				open := store.artifactIO.open
 				store.artifactIO.open = func(path string) (artifactReadFile, error) {
-					if filepath.Base(filepath.Dir(path)) == targetModule && filepath.Base(path) == artifactCoreName {
+					if isStoredFile(t, path, targetModule, artifactCoreName) {
 						(*coreReads)++
 					}
 					return open(path)
@@ -599,7 +585,7 @@ func TestPipelineModulePhases_ModeEvalCrossModuleResolverOrder(t *testing.T) {
 	}
 
 	var depCoreReads int
-	warmRes, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeEval}, src, newModuleCoreReadCounterDeps("dep", &depCoreReads))
+	warmRes, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeEval}, src, newModuleCoreReadCounterDeps(t, "dep", &depCoreReads))
 	if err != nil {
 		t.Fatalf("warm ModeEval cross-module compile: %v", err)
 	}
@@ -625,7 +611,7 @@ func TestPipelineModulePhases_PrepareCacheLookupNilSourceNotCacheable(t *testing
 	st := newModulePipelineState(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "answer.ail"}, deps, nil)
 	st.initEnvironments()
 	st.compiledUnits = make(map[string]*CompileUnit)
-	st.moduleCache = newCacheRuntime(root, deps)
+	st.moduleCache = newCacheRuntime(deps)
 
 	key, cacheable := st.prepareCacheLookup(&loader.LoadedModule{Path: "answer", SourceContent: nil}, "answer")
 	if cacheable {
@@ -639,7 +625,7 @@ func TestPipelineModulePhases_PrepareCacheLookupNilSourceNotCacheable(t *testing
 	}
 
 	empty := ""
-	emptyKey, emptyCacheable := st.prepareCacheLookup(&loader.LoadedModule{Path: "answer", SourceContent: &empty}, "answer")
+	emptyKey, emptyCacheable := st.prepareCacheLookup(&loader.LoadedModule{Path: "answer", SourceContent: &empty, File: &ast.File{Path: "answer.ail"}}, "answer")
 	if !emptyCacheable || emptyKey == "" {
 		t.Fatalf("prepareCacheLookup with known-empty source = (%q, %v), want (non-empty, true)", emptyKey, emptyCacheable)
 	}

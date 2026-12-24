@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"github.com/sunholo-data/ailang/internal/config"
-	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -46,8 +45,10 @@ type modulePipelineState struct {
 
 	compiledUnits   map[string]*CompileUnit
 	moduleCache     *cacheRuntime
+	workingDir      string // read once per run for the keys; see displayPath
 	cacheHits       int
 	cacheMisses     int
+	callerEnv       bool // the caller filled in TypeEnv or InstEnv
 	rootTypeChecker *types.CoreTypeChecker
 	rootDebugSink   *types.VerboseDebugSink
 	resolver        *link.Resolver
@@ -93,6 +94,7 @@ func finishModulePipelineSpan(span trace.Span, startMem *runtime.MemStats) {
 // initEnvironments fills only the nil configuration environments, exactly as
 // the pre-extraction coordinator did.
 func (st *modulePipelineState) initEnvironments() {
+	st.callerEnv = st.cfg.TypeEnv != nil || st.cfg.InstEnv != nil
 	if st.cfg.TypeEnv == nil {
 		st.cfg.TypeEnv = types.NewTypeEnvWithBuiltins()
 	}
@@ -290,7 +292,9 @@ func (st *modulePipelineState) compileAllAndFinalize() error {
 	)
 
 	st.compiledUnits = make(map[string]*CompileUnit)
-	st.moduleCache = newPipelineModuleCache(st.cfg, st.cacheDeps, st.src)
+	st.moduleCache = st.newPipelineModuleCache()
+	st.workingDir = workingDir()
+	defer st.finishCache()
 
 	for _, modID := range st.sortedModules {
 		unit := &CompileUnit{ID: string(modID), Surface: st.modules[string(modID)].File}
@@ -324,7 +328,6 @@ func (st *modulePipelineState) compileAllAndFinalize() error {
 	st.result.Warnings = append(st.result.Warnings, DetectTypeNameWarnings(st.compiledUnits, st.modLinker.GetIface, pkgName)...)
 
 	link.RegisterAdtModule(st.modLinker)
-	st.saveCacheAndReportStats()
 
 	compileSpan.SetAttributes(attribute.Int("modules.compiled", len(st.compiledUnits)))
 	compileSpan.End()
@@ -338,15 +341,14 @@ func (st *modulePipelineState) compileAllAndFinalize() error {
 // AILANG_NO_CACHE is read HERE, not by each caller: it used to be honored only
 // by `ailang run` (internal/runner), so `ailang check` and eleven other entry
 // points ignored the escape hatch (M-COMPILE-CACHE-DIRTY-BUILD-KEY, #1275).
-func newPipelineModuleCache(cfg Config, deps cacheDependencies, src Source) *cacheRuntime {
-	if cfg.NoCache || config.NoCache() {
+//
+// Environments that the caller filled in change what a module means, and no key
+// can hold them, so such a run is not cached either.
+func (st *modulePipelineState) newPipelineModuleCache() *cacheRuntime {
+	if st.cfg.NoCache || config.NoCache() || st.callerEnv || cachesNothing(st.cfg) {
 		return nil
 	}
-	projectDir := filepath.Dir(src.Filename)
-	if cfg.TransientRoot && cfg.PackageDir != "" {
-		projectDir = cfg.PackageDir
-	}
-	return newCacheRuntime(projectDir, deps)
+	return newCacheRuntime(st.cacheDeps)
 }
 
 // compileOneModule compiles a single sorted module: it validates the module

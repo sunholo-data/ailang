@@ -4,14 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/sunholo-data/ailang/internal/config"
 )
 
 type cacheDependencies struct {
-	newStore      func(string) (*CacheStore, error)
+	newStore      func() (*CacheStore, error)
 	loadArtifacts func(*CacheStore, string, string) (*CachedModule, error)
 	stderr        io.Writer
 }
@@ -30,15 +32,15 @@ type cacheRuntime struct {
 	stderr        io.Writer
 	invalidWarned map[string]bool
 	writeWarned   map[string]bool
-	// dirty is true once publish stores at least one newly compiled module;
-	// a 100% cache-hit run skips Save() so read-only caches (e.g. baked
-	// container images) emit no spurious CACHE_WRITE_FAILED warnings.
-	dirty bool
+	// unwritable is set by the first publication that fails for want of
+	// permission or space. The others would fail alike, so the run stops
+	// writing: one warning for a cache that this user may only read.
+	unwritable bool
 	// fingerprintWarned: the dirty-build fingerprint failure is reported once
 	fingerprintWarned bool
 }
 
-func newCacheRuntime(projectDir string, deps cacheDependencies) *cacheRuntime {
+func newCacheRuntime(deps cacheDependencies) *cacheRuntime {
 	loadFn := deps.loadArtifacts
 	if loadFn == nil {
 		loadFn = (*CacheStore).LoadArtifacts
@@ -52,40 +54,52 @@ func newCacheRuntime(projectDir string, deps cacheDependencies) *cacheRuntime {
 	if runtime.stderr == nil {
 		runtime.stderr = io.Discard
 	}
-	store, err := deps.newStore(projectDir)
+	store, err := deps.newStore()
 	if err != nil {
-		runtime.warnWrite("initialization", "", cacheRootPath(projectDir), err)
+		runtime.warnWrite("initialization", "", cacheRootPath(), err)
 		return runtime
 	}
 	runtime.store = store
 	return runtime
 }
 
-func cacheRootPath(projectDir string) string {
-	if override := config.CacheDir(); override != "" {
-		return filepath.Join(override, "compile")
+// cacheRootPath names the cache directory in a warning; "(none)" when nothing
+// names one.
+func cacheRootPath() string {
+	root, _, err := config.CacheRoot()
+	if err != nil {
+		return "(none)"
 	}
-	return filepath.Join(projectDir, ".ailang", "cache", "compile")
+	return filepath.Join(root, "compile")
 }
 
-func (runtime *cacheRuntime) load(moduleID, expectedKey string) (*CachedModule, *CacheEntry, bool) {
+// cacheOutcome is what became of one lookup. Its text is what --debug-compile
+// prints.
+type cacheOutcome string
+
+const (
+	cacheHit     cacheOutcome = "SKIP"
+	cacheMiss    cacheOutcome = "MISS"
+	cacheInvalid cacheOutcome = "INVALID, recompiling"
+)
+
+func (runtime *cacheRuntime) load(moduleID, expectedKey string) (*CachedModule, cacheOutcome) {
 	if runtime == nil || runtime.store == nil {
-		return nil, nil, false
-	}
-	entry, ok := runtime.store.Lookup(moduleID, expectedKey)
-	if !ok {
-		return nil, nil, false
+		return nil, cacheMiss
 	}
 	cached, err := runtime.loadArtifacts(runtime.store, moduleID, expectedKey)
-	if err != nil {
+	switch {
+	case errors.Is(err, errCacheMiss):
+		return nil, cacheMiss
+	case err != nil:
 		runtime.warnInvalid(moduleID, err)
-		return nil, entry, false
+		return nil, cacheInvalid
 	}
-	return cached, entry, true
+	return cached, cacheHit
 }
 
-func (runtime *cacheRuntime) publish(moduleID, cacheKey string, entry *CacheEntry, cached *CachedModule) bool {
-	if runtime == nil || runtime.store == nil {
+func (runtime *cacheRuntime) publish(moduleID, cacheKey string, cached *CachedModule) bool {
+	if runtime == nil || runtime.store == nil || runtime.unwritable {
 		return false
 	}
 	if err := runtime.store.StoreArtifacts(moduleID, cacheKey, cached); err != nil {
@@ -94,23 +108,17 @@ func (runtime *cacheRuntime) publish(moduleID, cacheKey string, entry *CacheEntr
 		if errors.As(err, &artifactErr) && artifactErr.Stage != "" {
 			stage = artifactErr.Stage
 		}
-		runtime.warnWrite(stage, moduleID, artifactErrorPath(err, runtime.store.moduleArtifactDir(moduleID)), err)
+		runtime.warnWrite(stage, moduleID, artifactErrorPath(err, runtime.store.entryDir(cacheKey)), err)
+		runtime.unwritable = errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS) || errors.Is(err, syscall.ENOSPC)
 		return false
 	}
-	runtime.store.Store(moduleID, entry)
-	runtime.dirty = true
 	return true
 }
 
-func (runtime *cacheRuntime) save() {
-	if runtime == nil || runtime.store == nil || !runtime.dirty {
-		return
-	}
-	if err := runtime.store.Save(); err != nil {
-		runtime.warnWrite("manifest_save", "", filepath.Join(runtime.store.dir, "manifest.json"), err)
-		return
-	}
-	runtime.dirty = false
+// finish ends the run's use of the cache.
+func (runtime *cacheRuntime) finish() {
+	runtime.store.finishRun()
+	runtime.store.Close()
 }
 
 func (runtime *cacheRuntime) warnInvalid(moduleID string, err error) {
@@ -134,6 +142,11 @@ func (runtime *cacheRuntime) warnInvalid(moduleID string, err error) {
 		fmt.Fprintf(runtime.stderr, " scope=%s limit_bytes=%d", scope, limit)
 	}
 	fmt.Fprintln(runtime.stderr, "; recompiling")
+}
+
+// warnUncacheable reports a module whose key could not be computed.
+func (runtime *cacheRuntime) warnUncacheable(moduleID string, err error) {
+	fmt.Fprintf(runtime.stderr, "CACHE_KEY_UNAVAILABLE module=%s: %v; bypassing compilation cache\n", moduleID, err)
 }
 
 func (runtime *cacheRuntime) warnSourceUnavailable(moduleID string) {

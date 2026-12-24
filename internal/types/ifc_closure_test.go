@@ -90,7 +90,7 @@ func TestIFCClosureCannotLaunderALabel(t *testing.T) {
 // scratchpad's compile cache was serving a result built before the change. The
 // cache key includes the compiler version, which for two builds of the same
 // (dirty) tree is identical — so iterating on the checker and re-running through
-// the CLI can silently grade a stale binary. Clear .ailang/cache, or use these
+// the CLI can silently grade a stale binary. Run `ailang cache compile-clear`, or use these
 // unit tests, when measuring a checker change.
 func TestIFCAnnotatedLetIsAlsoClosed(t *testing.T) {
 	cases := []struct{ name, body string }{

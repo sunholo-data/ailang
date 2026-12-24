@@ -11,10 +11,11 @@ import (
 	"github.com/sunholo-data/ailang/internal/core"
 )
 
-func ifcCacheFixture(t *testing.T, lib string) {
+// ifcCacheFixture writes the two modules and returns the root of an empty cache.
+func ifcCacheFixture(t *testing.T, lib string) string {
 	t.Helper()
 	t.Chdir(t.TempDir())
-	t.Setenv("AILANG_CACHE_DIR", "")
+	cache := userCache(t)
 	if err := os.WriteFile("lib.ail", []byte(lib), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -25,6 +26,7 @@ export func main() -> string { provide("hello") }
 	if err := os.WriteFile("app.ail", []byte(app), 0600); err != nil {
 		t.Fatal(err)
 	}
+	return cache
 }
 
 func TestCacheIFCLibraryEditsInvalidateCaller(t *testing.T) {
@@ -34,17 +36,16 @@ func TestCacheIFCLibraryEditsInvalidateCaller(t *testing.T) {
 		{"return", `export func provide(x: string) -> string { x }`, `export func provide(x: string) -> string<email> { x }`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ifcCacheFixture(t, "module lib\n"+tc.before+"\n")
+			cache := ifcCacheFixture(t, "module lib\n"+tc.before+"\n")
 			cfg := Config{Mode: ModeCheck}
 			src := Source{Filename: "app.ail"}
 			if _, err := runModuleWithCacheDependencies(t.Context(), cfg, src, productionCacheDependencies()); err != nil {
 				t.Fatal(err)
 			}
-			manifestPath := filepath.Join(".ailang", "cache", "compile", "manifest.json")
-			before := readCacheManifest(t, manifestPath)
+			libBefore, appBefore := storedModule(t, cache, "lib"), storedModule(t, cache, "app")
 			var encodes int
-			deps := cacheDependencies{stderr: io.Discard, newStore: func(dir string) (*CacheStore, error) {
-				cs, err := NewCacheStore(dir)
+			deps := cacheDependencies{stderr: io.Discard, newStore: func() (*CacheStore, error) {
+				cs, err := NewCacheStore()
 				if err == nil {
 					encode := cs.artifactCodec.encodeCore
 					cs.artifactCodec.encodeCore = func(p *core.Program) ([]byte, error) { encodes++; return encode(p) }
@@ -64,13 +65,10 @@ func TestCacheIFCLibraryEditsInvalidateCaller(t *testing.T) {
 			if _, err := runModuleWithCacheDependencies(t.Context(), cfg, src, deps); err != nil {
 				t.Fatal(err)
 			}
-			after := readCacheManifest(t, manifestPath)
-			if before.Entries["lib"].IfaceDigest == after.Entries["lib"].IfaceDigest {
+			if libBefore.ifaceDigest() == newStoredModule(t, cache, "lib", libBefore).ifaceDigest() {
 				t.Fatal("IFC-only edit did not change library digest")
 			}
-			if before.Entries["app"].CacheKey == after.Entries["app"].CacheKey {
-				t.Fatal("IFC-only edit served stale caller")
-			}
+			newStoredModule(t, cache, "app", appBefore) // the caller was compiled again
 			if encodes != 2 {
 				t.Fatalf("library edit compiled %d modules, want library and caller", encodes)
 			}
@@ -86,13 +84,13 @@ func TestCacheIFCLibraryEditsInvalidateCaller(t *testing.T) {
 }
 
 func TestCacheIFCLegacySchemaRecompiles(t *testing.T) {
-	ifcCacheFixture(t, "module lib\nexport func provide(x: string{not email}) -> string { x }\n")
+	cache := ifcCacheFixture(t, "module lib\nexport func provide(x: string{not email}) -> string { x }\n")
 	cfg := Config{Mode: ModeCheck}
 	src := Source{Filename: "app.ail"}
 	if _, err := runModuleWithCacheDependencies(t.Context(), cfg, src, productionCacheDependencies()); err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(".ailang", "cache", "compile", "modules", "lib")
+	dir := storedModule(t, cache, "lib").dir
 	rewriteIFCArtifact(t, dir, func(p map[string]any) { p["schema"] = "ailang.iface/v1" })
 	var warnings bytes.Buffer
 	if _, err := runModuleWithCacheDependencies(t.Context(), cfg, src, cacheDependencies{newStore: NewCacheStore, stderr: &warnings}); err != nil {

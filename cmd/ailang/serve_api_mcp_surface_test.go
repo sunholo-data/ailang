@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -73,19 +72,15 @@ func TestCompileCacheClear_Artifacts(t *testing.T) {
 		cacheRoot := filepath.Join(root, "isolated-cache")
 		t.Setenv("AILANG_CACHE_DIR", cacheRoot)
 		compileRoot := filepath.Join(cacheRoot, "compile")
-		modulesRoot := filepath.Join(compileRoot, "modules")
-		if err := os.MkdirAll(filepath.Join(modulesRoot, "orphan", "nested"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(modulesRoot, "orphan", "nested", ".artifacts-dead.tmp"), []byte("partial"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		// The version must equal the cache format version (read from the pipeline,
-		// so a bump cannot strand it): an older manifest is discarded as stale and
-		// the clear reports 0 entries.
-		manifest := `{"version":"` + pipeline.CacheFormatVersion() + `","entries":{"seed":{"cache_key":"key","iface_digest":"digest","compile_time_ms":1,"timestamp":"2026-01-01T00:00:00Z"}}}`
-		if err := os.WriteFile(filepath.Join(compileRoot, "manifest.json"), []byte(manifest), 0o644); err != nil {
-			t.Fatal(err)
+		// An entry of this format, and the layout of v1.6 beside it.
+		removed := []string{filepath.Join(compileRoot, pipeline.CacheFormatVersion(), "key"), filepath.Join(compileRoot, "modules", "orphan")}
+		for _, dir := range removed {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "artifacts.json"), []byte("{}"), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 		compileSentinel := filepath.Join(compileRoot, "keep.txt")
 		cacheSentinel := filepath.Join(cacheRoot, "package-cache", "keep.txt")
@@ -106,8 +101,10 @@ func TestCompileCacheClear_Artifacts(t *testing.T) {
 		if !strings.Contains(stdout, "Cleared 1 cached compilation entries") {
 			t.Fatalf("success line missing from stdout %q; stderr=%q", stdout, stderr)
 		}
-		if _, err := os.Stat(modulesRoot); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("modules subtree still exists or stat failed: %v", err)
+		for _, dir := range removed {
+			if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("%s still exists or stat failed: %v", dir, err)
+			}
 		}
 		for _, sentinel := range []string{compileSentinel, cacheSentinel} {
 			if data, err := os.ReadFile(sentinel); err != nil || string(data) != "keep" {
@@ -120,17 +117,11 @@ func TestCompileCacheClear_Artifacts(t *testing.T) {
 		root := t.TempDir()
 		cacheRoot := filepath.Join(root, "isolated-cache")
 		t.Setenv("AILANG_CACHE_DIR", cacheRoot)
-		compileRoot := filepath.Join(cacheRoot, "compile")
-		modulesRoot := filepath.Join(compileRoot, "modules", "partial")
-		if err := os.MkdirAll(modulesRoot, 0o755); err != nil {
+		// A file where the cache directory should be fails on every platform.
+		if err := os.Mkdir(cacheRoot, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(modulesRoot, "core.gob"), []byte("partial"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		// A directory at the manifest path deterministically makes Save fail on
-		// every supported platform while keeping all writes under t.TempDir.
-		if err := os.Mkdir(filepath.Join(compileRoot, "manifest.json"), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(cacheRoot, "compile"), []byte("in the way"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 
@@ -181,10 +172,9 @@ func TestServeAPI_DivergentCacheTools(t *testing.T) {
 	writeRoutes(6)
 	first := probeServeAPICacheMCP(t, binary, modulePath, cacheRoot, false)
 	assertSurface(wantNames(6), first)
-	requireCompileArtifactCache(t, cacheRoot)
-	moduleID, oldKey, _ := readCompileManifestEntry(t, cacheRoot)
-	moduleDir := compileArtifactDir(cacheRoot, moduleID)
-	oldFiles := snapshotRegularFiles(t, moduleDir)
+	old := onlyCompileEntry(t, cacheRoot)
+	moduleID := old.ModuleID
+	oldFiles := snapshotRegularFiles(t, old.dir)
 	if _, ok := oldFiles["artifacts.json"]; !ok {
 		t.Fatal("six-route artifact snapshot omitted old artifacts.json stamp")
 	}
@@ -195,18 +185,15 @@ func TestServeAPI_DivergentCacheTools(t *testing.T) {
 	if fresh.callText != "42" {
 		t.Fatalf("fresh f7 call text = %q, want 42; stderr:\n%s", fresh.callText, fresh.stderr)
 	}
-	gotModuleID, freshKey, _ := readCompileManifestEntry(t, cacheRoot)
-	if gotModuleID != moduleID || freshKey == oldKey {
-		t.Fatalf("source edit manifest = module %q key %q, want module %q and key different from %q", gotModuleID, freshKey, moduleID, oldKey)
+	freshEntry := onlyCompileEntry(t, cacheRoot, old)
+	moduleDir := freshEntry.dir
+	if freshEntry.ModuleID != moduleID {
+		t.Fatalf("source edit stored module %q, want %q", freshEntry.ModuleID, moduleID)
 	}
 
-	// Restore the complete six-route artifact set, including its old stamp,
-	// while deliberately retaining the seven-route manifest entry.
+	// Put the complete six-route artifact set, including its stamp, where the
+	// seven-route entry is.
 	restoreRegularFiles(t, moduleDir, oldFiles)
-	_, retainedKey, _ := readCompileManifestEntry(t, cacheRoot)
-	if retainedKey != freshKey {
-		t.Fatalf("artifact restoration changed manifest key: got %q want %q", retainedKey, freshKey)
-	}
 	repaired := probeServeAPICacheMCP(t, binary, modulePath, cacheRoot, true)
 	assertSurface(wantNames(7), repaired)
 	if repaired.callText != "42" {
@@ -219,17 +206,16 @@ func TestServeAPI_DivergentCacheTools(t *testing.T) {
 	}
 
 	// A second restart must consume the repaired, verified artifacts rather
-	// than compiling again. The cache entry timestamp is written only when a
+	// than compiling again. The stamp's creation time is written only when a
 	// compilation is published, so byte equality pins the verified-hit path.
-	_, _, repairedTimestamp := readCompileManifestEntry(t, cacheRoot)
+	repairedEntry := onlyCompileEntry(t, cacheRoot, old)
 	warm := probeServeAPICacheMCP(t, binary, modulePath, cacheRoot, true)
 	assertSurface(wantNames(7), warm)
 	if warm.callText != "42" {
 		t.Fatalf("warm f7 call text = %q, want 42; stderr:\n%s", warm.callText, warm.stderr)
 	}
-	_, _, warmTimestamp := readCompileManifestEntry(t, cacheRoot)
-	if warmTimestamp != repairedTimestamp {
-		t.Fatalf("second restart republished cache entry: timestamp %q -> %q", repairedTimestamp, warmTimestamp)
+	if warmEntry := onlyCompileEntry(t, cacheRoot, old); warmEntry != repairedEntry {
+		t.Fatalf("second restart republished the cache entry: %+v -> %+v", repairedEntry, warmEntry)
 	}
 	if strings.Contains(warm.stderr, "CACHE_INVALID") {
 		t.Fatalf("verified restart reported invalid cache; stderr:\n%s", warm.stderr)
@@ -291,9 +277,8 @@ func TestServeAPI_RouteIfaceMismatchFromCache(t *testing.T) {
 		t.Fatalf("warm f7 call text = %q, want 42; stderr:\n%s", warm.callText, warm.stderr)
 	}
 
-	requireCompileArtifactCache(t, cacheRoot)
-	moduleID, _, _ := readCompileManifestEntry(t, cacheRoot)
-	moduleDir := compileArtifactDir(cacheRoot, moduleID)
+	entry := onlyCompileEntry(t, cacheRoot)
+	moduleDir := entry.dir
 
 	// Drop f7 from the cached interface while leaving the source untouched.
 	ifacePath := filepath.Join(moduleDir, "iface.json")
@@ -542,75 +527,43 @@ func appendEnvOverride(env []string, key, value string) []string {
 	return append(result, prefix+value)
 }
 
-// requireCompileArtifactCache asserts the compile artifact cache actually
-// published something, and skips on Windows when it provably cannot.
-//
-// MEASURED on the windows runner, 2026-09-06: every publication fails with
-// CACHE_WRITE_FAILED ... ARTIFACT_INVALID because sanitizeModuleID
-// (internal/pipeline/cache_store.go:162) maps only '/' and '\\', so a module
-// ID beginning "C:/Users/..." yields a directory component containing a colon,
-// which Windows forbids. The artifact cache is therefore non-functional on
-// Windows and these two fixtures — the first tests that require a PUBLISHED
-// artifact rather than merely tolerating a miss — are the first to see it.
-// Pre-existing: internal/pipeline is untouched by this milestone, and
-// sanitizeModuleID predates the sprint. Filed as its own queue row; fixing it
-// here would change artifact-directory identity on every platform, which is a
-// separate design question.
-//
-// The skip is deliberately conditioned on the OBSERVED emptiness AND on
-// Windows. On any other platform an empty manifest is a real failure and this
-// helper says so, so the guard cannot hide a regression where the cache works.
-func requireCompileArtifactCache(t *testing.T, cacheRoot string) {
+// compileEntry is one stored module: what its artifacts.json says, and where.
+type compileEntry struct {
+	ModuleID string `json:"module_id"`
+	CacheKey string `json:"cache_key"`
+	Created  string `json:"created"`
+	dir      string
+}
+
+// onlyCompileEntry returns the one stored module that is not in known.
+func onlyCompileEntry(t *testing.T, cacheRoot string, known ...compileEntry) compileEntry {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(cacheRoot, "compile", "manifest.json"))
+	stamps, err := filepath.Glob(filepath.Join(cacheRoot, "compile", pipeline.CacheFormatVersion(), "*", "artifacts.json"))
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) && runtime.GOOS == "windows" {
-			t.Skip("compile artifact cache publishes nothing on windows: sanitizeModuleID leaves the drive-letter colon in the artifact directory name (pre-existing, filed separately)")
+		t.Fatal(err)
+	}
+	var found []compileEntry
+next:
+	for _, path := range stamps {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
 		}
-		t.Fatalf("no compile manifest at %s: %v", cacheRoot, err)
+		entry := compileEntry{dir: filepath.Dir(path)}
+		if err := json.Unmarshal(data, &entry); err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range known {
+			if k.CacheKey == entry.CacheKey {
+				continue next
+			}
+		}
+		found = append(found, entry)
 	}
-	var manifest struct {
-		Entries map[string]json.RawMessage `json:"entries"`
+	if len(found) != 1 {
+		t.Fatalf("the compile cache holds %d new entries, want 1: %v", len(found), found)
 	}
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		t.Fatal(err)
-	}
-	if len(manifest.Entries) > 0 {
-		return
-	}
-	if runtime.GOOS == "windows" {
-		t.Skip("compile artifact cache publishes nothing on windows: sanitizeModuleID leaves the drive-letter colon in the artifact directory name (pre-existing, filed separately)")
-	}
-	t.Fatalf("compile manifest published no entries: %s", data)
-}
-
-func readCompileManifestEntry(t *testing.T, cacheRoot string) (moduleID, cacheKey, timestamp string) {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(cacheRoot, "compile", "manifest.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var manifest struct {
-		Entries map[string]struct {
-			CacheKey  string `json:"cache_key"`
-			Timestamp string `json:"timestamp"`
-		} `json:"entries"`
-	}
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		t.Fatal(err)
-	}
-	if len(manifest.Entries) != 1 {
-		t.Fatalf("manifest entries = %d, want 1: %s", len(manifest.Entries), data)
-	}
-	for id, entry := range manifest.Entries {
-		return id, entry.CacheKey, entry.Timestamp
-	}
-	panic("unreachable")
-}
-
-func compileArtifactDir(cacheRoot, moduleID string) string {
-	name := strings.NewReplacer("/", "__", "\\", "__", ":", "_").Replace(moduleID)
-	return filepath.Join(cacheRoot, "compile", "modules", name)
+	return found[0]
 }
 
 func snapshotRegularFiles(t *testing.T, dir string) map[string][]byte {

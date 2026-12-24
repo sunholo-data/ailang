@@ -115,7 +115,7 @@ export func applyThunk(mk: () -> (int -> int ! {IO}), x: int) -> int ! {IO} = mk
 // warm from the same cache directory.
 func TestContractLabelsSurviveTheModuleCache(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("AILANG_NO_CACHE", "0")
+	cache := userCache(t)
 	files := map[string]string{
 		"lib.ail": "module lib\nimport std/io (println)\n" +
 			"export func quiet(x: int) -> int ! {IO} { println(show(x)); x }\n" +
@@ -138,9 +138,7 @@ func TestContractLabelsSurviveTheModuleCache(t *testing.T) {
 		if _, err := Run(Config{Mode: ModeCheck}, Source{Filename: "main.ail"}); err != nil {
 			t.Fatalf("run %d: an exact contract must cost a pure importer nothing: %v", i, err)
 		}
-		if cached, _ := filepath.Glob(filepath.Join(dir, ".ailang", "cache", "compile", "modules", "lib", "*")); len(cached) == 0 {
-			t.Fatal("lib was not cached: the second run measured nothing")
-		}
+		storedModule(t, cache, "lib") // else the second run measured nothing
 	}
 }
 

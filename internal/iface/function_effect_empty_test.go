@@ -74,7 +74,7 @@ func TestExplicitEmptyIfaceContractIdentity(t *testing.T) {
 			sameHash := bytes.Equal(beforeHash, afterHash)
 			sameSet := strings.Join(SignatureSet(&before), "\n") == strings.Join(SignatureSet(&after), "\n")
 			// Public signatures intentionally exclude alias bodies. Compile dependency
-			// identity covers them separately via aliasDigest and warm-edit tests.
+			// identity covers them separately (the whole stored interface) and warm-edit tests.
 			if sameHash != tt.alias || sameSet != tt.alias {
 				t.Fatalf("alias exclusion / signature identity mismatch: hashSame=%v setSame=%v", sameHash, sameSet)
 			}

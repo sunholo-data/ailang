@@ -37,6 +37,10 @@ type CompileUnit struct {
 	// importedHas answers, while this unit compiles, whether an imported
 	// module defines a binding (a numeric variant, #2378).
 	importedHas importedBinding
+	// ifaceDigest is the SHA-256 of the interface as the compile cache stores
+	// it, and depDigest what an importer's cache key holds for this unit
+	// (dependencyDigest). Both are computed once, when first asked for.
+	ifaceDigest, depDigest string
 }
 
 // GetCore returns the Core AST (implements link.CompileUnit interface)

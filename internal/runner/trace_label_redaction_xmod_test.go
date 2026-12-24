@@ -44,11 +44,11 @@ export func main() -> () ! {IO, FS, Secret} {
 
 // runXmodTraceFixture writes the two-module fixture into dir (both modules
 // resolve relative to it) and runs app.main with a collector at tier. The
-// compile cache lives in dir, so a second call in the same dir is warm.
+// compile cache is in dir/cache, so a second call in the same dir is warm.
 func runXmodTraceFixture(t *testing.T, root, dir string, tier trace.Tier) (string, []trace.TraceEvent) {
 	t.Helper()
 	t.Setenv("AILANG_STDLIB_PATH", filepath.Join(root, "std"))
-	t.Setenv("AILANG_CACHE_DIR", "")
+	t.Setenv("AILANG_CACHE_DIR", filepath.Join(dir, "cache"))
 	t.Chdir(dir)
 	// ToSlash: a raw Windows path (C:\Users\...) inside an AILANG string literal is an illegal \U escape.
 	app := strings.Replace(xmodTraceApp, "OUT_PATH", filepath.ToSlash(filepath.Join(dir, "out.txt")), 1)
@@ -88,8 +88,9 @@ func TestTraceRedactsSecretReturnedByAnotherUserModule(t *testing.T) {
 				if run == "warm" {
 					// The cached caller is served without re-running the IFC
 					// check, so its TraceRedact stamps must come from the cache.
-					if _, err := os.Stat(filepath.Join(dir, ".ailang", "cache", "compile", "manifest.json")); err != nil {
-						t.Fatalf("warm run has no compile cache to serve from: %v", err)
+					stamps, _ := filepath.Glob(filepath.Join(dir, "cache", "compile", "v*", "*", "artifacts.json"))
+					if len(stamps) == 0 {
+						t.Fatal("warm run has no compile cache to serve from")
 					}
 				}
 				written, events := runXmodTraceFixture(t, root, dir, tier)

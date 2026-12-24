@@ -130,17 +130,20 @@ func TestConfigFieldsAreInTheCacheKey(t *testing.T) {
 		reports = "changes only what is printed or recorded"
 		always  = "acts before the cache is read, on every run"
 		repl    = "passed in by the REPL and tests"
+		noCache = "such a run does not use the cache (TestSharedCache_RunsThatDoNotCache)"
 	)
 	notInKey := map[string]string{
-		"SkipTestRowValidation": always, "StrictSyntaxMode": always, "RelaxModules": always,
+		"SkipTestRowValidation": "in the key as $test-bodies, for a root with tests (moduleKeyInputs)",
+		"StrictSyntaxMode":      always, "RelaxModules": always,
 		"Mode": "both modes compile alike", "JSON": reports, "Compact": reports,
 		"DumpCore": reports, "DumpCoreLowered": reports, "DumpTyped": reports, "TraceDefaulting": reports,
-		"DryLink": reports, "TrackInstantiations": reports, "LedgerHook": reports, "DebugCompile": reports,
-		"DebugTypes": reports, "DebugTypesNode": reports,
+		"DryLink": reports, "LedgerHook": reports, "DebugCompile": reports,
+		"DebugTypesNode":  reports,
 		"RequireLowering": "matters only with ExperimentalBinopShim (below)",
 		"FailOnShim":      "matters only with ExperimentalBinopShim (below)",
 		"NoCache":         "turns the cache off",
-		"TypeEnv":         repl, "InstEnv": repl, "DictReg": repl, "Instances": repl, "EvalEnv": repl, "GlobalResolver": repl,
+		"DebugTypes":      noCache, "TrackInstantiations": noCache, "TypeEnv": noCache, "InstEnv": noCache,
+		"DictReg": repl, "Instances": repl, "EvalEnv": repl, "GlobalResolver": repl,
 		"PackageDir": "selects files, whose content is in the key", "TransientRoot": "the root is not cached",
 		"pkg": "set by the pipeline from ailang.toml",
 	}

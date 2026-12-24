@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 // TestMain isolates the package from a developer's AILANG_NO_CACHE. The
@@ -19,5 +20,8 @@ func TestMain(m *testing.M) {
 	// A nominal type that reaches unification without its defining module is a
 	// minting site M-V1-NOMINAL-TYPE-IDENTITY missed: fail loudly (§4.1).
 	types.SetUnqualifiedNominalPanic(true)
-	os.Exit(m.Run())
+	removeCache := testutil.IsolateUserCache()
+	code := m.Run()
+	removeCache()
+	os.Exit(code)
 }

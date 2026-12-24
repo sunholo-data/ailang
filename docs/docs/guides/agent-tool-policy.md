@@ -63,7 +63,7 @@ entry         = "main"
 ## Runtime Enforcement & Compile Cache
 
 - **Authority freeze**: Policy is decoded once into an immutable value (`policy_digest`); worker freezes source reads so the typechecked module graph (`module_graph.digest`) is identical to what executes.
-- **Compile cache**: Unset `AILANG_CACHE_DIR` cold-compiles into a private temp dir outside `fs_sandbox` (removed on exit; refuses if `TMPDIR` resolves inside sandbox).
+- **Compile cache**: Unset `AILANG_CACHE_DIR` cold-compiles into a private temp dir outside `fs_sandbox` (removed on exit; refuses if `TMPDIR` resolves inside sandbox). A restricted program is refused every write to a compile cache that lies inside `fs_sandbox`: the user's own (`~/.cache/ailang/compile`) and the one `AILANG_CACHE_DIR` names. `trusted_host` runs use the user's cache.
 - **Supervisor line provenance**: Only the supervisor emits unprefixed `policy:` and `policy-result:` lines on stderr; worker lines starting with either token are prefixed `worker: `. A worker exiting `3` without a supervisor limit becomes exit `1` (`worker_reserved_exit`).
 - **Residual trust limits**: Documented in [LIMITATIONS](/docs/reference/limitations) (no CPU/RAM cgroup isolation; same-UID defense in depth; restricted mode refused on Windows/`GOOS=js`).
 

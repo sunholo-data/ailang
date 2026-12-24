@@ -15,8 +15,8 @@ import (
 
 // coreTICapturingDeps records every CoreTypeInfo the cache publishes, by module directory.
 func coreTICapturingDeps(captured map[string]types.CoreTypeInfo) cacheDependencies {
-	return cacheDependencies{stderr: io.Discard, newStore: func(projectDir string) (*CacheStore, error) {
-		store, err := NewCacheStore(projectDir)
+	return cacheDependencies{stderr: io.Discard, newStore: func() (*CacheStore, error) {
+		store, err := NewCacheStore()
 		if err == nil {
 			encode := store.artifactCodec.encodeCoreTI
 			n := 0
@@ -33,9 +33,8 @@ func coreTICapturingDeps(captured map[string]types.CoreTypeInfo) cacheDependenci
 // Every CoreTypeInfo that real compiles publish decodes, through the DAG codec,
 // to exactly what a plain gob round trip yields.
 func TestCoreTIDAG_StdCorpusMatchesGob(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	t.Setenv("AILANG_CACHE_DIR", "")
+	userCache(t)
+	t.Chdir(t.TempDir())
 	stdlib := []string{"ai", "array", "bytes", "datetime", "fs", "io", "iter", "json", "list", "map", "math", "option", "regex", "result", "stream", "string"}
 	var src strings.Builder
 	src.WriteString("module main\n")
@@ -70,9 +69,8 @@ func TestCoreTIDAG_StdCorpusMatchesGob(t *testing.T) {
 // mentions it; the DAG blob must stay small, so the next expansion change shows
 // up here rather than in motoko's startup time.
 func TestCoreTIDAG_NestedImportedAliasesStayCacheable(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	t.Setenv("AILANG_CACHE_DIR", "")
+	cache := userCache(t)
+	t.Chdir(t.TempDir())
 	var lib strings.Builder
 	lib.WriteString("module lib\nexport type L0 = {id: string, n: int}\n")
 	for depth := 1; depth <= 6; depth++ {
@@ -99,7 +97,7 @@ func TestCoreTIDAG_NestedImportedAliasesStayCacheable(t *testing.T) {
 	if strings.Contains(warnings.String(), "CACHE_WRITE_FAILED") {
 		t.Fatalf("cache write failed: %s", warnings.String())
 	}
-	blob, err := os.ReadFile(filepath.Join(root, ".ailang", "cache", "compile", "modules", "app", artifactCoreTIName))
+	blob, err := os.ReadFile(filepath.Join(storedModule(t, cache, "app").dir, artifactCoreTIName))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -195,29 +195,27 @@ func loadEmbedded(kind, version string) (*FreshResult, error) {
 // Path: $XDG_CACHE_HOME/ailang/prompts/<version>/<kind>.md (+.sha)
 // Falls back to ~/.cache/ailang/prompts/... when XDG_CACHE_HOME is unset.
 
-func cacheBaseDir() string {
-	if env := config.CacheDir(); env != "" {
-		return env
-	}
-	if env := config.XDGCacheHome(); env != "" {
-		return filepath.Join(env, "ailang")
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ".ailang-cache"
-	}
-	return filepath.Join(home, ".cache", "ailang")
+func cacheBaseDir() (string, error) {
+	dir, _, err := config.CacheRoot()
+	return dir, err
 }
 
-func cachePath(version, kind string) string {
+func cachePath(version, kind string) (string, error) {
 	if kind == "" {
 		kind = "full"
 	}
-	return filepath.Join(cacheBaseDir(), "prompts", version, kind+".md")
+	base, err := cacheBaseDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "prompts", version, kind+".md"), nil
 }
 
 func readCache(version, kind string) (*FreshResult, bool) {
-	p := cachePath(version, kind)
+	p, err := cachePath(version, kind)
+	if err != nil {
+		return nil, false
+	}
 	body, err := os.ReadFile(p)
 	if err != nil {
 		return nil, false
@@ -231,7 +229,10 @@ func readCache(version, kind string) (*FreshResult, bool) {
 }
 
 func writeCache(version, kind string, r *FreshResult) error {
-	p := cachePath(version, kind)
+	p, err := cachePath(version, kind)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}

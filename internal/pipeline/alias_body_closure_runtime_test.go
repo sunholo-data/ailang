@@ -42,31 +42,28 @@ func TestAliasBodyClosure_RuntimeMatrix(t *testing.T) {
 }
 
 func TestAliasBodyClosure_CacheInvalidatedOnce(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	t.Setenv("AILANG_CACHE_DIR", "")
+	cache := userCache(t)
+	t.Chdir(t.TempDir())
 	writeClosureModules(t, "import a (Box, mk, count)\nimport b (Item, one)", "count(mk())")
 	cfg := Config{Mode: ModeCheck}
 	source := Source{Filename: "main.ail"}
 	if _, err := Run(cfg, source); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(root, ".ailang", "cache", "compile", "manifest.json")
-	manifest := readCacheManifest(t, path)
-	manifest.Version = "v6"
-	writeCacheManifest(t, path, manifest)
+	modules := len(storedModules(t, cache, ""))
+	// Entries of another format lie in that format's directory.
+	if err := os.Rename(filepath.Join(cache, "compile", cacheKeyVersion), filepath.Join(cache, "compile", "v6")); err != nil {
+		t.Fatal(err)
+	}
 	// Instrument real core encodes to distinguish cold publication from warm hits.
 	var reads, encodes int
-	deps := newWarmHitInstrumentedDeps(&reads, &encodes)
+	deps := newWarmHitInstrumentedDeps(t, &reads, &encodes)
 	cold, err := runModuleWithCacheDependencies(t.Context(), cfg, source, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if encodes != len(manifest.Entries) {
-		t.Fatalf("v6 cache should recompile all %d modules (including implicit imports), got %d", len(manifest.Entries), encodes)
-	}
-	if readCacheManifest(t, path).Version != cacheKeyVersion {
-		t.Fatal("cache did not publish current-version manifest")
+	if modules < 3 || encodes != modules {
+		t.Fatalf("v6 cache should recompile all %d modules (including implicit imports), got %d", modules, encodes)
 	}
 	if got := executePipelineMain(t, cold); got != "1" {
 		t.Fatal(got)

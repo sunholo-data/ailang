@@ -18,7 +18,7 @@
 #   - pids.log           timeline of motoko PIDs detected
 #
 # What to look for in the output:
-#   H1 (cache race):   double-writes to MOTOKO_REPO/.ailang/cache/compile/.../core.gob
+#   H1 (cache race):   double-writes to ~/.cache/ailang/compile/.../core.gob (or AILANG_CACHE_DIR)
 #                      from different PIDs within the same interval window
 #   H2 (env-server):   bind() attempts to the same port from different PIDs
 #                      (lsof TCP entries with same :PORT from multiple PIDs)
@@ -84,7 +84,7 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
     pid_args=$(echo "$motoko_pids" | tr '\n' ',' | sed 's/,$//')
     {
       echo "=== $ts ==="
-      lsof -p "$pid_args" 2>/dev/null | grep -E '\.ailang/cache|\.motoko/store|registry_generated|TCP.*LISTEN|TCP.*ESTABLISHED' || echo "(no matches)"
+      lsof -p "$pid_args" 2>/dev/null | grep -E '\.ailang/cache|/ailang/compile/|\.motoko/store|registry_generated|TCP.*LISTEN|TCP.*ESTABLISHED' || echo "(no matches)"
     } >> "$LSOF_LOG"
   fi
 
@@ -108,7 +108,7 @@ echo "[snapshot] capture loop ended"
   fi
   echo ""
   echo "=== H1 candidate: distinct cache-write paths ==="
-  grep -oE '/[^ ]*\.ailang/cache/[^ ]*\.gob' "$LSOF_LOG" 2>/dev/null | sort -u | head -30 || echo "(none)"
+  grep -oE '/[^ ]*/compile/[^ ]*\.gob' "$LSOF_LOG" 2>/dev/null | sort -u | head -30 || echo "(none)"
   echo ""
   echo "=== H2 candidate: TCP listening sockets ==="
   grep 'TCP.*LISTEN' "$LSOF_LOG" 2>/dev/null | awk '{print $2, $9}' | sort -u | head -30 || echo "(none)"

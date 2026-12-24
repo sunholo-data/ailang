@@ -126,9 +126,9 @@ func TestRefreshDryRunReportsDiamondConflict(t *testing.T) {
 	}
 }
 
-// The real interface measurement compiles the staged snapshot, which writes a
-// compile cache under .ailang/ holding temp paths and timestamps. The digest
-// must ignore it, or identical sources never digest the same: a no-op
+// A package directory can hold an .ailang/cache with temp paths and timestamps:
+// until v1.6 the interface measurement itself wrote a compile cache there, and
+// nothing removes those. The digest must ignore it, or identical sources never digest the same: a no-op
 // checkpoint would advance HEAD and a revert could never re-promote the old
 // checkpoint. The Sprint 3 tests stubbed the measurement and missed this; the
 // swarm pilot's revert step found it (2026-12-06).
@@ -140,7 +140,7 @@ func TestCheckpointDigestIgnoresBuildCache(t *testing.T) {
 	stub := measureCheckpoint
 	n := 0
 	measureCheckpoint = func(dir string, m *pkg.PackageManifest) (string, []string, error) {
-		n++ // like the real measurer: a cache that differs on every run
+		n++ // as the measurer of v1.6 did: a cache that differs on every run
 		writeFiles(t, filepath.Join(dir, ".ailang", "cache", "compile"), map[string]string{"manifest.json": fmt.Sprintf(`{"staging":%q,"run":%d}`, dir, n)})
 		return stub(dir, m)
 	}

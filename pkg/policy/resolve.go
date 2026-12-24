@@ -85,7 +85,8 @@ type Resolved struct {
 	MaxModuleGraphBytes int64
 	MaxOutputBytes      int64
 	MaxFSTransferBytes  int64
-	// DenyWrite: read-only patterns inside the root (fs_deny_write).
+	// DenyWrite: read-only patterns inside the root: fs_deny_write, and in
+	// restricted mode a compile cache that lies there (cache_deny.go).
 	DenyWrite []string
 	// FSReadOnly: whole-filesystem read-only enforcement (fs_read_only).
 	FSReadOnly bool
@@ -330,6 +331,9 @@ func Resolve(p *Policy, digest string) (*Resolved, error) {
 	}
 	r.FSReadOnly = p.FSReadOnly
 	if mode == ModeRestricted {
+		if r.Root != "" {
+			r.DenyWrite = append(r.DenyWrite, compileCacheDenyWrite(r.Root)...)
+		}
 		if r.MaxSourceBytes == 0 {
 			r.MaxSourceBytes = DefaultRestrictedMaxSourceBytes
 		}

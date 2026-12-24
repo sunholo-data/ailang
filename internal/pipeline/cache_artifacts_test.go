@@ -54,7 +54,7 @@ func TestCacheArtifacts_Authorization(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cs := newArtifactTestStore(t)
 			mustStoreArtifacts(t, cs, moduleID, cacheKey, testCachedModule(moduleID, 42))
-			stampPath := filepath.Join(cs.moduleArtifactDir(moduleID), artifactStampName)
+			stampPath := filepath.Join(cs.entryDir(cacheKey), artifactStampName)
 			tc.mutate(t, cs, stampPath)
 			if got, err := cs.LoadArtifacts(moduleID, tc.key); err == nil || got != nil {
 				t.Fatalf("unauthorized artifacts loaded: got=%v err=%v", got, err)
@@ -62,12 +62,11 @@ func TestCacheArtifacts_Authorization(t *testing.T) {
 		})
 	}
 
-	t.Run("sanitized_collision_uses_exact_module_id", func(t *testing.T) {
+	// The key names the module, so this needs a wrong key; the stamp still
+	// refuses it.
+	t.Run("another_module_under_the_same_key", func(t *testing.T) {
 		cs := newArtifactTestStore(t)
 		mustStoreArtifacts(t, cs, "a/b", cacheKey, testCachedModule("a/b", 42))
-		if sanitizeModuleID("a/b") != sanitizeModuleID("a__b") {
-			t.Fatal("fixture does not exercise the known directory collision")
-		}
 		if got, err := cs.LoadArtifacts("a__b", cacheKey); err == nil || got != nil {
 			t.Fatalf("colliding module ID loaded another module: got=%v err=%v", got, err)
 		}
@@ -86,8 +85,8 @@ func TestCacheArtifacts_PartialWrite(t *testing.T) {
 				csB := newArtifactTestStore(t)
 				mustStoreArtifacts(t, csA, moduleID, keyA, testCachedModule(moduleID, 42))
 				mustStoreArtifacts(t, csB, moduleID, keyB, testCachedModule(moduleID, 99))
-				data := mustRead(t, filepath.Join(csB.moduleArtifactDir(moduleID), name))
-				mustWriteArtifactTest(t, filepath.Join(csA.moduleArtifactDir(moduleID), name), data)
+				data := mustRead(t, filepath.Join(csB.entryDir(keyB), name))
+				mustWriteArtifactTest(t, filepath.Join(csA.entryDir(keyA), name), data)
 				if got, err := csA.LoadArtifacts(moduleID, keyA); err == nil || got != nil {
 					t.Fatalf("substituted %s was accepted", name)
 				}
@@ -96,7 +95,7 @@ func TestCacheArtifacts_PartialWrite(t *testing.T) {
 			t.Run("missing_"+name, func(t *testing.T) {
 				cs := newArtifactTestStore(t)
 				mustStoreArtifacts(t, cs, moduleID, keyA, testCachedModule(moduleID, 42))
-				path := filepath.Join(cs.moduleArtifactDir(moduleID), artifactStampName)
+				path := filepath.Join(cs.entryDir(keyA), artifactStampName)
 				mutateStamp(func(stamp *artifactStamp) { delete(stamp.SHA256, name) })(t, cs, path)
 				if got, err := cs.LoadArtifacts(moduleID, keyA); err == nil || got != nil {
 					t.Fatalf("stamp missing %s digest was accepted", name)
@@ -124,9 +123,7 @@ func TestCacheArtifacts_PartialWrite(t *testing.T) {
 
 	t.Run("publication_interruption_never_authorizes_B", func(t *testing.T) {
 		names := artifactPayloadNames()
-		// "mkdir" covers the module-directory creation guard: without it, discarding
-		// mkdirAll's error leaves the whole package green.
-		stages := append(names[:], "stamp_close", "stamp_rename", "mkdir")
+		stages := append(names[:], artifactStampName, "rename", "mkdir")
 		for _, stage := range stages {
 			t.Run(stage, func(t *testing.T) {
 				cs := newArtifactTestStore(t)
@@ -138,8 +135,11 @@ func TestCacheArtifacts_PartialWrite(t *testing.T) {
 				if got, err := cs.LoadArtifacts(moduleID, keyB); err == nil || got != nil {
 					t.Fatalf("partial B publication was authorized: got=%v err=%v", got, err)
 				}
-				if got, err := cs.LoadArtifacts(moduleID, keyA); err == nil && cachedLiteral(t, got) != 42 {
-					t.Fatalf("old key decoded mixed/new value %d", cachedLiteral(t, got))
+				if got, err := cs.LoadArtifacts(moduleID, keyA); err != nil || cachedLiteral(t, got) != 42 {
+					t.Fatalf("a failed publication disturbed another entry: got=%v err=%v", got, err)
+				}
+				if left := len(cs.listEntries()); left != 1 {
+					t.Fatalf("a failed publication left %d directories, want entry A alone", left)
 				}
 			})
 		}
@@ -160,8 +160,8 @@ func TestCacheArtifacts_ReadSnapshot(t *testing.T) {
 
 	other := newArtifactTestStore(t)
 	mustStoreArtifacts(t, other, moduleID, "other-key", testCachedModule(moduleID, 99))
-	replacement := mustRead(t, filepath.Join(other.moduleArtifactDir(moduleID), artifactCoreName))
-	corePath := filepath.Join(cs.moduleArtifactDir(moduleID), artifactCoreName)
+	replacement := mustRead(t, filepath.Join(other.entryDir("other-key"), artifactCoreName))
+	corePath := filepath.Join(cs.entryDir(key), artifactCoreName)
 
 	originalOpen := cs.artifactIO.open
 	mutated := false
@@ -198,7 +198,7 @@ func TestCacheArtifacts_ByteLimits(t *testing.T) {
 	t.Run("oversized_blob_rejected_by_stat_without_read", func(t *testing.T) {
 		cs := newArtifactTestStore(t)
 		mustStoreArtifacts(t, cs, "limits/module", "limits-key", testCachedModule("limits/module", 42))
-		path := filepath.Join(cs.moduleArtifactDir("limits/module"), artifactCoreName)
+		path := filepath.Join(cs.entryDir("limits-key"), artifactCoreName)
 		if err := os.Truncate(path, maxArtifactBlobBytes+1); err != nil {
 			t.Fatalf("create sparse oversized blob: %v", err)
 		}
@@ -221,16 +221,16 @@ func TestCacheArtifacts_ByteLimits(t *testing.T) {
 	t.Run("stamp_and_aggregate_scopes", func(t *testing.T) {
 		cs := newArtifactTestStore(t)
 		mustStoreArtifacts(t, cs, "limits/module", "limits-key", testCachedModule("limits/module", 42))
-		stampPath := filepath.Join(cs.moduleArtifactDir("limits/module"), artifactStampName)
+		stampPath := filepath.Join(cs.entryDir("limits-key"), artifactStampName)
 		mustWriteArtifactTest(t, stampPath, bytes.Repeat([]byte(" "), int(maxArtifactStampBytes+1)))
 		_, err := cs.LoadArtifacts("limits/module", "limits-key")
 		assertArtifactTooLarge(t, err, "stamp", maxArtifactStampBytes)
 
 		mustStoreArtifacts(t, cs, "limits/module", "limits-key", testCachedModule("limits/module", 42))
-		stampPath = filepath.Join(cs.moduleArtifactDir("limits/module"), artifactStampName)
+		stampPath = filepath.Join(cs.entryDir("limits-key"), artifactStampName)
 		stamp := readArtifactStamp(t, stampPath)
 		for _, name := range []string{artifactIfaceName, artifactConstructorsName} {
-			path := filepath.Join(cs.moduleArtifactDir("limits/module"), name)
+			path := filepath.Join(cs.entryDir("limits-key"), name)
 			data := mustRead(t, path)
 			data = append(data, bytes.Repeat([]byte(" "), int(maxArtifactBlobBytes)-len(data))...)
 			mustWriteArtifactTest(t, path, data)
@@ -256,7 +256,7 @@ func TestCacheArtifacts_ByteLimits(t *testing.T) {
 		var total int64
 		var largest int64
 		for _, name := range []string{artifactCoreName, artifactCoreTIName, artifactIfaceName, artifactConstructorsName} {
-			info, err := os.Stat(filepath.Join(measure.moduleArtifactDir("aggregate/module"), name))
+			info, err := os.Stat(filepath.Join(measure.entryDir("aggregate-key"), name))
 			if err != nil {
 				t.Fatalf("stat %s: %v", name, err)
 			}
@@ -278,8 +278,8 @@ func TestCacheArtifacts_ByteLimits(t *testing.T) {
 		if errors.As(err, &artifactErr) && artifactErr.Stage != "encoding" {
 			t.Fatalf("aggregate overflow stage = %q, want encoding", artifactErr.Stage)
 		}
-		if _, ok := cs.Lookup("aggregate/module", "aggregate-key"); ok {
-			t.Fatal("rejected publication still produced a manifest entry")
+		if _, err := cs.LoadArtifacts("aggregate/module", "aggregate-key"); !errors.Is(err, errCacheMiss) {
+			t.Fatalf("rejected publication left an entry: %v", err)
 		}
 	})
 
@@ -312,7 +312,7 @@ func TestCacheArtifacts_ByteLimits(t *testing.T) {
 			decoded++
 			return originalDecode(data)
 		}
-		ctorPath := filepath.Join(cs.moduleArtifactDir("limits/module"), artifactConstructorsName)
+		ctorPath := filepath.Join(cs.entryDir("limits-key"), artifactConstructorsName)
 		mustWriteArtifactTest(t, ctorPath, []byte(`{"corrupt":true}`))
 		if got, err := cs.LoadArtifacts("limits/module", "limits-key"); err == nil || got != nil {
 			t.Fatal("hash-mismatching payload was accepted")
@@ -339,12 +339,12 @@ func TestCacheArtifacts_ByteLimits(t *testing.T) {
 		cs.artifactLimits.blob = 1
 		var warnings bytes.Buffer
 		runtime := &cacheRuntime{store: cs, stderr: &warnings, invalidWarned: make(map[string]bool), writeWarned: make(map[string]bool)}
-		published := runtime.publish("large/module", "large-key", &CacheEntry{CacheKey: "large-key"}, testCachedModule("large/module", 42))
+		published := runtime.publish("large/module", "large-key", testCachedModule("large/module", 42))
 		if published {
 			t.Fatal("oversized artifact publication reported success")
 		}
-		if _, ok := cs.Lookup("large/module", "large-key"); ok {
-			t.Fatal("oversized artifacts published a manifest entry")
+		if _, err := cs.LoadArtifacts("large/module", "large-key"); !errors.Is(err, errCacheMiss) {
+			t.Fatalf("oversized artifacts published an entry: %v", err)
 		}
 		if !strings.Contains(warnings.String(), "CACHE_WRITE_FAILED") || !strings.Contains(warnings.String(), "stage=encoding") {
 			t.Fatalf("missing encoding warning: %q", warnings.String())
@@ -352,16 +352,14 @@ func TestCacheArtifacts_ByteLimits(t *testing.T) {
 	})
 
 	t.Run("pipeline_miss_repairs_oversized_blob_then_hits", func(t *testing.T) {
-		root := t.TempDir()
-		t.Chdir(root)
-		t.Setenv("AILANG_CACHE_DIR", "")
+		cache := userCache(t)
+		t.Chdir(t.TempDir())
 		mustWriteArtifactTest(t, "answer.ail", []byte("module answer\nexport pure func main() -> int = 42\n"))
 		cfg := Config{Mode: ModeCheck}
 		if _, err := runModuleWithCacheDependencies(t.Context(), cfg, Source{Filename: "answer.ail"}, productionCacheDependencies()); err != nil {
 			t.Fatalf("warm compile: %v", err)
 		}
-		cacheDir := filepath.Join(root, ".ailang", "cache", "compile")
-		corePath := filepath.Join(cacheDir, "modules", "answer", artifactCoreName)
+		corePath := filepath.Join(storedModule(t, cache, "answer").dir, artifactCoreName)
 		if err := os.Truncate(corePath, maxArtifactBlobBytes+1); err != nil {
 			t.Fatalf("poison core: %v", err)
 		}
@@ -376,8 +374,8 @@ func TestCacheArtifacts_ByteLimits(t *testing.T) {
 		}
 
 		decodeCount := 0
-		hitDeps := cacheDependencies{stderr: io.Discard, newStore: func(projectDir string) (*CacheStore, error) {
-			store, openErr := NewCacheStore(projectDir)
+		hitDeps := cacheDependencies{stderr: io.Discard, newStore: func() (*CacheStore, error) {
+			store, openErr := NewCacheStore()
 			if openErr == nil {
 				decode := store.artifactCodec.decodeCore
 				store.artifactCodec.decodeCore = func(data []byte) (*core.Program, error) {
@@ -398,11 +396,11 @@ func TestCacheArtifacts_ByteLimits(t *testing.T) {
 
 func newArtifactTestStore(t *testing.T) *CacheStore {
 	t.Helper()
-	t.Setenv("AILANG_CACHE_DIR", "")
-	cs, err := NewCacheStore(t.TempDir())
+	cs, err := openCacheStore(t.TempDir(), false)
 	if err != nil {
-		t.Fatalf("NewCacheStore: %v", err)
+		t.Fatalf("openCacheStore: %v", err)
 	}
+	t.Cleanup(cs.Close)
 	return cs
 }
 
@@ -493,20 +491,12 @@ func injectEncodingFailure(codec *cacheArtifactCodec, name string) {
 }
 
 func injectPublicationFailure(cs *CacheStore, stage string) {
-	if stage == "stamp_close" {
-		create := cs.artifactIO.createTemp
-		cs.artifactIO.createTemp = func(dir, pattern string) (artifactTempFile, error) {
-			file, err := create(dir, pattern)
-			return &closeFailTempFile{artifactTempFile: file}, err
-		}
-		return
-	}
-	if stage == "stamp_rename" {
+	if stage == "rename" {
 		cs.artifactIO.rename = func(string, string) error { return os.ErrPermission }
 		return
 	}
 	if stage == "mkdir" {
-		cs.artifactIO.mkdirAll = func(string, fs.FileMode) error { return os.ErrPermission }
+		cs.artifactIO.mkdir = func(string, fs.FileMode) error { return os.ErrPermission }
 		return
 	}
 	write := cs.artifactIO.writeFile
@@ -587,13 +577,6 @@ func (file *modeArtifactFile) Stat() (fs.FileInfo, error) {
 		return nil, err
 	}
 	return fakeFileInfo{name: info.Name(), size: info.Size(), mode: file.mode}, nil
-}
-
-type closeFailTempFile struct{ artifactTempFile }
-
-func (file *closeFailTempFile) Close() error {
-	_ = file.artifactTempFile.Close()
-	return os.ErrPermission
 }
 
 type memoryArtifactFile struct {

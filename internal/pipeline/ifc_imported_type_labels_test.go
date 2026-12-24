@@ -170,7 +170,7 @@ func TestIFCImportedTypeLabelsWarmDependency(t *testing.T) {
 // Adding a label to a field of a dependency's type re-checks an UNCHANGED,
 // cache-warm importer. The label is in neither the interface digest nor the
 // (label-free) alias bodies, so only the IFCTypes part of the dependency key
-// (cacheDepDigest) invalidates the importer's entry; without it the importer
+// (dependencyDigest) invalidates the importer's entry; without it the importer
 // was served its stale "no errors".
 func TestIFCImportedTypeLabelAddedToWarmDependency(t *testing.T) {
 	t.Chdir(t.TempDir())

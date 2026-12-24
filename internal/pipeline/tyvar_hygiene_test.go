@@ -477,20 +477,12 @@ func TestIfaceDeterminism_Helper(t *testing.T) {
 	}
 }
 
-// collectIfaceJSON reads every compile/modules/*/iface.json under a cache dir.
+// collectIfaceJSON reads the stored interface of every module under a cache dir.
 func collectIfaceJSON(t *testing.T, cacheDir string) map[string][]byte {
 	t.Helper()
 	out := map[string][]byte{}
-	matches, err := filepath.Glob(filepath.Join(cacheDir, "compile", "modules", "*", artifactIfaceName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range matches {
-		data, err := os.ReadFile(m)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out[filepath.Base(filepath.Dir(m))] = data
+	for _, entry := range storedModules(t, cacheDir, "") {
+		out[entry.ModuleID] = mustRead(t, filepath.Join(entry.dir, artifactIfaceName))
 	}
 	return out
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/loader"
 	ailruntime "github.com/sunholo-data/ailang/internal/runtime"
 	"github.com/sunholo-data/ailang/internal/testutil"
@@ -47,19 +49,15 @@ func diskChangeAfterLoadPreservesKey(t *testing.T) {
 	if _, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "answer.ail"}, deps, afterLoad); err != nil {
 		t.Fatalf("compile retained snapshot: %v", err)
 	}
-	manifest := readCacheManifest(t, filepath.Join(root, "cache", "compile", "manifest.json"))
-	entry := manifest.Entries["answer"]
-	if entry == nil {
-		t.Fatal("retained disk snapshot produced no cache entry")
-	}
-	if want := ModuleCacheKey(testCompilerIdentity(t), source, nil); entry.CacheKey != want {
+	entry := storedModule(t, filepath.Join(root, "cache"), "answer")
+	if want := ModuleCacheKey(testCompilerIdentity(t), source, testKeyInputs("answer", "answer.ail")); entry.CacheKey != want {
 		t.Fatalf("cache key = %q, want retained-source key %q", entry.CacheKey, want)
 	}
 }
 
 // nilBypassAndKnownEmptyCacheable contrasts the two nil-vs-empty snapshot arms:
 // a nil SourceContent must bypass BOTH lookup and publication (never touching
-// cache artifacts and never changing the seeded manifest entry), while a
+// cache artifacts and never changing the seeded entry), while a
 // pointer-to-empty SourceContent must remain cacheable and publish a real key.
 func nilBypassAndKnownEmptyCacheable(t *testing.T) {
 	root := t.TempDir()
@@ -70,48 +68,47 @@ func nilBypassAndKnownEmptyCacheable(t *testing.T) {
 	if _, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "answer.ail"}, productionCacheDependencies()); err != nil {
 		t.Fatalf("seed cache: %v", err)
 	}
-	manifestPath := filepath.Join(cacheRoot, "compile", "manifest.json")
-	seed := readCacheManifest(t, manifestPath).Entries["answer"]
-	if seed == nil {
-		t.Fatal("seed cache has no answer entry")
-	}
+	seed := storedModule(t, cacheRoot, "answer")
 
 	var warnings bytes.Buffer
 	var reads, writes int
-	deps := newSnapshotIOProbeDeps(&warnings, &reads, &writes)
+	deps := newSnapshotIOProbeDeps(t, &warnings, &reads, &writes)
 	nilSource := func(modules map[string]*loader.LoadedModule) {
 		modules["answer"].SourceContent = nil
 	}
 	if _, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "answer.ail"}, deps, nilSource); err != nil {
 		t.Fatalf("compile unavailable snapshot: %v", err)
 	}
-	assertNilSnapshotBypass(t, &warnings, reads, writes, seed, manifestPath)
+	assertNilSnapshotBypass(t, &warnings, reads, writes)
+	if after := storedModule(t, cacheRoot, "answer"); after.CacheKey != seed.CacheKey || !after.Created.Equal(seed.Created) {
+		t.Fatalf("nil snapshot changed the entry: before=%#v after=%#v", seed, after)
+	}
 	assertKnownEmptySourceCacheable(t)
 }
 
 // newSnapshotIOProbeDeps builds the instrumented cache store used to prove that
 // a nil snapshot performs no artifact reads or writes for the answer module.
-func newSnapshotIOProbeDeps(warnings *bytes.Buffer, reads, writes *int) cacheDependencies {
+func newSnapshotIOProbeDeps(t *testing.T, warnings *bytes.Buffer, reads, writes *int) cacheDependencies {
 	return cacheDependencies{
 		stderr: warnings,
-		newStore: func(projectDir string) (*CacheStore, error) {
-			store, err := NewCacheStore(projectDir)
+		newStore: func() (*CacheStore, error) {
+			store, err := NewCacheStore()
 			if err != nil {
 				return nil, err
 			}
 			open := store.artifactIO.open
 			store.artifactIO.open = func(path string) (artifactReadFile, error) {
-				if filepath.Base(filepath.Dir(path)) == "answer" {
+				if isStoredFile(t, path, "answer", "") {
 					(*reads)++
 				}
 				return open(path)
 			}
-			write := store.artifactIO.writeFile
-			store.artifactIO.writeFile = func(path string, data []byte, mode os.FileMode) error {
-				if filepath.Base(filepath.Dir(path)) == "answer" {
+			encode := store.artifactCodec.encodeIface
+			store.artifactCodec.encodeIface = func(ifc *iface.Iface) ([]byte, error) {
+				if ifc.Module == "answer" {
 					(*writes)++
 				}
-				return write(path, data, mode)
+				return encode(ifc)
 			}
 			return store, nil
 		},
@@ -120,8 +117,8 @@ func newSnapshotIOProbeDeps(warnings *bytes.Buffer, reads, writes *int) cacheDep
 
 // assertNilSnapshotBypass asserts the nil-snapshot arm: zero artifact IO, the
 // CACHE_SOURCE_UNAVAILABLE diagnostic, no CACHE_WRITE_FAILED (the module must
-// never ATTEMPT publication), and an unchanged seeded manifest key/timestamp.
-func assertNilSnapshotBypass(t *testing.T, warnings *bytes.Buffer, reads, writes int, seed *CacheEntry, manifestPath string) {
+// never ATTEMPT publication).
+func assertNilSnapshotBypass(t *testing.T, warnings *bytes.Buffer, reads, writes int) {
 	if reads != 0 || writes != 0 {
 		t.Fatalf("nil snapshot touched cache artifacts: reads=%d writes=%d", reads, writes)
 	}
@@ -130,10 +127,6 @@ func assertNilSnapshotBypass(t *testing.T, warnings *bytes.Buffer, reads, writes
 	}
 	if warning := warnings.String(); strings.Contains(warning, "CACHE_WRITE_FAILED") {
 		t.Fatalf("nil snapshot attempted publication: stderr = %q", warning)
-	}
-	afterNil := readCacheManifest(t, manifestPath).Entries["answer"]
-	if afterNil == nil || afterNil.CacheKey != seed.CacheKey || !afterNil.Timestamp.Equal(seed.Timestamp) {
-		t.Fatalf("nil snapshot changed manifest entry: before=%#v after=%#v", seed, afterNil)
 	}
 }
 
@@ -159,9 +152,8 @@ func assertKnownEmptySourceCacheable(t *testing.T) {
 	if _, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "answer.ail"}, emptyDeps, emptySource); err != nil {
 		t.Fatalf("compile known-empty snapshot: %v", err)
 	}
-	emptyManifest := readCacheManifest(t, filepath.Join(emptyRoot, "cache", "compile", "manifest.json"))
-	emptyEntry := emptyManifest.Entries["answer"]
-	if emptyEntry == nil || emptyEntry.CacheKey != ModuleCacheKey(testCompilerIdentity(t), "", nil) {
+	emptyEntry := storedModule(t, filepath.Join(emptyRoot, "cache"), "answer")
+	if emptyEntry.CacheKey != ModuleCacheKey(testCompilerIdentity(t), "", testKeyInputs("answer", "answer.ail")) {
 		t.Fatalf("known-empty snapshot entry = %#v", emptyEntry)
 	}
 	if strings.Contains(warnings.String(), "CACHE_SOURCE_UNAVAILABLE") {
@@ -186,16 +178,15 @@ func TestCachePipeline_EmbeddedKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compile embedded stdlib: %v", err)
 	}
-	manifest := readCacheManifest(t, filepath.Join(root, "cache", "compile", "manifest.json"))
 	for _, moduleID := range []string{"std/option", "std/result"} {
-		assertEmbeddedModuleKey(t, loaded, manifest, result, moduleID)
+		assertEmbeddedModuleKey(t, loaded, filepath.Join(root, "cache"), result, moduleID)
 	}
 }
 
 // assertEmbeddedModuleKey verifies the embedded stdlib module's source path,
 // retained non-empty snapshot, dependency set, and cache key, and that the
 // runtime result did not copy the source snapshot into the loaded module.
-func assertEmbeddedModuleKey(t *testing.T, loaded map[string]*loader.LoadedModule, manifest CacheManifest, result Result, moduleID string) {
+func assertEmbeddedModuleKey(t *testing.T, loaded map[string]*loader.LoadedModule, cache string, result Result, moduleID string) {
 	mod := loaded[moduleID]
 	if mod == nil || mod.File == nil {
 		t.Fatalf("loaded module %s = %#v", moduleID, mod)
@@ -207,18 +198,20 @@ func assertEmbeddedModuleKey(t *testing.T, loaded map[string]*loader.LoadedModul
 	if mod.SourceContent == nil || *mod.SourceContent == "" {
 		t.Fatalf("%s retained empty/unavailable embedded content", moduleID)
 	}
-	depKeys := make(map[string]string, len(mod.Imports))
+	depKeys := testKeyInputs(moduleID, wantPath)
+	depKeys["$imports"] = fmt.Sprintf("%q", mod.Imports)
 	for _, imp := range mod.Imports {
 		depMod := result.Modules[imp]
 		if depMod == nil || depMod.Iface == nil {
 			t.Fatalf("%s dependency %s missing compiled interface", moduleID, imp)
 		}
-		depKeys[imp] = cacheDepDigest(depMod.Iface)
+		digest, err := (&CompileUnit{ID: imp, Iface: depMod.Iface, Core: depMod.Core}).dependencyDigest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		depKeys[imp] = digest
 	}
-	entry := manifest.Entries[moduleID]
-	if entry == nil {
-		t.Fatalf("manifest has no %s entry", moduleID)
-	}
+	entry := storedModule(t, cache, moduleID)
 	want := ModuleCacheKey(testCompilerIdentity(t), *mod.SourceContent, depKeys)
 	if entry.CacheKey != want {
 		t.Fatalf("%s key = %q, want %q", moduleID, entry.CacheKey, want)
@@ -271,7 +264,7 @@ func cacheEditAndVerifiedWarmHit(t *testing.T) {
 	}
 
 	depCoreReads, warmEncodes := 0, 0
-	warmDeps := newWarmHitInstrumentedDeps(&depCoreReads, &warmEncodes)
+	warmDeps := newWarmHitInstrumentedDeps(t, &depCoreReads, &warmEncodes)
 	warm, err := runModuleWithCacheDependencies(t.Context(), cfg, Source{Filename: "main.ail"}, warmDeps)
 	if err != nil {
 		t.Fatalf("verified warm compile: %v", err)
@@ -319,13 +312,13 @@ func noCacheParityWithoutPersistence(t *testing.T) {
 // newWarmHitInstrumentedDeps builds the cache store that counts dependency core
 // artifact reads and fresh core encodes during a verified warm hit, so the
 // test can prove real reuse rather than merely equal output.
-func newWarmHitInstrumentedDeps(depCoreReads, warmEncodes *int) cacheDependencies {
-	return cacheDependencies{stderr: io.Discard, newStore: func(projectDir string) (*CacheStore, error) {
-		store, openErr := NewCacheStore(projectDir)
+func newWarmHitInstrumentedDeps(t *testing.T, depCoreReads, warmEncodes *int) cacheDependencies {
+	return cacheDependencies{stderr: io.Discard, newStore: func() (*CacheStore, error) {
+		store, openErr := NewCacheStore()
 		if openErr == nil {
 			open := store.artifactIO.open
 			store.artifactIO.open = func(path string) (artifactReadFile, error) {
-				if filepath.Base(filepath.Dir(path)) == "dep" && filepath.Base(path) == artifactCoreName {
+				if isStoredFile(t, path, "dep", artifactCoreName) {
 					(*depCoreReads)++
 				}
 				return open(path)
@@ -341,113 +334,100 @@ func newWarmHitInstrumentedDeps(depCoreReads, warmEncodes *int) cacheDependencie
 }
 
 func TestCacheArtifacts_Migration(t *testing.T) {
-	t.Run("v8_manifest_forces_current_publication", func(t *testing.T) {
-		previousManifestForcesColdPublication(t)
+	t.Run("the_layout_of_older_versions_is_neither_read_nor_removed", func(t *testing.T) {
+		olderLayoutIsLeftAlone(t)
 	})
-	t.Run("current_manifest_with_legacy_unstamped_blobs_misses", func(t *testing.T) {
-		legacyUnstampedBlobsMiss(t)
+	t.Run("an_entry_without_its_stamp_misses_and_is_repaired", func(t *testing.T) {
+		unstampedEntryMisses(t)
 	})
 }
 
-// previousManifestForcesColdPublication seeds a current cache, rewrites the
-// manifest to v8 (whose interfaces carried the always-true purity stub, #1443),
-// and asserts the next run recompiles and re-publishes as a fresh current manifest and stamp (the
-// migration boundary).
-func previousManifestForcesColdPublication(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	t.Setenv("AILANG_CACHE_DIR", "")
+// olderLayoutIsLeftAlone fills an AILANG_CACHE_DIR as v1.6 did (manifest.json
+// and modules/<id>/) and expects a normal compile that touches none of it.
+func olderLayoutIsLeftAlone(t *testing.T) {
+	t.Chdir(t.TempDir())
+	cache := t.TempDir()
+	t.Setenv("AILANG_CACHE_DIR", cache)
+	writeCachePipelineSource(t, 99)
+	old := filepath.Join(cache, "compile", "modules", "answer", artifactCoreName)
+	if err := os.MkdirAll(filepath.Dir(old), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustWriteArtifactTest(t, old, []byte("v21 core"))
+	manifest := filepath.Join(cache, "compile", "manifest.json")
+	mustWriteArtifactTest(t, manifest, []byte(`{"version":"v21","entries":{"answer":{}}}`))
+
+	var warnings bytes.Buffer
+	result, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "answer.ail"}, cacheDependencies{newStore: NewCacheStore, stderr: &warnings})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := executePipelineMain(t, result, "answer"); got != "99" || warnings.Len() != 0 {
+		t.Fatalf("output %s, warnings %q", got, warnings.String())
+	}
+	storedModule(t, cache, "answer")
+	if string(mustRead(t, old)) != "v21 core" || len(mustRead(t, manifest)) == 0 {
+		t.Fatal("a compile changed the files of an older version")
+	}
+}
+
+// unstampedEntryMisses removes the artifact stamp from a stored module and
+// asserts the next run reports it, recompiles and repairs the entry.
+func unstampedEntryMisses(t *testing.T) {
+	cache := userCache(t)
+	t.Chdir(t.TempDir())
 	writeCachePipelineSource(t, 99)
 	cfg := Config{Mode: ModeCheck}
 	if _, err := runModuleWithCacheDependencies(t.Context(), cfg, Source{Filename: "answer.ail"}, productionCacheDependencies()); err != nil {
 		t.Fatalf("seed cache: %v", err)
 	}
-
-	manifestPath := filepath.Join(root, ".ailang", "cache", "compile", "manifest.json")
-	manifest := readCacheManifest(t, manifestPath)
-	manifest.Version = "v8"
-	writeCacheManifest(t, manifestPath, manifest)
+	mustRemove(t, filepath.Join(storedModule(t, cache, "answer").dir, artifactStampName))
 
 	var warnings bytes.Buffer
 	result, err := runModuleWithCacheDependencies(t.Context(), cfg, Source{Filename: "answer.ail"}, cacheDependencies{newStore: NewCacheStore, stderr: &warnings})
 	if err != nil || result.Interface == nil || result.Interface.Exports["main"] == nil {
-		t.Fatalf("v8 migration did not compile current source: iface=%v err=%v", result.Interface, err)
-	}
-	migrated := readCacheManifest(t, manifestPath)
-	if migrated.Version != cacheKeyVersion {
-		t.Fatalf("migrated manifest version = %q, want %s", migrated.Version, cacheKeyVersion)
-	}
-	stamp := readArtifactStamp(t, filepath.Join(root, ".ailang", "cache", "compile", "modules", "answer", artifactStampName))
-	if stamp.Version != cacheKeyVersion || stamp.ModuleID != "answer" {
-		t.Fatalf("migrated stamp = %#v", stamp)
-	}
-}
-
-// legacyUnstampedBlobsMiss removes the artifact stamp from an otherwise-current
-// cache and asserts the next lookup is treated as an invalid (miss) that
-// recompiles and repairs the stamp, surfacing a CACHE_INVALID diagnostic.
-func legacyUnstampedBlobsMiss(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	t.Setenv("AILANG_CACHE_DIR", "")
-	writeCachePipelineSource(t, 99)
-	cfg := Config{Mode: ModeCheck}
-	if _, err := runModuleWithCacheDependencies(t.Context(), cfg, Source{Filename: "answer.ail"}, productionCacheDependencies()); err != nil {
-		t.Fatalf("seed cache: %v", err)
-	}
-	stampPath := filepath.Join(root, ".ailang", "cache", "compile", "modules", "answer", artifactStampName)
-	mustRemove(t, stampPath)
-
-	var warnings bytes.Buffer
-	result, err := runModuleWithCacheDependencies(t.Context(), cfg, Source{Filename: "answer.ail"}, cacheDependencies{newStore: NewCacheStore, stderr: &warnings})
-	if err != nil || result.Interface == nil || result.Interface.Exports["main"] == nil {
-		t.Fatalf("unstamped legacy cache did not compile current source: iface=%v err=%v", result.Interface, err)
+		t.Fatalf("unstamped entry did not compile current source: iface=%v err=%v", result.Interface, err)
 	}
 	if !strings.Contains(warnings.String(), "CACHE_INVALID module=answer") {
-		t.Fatalf("legacy miss was silent: %q", warnings.String())
+		t.Fatalf("the miss was silent: %q", warnings.String())
 	}
-	if stamp := readArtifactStamp(t, stampPath); stamp.Version != cacheKeyVersion {
-		t.Fatalf("repaired stamp version = %q, want %s", stamp.Version, cacheKeyVersion)
-	}
+	storedModule(t, cache, "answer")
 }
 
 func TestCachePipeline_WriteFailure(t *testing.T) {
-	t.Run("artifact_failure_keeps_fresh_result_and_manifest_unpublished", func(t *testing.T) {
-		artifactFailureKeepsFreshResultAndManifestUnpublished(t)
+	t.Run("artifact_failure_keeps_fresh_result_and_publishes_nothing", func(t *testing.T) {
+		artifactFailureKeepsFreshResultAndPublishesNothing(t)
 	})
 	t.Run("initialization_failure_is_visible_and_nonfatal", func(t *testing.T) {
 		initializationFailureIsVisibleAndNonfatal(t)
 	})
-	t.Run("manifest_save_failure_is_visible_and_nonfatal", func(t *testing.T) {
-		manifestSaveFailureIsVisibleAndNonfatal(t)
-	})
 }
 
-// artifactFailureKeepsFreshResultAndManifestUnpublished forces an artifact
+// artifactFailureKeepsFreshResultAndPublishesNothing forces an artifact
 // write failure, asserts the fresh compilation result is returned (nonfatal),
-// the manifest entry is not authorized, the write diagnostic is surfaced, and a
+// no entry appears, the write diagnostic is surfaced, and a
 // subsequent normal run publishes and is then served as a verified warm hit.
-func artifactFailureKeepsFreshResultAndManifestUnpublished(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	t.Setenv("AILANG_CACHE_DIR", "")
+func artifactFailureKeepsFreshResultAndPublishesNothing(t *testing.T) {
+	cache := userCache(t)
+	t.Chdir(t.TempDir())
 	writeCachePipelineSource(t, 42)
 	var warnings bytes.Buffer
-	var failedStore *CacheStore
-	deps := newArtifactWriteFailureDeps(&warnings, &failedStore)
+	deps := newArtifactWriteFailureDeps(&warnings)
 
 	result, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "answer.ail"}, deps)
 	if err != nil || result.Interface == nil || result.Interface.Exports["main"] == nil {
 		t.Fatalf("optional artifact failure became fatal: iface=%v err=%v", result.Interface, err)
 	}
-	if failedStore == nil {
-		t.Fatal("cache factory was not invoked")
+	if left := storedModules(t, cache, "answer"); len(left) != 0 {
+		t.Fatalf("failed artifact publication left an entry: %v", left)
 	}
-	if _, ok := failedStore.Lookup("answer", readCacheKeyIfPresent(t, failedStore, "answer")); ok {
-		t.Fatal("failed artifact publication authorized answer in the manifest")
-	}
+	// One line, though three modules were compiled: the first refusal ends the
+	// writing (cacheRuntime.unwritable).
 	warning := warnings.String()
-	if !strings.Contains(warning, "CACHE_WRITE_FAILED module=answer stage=publication") || !strings.Contains(warning, "using fresh compilation") {
+	if strings.Count(warning, "CACHE_WRITE_FAILED") != 1 {
+		t.Fatalf("want one CACHE_WRITE_FAILED line, got %q", warning)
+	}
+	if !strings.Contains(warning, "stage=publication") || !strings.Contains(warning, "using fresh compilation") {
 		t.Fatalf("artifact failure diagnostic = %q", warning)
 	}
 
@@ -465,18 +445,16 @@ func artifactFailureKeepsFreshResultAndManifestUnpublished(t *testing.T) {
 }
 
 // newArtifactWriteFailureDeps builds a cache store whose artifact core write
-// for the answer module fails with permission denied, capturing the store for
-// later manifest inspection.
-func newArtifactWriteFailureDeps(warnings *bytes.Buffer, failedStore **CacheStore) cacheDependencies {
-	return cacheDependencies{stderr: warnings, newStore: func(projectDir string) (*CacheStore, error) {
-		store, err := NewCacheStore(projectDir)
+// fails with permission denied.
+func newArtifactWriteFailureDeps(warnings *bytes.Buffer) cacheDependencies {
+	return cacheDependencies{stderr: warnings, newStore: func() (*CacheStore, error) {
+		store, err := NewCacheStore()
 		if err != nil {
 			return nil, err
 		}
-		*failedStore = store
 		write := store.artifactIO.writeFile
 		store.artifactIO.writeFile = func(path string, data []byte, mode os.FileMode) error {
-			if filepath.Base(filepath.Dir(path)) == "answer" && filepath.Base(path) == artifactCoreName {
+			if filepath.Base(path) == artifactCoreName {
 				return os.ErrPermission
 			}
 			return write(path, data, mode)
@@ -488,8 +466,8 @@ func newArtifactWriteFailureDeps(warnings *bytes.Buffer, failedStore **CacheStor
 // newDecodeCountDeps builds a cache store that counts Core artifact decodes
 // during a warm lookup, proving the cache was actually read back.
 func newDecodeCountDeps(decoded *int) cacheDependencies {
-	return cacheDependencies{stderr: io.Discard, newStore: func(projectDir string) (*CacheStore, error) {
-		store, openErr := NewCacheStore(projectDir)
+	return cacheDependencies{stderr: io.Discard, newStore: func() (*CacheStore, error) {
+		store, openErr := NewCacheStore()
 		if openErr == nil {
 			decode := store.artifactCodec.decodeCore
 			store.artifactCodec.decodeCore = func(data []byte) (*core.Program, error) {
@@ -511,7 +489,7 @@ func initializationFailureIsVisibleAndNonfatal(t *testing.T) {
 	var warnings bytes.Buffer
 	deps := cacheDependencies{
 		stderr: &warnings,
-		newStore: func(string) (*CacheStore, error) {
+		newStore: func() (*CacheStore, error) {
 			return nil, errors.New("injected initialization failure")
 		},
 	}
@@ -524,51 +502,29 @@ func initializationFailureIsVisibleAndNonfatal(t *testing.T) {
 	}
 }
 
-// manifestSaveFailureIsVisibleAndNonfatal asserts that a failed manifest save
-// surfaces a CACHE_WRITE_FAILED stage=manifest_save diagnostic without making
-// compilation fatal.
-func manifestSaveFailureIsVisibleAndNonfatal(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	t.Setenv("AILANG_CACHE_DIR", "")
-	writeCachePipelineSource(t, 42)
-	var warnings bytes.Buffer
-	deps := cacheDependencies{stderr: &warnings, newStore: func(projectDir string) (*CacheStore, error) {
-		store, err := NewCacheStore(projectDir)
-		if err == nil {
-			store.writeManifest = func(string, []byte, os.FileMode) error { return os.ErrPermission }
-		}
-		return store, err
-	}}
-	result, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "answer.ail"}, deps)
-	if err != nil || result.Interface == nil || result.Interface.Exports["main"] == nil {
-		t.Fatalf("manifest save failure became fatal: iface=%v err=%v", result.Interface, err)
-	}
-	if warning := warnings.String(); !strings.Contains(warning, "CACHE_WRITE_FAILED stage=manifest_save") {
-		t.Fatalf("manifest save failure diagnostic = %q", warning)
-	}
-}
-
-// TestCacheWarmHit_SkipsManifestSave asserts that a 100% cache-hit compilation
-// does not write manifest.json, so a pre-warmed read-only cache (such as a
-// baked container image) produces zero CACHE_WRITE_FAILED warnings.
-func TestCacheWarmHit_SkipsManifestSave(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	t.Setenv("AILANG_CACHE_DIR", "")
+// TestCacheWarmHit_WritesNothing: a run with only hits must work on a filled
+// cache that it may not write (a container image's), without a warning.
+func TestCacheWarmHit_WritesNothing(t *testing.T) {
+	userCache(t)
+	t.Chdir(t.TempDir())
 	writeCachePipelineSource(t, 42)
 	if _, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "answer.ail"}, productionCacheDependencies()); err != nil {
 		t.Fatalf("warm compile: %v", err)
 	}
 	var warnings bytes.Buffer
-	saveCalls := 0
-	deps := cacheDependencies{stderr: &warnings, newStore: func(projectDir string) (*CacheStore, error) {
-		store, err := NewCacheStore(projectDir)
+	var writes []string
+	deps := cacheDependencies{stderr: &warnings, newStore: func() (*CacheStore, error) {
+		store, err := NewCacheStore()
 		if err == nil {
-			store.writeManifest = func(string, []byte, os.FileMode) error {
-				saveCalls++
+			refuse := func(op, path string) error {
+				writes = append(writes, op+" "+path)
 				return os.ErrPermission
 			}
+			store.artifactIO.mkdir = func(path string, _ os.FileMode) error { return refuse("mkdir", path) }
+			store.artifactIO.writeFile = func(path string, _ []byte, _ os.FileMode) error { return refuse("write", path) }
+			store.artifactIO.appendFile = func(path string, _ []byte, _ os.FileMode) error { return refuse("append", path) }
+			store.artifactIO.rename = func(path, _ string) error { return refuse("rename", path) }
+			store.artifactIO.removeAll = func(path string) error { return refuse("remove", path) }
 		}
 		return store, err
 	}}
@@ -576,11 +532,8 @@ func TestCacheWarmHit_SkipsManifestSave(t *testing.T) {
 	if err != nil || result.Interface == nil || result.Interface.Exports["main"] == nil {
 		t.Fatalf("warm hit compile failed: iface=%v err=%v", result.Interface, err)
 	}
-	if saveCalls != 0 {
-		t.Fatalf("warm hit called writeManifest %d time(s), want 0", saveCalls)
-	}
-	if warning := warnings.String(); warning != "" {
-		t.Fatalf("warm hit emitted unexpected cache warning: %q", warning)
+	if len(writes) != 0 || warnings.Len() != 0 {
+		t.Fatalf("warm hit wrote %v and warned %q", writes, warnings.String())
 	}
 }
 
@@ -604,8 +557,12 @@ func writeCacheBehaviorSources(t *testing.T, depValue int) {
 	}
 }
 
-func executePipelineMain(t *testing.T, result Result) string {
+func executePipelineMain(t *testing.T, result Result, entry ...string) string {
 	t.Helper()
+	module := "main"
+	if len(entry) > 0 {
+		module = entry[0]
+	}
 	rt := ailruntime.NewModuleRuntime(".")
 	for moduleID, loaded := range result.Modules {
 		if loaded.SourceContent != nil {
@@ -613,7 +570,7 @@ func executePipelineMain(t *testing.T, result Result) string {
 		}
 		rt.PreloadModule(moduleID, loaded)
 	}
-	inst, err := rt.LoadAndEvaluate("main")
+	inst, err := rt.LoadAndEvaluate(module)
 	if err != nil {
 		t.Fatalf("load runtime entry: %v", err)
 	}
@@ -624,24 +581,6 @@ func executePipelineMain(t *testing.T, result Result) string {
 	return value.String()
 }
 
-func readCacheManifest(t *testing.T, path string) CacheManifest {
-	t.Helper()
-	var manifest CacheManifest
-	if err := json.Unmarshal(mustRead(t, path), &manifest); err != nil {
-		t.Fatalf("unmarshal manifest: %v", err)
-	}
-	return manifest
-}
-
-func writeCacheManifest(t *testing.T, path string, manifest CacheManifest) {
-	t.Helper()
-	data, err := json.Marshal(manifest)
-	if err != nil {
-		t.Fatalf("marshal manifest: %v", err)
-	}
-	mustWriteArtifactTest(t, path, data)
-}
-
 func readArtifactStamp(t *testing.T, path string) artifactStamp {
 	t.Helper()
 	var stamp artifactStamp
@@ -649,15 +588,6 @@ func readArtifactStamp(t *testing.T, path string) artifactStamp {
 		t.Fatalf("unmarshal artifact stamp: %v", err)
 	}
 	return stamp
-}
-
-func readCacheKeyIfPresent(t *testing.T, store *CacheStore, moduleID string) string {
-	t.Helper()
-	entry, ok := store.manifest.Entries[moduleID]
-	if !ok {
-		return ""
-	}
-	return entry.CacheKey
 }
 
 // TestCacheKey_InvalidatesOnSourceEdit is a regression test for the cache
@@ -676,24 +606,11 @@ func readCacheKeyIfPresent(t *testing.T, store *CacheStore, moduleID string) str
 // store round-trips correctly. The bug lived at the seam — the integration
 // point that decides what string to feed into ModuleCacheKey. This test
 // closes that gap by exercising the full pipeline twice with a source edit
-// in between and asserting that the on-disk manifest records two different
-// cache keys.
+// in between and asserting that the cache holds two entries.
 func TestCacheKey_InvalidatesOnSourceEdit(t *testing.T) {
-	tempDir, err := os.MkdirTemp("", "ailang-cache-invalidation-test")
-	if err != nil {
-		t.Fatalf("failed to create temp dir: %v", err)
-	}
-	defer os.RemoveAll(tempDir)
-
-	originalDir, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("failed to get working directory: %v", err)
-	}
-	if err := os.Chdir(tempDir); err != nil {
-		t.Fatalf("failed to change to temp dir: %v", err)
-	}
-	defer func() { _ = os.Chdir(originalDir) }()
-
+	cache := userCache(t)
+	tempDir := t.TempDir()
+	t.Chdir(tempDir)
 	modulePath := filepath.Join(tempDir, "answer.ail")
 
 	// Self-contained module — no imports — so any cache key change MUST come
@@ -718,10 +635,7 @@ export pure func main() -> int = 99
 	if _, err := Run(cfg, src); err != nil {
 		t.Fatalf("first compile failed: %v", err)
 	}
-	keyV1 := readCacheKey(t, tempDir, "answer")
-	if keyV1 == "" {
-		t.Fatal("first compile produced no cache entry — pipeline cache wiring is broken")
-	}
+	first := storedModule(t, cache, "answer")
 
 	// Mutate the source. The literal change must alter the cache key.
 	if err := os.WriteFile(modulePath, []byte(sourceV2), 0644); err != nil {
@@ -731,40 +645,11 @@ export pure func main() -> int = 99
 	if _, err := Run(cfg, src); err != nil {
 		t.Fatalf("second compile failed: %v", err)
 	}
-	keyV2 := readCacheKey(t, tempDir, "answer")
-	if keyV2 == "" {
-		t.Fatal("second compile produced no cache entry")
-	}
-
-	if keyV1 == keyV2 {
-		t.Fatalf("cache poisoning regression: source edit did not change cache key.\n"+
-			"  Both versions hashed to %s.\n"+
-			"  This means ModuleCacheKey received the same source snapshot for both edits, "+
-			"which violates the loader-owned source identity contract.\n"+
-			"  See cache_invalidation_test.go header for full incident notes.", keyV1)
-	}
-}
-
-// readCacheKey reads the on-disk cache manifest and returns the cache_key for
-// the given moduleID, or "" if missing. The pipeline writes the manifest at
-// <projectDir>/.ailang/cache/compile/manifest.json where projectDir =
-// filepath.Dir(src.Filename) — same path the cache_store uses internally.
-func readCacheKey(t *testing.T, projectDir, moduleID string) string {
-	t.Helper()
-	manifestPath := filepath.Join(projectDir, ".ailang", "cache", "compile", "manifest.json")
-	data, err := os.ReadFile(manifestPath)
-	if err != nil {
-		t.Fatalf("read manifest %s: %v", manifestPath, err)
-	}
-	var m CacheManifest
-	if err := json.Unmarshal(data, &m); err != nil {
-		t.Fatalf("unmarshal manifest: %v", err)
-	}
-	entry, ok := m.Entries[moduleID]
-	if !ok {
-		return ""
-	}
-	return entry.CacheKey
+	// Two entries: had both edits given one key, the second run would have been
+	// served the first one's code. This means ModuleCacheKey received the same
+	// source snapshot for both, which violates the loader-owned source identity
+	// contract (see the header above for the incident).
+	newStoredModule(t, cache, "answer", first)
 }
 
 // testCompilerIdentity is the identity production keys use in this test binary

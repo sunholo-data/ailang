@@ -1,7 +1,8 @@
 # M-STARTUP-TIME: from `ailang run` to the program's first instruction
 
-**Status**: Phase 1 done (for v1.6.2). Phases 2a to 4 planned
-**Target**: v1.6.2 for Phase 1, v1.7.0 for Phases 2a and 2b. Phase 3 follows Phase 2 of M-VM-SINGLE-ENGINE
+**Status**: Phase 1 done (for v1.6.2). Phase 2a built (2026-12-24). **Phases 2b, 3 and 4 are parked** (decided before
+Phase 1 was measured; its results are now in this document). Their open objections are [below](#parked-phases-2b-3-and-4)
+**Target**: v1.6.2 for Phase 1, v1.7.0 for Phase 2a. The parked phases have none
 **Priority**: P1
 **Estimated**: 12 to 20 agent-days. This is a guess, not a measurement
 **Dependencies**: Phases 1 and 2a, and package init in Phase 4: none. Phase 2b: Phase 2a. Phase 3: Phase 2b, [M-VM-SINGLE-ENGINE](m-vm-single-engine.md) Phase 2 and [M-VM-FULL-COVERAGE](m-vm-full-coverage.md)
@@ -90,7 +91,7 @@ stops at "file not found", so it has no document work. Telemetry had no exporter
 ### Design Freeze
 
 - [x] D1 is answered (2026-12-24): the user's cache directory
-- [ ] Before Phase 2a (Phase 1 needs no decision): the design quorum has run (trigger 1)
+- [x] The design quorum has run twice (trigger 1). It blocked only on stored images and invalidation, so 2a was built alone and the rest is parked
 
 ## Solution Design
 
@@ -124,52 +125,92 @@ The constant pool holds only integers, floats, booleans, unit and strings. The f
 lengths, no types chosen by the input, one version number. The prototype did not carry `FrameMode` (budgets, `Rand` mode, `Net` scope).
 None of these programs has one. The real codec must carry it or refuse to store, because losing it would remove a budget.
 
-### Phase 2a: move the module cache out of the project
+### Phase 2a: move the module cache out of the project (built)
 
-This comes before any image is written. Otherwise Phase 2b would read Core from a project's `.ailang/cache`, which anybody can have
+Built 2026-12-24. This section says what was built. "Changed" marks what differs from the reviewed plan.
+
+It comes before any image is written. Otherwise Phase 2b would read Core from a project's `.ailang/cache`, which anybody can have
 put there, and store the result as a trusted image.
 
-**The place.** One function in `internal/config` returns the cache root, for modules, images and prompts:
+**The place.** `config.CacheRoot` returns the cache root, for modules and prompts (`internal/config/cache_root.go`):
 
 1. `AILANG_CACHE_DIR`, if set. A relative path is an error, because it would mean a different directory inside each project.
-2. `$XDG_CACHE_HOME/ailang`, if that is an absolute path.
-3. `~/.cache/ailang`. `internal/prompt/fresh.go` already uses this order for prompts.
-4. No home directory: no cache. The prompt cache falls back to the working directory here. Executable code must not.
+2. `$XDG_CACHE_HOME/ailang`, if that is an absolute path. The specification says to ignore a relative one.
+3. `~/.cache/ailang`.
+4. No home directory: no cache. The prompt cache no longer falls back to the working directory either.
 
-`NewCacheStore` loses its project argument, so no caller can point it at a project again.
+`NewCacheStore` takes no argument, so no caller can point it at a project.
 
-**The layout.** Today there is one entry per module id, and ids such as `main` repeat between projects. In a shared directory they
-would evict each other (checked: two projects in turn miss on every run). So each entry becomes a directory named by its key,
-`compile/<format>/<key>/`, written under a temporary name and then renamed. `manifest.json` goes away, and the stamp in each entry
-holds what `ailang cache` prints. If the target exists, the writer drops its own copy. A corrupt entry is removed first.
+**The layout.** `compile/<format>/<key>/` holds the files of one module. An entry is written under a temporary name and then renamed, so
+a reader sees all of it or none. If the entry exists, the writer drops its own copy. An entry that failed to load is moved away first.
+There is no manifest and no lock.
 
-**The key.** It must gain the module id, and the source path both as given and as shown in messages, for the module and for its
-dependencies. This is a fault today: `std/debug` positions are compiled into the code relative to the working directory, but the key
-does not hold them. A file compiled from one directory and then from another keeps "sub/p.ail:7" where "p.ail:7" is right (checked).
-With a cache for all projects, one project's paths would appear in another's messages.
+**The key** (`internal/pipeline/cache_key_inputs.go`):
 
-**Who may write.** `compile/` and `image/` are created with mode 0700, or 0755 as today under an explicit `AILANG_CACHE_DIR`,
-so that a container can fill it as root and run as another user. On Unix, each is opened once with `os.OpenRoot`, and its owner
-and mode are read from that handle. The owner must be the current user or root, and group and others must not have write access. Files
-are opened relative to that handle, so the directory cannot be exchanged after the check. If it fails: one `CACHE_INVALID` line with
-the path and the owner, and no cache for this run. Windows relies on the access rules of the user's profile.
+| In the key | Why |
+|---|---|
+| Source text, format version, compiler commit, and the fingerprint of a build with local changes | as before |
+| `--release` | removes `std/debug` calls |
+| Module id | the artifacts carry it, and many projects have a `main` |
+| Path as the loader opened it, and as shown from the working directory | positions and `std/debug` texts are compiled in |
+| What each import line resolved to | depends on `ailang.toml`, not on the text alone |
+| For each module in the whole import closure: SHA-256 of its stored interface, and which numeric variants its exports have | everything that an importer reads. The variants are not in the interface |
+| `[effects].max` of the module's own package | a narrower limit must be checked again |
+| How the module's test bodies are treated: checked, looked at for test rows, or ignored | three different compiles |
+| `--no-mono`, `DisableVarResolution` and the shim flags (Phase 1) | change the code or what is accepted |
+| `AILANG_RECORDS_V2` | another record type in the type table. **Found by the guard test**, not by a review |
+| `AILANG_NO_PRELUDE` | see below |
+| Operating system and processor | one home directory can serve two machines |
+
+`--debug-types` and `--track-instantiations` do not use the cache, because their purpose is the output of the compile.
+
+*Changed:* the plan put the paths of dependencies in the key as well. No artifact of an importer holds them (tested), so they are left
+out, and a moved dependency does not compile its importers again. *`AILANG_NO_PRELUDE`:* both reviewers asked for it. No compile of a
+module reads it today: only `ailang debug` and the REPL do, and neither uses this cache. It is in the key so that the first compile that
+reads it is right.
+
+**The guard** (`cache_key_guard_test.go`, and `TestConfigFieldsAreInTheCacheKey` from Phase 1) lists every field of `pipeline.Config`, every field of the interface, every package a compile
+uses, and every place in these packages that reads a variable, a file, the working directory or the platform. Each one is marked
+"in the key" or has a reason. Something new without a mark fails the test. It reads the source text, so it does not see a read through a
+function value of another package, or one inside a package marked as not part of the compile.
+
+**Who may write.** Directories have mode 0700 and files 0600. Under an explicit `AILANG_CACHE_DIR` they have 0755 and 0644, so that a
+container can fill it as root and run as another user. On Unix, `compile/` is opened once with `os.OpenRoot`, and owner and mode are read from that handle.
+The owner must be the current user or root, and group and others must not have write access. The same holds for every
+file that is read. All access goes through that handle, so links do not lead out of it. If the check fails, there is one
+line with the path and the reason, and no cache for this run. Windows relies on the access rules of the user's profile.
 
 | Case | Behaviour |
 |---|---|
-| Existing `.ailang/cache/compile` in projects | Never read, moved or deleted by a run. The first run after the upgrade is cold. `ailang cache compile-clear --project` deletes it, and `compile-stats` names it if it exists |
-| `AILANG_NO_CACHE=1`, `pipeline.Config.NoCache` | Nothing is read or written: no modules, no images, no index |
-| Container images and CI | Set `AILANG_CACHE_DIR` to the same absolute path when building and running, and fill it as root or as the user who runs. An image that baked `.ailang/cache` into the project starts cold until it does. The changelog says so |
-| Read-only or missing home, read-only cache | Hits still work, without a warning, as today. A failed write gives one `CACHE_WRITE_FAILED` line and the program runs. No other directory is tried |
-| Several users | Each has a directory. To share one, set `AILANG_CACHE_DIR` to a directory that root filled. Its other users read it and do not write |
-| `sudo` that keeps `HOME` | The user's directory does not belong to root, so root does not use it |
-| Restricted `run --policy` | Keeps its private directory for each run. `trusted_host` uses the user's |
+| Existing `.ailang/cache/compile` in projects | Never read, moved or deleted by a run. `ailang cache compile-clear --project` deletes it, and `compile-stats` names it |
+| `AILANG_NO_CACHE=1`, `pipeline.Config.NoCache` | Nothing is read or written |
+| Container images and CI | Set `AILANG_CACHE_DIR` to the same absolute path when building and running, and fill it as root or as the user who runs |
+| Read-only cache | Hits work, without a warning. The first refused or failed write for want of permission or space gives one `CACHE_WRITE_FAILED` line, and the run stops writing (*changed:* it was one line for each module) |
+| Corrupt or incomplete entry | One `CACHE_INVALID` line. The module is compiled and the entry replaced |
+| Several users | Each has a directory. To share one, set `AILANG_CACHE_DIR` to a directory that root filled |
+| `sudo` that keeps `HOME` | Root neither uses the user's directory nor creates one there |
+| Restricted `run --policy` | Keeps its private directory for each run. If a compile cache lies inside `fs_sandbox` (a sandbox that is a home directory), every write to it is refused. *New* |
 
-**Removing old entries.** A hit updates the entry's time if it is older than a day, and ignores a failure to do so. A run that wrote an entry, and finds the file
-`last-clean` older than a day, removes entries unused for 30 days and then the oldest until 1 GB is left. No lock is needed: a reader
-that loses a file has a miss. The compile cache of `ailang_parse` takes 64 MB, so 1 GB is about 16 such programs. Both limits are first
-guesses.
+**Removing old entries.** *Changed:* entries unused for 14 days go, and above 512 MB the least recently used ones go until 384 MB are left. The plan
+said 30 days and 1 GB, but a rebuilt compiler leaves a full set of entries each time. A hit updates the entry's time if it is
+older than a day. A run that wrote something cleans when a day has passed or when 64 MB were written since the last time, by all runs
+together. So a cache stays under about 576 MB, plus what running programs have written. An entry is renamed away and then
+removed. A reader that loses one has a miss, and a run never removes what it used itself.
 
-### Phase 2b: the image as one more artifact
+**Cost.** CPU median in ms, after Phase 1 without and with this change, alternating runs on one machine:
+
+| | hello | 5 `std` | chess | `ailang_parse` |
+|---|---|---|---|---|
+| Warm | 16.6 / 16.8 | 27.3 / 27.9 | 41.5 / 42.2 | 598 / 623, in another round 648 / 642 |
+| Empty cache | 28.8 / 30.6 | 77.3 / 80.1 | 145.2 / 148.1 | 4476 / 4676, in another round 4715 / 4777 |
+| New project (or copy), one file edited | 29.1 / 20.9 | 76.9 / 37.0 | 144.5 / 53.9 | 4646 / 678 |
+
+A warm start of a small program costs 0.2 to 0.7 ms more, for opening one directory per module through the checked handle. An empty
+cache costs 1 to 6% more, for a directory and a rename per module. That happens once for each user and compiler, no longer once
+for each project. A restricted `run --policy` without `AILANG_CACHE_DIR` starts with an empty cache every time, so it pays this on each run.
+The ranges of all these pairs overlap.
+
+### Phase 2b: the image as one more artifact (parked)
 
 The pipeline runs as today, up to the point where the image would be compiled. The key is
 `SHA-256(image format, module id of the entry, sorted (module id, module cache key) of all modules)`.
@@ -183,7 +224,7 @@ The function that stores an image takes the open cache root from that phase, and
 
 This also helps programs whose `main` is evaluator-only. They stop paying for a compile they do not use.
 
-### Phase 3: start from the image
+### Phase 3: start from the image (parked)
 
 M-VM-SINGLE-ENGINE Phase 2 defines one immutable **loaded program**: image, interfaces and top-level values, in
 `internal/runtime/program.go`. This plan uses that object. That plan already moves the effect context out of the evaluator. This one
@@ -264,7 +305,7 @@ them. They go through the recorder too. They depend on the same answers, so the 
 (`internal/runner/trace_label_guard.go`), and `run --policy`, which type-checks the program and records a digest of its sources
 (`internal/loader/snapshot.go`).
 
-### Phase 4: the floor, and cold starts
+### Phase 4: the floor, and cold starts (parked)
 
 **Package init.** `internal/effects` allocates 1.4 MB and `internal/builtins` 0.6 MB, in 122 `init` functions. For `effects`, each
 `init` becomes a named function in a table by effect name. `effects.Call` is the only reader of the registry outside tests. It runs the
@@ -278,6 +319,22 @@ these files as a read-only layer, asked after the user's cache. They match only 
 key. They never match in a build with local changes, because its key holds a fingerprint of the binary. The 26 `std` modules used here
 take 1.8 MB, or 0.15 MB with gzip. All of `std` would add under 1% to the 68 MB binary.
 
+### Parked: Phases 2b, 3 and 4
+
+They wait for a decision based on the [Phase 1 results](#phase-1-results), which were not known when they were parked. The
+second quorum round left these objections open. None is answered yet, and each must be before
+the phase starts:
+
+1. **Phase 3, `AILANG_NO_PRELUDE`.** The setting is only in the name of the index. A miss there falls through to Phase 2b, whose key did
+   not hold it. Phase 2a now puts it in the module key, and so in the image key. A reviewer must confirm that this closes the point.
+2. **Phases 2b and 3, assets and other data of a run.** The stored part would hold package assets and what `runner.Run` takes from the
+   compile result, but no key hashes the asset files. The Verification Log has no entry that lists what `runner.Run` and
+   `cmd/ailang/run*.go` read.
+3. **Phase 3, `--entry` and `--caps auto`.** Whether an evaluator is needed depends on the entry function, and `--caps auto` reads its effects. The
+   name of the index has neither.
+4. **Phase 2b, `FrameMode`.** Budgets, `Rand` mode and `Net` scope must be written and read back. Where they come from was not checked, so
+   "no new rules for invalidation" is not proven.
+
 ### Correctness
 
 - **Never old code.** Hashes of contents, never times. The compiler build is in the key, and an unknown build is not cached, as today
@@ -290,13 +347,11 @@ take 1.8 MB, or 0.15 MB with gzip. All of `std` would add under 1% to the 68 MB 
   nothing (checked). A test lists every field of `pipeline.Config`, and a new field must be marked "in the
   key" or "does not change the code".
 - **Concurrent writers.** Write a temporary file in the same directory, then rename. Images and modules are named by key, so either
-  writer's copy is valid. Phase 3 describes the index. `manifest.json` was written in place before Phase 1. Eight cold starts at once gave correct
-  results, but the last writer wins and entries can be lost. Phase 1 made it a rename, and Phase 2a removes the file.
+  writer's copy is valid. Phase 3 describes the index. Phase 1 made writing `manifest.json` a rename, and Phase 2a removed the file.
 - **Corrupt files.** Length and SHA-256 are checked before decoding, with a size limit. A failure is a miss with one `CACHE_INVALID`
   line. `Validate` checks only the destination register of a built-in call today. Phase 2b makes it check, for every opcode, each
   register against the function's count, and each constant, function, type and built-in index against its table.
-- **Two builds, one directory.** The module cache has one entry per module, so alternating two AILANG builds makes every run cold.
-  Phase 2a names entries by key, so they no longer evict each other.
+- **Two builds, one directory.** Entries are named by key, so two AILANG builds no longer evict each other.
 
 ### Trust
 
@@ -311,18 +366,18 @@ and Phase 2b starts only after that, so no image is ever made from a project's f
 
 What stays open: a program that runs as the same user can write that directory. This includes an AILANG program with `FS` and no
 `fs_sandbox`. Such a program can also change the user's shell files, so the cache does not lower the bar. Restricted `run --policy`
-does not read this directory. Also, whoever sets `AILANG_CACHE_DIR` chooses whom to trust.
+does not read this directory, and cannot write it. Also, whoever sets `AILANG_CACHE_DIR` chooses whom to trust.
 
 ## Phases
 
 - [x] **Phase 1: stop repeated work.** Options A and B, `--no-mono` in the key, manifest written by rename. *Exit:* TST-STARTUP-01 to
   -04 and -24. See [Phase 1 results](#phase-1-results).
-- [ ] **Phase 2a: move the module cache (2 to 3 days).** One cache root, entries named by key, paths in the key, owner check, removal of
-  old entries, `ailang cache` commands. *Exit:* TST-STARTUP-15 to -19. It ships alone and is useful alone.
-- [ ] **Phase 2b: store the image (3 to 4 days, after 2a).** Codec, key, store, stronger `Validate`. *Exit:* TST-STARTUP-05 to -09, -20.
-- [ ] **Phase 3: start from the image (4 to 7 days, after 2b and M-VM-SINGLE-ENGINE Phase 2).** `Resolver`, index, stored part of the
+- [x] **Phase 2a: move the module cache.** One cache root, entries named by key, paths in the key, owner check, removal of
+  old entries, `ailang cache` commands. *Exit:* TST-STARTUP-15 to -19.
+- [ ] **Phase 2b: store the image (parked, 3 to 4 days, after 2a).** Codec, key, store, stronger `Validate`. *Exit:* TST-STARTUP-05 to -09, -20.
+- [ ] **Phase 3: start from the image (parked, 4 to 7 days, after 2b and M-VM-SINGLE-ENGINE Phase 2).** `Resolver`, index, stored part of the
   loaded program. *Exit:* TST-STARTUP-10 to -13, -21 to -23.
-- [ ] **Phase 4: the floor (1 to 3 days).** Registries on first use. Precompiled `std` only if D2 says yes. *Exit:* TST-STARTUP-14.
+- [ ] **Phase 4: the floor (parked, 1 to 3 days).** Registries on first use. Precompiled `std` only if D2 says yes. *Exit:* TST-STARTUP-14.
 
 ### Phase 1 results
 
@@ -355,8 +410,7 @@ parallel and under `-race`. What a run computes, top-level values included, belo
 
 ### Files to Modify/Create
 
-**New files:** `internal/config/cache_root.go` (~80 LOC, 2a), `internal/pipeline/cache_trust_unix.go` (~80, owner check, 2a),
-`internal/pipeline/cache_clean.go` (~100, 2a), `internal/bytecode/image_codec.go` (~300, the format), `internal/pipeline/image_store.go`
+**New files:** `internal/bytecode/image_codec.go` (~300, the format), `internal/pipeline/image_store.go`
 (~200, key, read, write), `internal/loader/resolver.go` (~300, disk, record and replay, Phase 3), `internal/runner/image_index.go` (~200, Phase 3).
 
 **Modified files:** `internal/bytecode/image.go` (~100, constant index, `Validate`), `internal/bytecode/compiler/ctor_temps.go` (~20),
@@ -376,7 +430,7 @@ of `internal/loader`, `internal/pkg` and `internal/stdlibroot` (~250).
 4. **Must still work:** `examples/chess/cli.ail`; `examples/runnable/adt_option.ail` (no module line);
    `internal/testing/testdata/engine_parity/mixed.ail`; `examples/runnable/contracts/quantifier_verify.ail` with `--verify-contracts`;
    a module whose unused top-level value fails; a read-only cache directory.
-5. **Deliberate changes:** `--no-mono` works on a warm cache. The manifest loses a field that nothing read. Functions inside a
+5. **Deliberate changes:** `--no-mono` works on a warm cache. The manifest is gone. Functions inside a
    function are numbered per function (`main$lambda1`), so that the number does not depend on what else was compiled. The module cache
    moves, so each project is cold once, and a cache baked into a project is no longer used. A relative `AILANG_CACHE_DIR`
    becomes an error. `std/debug` positions follow the working directory on a warm cache too.
@@ -426,8 +480,8 @@ the monthly `make perf-sweep`, where it is reported on one machine class and doe
 ## Success Criteria
 
 - [x] No repeated work, and no flag ignored on a warm cache: TST-STARTUP-01 to -04
-- [ ] No code from a project's cache runs, and projects do not disturb each other: TST-STARTUP-15 to -20
-- [ ] A stored image is exact, fresh and safe to read, and cannot widen authority: TST-STARTUP-05 to -09, -13
+- [x] No code from a project's cache runs, and projects do not disturb each other: TST-STARTUP-15 to -19
+- [ ] A stored image is exact, fresh and safe to read, and cannot widen authority: TST-STARTUP-05 to -09, -13, -20
 - [ ] Warm starts neither parse nor decode Core, and notice every change: TST-STARTUP-10 to -12, -21 to -23
 - [ ] Start-up cannot get worse unnoticed: TST-STARTUP-14
 - [ ] `docs/docs/reference/env-vars.md` and `docs/docs/guides/bytecode-vm.md` describe the new place of the cache and the image cache
@@ -483,6 +537,17 @@ Measured 2026-12-24 on `443233918`, with a `make build` binary run by path. The 
 | (r2) The type checker reads one variable | `grep` for `config.` in the compiler packages | `NoPrelude` in `typechecker_core.go`. It is not in the module key. One small program gave the same result with and without it |
 | (r2) 122 `init` functions | `grep` in `internal/effects` and `internal/builtins`, without tests | 122 |
 | (r2) `effects.Registry` has one reader | `grep` outside tests | `effects.Call`. `RegisterOp` is the only writer |
+
+Rows for Phase 2a as built, 2026-12-24, on `ed5fc7012` plus the change:
+
+| Claim | Check | Result |
+|---|---|---|
+| The cost table | 25 rounds (`ailang_parse` 3), builds in turn, `wait4` CPU time, isolated home, load average 9 to 13 | As shown |
+| 5-import script with `GOGC=off` | 60 runs of each, twice | 25.2 and 26.0 before, 25.9 and 26.7 after |
+| Other code from a project does not run | `TestCompileCache_ProjectFilesNeverRun`, both engines, with the same files in the user's cache as control | Passes |
+| A restricted program with its home as sandbox | Nine ways to write the cache: name, other case, link, rename of a directory above | All refused, the cache is unchanged |
+| The tests notice faults | 21 planted faults through `go test -overlay` | All found. The guard reads the source on disk, so a new variable read is tested with a small package of its own |
+| Not checked | Windows and Linux at run time, a real second user, real `sudo`, a container image | The rules for owners are tested as functions |
 
 ## Related Documents
 
