@@ -7,11 +7,13 @@
 **Dependencies**: None. Builds on [M-VM-MAP-COST](../../implemented/v1_6_0/m-vm-map-cost.md)
 **Planner-Lane**: opus-required for Phase 1, codex-ok for Phase 2
 
-## The pauses: D3 is open again
+## The pauses: what was accepted
 
-The user accepted "once a tree, always a tree" on the promise of **one rare pause of about 115 ms per map**. The second
-review showed that this promise does not hold. **What holds is a limit on the longest step and on the sum for each
-table. The number of steps has no fixed limit:** it grows with the number of old versions that a program keeps and uses.
+**D3 is decided (user, 2026-12-24): once a tree, always a tree, as written here.** The user accepted several short pauses
+when a program goes back to old versions of a large map. The longest one found was 131 ms, for tuple keys at 200,000
+entries. There is **a limit on the longest step and on the sum for each table, and none on the number of steps:** it
+grows with the number of old versions that a program keeps and uses. Links between versions that make fewer steps, as
+in the second table below, were not taken.
 All numbers are for this plan, 200,000 entries, with the lock:
 
 | Longest single step | int or string keys | `(int, int)` keys |
@@ -60,8 +62,43 @@ and it is practical, but it does not make one.
 - The sum stays the same, and so does the worst single step: 71 and 123 ms with strong links.
 - With strong links every program keeps its replaced values until the table is copied, also when it holds no old
   version. Text stays under 8 MB, but nested lists and records are not counted.
-- Weak links lose about a quarter of the gain on count and insert. If the user wants few steps, take strong links.
-  They are not part of this plan.
+- Weak links lose about a quarter of the gain on count and insert. The user chose the plan without links.
+
+## What was built, 2026-12-25
+
+Both phases are built on v1.6.2, with the rules below. Measured on the final code, load 7 to 12:
+
+| Against Python, best of 9 | lookup | bulk | insert | tuple | strcount | count | small |
+|---|---|---|---|---|---|---|---|
+| Target | 1.15 | 1.1 | 1.35 | 1.4 | 1.6 | 1.85 | 3.5 |
+| Final code | 1.10 | **1.08 to 1.27** | 1.29 | 1.38 | **1.57 to 1.63** | 1.82 | 3.41 |
+
+- **The bulk target does not hold in every run.** The best of 60 runs was 1.26 and the median 1.32. The trial, measured
+  next to it, had 1.04 and 1.31. So the target rests on rare good runs. `fromList` itself takes 20 ms of the 0.13 s.
+- The largest losses against v1.6.2: `map_branch` 7%, `map_hist` 4%. Of the programs without maps only `mandel` differs,
+  by 3%. With unused code added to both builds that difference was 0 to 1.7%, so it comes from the place of the code.
+
+| Longest step at 200,000 entries, ms | int or string keys | tuple keys | Limit |
+|---|---|---|---|
+| Copy of a table | 1.7 to 2.8 | | |
+| First change of an old version | 26 to 31 | 55 to 61 | 35, tuple 110 |
+| Reading a version 190,000 changes old | 32 to 34 | | |
+| The worst found | 82 to 85 | 134 to 138 | 90, tuple 140 |
+| Sum for one table | 85 to 90 | 150 to 163 | 120, tuple 240 |
+
+This machine was slower than on the day of the trial: the trial took 137 to 151 ms for the worst tuple case here, not 131.
+
+The 23 attack programs, best of 3, took 0.20 to 1.68 times as long as in v1.6.2, and one 1.95: a map of 8 entries changed from an
+older version again and again.
+
+What differs from the plan:
+- **The rank of a tuple also covers its second element** when the first is an int of up to four digits. That took the
+  first change with tuple keys from 88 to 59 ms. The plan allowed work on this pause.
+- **The rank of a record is empty.** Records sort by field name first, so the trial's rank by the first value was wrong
+  for records with different names. Programs cannot mix those in one map, but Go callers can. Walking a map with record
+  keys compares every pair in full.
+- `show` in `internal/vm/builtins.go` copies the entries too. It is not in the list of files below.
+- `fromListWith` fills a builder that grows, since its keys are often few.
 
 ## Problem Statement
 
@@ -278,9 +315,8 @@ test-only. Maps still convert when they cross between the engines.
 
 ### Phases
 
-- [ ] **Phase 1: the table (3 to 5 days).** `Map` and `Set` on the VM, with the rules and the lock above.
-- [ ] **Phase 2: docs and measurements (1 day).** Cost notes in `std/map.ail` and `std/set.ail`, the prompt through
-      the prompt-manager skill, the new programs in `bench/lang_compare`, and its README.
+- [x] **Phase 1: the table (3 to 5 days).** `Map` and `Set` on the VM, with the rules and the lock above.
+- [x] **Phase 2: docs and measurements (1 day).** Cost notes in `std/map.ail` and `std/set.ail`, the new programs in `bench/lang_compare`, and its README. Not done here: the prompt, which goes through the prompt-manager skill.
 
 **Taken out: calls without a frame, `Some` in one allocation, no `Option` before a match** (options F, G and H). They
 gain 5 to 20% more, and no target needs them. They change the compiler for every std function, not only for maps, so
@@ -315,14 +351,14 @@ they need a design of their own. What that design must settle, from reading the 
 |---|---|---|---|---|
 | D1: accept one pause of O(n) when an old version of a large map is changed | About 30 ms at 200,000 entries. D3 replaces this | human: accepted, Mark, 2026-12-24 | design | medium |
 | D2: a shared table, not a hash trie | Every map in every program uses it | human: accepted, Mark, 2026-12-24 | design | high |
-| D3: a map that became a tree stays one | No new pauses after a family gave up. Maps that continue from an old version keep today's speed. The number of steps has no fixed limit, only their sum and the longest one | **reopened: the accepted promise was one pause per map** | before Phase 1 | medium |
+| D3: a map that became a tree stays one | No new pauses after a family gave up. Maps that continue from an old version keep today's speed. The number of steps has no fixed limit, only their sum and the longest one | human: accepted, user, 2026-12-24, with several pauses for each map | before Phase 1 | medium |
 | One lock per table from Phase 1 | Adding it after the server moves means shipping a race first | agent | design | low |
 | No ownership analysis | It is the only way further down, for 10 to 20% | agent | design | medium |
 
 **Design freeze:**
 - [x] D1: the pause is acceptable (2026-12-24)
 - [x] D2: the shared table (2026-12-24)
-- [ ] D3: once a tree, always a tree. Reopened 2026-12-24: the accepted promise was one pause per map, and it is false
+- [x] D3: once a tree, always a tree (2026-12-24), with several short pauses for each map, the longest found 131 ms
 
 **Deferred, agent may choose by measurement:** the limits 8, 32 and 8 MB, and the half in rule 2; building the tree
 straight from the sorted slots to shorten the pause; `update` as one built-in, which saves 17 to 42 ns by the step costs.
@@ -412,7 +448,7 @@ Two reviewers answered. Two were absent, since their provider was paused.
 | gemini: the conflict surface of `Some` in one allocation | Taken out, as above |
 | gemini: does `switch.go` know single readers, and what is the protocol for a lookup without `Option` | It does not know them. Taken out, as above |
 | gemini: "cost less than we could measure" contradicts 0.344 to 0.365 s | Corrected: 6% on lookup, and all numbers for this plan include the lock |
-| gemini: the log said D1 and D2 need a human, though they were accepted | Removed. D1 and D2 are accepted, D3 is open again |
+| gemini: the log said D1 and D2 need a human, though they were accepted | Removed. D1, D2 and D3 are accepted |
 
 ### Quorum round 2, blocked, 2026-12-24
 
@@ -420,7 +456,7 @@ codex answered. gemini timed out, and two reviewers were paused.
 
 | Objection | Answer |
 |---|---|
-| codex: with 90,000 kept replacements, branching from versions 85,000, 80,000, 60,000, 40,000, 20,000 and 0 causes a long step each time, so "at most three long steps" is false | Right. Reproduced: 6 calls over 2 ms with int and string keys, 7 with tuple keys. The claim is replaced by a limit on the longest step and on the sum for each table. D3 is open again |
+| codex: with 90,000 kept replacements, branching from versions 85,000, 80,000, 60,000, 40,000, 20,000 and 0 causes a long step each time, so "at most three long steps" is false | Right. Reproduced: 6 calls over 2 ms with int and string keys, 7 with tuple keys. The claim is replaced by a limit on the longest step and on the sum for each table. The user accepted D3 with that text |
 | codex: the second conversion covers versions 80,000 onward | It covers 80,000 to 85,000, since 85,000 had left the table. The newest version follows at its own next change. The conclusion is the same |
 | codex: TST-FASTMAP-14 counts the sum and cannot show the number of pauses | Right. The test now also counts trees and replayed changes for each call |
 

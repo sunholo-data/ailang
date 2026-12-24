@@ -1,0 +1,9 @@
+module map_iter
+import std/io (println)
+import std/map as M
+import std/list (map, range, foldl)
+func add(a: int, p: (int, int)) -> int { match p { (k, v) => (a * 31 + k + v) % 1000003 } }
+func go(i: int, m: Map[int, int], acc: int) -> int {
+  if i == 0 then acc else go(i - 1, M.insert(m, i, i), foldl(add, acc, M.toList(m)))
+}
+export func main() -> () ! {IO} { println(show(go(100, M.fromList(map(\i. (i * 7, i), range(0, 5000))), 0))) }

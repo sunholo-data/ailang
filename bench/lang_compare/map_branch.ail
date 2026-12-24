@@ -1,0 +1,16 @@
+module map_branch
+import std/io (println)
+import std/set as S
+import std/set (Set)
+import std/map as M
+import std/list (foldl)
+-- every call uses its set twice: old versions stay in use (backtracking)
+func walk(d: int, x: int, seen: Set[int]) -> int {
+  if S.member(seen, x) then 0
+  else if d == 0 then S.size(seen)
+  else {
+    let s = S.insert(seen, x);
+    (walk(d - 1, (x * 5 + 1) % 4096, s) + walk(d - 1, (x * 3 + 7) % 4096, s)) % 1000003
+  }
+}
+export func main() -> () ! {IO} { println(show(walk(17, 1, S.fromList([5000, 5001])))) }

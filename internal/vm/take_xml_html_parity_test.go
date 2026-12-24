@@ -150,23 +150,26 @@ type engines struct {
 	module string
 }
 
-func loadParityModule(t *testing.T) engines {
+func loadParityModule(t *testing.T) engines { return loadEngines(t, "parity_c", parityModule) }
+
+// loadEngines loads the module called name on both engines.
+func loadEngines(t *testing.T, name, source string) engines {
 	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(root)
-	file := filepath.Join(t.TempDir(), "parity_c.ail")
-	if err := os.WriteFile(file, []byte(parityModule), 0o600); err != nil {
+	file := filepath.Join(t.TempDir(), name+".ail")
+	if err := os.WriteFile(file, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res, err := pipeline.Run(pipeline.Config{Mode: pipeline.ModeCheck, TransientRoot: true}, pipeline.Source{Filename: file, Code: parityModule})
+	res, err := pipeline.Run(pipeline.Config{Mode: pipeline.ModeCheck, TransientRoot: true}, pipeline.Source{Filename: file, Code: source})
 	if err != nil || len(res.Errors) > 0 {
 		t.Fatalf("check: %v %v", err, res.Errors)
 	}
 	e := engines{module: runner.EntryModuleID(res), rt: runtime.NewModuleRuntime(root)}
-	if e.img, err = runner.CompileBytecodeFromResult(res, "parity_c"); err != nil {
+	if e.img, err = runner.CompileBytecodeFromResult(res, name); err != nil {
 		t.Fatal(err)
 	}
 	if res.DictReg != nil {

@@ -307,7 +307,7 @@ ailang run --caps IO examples/runnable/visited_set_bfs.ail
 **Key concepts:**
 - <CheckIcon inline /> `import std/set as S` for the functions, `import std/set (Set)` to write the type (`S.Set[...]` does not parse)
 - <CheckIcon inline /> Set elements can be tuples, records and ADT constructors
-- <CheckIcon inline /> `S.member` is O(1); `S.insert` copies the set (O(n)) until persistent maps land
+- <CheckIcon inline /> `S.member` and `S.insert` on the newest set take the same time however large it is, like Python's `set`. An older set still works, see the notes in `std/map`
 
 ### Cycle Detection with a Visited Set
 

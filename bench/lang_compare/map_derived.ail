@@ -1,0 +1,14 @@
+module map_derived
+import std/io (println)
+import std/map as M
+import std/list (map, range)
+import std/option (Option, Some, None)
+-- two maps counted up from one shared base: the second starts from an old version
+func bump(m: Map[int, int], k: int) -> Map[int, int] { match M.lookup(m, k) { Some(n) => M.insert(m, k, n + 1), None => M.insert(m, k, 1) } }
+func go(i: int, m: Map[int, int]) -> Map[int, int] { if i == 0 then m else go(i - 1, bump(m, (i * 7919) % 5000)) }
+export func main() -> () ! {IO} {
+  let base = M.fromList(map(\i. (i, 0), range(0, 50)));
+  let a = go(150000, base);
+  let b = go(150000, base);
+  println(show(M.size(a) + M.size(b)))
+}

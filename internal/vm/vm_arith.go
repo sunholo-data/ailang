@@ -120,12 +120,9 @@ func hasClosure(v bytecode.Value) bool {
 		}
 	case bytecode.TagMap:
 		found := false
-		v.AsMap().ForEach(func(_ string, entry *bytecode.MapEntry) bool {
-			if hasClosure(entry.Key) || hasClosure(entry.Value) {
-				found = true
-				return false
-			}
-			return true
+		v.AsMap().ForEachPair(func(_, val *bytecode.Value) bool { // a key holds no function
+			found = hasClosure(*val)
+			return !found
 		})
 		if found {
 			return true
@@ -175,13 +172,17 @@ func runtimeEqChecked(lhs, rhs bytecode.Value) (bool, error) {
 		}
 		equal := true
 		var eqErr error
-		m1.ForEach(func(k string, v *bytecode.MapEntry) bool {
-			o, ok := m2.GetCanonical(k)
+		m1.ForEachPair(func(k, v *bytecode.Value) bool {
+			o, ok, err := m2.Lookup(*k)
+			if err != nil {
+				eqErr = err
+				return false
+			}
 			if !ok {
 				equal = false
 				return false
 			}
-			eq, err := runtimeEqChecked(v.Value, o.Value)
+			eq, err := runtimeEqChecked(*v, o)
 			if err != nil {
 				eqErr = err
 				return false

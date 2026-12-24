@@ -32,7 +32,7 @@ func (c converter) mapToEval(m *bytecode.MapObj) (eval.Value, error) {
 }
 
 func (c converter) mapFromEval(m *eval.MapValue) (bytecode.Value, error) {
-	entries := make([]pcoll.Entry[*bytecode.MapEntry], 0, m.Size())
+	b := bytecode.NewMapBuilder(m.Size())
 	var convErr error
 	m.ForEach(func(k string, e *eval.MapEntry) bool {
 		key, err := c.fromEval(e.Key)
@@ -45,11 +45,11 @@ func (c converter) mapFromEval(m *eval.MapValue) (bytecode.Value, error) {
 			convErr = fmt.Errorf("map[%s]: %w", k, err)
 			return false
 		}
-		entries = append(entries, pcoll.Entry[*bytecode.MapEntry]{Key: k, Val: &bytecode.MapEntry{Key: key, Value: val}})
-		return true
+		convErr = b.Put(&key, &val)
+		return convErr == nil
 	})
 	if convErr != nil {
 		return bytecode.Value{}, convErr
 	}
-	return bytecode.NewMapFromEntries(entries), nil
+	return b.Done(), nil
 }

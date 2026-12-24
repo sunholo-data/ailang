@@ -1,0 +1,13 @@
+module map_hold
+import std/io (println)
+import std/map as M
+import std/list (map, range)
+func go(i: int, m: Map[int, string], s: string) -> Map[int, string] {
+  if i == 0 then m else go(i - 1, M.insert(m, i % 3, "${s}${show(i)}"), s)
+}
+func dbl(n: int, s: string) -> string { if n == 0 then s else dbl(n - 1, "${s}${s}") }
+export func main() -> () ! {IO} {
+  let m0 = M.fromList(map(\i. (i, "x"), range(0, 5000)));
+  let m = go(20000, m0, dbl(13, "abcdefgh"));
+  println("${show(M.size(m))} ${show(M.getOrElse(m0, 1, "no"))}")
+}

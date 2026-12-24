@@ -3,28 +3,108 @@ package bytecode
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/sunholo-data/ailang/internal/pcoll"
 )
 
-// MapEntry retains the original key alongside its canonical index. It is never
-// changed once in a map, so versions of a map share it: an insert copies the
-// path from the root, and holding 64 bytes of entry by value in each node was
-// most of that copy (M-VM-MAP-COST).
+// MapEntry is a key and its value in a tree. It is never changed there, so the
+// versions of a map share it (M-VM-MAP-COST).
 type MapEntry struct{ Key, Value Value }
 
-// MapObj is an immutable persistent ordered map backed by pcoll.Map.
-type MapObj struct{ tree pcoll.Map[*MapEntry] }
+// MapObj is one version of a map, and never changes for its readers. It is
+// answered from a table that it shares with other versions, or from a tree of
+// its own. The rules are in map_table.go.
+type MapObj struct {
+	tree atomic.Pointer[pcoll.Map[*MapEntry]]
+	t    atomic.Pointer[table] // cleared when m gets a tree, and only after that
 
-// NewMap builds a balanced persistent MapObj from a Go map keyed by canonical keys.
-func NewMap(entries map[string]*MapEntry) Value {
-	return Value{Tag: TagMap, Obj: &MapObj{tree: pcoll.FromGoMap(entries)}}
+	// Set for good when the version is made. A tree knows its own size.
+	n     int32  // entries
+	ents  int32  // slots of t that this version can see
+	undos uint32 // t.undos when this was the newest version
+
+	// The version made from this one in t, and what that replaced here. The
+	// lock of t guards them.
+	undoSlot int32 // -1 when it added a key
+	undoDead bool  // the key was not in this version
+	undoVal  Value
+	next     *MapObj
 }
 
-// NewMapFromEntries builds a map from entries by canonical key, the last of
-// each key winning. It reorders entries.
-func NewMapFromEntries(entries []pcoll.Entry[*MapEntry]) Value {
-	return Value{Tag: TagMap, Obj: &MapObj{tree: pcoll.FromEntries(entries)}}
+// NewMap builds a map from entries by canonical key.
+func NewMap(entries map[string]*MapEntry) Value {
+	b := NewMapBuilder(len(entries))
+	for _, e := range entries {
+		if err := b.Put(&e.Key, &e.Value); err != nil {
+			panic("bytecode: NewMap: " + err.Error())
+		}
+	}
+	return b.Done()
+}
+
+// MapBuilder fills a table that no program has seen yet.
+type MapBuilder struct{ t *table }
+
+// NewMapBuilder makes room for n different keys. More are fine but cost a copy.
+func NewMapBuilder(n int) *MapBuilder { return &MapBuilder{newTable(n)} }
+
+// Put sets k to v. The last key and value win.
+func (b *MapBuilder) Put(k, v *Value) error {
+	i, h, err := b.find(k)
+	if err != nil {
+		return err
+	}
+	if i < 0 {
+		b.t.add(k, v, h)
+		return nil
+	}
+	b.t.slots[i].key, b.t.slots[i].val = *k, *v
+	return nil
+}
+
+// PutNew sets k to v if there is no k yet, and returns nil. Otherwise it changes
+// nothing and returns where the value of k is kept, good until the next call.
+func (b *MapBuilder) PutNew(k, v *Value) (*Value, error) {
+	i, h, err := b.find(k)
+	if err != nil {
+		return nil, err
+	}
+	if i < 0 {
+		b.t.add(k, v, h)
+		return nil, nil
+	}
+	return &b.t.slots[i].val, nil
+}
+
+// find returns the slot of k, or -1 after it made room for one.
+func (b *MapBuilder) find(k *Value) (i int, hash uint32, err error) {
+	h, ok := hashKey(k)
+	if !ok {
+		_, err := MapKey(*k)
+		return 0, 0, err
+	}
+	i = b.t.find(k, uint32(h))
+	if i < 0 && b.t.full() {
+		b.resize(roomFor(len(b.t.slots) + 1))
+	}
+	return i, uint32(h), nil
+}
+
+func (b *MapBuilder) resize(room int) {
+	old := b.t.slots
+	b.t = newTable(room)
+	for i := range old {
+		b.t.add(&old[i].key, &old[i].val, old[i].hash)
+	}
+}
+
+// Done returns the map. The builder must not be used after it.
+func (b *MapBuilder) Done() Value {
+	if n := len(b.t.slots); 4*n < cap(b.t.slots) { // most keys were repeated
+		b.resize(n)
+	}
+	return Value{Tag: TagMap, Obj: b.t.publish()}
 }
 
 func (v Value) AsMap() *MapObj {
@@ -87,69 +167,84 @@ func writeMapKey(w *pcoll.KeyWriter, v Value) {
 
 // Len returns the number of entries in O(1) time.
 func (m *MapObj) Len() int {
-	return m.tree.Len()
+	if tree := m.tree.Load(); tree != nil {
+		return tree.Len()
+	}
+	return int(m.n)
 }
 
-// SortedKeys returns all canonical keys in ascending order in O(n) time.
-func (m *MapObj) SortedKeys() []string {
-	return m.tree.Keys()
+// ForEachPair visits every entry in the order of the keys, until fn returns
+// false. fn may use any map, also this one: it is not called under a lock.
+func (m *MapObj) ForEachPair(fn func(k, v *Value) bool) {
+	if tree := m.tree.Load(); tree != nil {
+		tree.ForEach(func(_ string, e *MapEntry) bool { return fn(&e.Key, &e.Value) })
+		return
+	}
+	entries := make([]MapEntry, 0, m.Len())
+	m.Walk(func(k, v *Value) { entries = append(entries, MapEntry{*k, *v}) })
+	for i := range entries {
+		if !fn(&entries[i].Key, &entries[i].Value) {
+			return
+		}
+	}
 }
 
-// ForEach visits every entry in ascending canonical key order.
-// Iteration stops early if fn returns false.
+// ForEach is ForEachPair with the canonical key, for the bridge to the evaluator.
 func (m *MapObj) ForEach(fn func(canonKey string, entry *MapEntry) bool) {
-	m.tree.ForEach(fn)
-}
-
-// GetCanonical looks up an entry by its canonical key string. O(log n).
-func (m *MapObj) GetCanonical(canonKey string) (*MapEntry, bool) {
-	return m.tree.Get(canonKey)
+	if tree := m.tree.Load(); tree != nil {
+		tree.ForEach(fn)
+		return
+	}
+	m.ForEachPair(func(k, v *Value) bool { return fn(canonicalKey(k), &MapEntry{*k, *v}) })
 }
 
 // Lookup returns the value for key. An unencodable key is an error, never a
 // silent miss (CLAUDE.md §2).
 func (m *MapObj) Lookup(key Value) (Value, bool, error) {
-	k, err := MapKey(key)
-	if err != nil {
+	h, ok := hashKey(&key)
+	if !ok {
+		_, err := MapKey(key)
 		return Value{}, false, err
 	}
-	entry, ok := m.tree.Get(k)
-	if !ok {
-		return Value{}, false, nil
-	}
-	return entry.Value, true, nil
+	v, found := m.lookup(&key, uint32(h))
+	return v, found, nil
 }
 
 func (m *MapObj) Insert(key, val Value) (Value, error) {
-	k, err := MapKey(key)
-	if err != nil {
+	h, ok := hashKey(&key)
+	if !ok {
+		_, err := MapKey(key)
 		return Value{}, err
 	}
-	return Value{Tag: TagMap, Obj: &MapObj{tree: m.tree.Set(k, &MapEntry{Key: key, Value: val})}}, nil
+	return Value{Tag: TagMap, Obj: m.insert(&key, &val, uint32(h))}, nil
 }
 
 func (m *MapObj) Remove(key Value) (Value, error) {
-	k, err := MapKey(key)
-	if err != nil {
+	h, ok := hashKey(&key)
+	if !ok {
+		_, err := MapKey(key)
 		return Value{}, err
 	}
-	next, removed := m.tree.Delete(k)
-	if !removed {
-		return Value{Tag: TagMap, Obj: m}, nil
-	}
-	return Value{Tag: TagMap, Obj: &MapObj{tree: next}}, nil
+	return Value{Tag: TagMap, Obj: m.remove(&key, uint32(h))}, nil
 }
 
 func (m *MapObj) Equal(other *MapObj, equal func(Value, Value) bool) bool {
-	return m.tree.Equal(other.tree, func(a, b *MapEntry) bool {
-		return equal(a.Value, b.Value)
+	if m.Len() != other.Len() {
+		return false
+	}
+	same := true
+	m.ForEachPair(func(k, v *Value) bool {
+		o, ok, _ := other.Lookup(*k) // k is in a map, so it cannot be an error
+		same = ok && equal(*v, o)
+		return same
 	})
+	return same
 }
 
 func (m *MapObj) String() string {
-	parts := make([]string, 0, m.tree.Len())
-	m.tree.ForEach(func(_ string, e *MapEntry) bool {
-		parts = append(parts, e.Key.String()+": "+e.Value.String())
+	parts := make([]string, 0, m.Len())
+	m.ForEachPair(func(k, v *Value) bool {
+		parts = append(parts, k.String()+": "+v.String())
 		return true
 	})
 	return "Map{" + strings.Join(parts, ", ") + "}"

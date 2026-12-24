@@ -1,0 +1,12 @@
+module map_tuple
+import std/io (println)
+import std/set as S
+import std/set (Set)
+func go(i: int, s: Set[(int, int)], hits: int) -> int {
+  if i == 0 then hits + S.size(s)
+  else {
+    let p = ((i * 7919) % 300, (i * 104729) % 301);
+    if S.member(s, p) then go(i - 1, s, hits + 1) else go(i - 1, S.insert(s, p), hits)
+  }
+}
+export func main() -> () ! {IO} { println(show(go(300000, S.empty(), 0))) }

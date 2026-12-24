@@ -46,20 +46,18 @@ func builtinXmlGetAttrMap(args []bytecode.Value) (bytecode.Value, error) {
 		return bytecode.NewMap(nil), nil
 	}
 	attrs := list.AsList()
-	entries := make(map[string]*bytecode.MapEntry, len(attrs))
+	b := bytecode.NewMapBuilder(len(attrs))
 	for _, attr := range attrs {
 		name, value, ok := vmXmlAttrNameValue(attr)
 		if !ok {
 			continue
 		}
-		key := bytecode.NewString(name)
-		canon, err := bytecode.MapKey(key)
-		if err != nil {
-			continue
+		key, val := bytecode.NewString(name), bytecode.NewString(value)
+		if err := b.Put(&key, &val); err != nil {
+			return bytecode.Value{}, err
 		}
-		entries[canon] = &bytecode.MapEntry{Key: key, Value: bytecode.NewString(value)}
 	}
-	return bytecode.NewMap(entries), nil
+	return b.Done(), nil
 }
 
 // hofBuiltinXmlMapChildren implements __xml_mapChildren: (XmlNode, XmlNode -> a) -> [a].

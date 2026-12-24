@@ -380,10 +380,7 @@ func inspectVMShow(v bytecode.Value) vmShowNode {
 	case bytecode.TagMap:
 		m := v.AsMap()
 		items := make([]bytecode.Value, 0, m.Len()*2)
-		m.ForEach(func(_ string, e *bytecode.MapEntry) bool {
-			items = append(items, e.Key, e.Value)
-			return true
-		})
+		m.Walk(func(k, v *bytecode.Value) { items = append(items, *k, *v) })
 		return vmShowNode{Kind: eval.ShowMap, Items: items}
 	case bytecode.TagBytes:
 		return vmShowNode{Kind: eval.ShowBytes, Bytes: v.AsBytes().B}

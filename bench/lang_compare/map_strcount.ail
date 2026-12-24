@@ -1,0 +1,9 @@
+module map_strcount
+import std/io (println)
+import std/map as M
+import std/option (Option, Some, None)
+func bump(m: Map[string, int], k: string) -> Map[string, int] { match M.lookup(m, k) { Some(n) => M.insert(m, k, n + 1), None => M.insert(m, k, 1) } }
+func go(i: int, m: Map[string, int]) -> Map[string, int] {
+  if i == 0 then m else go(i - 1, bump(m, "word${show((i * 7919) % 5000)}"))
+}
+export func main() -> () ! {IO} { println(show(M.size(go(300000, M.empty())))) }

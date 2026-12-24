@@ -1,0 +1,10 @@
+module map_hist
+import std/io (println)
+import std/map as M
+import std/list (map, range, foldl)
+-- keeps every version, then changes each of them
+func vers(i: int, m: Map[int, int], acc: [Map[int, int]]) -> [Map[int, int]] {
+  if i == 0 then acc else { let n = M.insert(m, (i * 7919) % 5000, i); vers(i - 1, n, n :: acc) }
+}
+func sum(a: int, m: Map[int, int]) -> int = a + M.size(M.insert(m, 9999, 1)) + M.getOrElse(m, 17, 0)
+export func main() -> () ! {IO} { println(show(foldl(sum, 0, vers(20000, M.empty(), [])))) }

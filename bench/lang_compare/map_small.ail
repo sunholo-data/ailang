@@ -1,0 +1,11 @@
+module map_small
+import std/io (println)
+import std/map as M
+func one(i: int) -> int {
+  let m0 = M.fromList([("name", i), ("age", i + 1), ("city", 3)]);
+  let m1 = M.insert(M.insert(m0, "zip", i), "tag", 4);
+  let m2 = M.insert(M.insert(m1, "kind", 5), "name", i * 2);
+  M.getOrElse(m2, "name", 0) + M.getOrElse(m2, "zip", 0) + M.getOrElse(m2, "nope", 1) + M.getOrElse(m2, "kind", 0)
+}
+func go(i: int, acc: int) -> int { if i == 0 then acc else go(i - 1, (acc + one(i)) % 1000003) }
+export func main() -> () ! {IO} { println(show(go(100000, 0))) }

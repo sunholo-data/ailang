@@ -1,7 +1,7 @@
 -- std/map - Immutable maps
 --
--- Maps are balanced trees that share structure: an insert copies only the path
--- to its key, so old versions stay valid and cheap.
+-- The versions of a map share one hash table. The newest version changes it in
+-- place, and old versions stay valid.
 -- Keys: int, string, bool, float (not NaN), unit, and tuples, records and
 -- ADT constructors of those. Any other key (a function, a list) is a runtime
 -- error on every operation, including lookup and member.
@@ -16,21 +16,35 @@ import std/option (Option, Some, None)
 -- INDEXING: Keys are ordered by a canonical encoding (not String())
 -- IMMUTABILITY: All operations return new maps
 --
--- COST MODEL:
+-- COST MODEL, for the newest version of a map:
 --   empty()          O(1)       - creates empty map
---   insert(m, k, v)  O(log n)   - copies the path to the key
---   lookup(m, k)     O(log n)   - returns Option[v]
---   member(m, k)     O(log n)   - key existence check
---   remove(m, k)     O(log n)   - copies the path to the key
+--   insert(m, k, v)  O(1)       - on average; sometimes copies the table
+--   lookup(m, k)     O(1)       - returns Option[v]
+--   member(m, k)     O(1)       - key existence check
+--   remove(m, k)     O(1)       - on average, as insert
 --   size(m)          O(1)       - stored metadata
---   keys(m)          O(n)       - sorted for determinism (A1)
---   values(m)        O(n)       - sorted by key for determinism
---   fromList(pairs)  O(n log n) - bulk construction; the last value for a key wins
---   fromListWith(f, pairs)  O(n log n) - same, but combines values of repeated keys
---   toList(m)        O(n)       - sorted pairs for determinism
---   update(m,k,d,f)  O(log n)   - lookup + insert
+--   keys(m)          O(n)       - sorted (A1); O(n log n) the first time
+--   values(m)        O(n)       - sorted by key, as keys
+--   fromList(pairs)  O(n)       - bulk construction; the last value for a key wins
+--   fromListWith(f, pairs)  O(n) - same, but combines values of repeated keys
+--   toList(m)        O(n)       - sorted pairs, as keys
+--   update(m,k,d,f)  O(1)       - lookup + insert
 --   mapValues(f, m)  O(n log n) - bulk transform via toList + fromList
 --   filter(p, m)     O(n log n) - bulk filter via toList + fromList
+--
+-- OLD VERSIONS: going back to a version that was already changed is allowed and
+-- gives the right answers, but on a map of more than 8 entries it costs more.
+--   * Changing an old version, or reading one that is more than 8 changes
+--     behind, converts it to a tree. That is a pause of O(n log n): about 30 ms
+--     for 200,000 entries, 60 ms with tuple keys. Nothing in the program shows it.
+--   * A program that keeps many old versions and uses them can cause several
+--     such pauses. The longest we found for 200,000 entries was about 140 ms.
+--   * What insert, remove and update make from such a map is a tree too, where
+--     each step costs O(log n). After the second old version, so is the newest map.
+--   * The way back is fromList(toList(m)): it starts a new table.
+--   * An old version that is still in use keeps its table alive, and with it up
+--     to 8 MB of text that was replaced since.
+-- On the evaluator (--evaluator) every map is a tree.
 -- ============================================================================
 
 -- Create empty map. O(1).
@@ -38,19 +52,19 @@ export pure func empty[k, v]() -> Map[k, v] {
   _map_empty()
 }
 
--- Insert key-value pair, returning NEW map. O(log n).
+-- Insert key-value pair, returning NEW map. O(1) on average.
 -- Original map is unchanged (immutable semantics).
 -- TIP: For bulk building, prefer fromList over repeated insert.
 export pure func insert[k, v](m: Map[k, v], key: k, val: v) -> Map[k, v] {
   _map_insert(m, key, val)
 }
 
--- Look up key, returning Some(value) if found, None otherwise. O(log n).
+-- Look up key, returning Some(value) if found, None otherwise. O(1).
 export pure func lookup[k, v](m: Map[k, v], key: k) -> Option[v] {
   _map_lookup(m, key)
 }
 
--- Look up key, returning default if not found. O(log n).
+-- Look up key, returning default if not found. O(1).
 export pure func getOrElse[k, v](m: Map[k, v], key: k, default: v) -> v {
   match _map_lookup(m, key) {
     Some(v) => v,
@@ -58,12 +72,12 @@ export pure func getOrElse[k, v](m: Map[k, v], key: k, default: v) -> v {
   }
 }
 
--- Check if key exists in map. O(log n).
+-- Check if key exists in map. O(1).
 export pure func member[k, v](m: Map[k, v], key: k) -> bool {
   _map_member(m, key)
 }
 
--- Remove key from map, returning NEW map. O(log n).
+-- Remove key from map, returning NEW map. O(1) on average.
 export pure func remove[k, v](m: Map[k, v], key: k) -> Map[k, v] {
   _map_remove(m, key)
 }
@@ -83,7 +97,7 @@ export pure func values[k, v](m: Map[k, v]) -> [v] {
   _map_values(m)
 }
 
--- Build map from list of (key, value) tuples. O(n log n).
+-- Build map from list of (key, value) tuples. O(n).
 -- If a key repeats, its last value wins; see fromListWith to combine them.
 export pure func fromList[k, v](pairs: [(k, v)]) -> Map[k, v] {
   _map_from_list(pairs)
@@ -102,7 +116,7 @@ export pure func toList[k, v](m: Map[k, v]) -> [(k, v)] {
   _map_to_list(m)
 }
 
--- Update key in map with f(existing) if present, or insert default if absent. O(log n).
+-- Update key in map with f(existing) if present, or insert default if absent. O(1) on average.
 export pure func update[k, v](m: Map[k, v], key: k, default: v, f: v -> v) -> Map[k, v] {
   match _map_lookup(m, key) {
     Some(v) => _map_insert(m, key, f(v)),

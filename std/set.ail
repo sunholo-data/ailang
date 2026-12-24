@@ -24,41 +24,43 @@ module std/set
 -- the type can be named; build sets with empty/fromList/insert.
 export type Set[a] = Set(Map[a, ()])
 
--- COST MODEL (a Set is a std/map Map, a persistent balanced tree):
+-- COST MODEL, for the newest version of a set (a Set is a std/map Map):
 --   empty()            O(1)
---   insert(s, x)       O(log n)    - shares the rest with s, which stays valid
---   remove(s, x)       O(log n)
---   member(s, x)       O(log n)
+--   insert(s, x)       O(1)        - on average; s stays valid
+--   remove(s, x)       O(1)        - on average
+--   member(s, x)       O(1)
 --   size(s)            O(1)
---   toList(s)          O(n)        - canonical order (A1)
---   fromList(xs)       O(n log n)  - the bulk path; duplicates collapse
+--   toList(s)          O(n)        - canonical order (A1); O(n log n) the first time
+--   fromList(xs)       O(n)        - the bulk path; duplicates collapse
 --   union/intersect/difference     O((n + m) log(n + m)) - one bulk build
+-- Using an old version of a large set costs more, and can pause: see OLD VERSIONS
+-- in std/map. fromList(toList(s)) is the way back.
 
 -- The empty set. O(1).
 export pure func empty[a]() -> Set[a] {
   Set(_map_empty())
 }
 
--- A set holding the elements of xs, each once. O(n log n).
+-- A set holding the elements of xs, each once. O(n).
 export pure func fromList[a](xs: [a]) -> Set[a] {
   Set(_map_from_list(_list_map(\x. (x, ()), xs)))
 }
 
--- A new set that also holds x. O(log n).
+-- A new set that also holds x. O(1) on average.
 export pure func insert[a](s: Set[a], x: a) -> Set[a] {
   match s {
     Set(m) => Set(_map_insert(m, x, ()))
   }
 }
 
--- A new set without x (unchanged if x is absent). O(log n).
+-- A new set without x (unchanged if x is absent). O(1) on average.
 export pure func remove[a](s: Set[a], x: a) -> Set[a] {
   match s {
     Set(m) => Set(_map_remove(m, x))
   }
 }
 
--- Whether x is in s. O(log n).
+-- Whether x is in s. O(1).
 export pure func member[a](s: Set[a], x: a) -> bool {
   match s {
     Set(m) => _map_member(m, x)
