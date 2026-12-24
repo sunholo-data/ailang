@@ -250,6 +250,7 @@ func TestEffectBuiltinsNeedEveryCapability(t *testing.T) {
 // The real implementations run here, so one that charges by itself shows.
 func TestEffectBuiltinsChargeEachBudgetOnce(t *testing.T) {
 	t.Chdir(t.TempDir())
+	t.Setenv("OLLAMA_HOST", "http://127.0.0.1:1") // a closed port, never the machine's own server
 	for _, c := range effectCases(t) {
 		t.Run(c.spec.Name, func(t *testing.T) {
 			limits := map[string]int{}
@@ -260,6 +261,8 @@ func TestEffectBuiltinsChargeEachBudgetOnce(t *testing.T) {
 			for _, engine := range []string{"vm", "evaluator"} {
 				ctx := gateContext(c.caps...)
 				ctx.PushBudgetFrame("f", limits, nil)
+				ctx.SetOperatorBudget(effects.NewOperatorBudget(map[string]int{c.spec.Effect: 9}))
+				builtins.SetRandSeed(1)
 				call := func() gateRun {
 					if engine == "vm" {
 						r, _ := c.onVM(ctx)
@@ -276,6 +279,9 @@ func TestEffectBuiltinsChargeEachBudgetOnce(t *testing.T) {
 					if n := ctx.Budget.PhysicalUsed(eff); n != 1 {
 						t.Errorf("%s: one call charged %s %d times", engine, eff, n)
 					}
+				}
+				if n := ctx.OperatorBudgetUsage()[c.spec.Effect]; n != 1 {
+					t.Errorf("%s: one call used %d of the operator budget", engine, n)
 				}
 				if second := call(); !errors.As(second.err, &spent) {
 					t.Errorf("%s: the second call passed @limit=1 (error %q)", engine, errText(second.err))

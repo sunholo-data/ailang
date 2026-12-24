@@ -8,41 +8,8 @@
   "examples/runnable/ai_caching.ail": {
     "evaluator": "references evaluator-only std/ai.stepWithCache, whose parameter 2 (ADT Message) cannot cross the VM/evaluator bridge; std/ai.stepWithCache is evaluator-only because: compiler: effectful builtin \"__ai_step_with_cache\" not yet wired (Phase 2E)"
   },
-  "examples/runnable/ai_call_json_simple_result.ail": {
-    "crosses": {
-      "std/ai.callJsonSimpleResult": "compiler: effectful builtin \"__ai_call_json_simple_result\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/ai_call_result.ail": {
-    "crosses": {
-      "std/ai.callResult": "compiler: effectful builtin \"__ai_call_result\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/ai_call_speech.ail": {
-    "crosses": {
-      "std/ai.callSpeech": "compiler: effectful builtin \"__ai_call_speech\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/ai_call_stream.ail": {
-    "crosses": {
-      "std/ai/streaming.callStream": "compiler: effectful builtin \"__ai_call_stream\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/ai_effect.ail": {
-    "crosses": {
-      "std/ai.call": "compiler: effectful builtin \"__ai_call\" not yet wired (Phase 2E)"
-    }
-  },
   "examples/runnable/ai_file_slicing.ail": {
     "evaluator": "references evaluator-only std/ai.callMediaResult, whose parameter 2 (ADT MediaPart) cannot cross the VM/evaluator bridge; std/ai.callMediaResult is evaluator-only because: compiler: effectful builtin \"__ai_call_media_result\" not yet wired (Phase 2E)"
-  },
-  "examples/runnable/ai_image_generation.ail": {
-    "evaluator": "references evaluator-only std/ai.callImageWithRefs, whose parameter 2 (ADT ImagePart) cannot cross the VM/evaluator bridge; std/ai.callImageWithRefs is evaluator-only because: compiler: effectful builtin \"__ai_call_image_with_refs\" not yet wired (Phase 2E)"
-  },
-  "examples/runnable/ai_offline_cli.ail": {
-    "crosses": {
-      "std/ai.call": "compiler: effectful builtin \"__ai_call\" not yet wired (Phase 2E)"
-    }
   },
   "examples/runnable/ai_stream_openai.ail": {
     "evaluator": "references evaluator-only std/ai/streaming.onEvent, whose parameter 1 (ADT StreamConn) cannot cross the VM/evaluator bridge; std/ai/streaming.onEvent is evaluator-only because: references evaluator-only std/stream.onEvent, whose parameter 1 (ADT StreamConn) cannot cross the VM/evaluator bridge; std/stream.onEvent is evaluator-only because: compiler: effectful builtin \"__stream_onEvent\" not yet wired (Phase 2E)"
@@ -69,11 +36,6 @@
   },
   "examples/runnable/effects_pure.ail": {
     "not_run": "Error: module examples/runnable/effects_pure has a top-level expression `(first + second)`, which is not an entrypoint for 'ailang run' (expected 'main'); wrap it in 'export func main() -> ... { ... }', or remove the 'module' header to run it as a script"
-  },
-  "examples/runnable/game_npc_dialogue.ail": {
-    "crosses": {
-      "std/ai.call": "compiler: effectful builtin \"__ai_call\" not yet wired (Phase 2E)"
-    }
   },
   "examples/runnable/guards_basic.ail": {
     "evaluator": "a file without a module line runs on the evaluator"
@@ -107,14 +69,6 @@
   "examples/runnable/simple.ail": {
     "evaluator": "a file without a module line runs on the evaluator"
   },
-  "examples/runnable/stdlib_game.ail": {
-    "crosses": {
-      "std/game.frame_count": "compiler: effectful builtin \"__game_frame_count\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/stdlib_sharedindex.ail": {
-    "evaluator": "references evaluator-only std/sharedindex.findSimhash, whose result (an erased or polymorphic type) cannot cross the VM/evaluator bridge; std/sharedindex.findSimhash is evaluator-only because: compiler: effectful builtin \"__sharedindex_find_simhash\" not yet wired (Phase 2E)"
-  },
   "examples/runnable/stream_multi_source.ail": {
     "evaluator": "references evaluator-only std/stream.asyncReadStdinLines, whose result (ADT StreamSource) cannot cross the VM/evaluator bridge; std/stream.asyncReadStdinLines is evaluator-only because: compiler: effectful builtin \"__stream_async_read_stdin_lines\" not yet wired (Phase 2E)"
   },
@@ -126,23 +80,6 @@
   },
   "examples/runnable/stream_websocket.ail": {
     "evaluator": "references evaluator-only std/stream.connect, whose parameter 2 (an erased or polymorphic type) cannot cross the VM/evaluator bridge; std/stream.connect is evaluator-only because: compiler: effectful builtin \"__stream_connect\" not yet wired (Phase 2E)"
-  },
-  "examples/runnable/structured_ai_basic.ail": {
-    "crosses": {
-      "std/ai.call": "compiler: effectful builtin \"__ai_call\" not yet wired (Phase 2E)",
-      "std/ai.callJsonSimple": "compiler: effectful builtin \"__ai_call_json_simple\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/structured_ai_schema.ail": {
-    "crosses": {
-      "std/ai.callJson": "compiler: effectful builtin \"__ai_call_json\" not yet wired (Phase 2E)"
-    }
-  },
-  "examples/runnable/tar_gzip_reader.ail": {
-    "crosses": {
-      "std/tar.extractAll": "compiler: effectful builtin \"__tar_extractAll\" not yet wired (Phase 2E)",
-      "std/tar.readFromGzip": "compiler: effectful builtin \"__tar_readFromGzip\" not yet wired (Phase 2E)"
-    }
   },
   "examples/runnable/test_guard_bool.ail": {
     "evaluator": "a file without a module line runs on the evaluator"

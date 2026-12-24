@@ -135,18 +135,15 @@ func TestBytecodeRandMode_CryptoDrawsFromCrypto(t *testing.T) {
 	}
 }
 
-// #2797: the VM pushes a Rand[mode=...] frame itself, so the moded function
-// is no longer evaluator-only and --strict-bytecode must not name it as a
-// blocker. (std/rand.randInt still may be, until __rand_int is wired; the
-// seeded draw then runs on the evaluator under the mode the VM pushed, which
-// TestBytecodeRandMode_SeededHonoured checks.)
+// #2797: the VM pushes a Rand[mode=...] frame itself, and runs the draws
+// (M-VM-FULL-COVERAGE), so --strict-bytecode accepts the program.
 func TestBytecodeRandMode_StrictKeepsModedFunctionOnVM(t *testing.T) {
 	bin := buildAilang(t)
 	probe := writeProbe(t, "modeprobe.ail", seededProbeSrc)
 	out, errOut, code := runWithSeed(t, bin, "42", "run", "--bytecode", "--strict-bytecode", "--caps", "IO,Rand",
 		"--entry", "main", "--quiet", probe)
-	if strings.Contains(errOut, "seededOuter") || strings.Contains(errOut, "frame needs the evaluator") {
-		t.Errorf("a Rand[mode=seeded] function must run on the VM, not be refused as evaluator-only (exit %d)\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+	if code != 0 {
+		t.Errorf("a Rand[mode=seeded] program must run on the VM (exit %d)\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
 }
 
@@ -164,7 +161,7 @@ func TestBytecodeBudget_LimitEnforced(t *testing.T) {
 	}
 }
 
-const bridgedBudgetSrc = `module bridgedbudget
+const calleeBudgetSrc = `module calleebudget
 import std/rand (randInt)
 import std/io (println)
 
@@ -176,13 +173,11 @@ export func main() -> () ! {IO, Rand} {
 }
 `
 
-// #2797: twoDraws runs on the VM, which pushes its Rand @limit=1 frame;
-// randInt is still evaluator-only (__rand_int is unwired), so each draw
-// crosses the bridge. Those bridged draws must charge the frame the VM
-// pushed, exactly as on the evaluator: the second draw trips the budget.
-func TestBytecodeBudget_BridgedCalleeChargesVMFrame(t *testing.T) {
+// #2797: the draws charge the Rand @limit=1 frame that the VM pushed for
+// twoDraws, exactly as on the evaluator: the second draw trips the budget.
+func TestBytecodeBudget_CalleeChargesVMFrame(t *testing.T) {
 	bin := buildAilang(t)
-	probe := writeProbe(t, "bridgedbudget.ail", bridgedBudgetSrc)
+	probe := writeProbe(t, "calleebudget.ail", calleeBudgetSrc)
 	for _, engine := range [][]string{{"--evaluator"}, {"--bytecode"}} {
 		args := append(append([]string{"run"}, engine...), "--caps", "IO,Rand", "--entry", "main", "--quiet", probe)
 		out, errOut, code := runWithSeed(t, bin, "3", args...)
