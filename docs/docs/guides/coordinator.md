@@ -192,7 +192,9 @@ flowchart TB
 | Feature | Local execution | Cloud execution |
 |---|---|---|
 | Task trigger & GitHub | 30s/60s/5m polling (`ailang messages import-github`) | Pub/Sub push (`/pubsub/push`) + webhook (`/github/webhook`) |
-| Execution & logs | Local worktrees + file logs | Cloud Run Jobs (`AILANG_TASK_ID`, `AILANG_AGENT_ID`, `AILANG_DIRECTIVE`, `AILANG_REPO_URL`, `AILANG_BRANCH`) + stderr Cloud Logging |
+| Execution & logs | Local worktrees and log files | [Cloud Run Jobs](../reference/env-vars.md#cloud-run-job-execute-job) send stderr to Cloud Logging |
+
+With `AILANG_DIRECTIVE_SOURCE=firestore`, the job reads its instructions from `task_directives/<AILANG_TASK_ID>`. A missing document fails the task. The job reads `AILANG_DIRECTIVE` only when the source is unset.
 
 <details>
 <summary>Feedback Cost & Abuse Gate and Executor Shadowing (ailang_only)</summary>

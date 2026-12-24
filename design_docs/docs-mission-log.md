@@ -2148,3 +2148,16 @@ Long starts returned no run IDs on retry. Short runs passed 29 benchmark
 tests. Sync and build timed out. Temporary file creation was denied during
 example verification (39 failures, nine skips). Restored four generated
 changes. World exposes checkpoints but no branch commit command.
+
+## 43 — 2026-12-24 — docs-16 Cloud Run directives (World, partial verification)
+
+Replaced the coordinator guide’s inline variable list with a link to the
+Cloud Run job reference. Documented missing Firestore directives and when
+jobs read inline instructions. Checked both against internal/config/job.go
+and docs/docs/reference/env-vars.md. The guide grew by two lines.
+
+Only the build returned a long run ID. The client could not read the host
+checkout’s docs/package.json. Short sync timed out. Example verification
+could not create temporary files (39 failed, nine skipped). Nine benchmark
+tests passed and two render suites lacked @babel/core. Restored all four
+generated files. World exposes checkpoints but no branch commit command.
