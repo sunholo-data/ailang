@@ -269,6 +269,8 @@ func two() -> string ! {IO @limit=2, FS} = scope(1, \n. println("n=${show(n)}"))
 func min4() -> string ! {IO @min=4, FS} = scope(1, \n. println("n=${show(n)}"))
 func each3() -> () ! {IO @limit=3} = eachOnEvaluator(\n. println("n=${show(n)}"))
 func each2() -> () ! {IO @limit=2} = eachOnEvaluator(\n. println("n=${show(n)}"))
+func nest(n: int) -> int ! {IO, FS} =
+  if n == 0 then 0 else match withTerminal({ alternate_screen: false, hide_cursor: false }, \_s. nest(n - 1)) { Ok(k) => k + 1, Err(_) => 0 - 1 }
 func own(n: int) -> () ! {IO @limit=1, FS} { println("own"); println("own") }
 
 export func withinLimit() -> () ! {IO, FS} { let r = three(); println(r) }
@@ -277,6 +279,8 @@ export func underMin() -> () ! {IO, FS} { let r = min4(); println(r) }
 export func bridgeWithin() -> () ! {IO, FS} { each3(); println("ok") }
 export func bridgeOver() -> () ! {IO, FS} { each2(); println("ok") }
 export func ownLimit() -> () ! {IO, FS} { let r = scope(1, own); println(r) }
+export func nestedScopes() -> () ! {IO, FS} { let n = nest(999); println(show(n)) }
+export func tooManyScopes() -> () ! {IO, FS} { let n = nest(1000); println(show(n)) }
 export func readsInCallback() -> () ! {IO, FS} { let r = scope(1, \_n. println(readFile("budgets.txt"))); println(r) }
 `
 
@@ -306,6 +310,8 @@ func TestCallbackEffectsAreChargedAlike(t *testing.T) {
 		{"bridgeWithin", "IO,FS", "n=1\nn=2\nn=3\nok\n", ""},
 		{"bridgeOver", "IO,FS", "n=1\nn=2\n", "effect 'IO' budget exhausted"},
 		{"ownLimit", "IO,FS", "own\n", "effect 'IO' budget exhausted"},
+		{"nestedScopes", "IO,FS", "999\n", ""},
+		{"tooManyScopes", "IO,FS", "", "RT_REC_003: max recursion depth 1000 exceeded"},
 		{"readsInCallback", "IO,FS", "text\ntext\nok\n", ""},
 		{"readsInCallback", "IO", "", "effect 'FS' requires capability"},
 	} {

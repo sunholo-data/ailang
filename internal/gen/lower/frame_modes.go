@@ -106,7 +106,7 @@ func lambdaFrameMode(lam *core.Lambda, cti types.CoreTypeInfo) *stmt.FrameMode {
 }
 
 // frameModePanic is raised by lowerLambda when a NESTED lambda declares a
-// frame mode. A VM closure cannot cross the bridge, so the only sound place
+// frame mode. The VM pushes frames only for top-level functions, so the place
 // for it is the evaluator: lowerTopLevelDeclSafe recovers the panic and turns
 // the enclosing top-level function into an EvalOnly stub with this reason.
 type frameModePanic struct{ reason string }

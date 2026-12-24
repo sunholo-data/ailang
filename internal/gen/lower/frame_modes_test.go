@@ -108,8 +108,8 @@ func TestFrameMode_BudgetsCarried(t *testing.T) {
 	}
 }
 
-// A nested lambda with a declared mode would become a VM closure (closures
-// cannot cross the bridge), so the enclosing top-level function goes to the
+// The VM pushes frames only for top-level functions, so for a nested lambda
+// with a declared mode the enclosing top-level function goes to the
 // evaluator.
 func TestFrameMode_NestedModedLambdaStubsEnclosing(t *testing.T) {
 	inner := &types.TFunc2{Params: []types.Type{types.TInt}, Return: types.TInt, EffectRow: randRow("crypto")}
