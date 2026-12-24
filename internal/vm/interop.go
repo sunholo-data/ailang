@@ -129,12 +129,6 @@ func (vm *VM) callFromHost(closure bytecode.Value, args []eval.Value, result fun
 	}
 	out, err := vm.CallClosure(closure, argv)
 	if err != nil {
-		// The limit's own error, without the frame around it: its text must
-		// not grow with every crossing (errWrap).
-		var limit *eval.RecursionLimitError
-		if errors.As(err, &limit) {
-			return nil, limit
-		}
 		return nil, err
 	}
 	return result(out)

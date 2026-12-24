@@ -204,6 +204,15 @@ export func deep() -> () ! {IO} { println(show(vmDown(999))) }
 export func tooDeep() -> () ! {IO} { println(show(vmDown(1000))) }
 export func deepCallback() -> () ! {IO} { println(show(viaCallback(999))) }
 export func tooDeepCallback() -> () ! {IO} { println(show(viaCallback(1000))) }
+-- Each round adds a call on both engines (both), or on the evaluator only,
+-- because hop ends with its call (hop).
+pure func plus1(f: int -> int, n: int) -> int { let _ = @EVALUATOR_ONLY@; 1 + f(n) }
+pure func both(n: int) -> int = if n == 0 then 0 else 1 + plus1(both, n - 1)
+pure func hop(n: int) -> int = if n == 0 then 0 else plus1(hop, n - 1)
+export func deepBoth() -> () ! {IO} { println(show(both(499))) }
+export func tooDeepBoth() -> () ! {IO} { println(show(both(500))) }
+export func deepHop() -> () ! {IO} { println(show(hop(999))) }
+export func tooDeepHop() -> () ! {IO} { println(show(hop(1000))) }
 -- Tail calls that cross on every round, 30 times the recursion limit.
 pure func loop(n: int, acc: int) -> int = if n == 0 then acc else apply(\k. loop(k, acc + 1), n - 1)
 pure func evalLoop(f: int -> int, n: int) -> int { let _ = @EVALUATOR_ONLY@; if n == 0 then 0 else f(n - 1) }
@@ -236,6 +245,10 @@ func TestFunctionsCrossEngines(t *testing.T) {
 		{entry: "deep", caps: "IO", out: "999\n"},
 		{entry: "tooDeep", caps: "IO", code: 1, errOut: "RT_REC_003: max recursion depth 1000 exceeded"},
 		{entry: "deepCallback", caps: "IO", out: "999\n"},
+		{entry: "deepBoth", caps: "IO", out: "998\n"},
+		{entry: "tooDeepBoth", caps: "IO", code: 1, errOut: "RT_REC_003: max recursion depth 1000 exceeded"},
+		{entry: "deepHop", caps: "IO", out: "999\n"},
+		{entry: "tooDeepHop", caps: "IO", code: 1, errOut: "RT_REC_003: max recursion depth 1000 exceeded"},
 		{entry: "loops", caps: "IO", out: "30000\n30000\n30000\n"},
 		{entry: "tooDeepCallback", caps: "IO", code: 1, errOut: "RT_REC_003: max recursion depth 1000 exceeded"},
 		{entry: "noFile", caps: "IO,FS", out: "text\n"},
