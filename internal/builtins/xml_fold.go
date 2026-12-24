@@ -85,27 +85,40 @@ func xmlParseFoldImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, e
 	acc := args[2]
 	handler := args[3]
 
-	input := strVal.Value
-	if len(input) > xmlMaxInputSize {
-		return xmlMakeErr(fmt.Sprintf("XML input too large: %d bytes (max %d)", len(input), xmlMaxInputSize)), nil
-	}
-
 	if ctx == nil || ctx.FnCallerN == nil {
 		return nil, fmt.Errorf("_xml_parseFold: FnCallerN not set (evaluator not wired)")
 	}
 
-	tagName := tagVal.Value
-	decoder := xml.NewDecoder(strings.NewReader(input))
-
-	var foldErr error
-	acc, foldErr = scanForElementsFold(decoder, tagName, acc, func(node eval.Value, currentAcc eval.Value) (eval.Value, error) {
-		return ctx.FnCallerN(handler, []eval.Value{currentAcc, node})
+	errMsg := ScanXMLElements(strVal.Value, tagVal.Value, func(node eval.Value) error {
+		next, err := ctx.FnCallerN(handler, []eval.Value{acc, node})
+		if err != nil {
+			return err
+		}
+		acc = next
+		return nil
 	})
-	if foldErr != nil {
-		return xmlMakeErr(fmt.Sprintf("fold handler error: %v", foldErr)), nil
+	if errMsg != "" {
+		return xmlMakeErr(errMsg), nil
 	}
 
 	return xmlMakeOk(acc), nil
+}
+
+// ScanXMLElements calls visit with each outermost element of input that matches
+// tagName, in document order, holding one matched element at a time. errMsg is
+// the Err text of _xml_parseFold, or "". Both engines fold through it.
+func ScanXMLElements(input, tagName string, visit func(node eval.Value) error) (errMsg string) {
+	if len(input) > xmlMaxInputSize {
+		return fmt.Sprintf("XML input too large: %d bytes (max %d)", len(input), xmlMaxInputSize)
+	}
+	decoder := xml.NewDecoder(strings.NewReader(input))
+	_, err := scanForElementsFold(decoder, tagName, nil, func(node, _ eval.Value) (eval.Value, error) {
+		return nil, visit(node)
+	})
+	if err != nil {
+		return fmt.Sprintf("fold handler error: %v", err)
+	}
+	return ""
 }
 
 // ============================================================================

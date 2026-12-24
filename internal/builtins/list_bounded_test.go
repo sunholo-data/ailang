@@ -2,6 +2,7 @@ package builtins
 
 import (
 	"fmt"
+	"runtime"
 	"testing"
 	"time"
 
@@ -526,6 +527,28 @@ func assertInts(t *testing.T, got, want []int) {
 	for i := range want {
 		if got[i] != want[i] {
 			t.Errorf("index %d: got %d, want %d", i, got[i], want[i])
+		}
+	}
+}
+
+// The result must be sized by the input: n is only an upper limit, and a
+// program may pass any int.
+func TestTakeAllocatesByInputNotByLimit(t *testing.T) {
+	ctx := effects.NewEffContext(nil)
+	ctx.FnCaller = func(_ eval.Value, arg eval.Value) (eval.Value, error) {
+		return &eval.ListValue{Elements: []eval.Value{arg}}, nil
+	}
+	xs := &eval.ListValue{Elements: []eval.Value{&eval.IntValue{Value: 1}}}
+	args := []eval.Value{&eval.IntValue{Value: 1 << 20}, nil, xs} // 16 MB if sized by n
+	for name, impl := range map[string]func(*effects.EffContext, []eval.Value) (eval.Value, error){"takeMap": takeMapImpl, "takeFlatMap": takeFlatMapImpl} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		if _, err := impl(ctx, args); err != nil {
+			t.Fatal(err)
+		}
+		runtime.ReadMemStats(&after)
+		if n := after.TotalAlloc - before.TotalAlloc; n > 4<<20 {
+			t.Errorf("%s of a one-element list allocated %d bytes", name, n)
 		}
 	}
 }

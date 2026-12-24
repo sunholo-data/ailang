@@ -179,7 +179,8 @@ func takeFlatMapImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, er
 		return nil, fmt.Errorf("_list_takeFlatMap: FnCaller not set (evaluator not wired)")
 	}
 
-	result := make([]eval.Value, 0, n)
+	// Sized by the input, not by n alone: n may be larger than memory allows.
+	result := make([]eval.Value, 0, min(n, len(list.Elements)))
 	for _, elem := range list.Elements {
 		if len(result) >= n {
 			break

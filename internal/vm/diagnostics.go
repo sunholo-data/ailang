@@ -3,6 +3,7 @@ package vm
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/core"
@@ -66,6 +67,22 @@ type VMError struct {
 
 // Unwrap returns the underlying cause, or nil.
 func (e *VMError) Unwrap() error { return e.Cause }
+
+// textWithoutPlace is err's text without the " (in f at file:line)" that Error
+// adds, at any depth. A built-in that turns a failed callback into a value uses
+// it: that text is program data, and the evaluator's has no place in it.
+func textWithoutPlace(err error) string {
+	text := err.Error()
+	var e *VMError
+	if !errors.As(err, &e) {
+		return text
+	}
+	msg := e.Msg
+	if e.Cause != nil {
+		msg = strings.Replace(msg, e.Cause.Error(), textWithoutPlace(e.Cause), 1)
+	}
+	return strings.Replace(text, e.Error(), msg, 1)
+}
 
 // Error is the text a user or a model sees. It is the evaluator's text for the
 // same failure (M-VM-DEFAULT), followed by the function and line when the

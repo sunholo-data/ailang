@@ -528,7 +528,7 @@ func buildSecureRequest(
 
 	// Validate HTTP method (whitelist)
 	if method != "GET" && method != "POST" && method != "PUT" && method != "PATCH" && method != "DELETE" && method != "HEAD" {
-		return nil, nil, makeResultErr("InvalidMethod", fmt.Sprintf("unsupported HTTP method: %s (supported: GET, POST, PUT, PATCH, DELETE, HEAD)", method))
+		return nil, nil, makeResultErr("Transport", fmt.Sprintf("unsupported HTTP method: %s (supported: GET, POST, PUT, PATCH, DELETE, HEAD)", method))
 	}
 
 	// Parse and authorize the URL. The allowlist refusal keeps its own Result

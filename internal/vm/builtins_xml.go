@@ -16,6 +16,7 @@ package vm
 // Result ADT (std/result.ail): Ok=0, Err=1 (reused from builtins_json.go).
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/builtins"
@@ -390,33 +391,21 @@ func hofBuiltinXmlParseFold(caller ClosureCaller, args []bytecode.Value) (byteco
 	acc := args[2]
 	fn := args[3]
 
-	// Use the evaluator's parseElements to get matching nodes, then fold
-	// with the VM closure.
-	result, err := callEvalBuiltin("_xml_parseElements", []eval.Value{
-		&eval.StringValue{Value: xmlStr},
-		&eval.StringValue{Value: tagName},
-		&eval.IntValue{Value: 10000000},
-	})
-	if err != nil {
-		return bytecode.Value{}, err
-	}
-
-	tv := result.(*eval.TaggedValue)
-	if tv.CtorName == "Err" {
-		msg := tv.Fields[0].(*eval.StringValue).Value
-		return vmResultErr(msg), nil
-	}
-
-	nodeList := tv.Fields[0].(*eval.ListValue)
-	for _, node := range nodeList.Elements {
+	// As on the evaluator, a failing handler and malformed XML both give Err.
+	errMsg := builtins.ScanXMLElements(xmlStr, tagName, func(node eval.Value) error {
 		bcNode, err := xmlNodeToBytecode(node)
 		if err != nil {
-			return bytecode.Value{}, err
+			return err
 		}
-		acc, err = caller.CallClosure(fn, argv.of2(acc, bcNode))
+		next, err := caller.CallClosure(fn, argv.of2(acc, bcNode))
 		if err != nil {
-			return bytecode.Value{}, err
+			return errors.New(textWithoutPlace(err))
 		}
+		acc = next
+		return nil
+	})
+	if errMsg != "" {
+		return vmResultErr(errMsg), nil
 	}
 	return vmResultOk(acc), nil
 }
