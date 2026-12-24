@@ -29,6 +29,9 @@ var (
 	streamPort   = regexp.MustCompile(`127\.0\.0\.1:\d+(->127\.0\.0\.1:\d+)?`)
 	recursionTip = regexp.MustCompile(`(exceeded)\. First check .*?--max-recursion-depth`)
 	streamSource = regexp.MustCompile(`StreamSource\(\d+\)`) // the numbers go on from run to run
+	// Recorded only if a reader, such as the one of stdin, has not quite ended
+	// when the program does.
+	workerCleanup = regexp.MustCompile(`(?m)^.*"op_name":"shutdownWorkers".*\n`)
 )
 
 // streamFits is how deep a handler may recurse below the entry function and the
@@ -255,6 +258,7 @@ func (c streamCase) run(t *testing.T, file string, opts Options) streamRun {
 	scrub := func(s string) string {
 		s = streamPort.ReplaceAllString(s, "HOST")
 		s = recursionTip.ReplaceAllString(s, "$1")
+		s = workerCleanup.ReplaceAllString(s, "")
 		return streamSource.ReplaceAllString(traceNoise.ReplaceAllString(s, ""), "StreamSource(N)")
 	}
 	// The VM adds a place to an error on stderr, never to one the program reads.
