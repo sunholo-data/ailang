@@ -30,19 +30,7 @@ coordinator:
 
 An agent without `merge_branch` inherits `coordinator.merge_branch`, which defaults to `dev`. For [workflow handoffs](./coordinator.md), define the downstream agent before adding its ID to `trigger_on_complete`.
 
-| Key Field | Required | Notes |
-|---|---|---|
-| `id` / `inbox` / `workspace` | Yes | `workspace` must be an **absolute path** to a git repo |
-| `merge_branch` | If not `dev` | Base branch for worktrees and PR merges |
-| `invoke.type` | Yes | `skill`, `script`, or `prompt` (`invoke.template` or `invoke.template_file` with `{{.TaskID}}`, `{{.GithubIssue}}`, `{{.Content}}`, `{{.Stage}}`, `{{.OutputMarkers}}`) |
-| `trigger_on_complete` | No | Agent IDs chained after approval |
-| `auth_mode` | No | `"oauth"` (default) or `"apikey"` with `credit_account` |
-| `inputs_allow` | Cloud inputs | Exact `owner/repo` list (no wildcards) for `--inputs-file` / `AILANG_TASK_INPUTS` |
-| `coordinator.max_worktrees` | No | Max concurrent worktrees per local-lane agent (`>= 1`, default `3`; overridden by `--max-worktrees`) |
-| `coordinator.cloud_dispatch_batch` | No | Max pending tasks fetched per cloud dispatch tick (`>= 1`, default `5`) |
-| `max_concurrent_tasks` | No | Per-agent in-flight concurrency cap enforced by cloud dispatch (`>= 1`, default `1`) |
-
-For a prompt-based agent, use `invoke.type: prompt` and point `invoke.template_file` at a [prompt template](https://github.com/sunholo-data/ailang/tree/dev/templates).
+For other [invocation modes](./coordinator.md#invocation-modes), replace the example’s `invoke` block.
 
 ## Start and verify
 
