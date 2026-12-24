@@ -82,33 +82,9 @@ func htmlParseImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error)
 		return nil, fmt.Errorf("_html_parse: expected String, got %T", args[0])
 	}
 
-	input := strVal.Value
-	if len(input) > htmlMaxInputSize {
-		return xmlMakeErr(fmt.Sprintf("HTML input too large: %d bytes (max %d)", len(input), htmlMaxInputSize)), nil
-	}
-
-	doc, err := html.Parse(strings.NewReader(input))
-	if err != nil {
-		return xmlMakeErr(fmt.Sprintf(htmlParseErrFmt, err)), nil
-	}
-
-	// html.Parse always returns a DocumentNode. We want the first ElementNode
-	// child (the <html> element). Skip Doctype/Comment siblings at the top
-	// level — those are document-level metadata, not part of the content tree.
-	var rootElement *html.Node
-	for c := doc.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type == html.ElementNode {
-			rootElement = c
-			break
-		}
-	}
-	if rootElement == nil {
-		return xmlMakeErr("HTML parse error: no root element found"), nil
-	}
-
-	node, err := htmlNodeToXmlNode(rootElement, 0)
-	if err != nil {
-		return xmlMakeErr(fmt.Sprintf(htmlParseErrFmt, err)), nil
+	node, errMsg := ParseHTML(strVal.Value, evalXMLBuilder)
+	if errMsg != "" {
+		return xmlMakeErr(errMsg), nil
 	}
 	return xmlMakeOk(node), nil
 }
@@ -161,75 +137,123 @@ func htmlParseFragmentImpl(_ *effects.EffContext, args []eval.Value) (eval.Value
 		return nil, fmt.Errorf("_html_parseFragment: expected String, got %T", args[0])
 	}
 
-	input := strVal.Value
-	if len(input) > htmlMaxInputSize {
-		return xmlMakeErr(fmt.Sprintf("HTML input too large: %d bytes (max %d)", len(input), htmlMaxInputSize)), nil
+	nodes, errMsg := ParseHTMLFragment(strVal.Value, evalXMLBuilder)
+	if errMsg != "" {
+		return xmlMakeErr(errMsg), nil
 	}
-
-	bodyCtx := &html.Node{Type: html.ElementNode, DataAtom: atom.Body, Data: "body"}
-	nodes, err := html.ParseFragment(strings.NewReader(input), bodyCtx)
-	if err != nil {
-		return xmlMakeErr(fmt.Sprintf(htmlParseErrFmt, err)), nil
-	}
-
-	out := make([]eval.Value, 0, len(nodes))
-	for _, n := range nodes {
-		converted, err := htmlNodeToXmlNode(n, 0)
-		if err != nil {
-			return xmlMakeErr(fmt.Sprintf(htmlParseErrFmt, err)), nil
-		}
-		if converted == nil {
-			continue
-		}
-		out = append(out, converted)
-	}
-	return xmlMakeOk(&eval.ListValue{Elements: out}), nil
+	return xmlMakeOk(&eval.ListValue{Elements: nodes}), nil
 }
 
 // ============================================================================
-// Converter: *html.Node -> XmlNode TaggedValue
+// The parser, shared by both engines
 // ============================================================================
 
-// htmlNodeToXmlNode converts a *html.Node subtree into the same XmlNode shape
-// std/xml produces. Returns nil for DoctypeNode and DocumentNode (caller filters).
-func htmlNodeToXmlNode(n *html.Node, depth int) (eval.Value, error) {
+// XMLNodeBuilder makes XmlNode values for one engine, so that the VM and the
+// evaluator share the parser and neither converts the other's tree.
+type XMLNodeBuilder[V any] struct {
+	Element func(tag string, attrs, children []V) V
+	Text    func(content string) V
+	Comment func(content string) V
+	Attr    func(name, value string) V
+}
+
+var evalXMLBuilder = XMLNodeBuilder[eval.Value]{
+	Element: makeXmlElement,
+	Text:    makeXmlText,
+	Comment: makeXmlComment,
+	Attr:    makeXmlAttr,
+}
+
+// ParseHTML parses a document and returns its <html> element, or the text for
+// Err in errMsg.
+func ParseHTML[V any](input string, b XMLNodeBuilder[V]) (node V, errMsg string) {
+	var none V
+	if len(input) > htmlMaxInputSize {
+		return none, htmlTooLarge(input)
+	}
+	doc, err := html.Parse(strings.NewReader(input))
+	if err != nil {
+		return none, fmt.Sprintf(htmlParseErrFmt, err)
+	}
+
+	// html.Parse always returns a DocumentNode. We want the first ElementNode
+	// child (the <html> element). Skip Doctype/Comment siblings at the top
+	// level — those are document-level metadata, not part of the content tree.
+	for c := doc.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode {
+			node, _, err := buildHTMLNode(c, 0, b)
+			if err != nil {
+				return none, fmt.Sprintf(htmlParseErrFmt, err)
+			}
+			return node, ""
+		}
+	}
+	return none, "HTML parse error: no root element found"
+}
+
+// ParseHTMLFragment parses a fragment and returns its top-level nodes, or the
+// text for Err in errMsg.
+func ParseHTMLFragment[V any](input string, b XMLNodeBuilder[V]) (nodes []V, errMsg string) {
+	if len(input) > htmlMaxInputSize {
+		return nil, htmlTooLarge(input)
+	}
+	bodyCtx := &html.Node{Type: html.ElementNode, DataAtom: atom.Body, Data: "body"}
+	parsed, err := html.ParseFragment(strings.NewReader(input), bodyCtx)
+	if err != nil {
+		return nil, fmt.Sprintf(htmlParseErrFmt, err)
+	}
+	nodes = make([]V, 0, len(parsed))
+	for _, n := range parsed {
+		node, ok, err := buildHTMLNode(n, 0, b)
+		if err != nil {
+			return nil, fmt.Sprintf(htmlParseErrFmt, err)
+		}
+		if ok {
+			nodes = append(nodes, node)
+		}
+	}
+	return nodes, ""
+}
+
+func htmlTooLarge(input string) string {
+	return fmt.Sprintf("HTML input too large: %d bytes (max %d)", len(input), htmlMaxInputSize)
+}
+
+// buildHTMLNode converts a *html.Node subtree into the same XmlNode shape
+// std/xml produces. ok is false for a node with no XmlNode form (a doctype).
+func buildHTMLNode[V any](n *html.Node, depth int, b XMLNodeBuilder[V]) (node V, ok bool, err error) {
 	if depth > htmlMaxDepth {
-		return nil, fmt.Errorf("maximum depth exceeded (%d)", htmlMaxDepth)
+		return node, false, fmt.Errorf("maximum depth exceeded (%d)", htmlMaxDepth)
 	}
 
 	switch n.Type {
 	case html.ElementNode:
-		attrs := make([]eval.Value, 0, len(n.Attr))
+		attrs := make([]V, 0, len(n.Attr))
 		for _, a := range n.Attr {
 			// HTML5 doesn't really namespace; flatten to local name.
-			attrs = append(attrs, makeXmlAttr(a.Key, a.Val))
+			attrs = append(attrs, b.Attr(a.Key, a.Val))
 		}
 
-		children := make([]eval.Value, 0)
+		children := make([]V, 0)
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			child, err := htmlNodeToXmlNode(c, depth+1)
+			child, ok, err := buildHTMLNode(c, depth+1, b)
 			if err != nil {
-				return nil, err
+				return node, false, err
 			}
-			if child != nil {
+			if ok {
 				children = append(children, child)
 			}
 		}
-
-		return makeXmlElement(n.Data, attrs, children), nil
+		return b.Element(n.Data, attrs, children), true, nil
 
 	case html.TextNode:
-		return makeXmlText(n.Data), nil
+		return b.Text(n.Data), true, nil
 
 	case html.CommentNode:
-		return makeXmlComment(n.Data), nil
-
-	case html.DoctypeNode, html.DocumentNode:
-		// Skip — callers see the <html> element directly.
-		return nil, nil
+		return b.Comment(n.Data), true, nil
 
 	default:
-		// ErrorNode and any future node kinds: drop silently.
-		return nil, nil
+		// DoctypeNode, DocumentNode, ErrorNode and any future kind: skipped.
+		return node, false, nil
 	}
 }

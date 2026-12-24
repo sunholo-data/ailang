@@ -16,7 +16,6 @@ package vm
 // Result ADT (std/result.ail): Ok=0, Err=1 (reused from builtins_json.go).
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/builtins"
@@ -47,6 +46,51 @@ func callEvalBuiltin(name string, args []eval.Value) (eval.Value, error) {
 // ---------------------------------------------------------------------------
 // XmlNode ↔ bytecode.Value converters
 // ---------------------------------------------------------------------------
+
+// vmXMLBuilder makes the VM's XmlNode values, for the parsers in
+// internal/builtins and for xmlNodeToBytecode. A document has very many nodes,
+// so a node's strings and fields share one allocation.
+var vmXMLBuilder = builtins.XMLNodeBuilder[bytecode.Value]{
+	Element: func(tag string, attrs, children []bytecode.Value) bytecode.Value {
+		n := &struct {
+			tag    bytecode.StringObj
+			fields [3]bytecode.Value
+		}{tag: bytecode.StringObj{S: tag}}
+		n.fields = [3]bytecode.Value{{Tag: bytecode.TagString, Obj: &n.tag}, vmXmlList(attrs), vmXmlList(children)}
+		return bytecode.NewADT(bytecode.XMLNodeType, xmlNodeTagElement, n.fields[:]...)
+	},
+	Text:    func(content string) bytecode.Value { return vmXmlLeaf(xmlNodeTagText, content) },
+	Comment: func(content string) bytecode.Value { return vmXmlLeaf(xmlNodeTagComment, content) },
+	Attr: func(name, value string) bytecode.Value {
+		a := &struct {
+			name, value bytecode.StringObj
+			fields      [2]bytecode.RecordField // sorted by name, as RecordObj requires
+			record      bytecode.RecordObj
+		}{name: bytecode.StringObj{S: name}, value: bytecode.StringObj{S: value}}
+		a.fields = [2]bytecode.RecordField{
+			{Name: "name", Value: bytecode.Value{Tag: bytecode.TagString, Obj: &a.name}},
+			{Name: "value", Value: bytecode.Value{Tag: bytecode.TagString, Obj: &a.value}},
+		}
+		a.record.Fields = a.fields[:]
+		return bytecode.Value{Tag: bytecode.TagRecord, Obj: &a.record}
+	},
+}
+
+func vmXmlLeaf(tag int, content string) bytecode.Value {
+	n := &struct {
+		text   bytecode.StringObj
+		fields [1]bytecode.Value
+	}{text: bytecode.StringObj{S: content}}
+	n.fields[0] = bytecode.Value{Tag: bytecode.TagString, Obj: &n.text}
+	return bytecode.NewADT(bytecode.XMLNodeType, tag, n.fields[:]...)
+}
+
+func vmXmlList(elems []bytecode.Value) bytecode.Value {
+	if len(elems) == 0 {
+		return vmXmlEmptyList
+	}
+	return bytecode.NewList(elems)
+}
 
 // xmlNodeToBytecode converts an evaluator XmlNode (TaggedValue) to a
 // bytecode ADT value. Recursively converts Element children.
@@ -83,10 +127,7 @@ func xmlNodeToBytecode(v eval.Value) (bytecode.Value, error) {
 			if valVal != nil {
 				v = valVal.Value
 			}
-			bcAttrs[i] = bytecode.NewRecord([]bytecode.RecordField{
-				{Name: "name", Value: bytecode.NewString(n)},
-				{Name: "value", Value: bytecode.NewString(v)},
-			})
+			bcAttrs[i] = vmXMLBuilder.Attr(n, v)
 		}
 		childList, ok := tv.Fields[2].(*eval.ListValue)
 		if !ok {
@@ -100,11 +141,7 @@ func xmlNodeToBytecode(v eval.Value) (bytecode.Value, error) {
 			}
 			bcChildren[i] = bc
 		}
-		return bytecode.NewADT(bytecode.XMLNodeType, xmlNodeTagElement,
-			bytecode.NewString(tag.Value),
-			bytecode.NewList(bcAttrs),
-			bytecode.NewList(bcChildren),
-		), nil
+		return vmXMLBuilder.Element(tag.Value, bcAttrs, bcChildren), nil
 
 	case "Text":
 		if len(tv.Fields) < 1 {
@@ -114,9 +151,7 @@ func xmlNodeToBytecode(v eval.Value) (bytecode.Value, error) {
 		if !ok {
 			return bytecode.Value{}, fmt.Errorf("xmlNodeToBytecode: Text content must be string")
 		}
-		return bytecode.NewADT(bytecode.XMLNodeType, xmlNodeTagText,
-			bytecode.NewString(text.Value),
-		), nil
+		return vmXMLBuilder.Text(text.Value), nil
 
 	case "Comment":
 		if len(tv.Fields) < 1 {
@@ -126,9 +161,7 @@ func xmlNodeToBytecode(v eval.Value) (bytecode.Value, error) {
 		if !ok {
 			return bytecode.Value{}, fmt.Errorf("xmlNodeToBytecode: Comment content must be string")
 		}
-		return bytecode.NewADT(bytecode.XMLNodeType, xmlNodeTagComment,
-			bytecode.NewString(text.Value),
-		), nil
+		return vmXMLBuilder.Comment(text.Value), nil
 
 	default:
 		return bytecode.Value{}, fmt.Errorf("xmlNodeToBytecode: unknown XmlNode ctor %q", tv.CtorName)
@@ -277,9 +310,7 @@ func builtinXmlElement(args []bytecode.Value) (bytecode.Value, error) {
 	if args[2].Tag != bytecode.TagList {
 		return bytecode.Value{}, fmt.Errorf("_xmlElement: arg 2 must be list")
 	}
-	return bytecode.NewADT(bytecode.XMLNodeType, xmlNodeTagElement,
-		args[0], args[1], args[2],
-	), nil
+	return bytecode.NewADT(bytecode.XMLNodeType, xmlNodeTagElement, args[0], args[1], args[2]), nil
 }
 
 func builtinXmlText(args []bytecode.Value) (bytecode.Value, error) {
@@ -369,43 +400,4 @@ func builtinXmlParseWithLimit(args []bytecode.Value) (bytecode.Value, error) {
 		return bytecode.Value{}, err
 	}
 	return evalResultToBytecode(result)
-}
-
-// ---------------------------------------------------------------------------
-// M5: parseFold HOF builtin
-// ---------------------------------------------------------------------------
-
-func hofBuiltinXmlParseFold(caller ClosureCaller, args []bytecode.Value) (bytecode.Value, error) {
-	var argv callArgs // one buffer for every callback (#1501)
-	if len(args) != 4 {
-		return bytecode.Value{}, fmt.Errorf("_xml_parseFold: expected 4 args, got %d", len(args))
-	}
-	if args[0].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("_xml_parseFold: arg 0 must be string")
-	}
-	if args[1].Tag != bytecode.TagString {
-		return bytecode.Value{}, fmt.Errorf("_xml_parseFold: arg 1 must be string")
-	}
-	xmlStr := args[0].AsString()
-	tagName := args[1].AsString()
-	acc := args[2]
-	fn := args[3]
-
-	// As on the evaluator, a failing handler and malformed XML both give Err.
-	errMsg := builtins.ScanXMLElements(xmlStr, tagName, func(node eval.Value) error {
-		bcNode, err := xmlNodeToBytecode(node)
-		if err != nil {
-			return err
-		}
-		next, err := caller.CallClosure(fn, argv.of2(acc, bcNode))
-		if err != nil {
-			return errors.New(textWithoutPlace(err))
-		}
-		acc = next
-		return nil
-	})
-	if errMsg != "" {
-		return vmResultErr(errMsg), nil
-	}
-	return vmResultOk(acc), nil
 }

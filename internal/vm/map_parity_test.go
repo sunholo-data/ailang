@@ -91,23 +91,3 @@ export func main() -> Map[string, int] { fromList([("b", 2), ("a", 1)]) }
 		t.Fatalf("strict=%q interpreter=%q", strict, interpreted)
 	}
 }
-
-func TestMapPortKeepsUnportedXMLStrictFailure(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(root)
-	source := `module xml_unported
-import std/xml (getAttrMap, Text)
-export func main() -> bool { let attrs = getAttrMap(Text("x")); true }
-`
-	filename := filepath.Join(t.TempDir(), "xml_unported.ail")
-	if err := os.WriteFile(filename, []byte(source), 0600); err != nil {
-		t.Fatal(err)
-	}
-	_, err = runMapModule(t, filename, source, true)
-	if err == nil || !strings.Contains(err.Error(), "__xml_getAttrMap") || !strings.Contains(err.Error(), "opaque-type") {
-		t.Fatalf("expected explicit unported XML error: %v", err)
-	}
-}

@@ -14,6 +14,13 @@ func init() {
 	registerHasHeader()
 }
 
+// HeadersNotRecordErr is the error for a headers argument that is not a record.
+// The argument's type is a free variable, so a program can reach this. The text
+// names no Go type, so both engines give the same one.
+func HeadersNotRecordErr(name string) error {
+	return fmt.Errorf("%s: the first argument must be a record of headers", name)
+}
+
 // registerGetHeader registers the _get_header builtin.
 // Type: ({string: string}, string) -> Option[string]
 func registerGetHeader() {
@@ -31,7 +38,7 @@ func registerGetHeader() {
 		Impl: func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
 			rec, ok := args[0].(*eval.RecordValue)
 			if !ok {
-				return nil, fmt.Errorf("_get_header: expected record, got %T", args[0])
+				return nil, HeadersNotRecordErr("_get_header")
 			}
 			nameVal, ok := args[1].(*eval.StringValue)
 			if !ok {
@@ -94,7 +101,7 @@ func registerHasHeader() {
 		Impl: func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
 			rec, ok := args[0].(*eval.RecordValue)
 			if !ok {
-				return nil, fmt.Errorf("_has_header: expected record, got %T", args[0])
+				return nil, HeadersNotRecordErr("_has_header")
 			}
 			nameVal, ok := args[1].(*eval.StringValue)
 			if !ok {

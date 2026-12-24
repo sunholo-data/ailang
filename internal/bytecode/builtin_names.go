@@ -151,6 +151,12 @@ var BuiltinNames = []string{
 	"__math_log1p",
 	"__list_range", // M-VM-GRID-HOTPATH W1
 	"__xml_nodeKind",
+	// M-VM-FULL-COVERAGE C
+	"__xml_getAttrMap",
+	"__html_parse",
+	"__html_parseFragment",
+	"__get_header",
+	"__has_header",
 }
 
 // HOFBuiltinNames lists builtins that take closure arguments. These are
@@ -173,4 +179,12 @@ var HOFBuiltinNames = []string{
 	"__list_mapAccumL",
 	"__array_accumulate",   // M-PERSISTENT-COLLECTIONS 1c
 	"__map_from_list_with", // M-MAP-FROM-LIST-WITH
+	// M-VM-FULL-COVERAGE C
+	"__list_takeMap",
+	"__list_takeFlatMap",
+	"__xml_flatMapChildren",
+	"__xml_mapChildren",
+	"__xml_foldChildren",
+	"__xml_foldChildrenStep",
+	"__xml_parseFoldStep",
 }

@@ -64,6 +64,14 @@ var HOFBuiltinTable = []HOFBuiltinFunc{
 	hofBuiltinListMapAccumL,    // __list_mapAccumL (#1501)
 	hofBuiltinArrayAccumulate,  // __array_accumulate (M-PERSISTENT-COLLECTIONS 1c)
 	hofBuiltinMapFromListWith,  // __map_from_list_with (M-MAP-FROM-LIST-WITH)
+	// M-VM-FULL-COVERAGE C
+	hofBuiltinListTakeMap,         // __list_takeMap
+	hofBuiltinListTakeFlatMap,     // __list_takeFlatMap
+	hofBuiltinXmlFlatMapChildren,  // __xml_flatMapChildren
+	hofBuiltinXmlMapChildren,      // __xml_mapChildren
+	hofBuiltinXmlFoldChildren,     // __xml_foldChildren
+	hofBuiltinXmlFoldChildrenStep, // __xml_foldChildrenStep
+	hofBuiltinXmlParseFoldStep,    // __xml_parseFoldStep
 }
 
 // BuiltinTable is the VM-side dispatch table for OpBuiltinCall. The order
@@ -209,6 +217,12 @@ var BuiltinTable = []BuiltinFunc{
 	builtinMathLog1p,   // __math_log1p
 	builtinListRange,   // __list_range (M-VM-GRID-HOTPATH W1)
 	builtinXmlNodeKind, // __xml_nodeKind
+	// M-VM-FULL-COVERAGE C
+	builtinXmlGetAttrMap,     // __xml_getAttrMap
+	builtinHtmlParse,         // __html_parse
+	builtinHtmlParseFragment, // __html_parseFragment
+	builtinGetHeader,         // __get_header
+	builtinHasHeader,         // __has_header
 }
 
 // builtinUnreachable is `unreachable(msg)`: RT010 with the evaluator's error

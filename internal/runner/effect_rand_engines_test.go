@@ -12,15 +12,14 @@ import (
 
 const randModesProgram = `module randmodes
 import std/io (println)
-import std/list (mapE, takeFlatMap)
+import std/list (mapE)
 import std/rand (randInt, randFloat, randSeed)
 
 func draw() -> int ! {Rand} = randInt(0, 1000000)
 func seeded() -> int ! {Rand[mode=seeded]} = draw()
 func crypto() -> bool ! {Rand[mode=crypto]} = draw() >= 0
 
--- A callback of takeFlatMap keeps this function on the evaluator while the VM lacks takeFlatMap.
-func far(n: int) -> int ! {Rand} { let xs = takeFlatMap(1, \x. [x, x], [n]); draw() }
+func far(n: int) -> int ! {Rand} { let _ = @EVALUATOR_ONLY@; draw() }
 
 export func cryptoOnly(n: int) -> () ! {IO, Rand[mode=crypto]} { println(show(crypto())); println(show(draw() >= 0)) }
 export func moded(n: int) -> () ! {IO, Rand[mode=seeded]} {
@@ -40,7 +39,7 @@ var modulePathWarning = regexp.MustCompile(`WARNING MOD010.*\n.*Auto-relaxed.*\n
 // Both engines draw from one source per mode, so a seed gives one sequence on
 // either engine, and also when one run uses both.
 func TestRandSequenceIsTheSameOnBothEngines(t *testing.T) {
-	file := writeProgram(t, "randmodes.ail", randModesProgram)
+	file := writeProgram(t, "randmodes.ail", forceEvaluator(randModesProgram))
 	for _, tc := range []struct {
 		entry, seed, errOut string
 		crosses             bool

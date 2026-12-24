@@ -7,6 +7,10 @@ import (
 	"testing"
 )
 
+// evaluatorOnlyMain needs more registers than a VM function has, so it runs on
+// the evaluator whatever built-ins the VM gains.
+var evaluatorOnlyMain = "export func main() -> int { let _ = (" + strings.Repeat("0, ", 259) + "0); 7 }"
+
 func TestCLI_RunStrictBytecodeAlone(t *testing.T) {
 	for _, tc := range []struct {
 		name, source, caps string
@@ -14,7 +18,7 @@ func TestCLI_RunStrictBytecodeAlone(t *testing.T) {
 	}{
 		{"vm_entry", "export func main() -> int = 7", "", false},
 		{"uuid", "import std/rand (uuid4)\nexport func main() -> string ! {Rand} = uuid4()", "Rand", false},
-		{"evaluator_only", "import std/list (takeFlatMap)\nexport func main() -> [int] = takeFlatMap(1, \\x. [x, x], [1])", "", true},
+		{"evaluator_only", evaluatorOnlyMain, "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := filepath.Join(t.TempDir(), tc.name+".ail")

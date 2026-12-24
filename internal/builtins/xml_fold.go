@@ -3,7 +3,6 @@ package builtins
 import (
 	"encoding/xml"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/effects"
@@ -17,8 +16,8 @@ import (
 // handler for each one, threading an accumulator. Memory: O(largest element
 // + accumulator) instead of O(all matched elements).
 //
-// scanForElementsFold is the shared helper used by both _xml_parseFold
-// (pure, over a string) and _zip_xml_scanFold (effectful, over a ZIP stream).
+// scanElements is the shared walker under _xml_parseFold and _xml_parseFoldStep
+// (pure, over a string) and _zip_xml_scanFold(Step) (effectful, over a ZIP stream).
 
 func init() {
 	registerXmlParseFold()
@@ -89,36 +88,19 @@ func xmlParseFoldImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, e
 		return nil, fmt.Errorf("_xml_parseFold: FnCallerN not set (evaluator not wired)")
 	}
 
-	errMsg := ScanXMLElements(strVal.Value, tagVal.Value, func(node eval.Value) error {
+	errMsg := ScanXMLElements(strVal.Value, tagVal.Value, func(node eval.Value) (bool, error) {
 		next, err := ctx.FnCallerN(handler, []eval.Value{acc, node})
 		if err != nil {
-			return err
+			return false, err
 		}
 		acc = next
-		return nil
+		return false, nil
 	})
 	if errMsg != "" {
 		return xmlMakeErr(errMsg), nil
 	}
 
 	return xmlMakeOk(acc), nil
-}
-
-// ScanXMLElements calls visit with each outermost element of input that matches
-// tagName, in document order, holding one matched element at a time. errMsg is
-// the Err text of _xml_parseFold, or "". Both engines fold through it.
-func ScanXMLElements(input, tagName string, visit func(node eval.Value) error) (errMsg string) {
-	if len(input) > xmlMaxInputSize {
-		return fmt.Sprintf("XML input too large: %d bytes (max %d)", len(input), xmlMaxInputSize)
-	}
-	decoder := xml.NewDecoder(strings.NewReader(input))
-	_, err := scanForElementsFold(decoder, tagName, nil, func(node, _ eval.Value) (eval.Value, error) {
-		return nil, visit(node)
-	})
-	if err != nil {
-		return fmt.Sprintf("fold handler error: %v", err)
-	}
-	return ""
 }
 
 // ============================================================================
@@ -179,86 +161,66 @@ func xmlParseFoldStepImpl(ctx *effects.EffContext, args []eval.Value) (eval.Valu
 	acc := args[2]
 	handler := args[3]
 
-	input := strVal.Value
-	if len(input) > xmlMaxInputSize {
-		return xmlMakeErr(fmt.Sprintf("XML input too large: %d bytes (max %d)", len(input), xmlMaxInputSize)), nil
-	}
-
 	if ctx == nil || ctx.FnCallerN == nil {
 		return nil, fmt.Errorf("_xml_parseFoldStep: FnCallerN not set (evaluator not wired)")
 	}
 
-	decoder := xml.NewDecoder(strings.NewReader(input))
-	finalAcc, _, foldErr := scanForElementsFoldStepInner(decoder, tagVal.Value, acc, func(node eval.Value, currentAcc eval.Value) (eval.Value, error) {
-		return ctx.FnCallerN(handler, []eval.Value{currentAcc, node})
-	})
-	if foldErr != nil {
-		return xmlMakeErr(fmt.Sprintf("fold handler error: %v", foldErr)), nil
-	}
-	return xmlMakeOk(finalAcc), nil
-}
-
-// scanForElementsFoldStepInner is like scanForElementsFoldInner, but the handler
-// returns a FoldStep tagged value. If Stop(acc') is returned, scanning halts
-// immediately and the bool flag propagates up so outer recursion also halts.
-func scanForElementsFoldStepInner(decoder *xml.Decoder, tagName string, acc eval.Value, handler func(node eval.Value, acc eval.Value) (eval.Value, error)) (eval.Value, bool, error) {
-	return scanForElementsFoldStepRec(decoder, parseXmlTagQuery(tagName), nil, acc, handler)
-}
-
-func scanForElementsFoldStepRec(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, acc eval.Value, handler func(node eval.Value, acc eval.Value) (eval.Value, error)) (eval.Value, bool, error) {
-	for {
-		tok, err := decoder.Token()
+	errMsg := ScanXMLElements(strVal.Value, tagVal.Value, func(node eval.Value) (bool, error) {
+		stepVal, err := ctx.FnCallerN(handler, []eval.Value{acc, node})
 		if err != nil {
-			if err == io.EOF {
-				return acc, false, nil
-			}
-			return acc, false, nil
+			return false, err
 		}
-
-		switch t := tok.(type) {
-		case xml.StartElement:
-			localPM := extractPrefixMap(t, pm)
-			resolvedName := resolveTagName(t.Name, localPM)
-			if q.matches(resolvedName, localPM) {
-				attrs := buildAttrs(t, localPM)
-				childNodes, parseErr := parseXmlChildren(decoder, 1, localPM, spaceMode(t, false))
-				if parseErr != nil {
-					return acc, false, parseErr
-				}
-				node := makeXmlElement(resolvedName, attrs, childNodes)
-
-				stepVal, handlerErr := handler(node, acc)
-				if handlerErr != nil {
-					return acc, false, handlerErr
-				}
-				tagged, ok := stepVal.(*eval.TaggedValue)
-				if !ok || len(tagged.Fields) != 1 {
-					return acc, false, fmt.Errorf("handler must return FoldStep[a] (Continue(acc)|Stop(acc)), got %T", stepVal)
-				}
-				acc = tagged.Fields[0]
-				switch tagged.CtorName {
-				case "Stop":
-					return acc, true, nil
-				case "Continue":
-					// fall through to next token
-				default:
-					return acc, false, fmt.Errorf("handler returned unknown FoldStep constructor %q (expected Continue or Stop)", tagged.CtorName)
-				}
-			} else {
-				var descErr error
-				var stop bool
-				acc, stop, descErr = scanForElementsFoldStepRec(decoder, q, localPM, acc, handler)
-				if descErr != nil {
-					return acc, false, descErr
-				}
-				if stop {
-					return acc, true, nil
-				}
-			}
-		case xml.EndElement:
-			return acc, false, nil
+		next, stop, err := foldStepResult(stepVal)
+		if err != nil {
+			return false, err
 		}
+		acc = next
+		return stop, nil
+	})
+	if errMsg != "" {
+		return xmlMakeErr(errMsg), nil
 	}
+	return xmlMakeOk(acc), nil
+}
+
+// foldStepResult takes a handler's FoldStep apart: the next accumulator and
+// whether to stop.
+func foldStepResult(stepVal eval.Value) (acc eval.Value, stop bool, err error) {
+	tagged, ok := stepVal.(*eval.TaggedValue)
+	if !ok || len(tagged.Fields) != 1 {
+		return nil, false, fmt.Errorf("handler must return FoldStep[a] (Continue(acc)|Stop(acc)), got %T", stepVal)
+	}
+	switch tagged.CtorName {
+	case "Stop":
+		return tagged.Fields[0], true, nil
+	case "Continue":
+		return tagged.Fields[0], false, nil
+	}
+	return nil, false, UnknownFoldStepErr(tagged.CtorName)
+}
+
+// UnknownFoldStepErr is the error for a handler result that is neither
+// Continue nor Stop. Shared with the VM.
+func UnknownFoldStepErr(ctor string) error {
+	return fmt.Errorf("handler returned unknown FoldStep constructor %q (expected Continue or Stop)", ctor)
+}
+
+// scanForElementsFoldStepInner is like scanForElementsFold, but the handler
+// returns a FoldStep, and Stop(acc') ends the scan.
+func scanForElementsFoldStepInner(decoder *xml.Decoder, tagName string, acc eval.Value, handler func(node eval.Value, acc eval.Value) (eval.Value, error)) (eval.Value, bool, error) {
+	stopped, err := scanElements(decoder, parseXmlTagQuery(tagName), nil, func(node eval.Value) (bool, error) {
+		stepVal, err := handler(node, acc)
+		if err != nil {
+			return false, err
+		}
+		next, stop, err := foldStepResult(stepVal)
+		if err != nil {
+			return false, err
+		}
+		acc = next
+		return stop, nil
+	})
+	return acc, stopped, err
 }
 
 // ============================================================================
@@ -269,54 +231,62 @@ func scanForElementsFoldStepRec(decoder *xml.Decoder, q xmlTagQuery, pm *prefixM
 // element matching tagName with a threaded accumulator. This is the fold
 // variant of scanForElements — O(largest element + accumulator) memory.
 //
-// Used by both _xml_parseFold (string input) and _zip_xml_scanFold (stream input).
+// Used by _zip_xml_scanFold (stream input); _xml_parseFold (string input) goes
+// through ScanXMLElements.
 func scanForElementsFold(decoder *xml.Decoder, tagName string, acc eval.Value, handler func(node eval.Value, acc eval.Value) (eval.Value, error)) (eval.Value, error) {
-	return scanForElementsFoldInner(decoder, tagName, acc, handler)
+	_, err := scanElements(decoder, parseXmlTagQuery(tagName), nil, func(node eval.Value) (bool, error) {
+		next, err := handler(node, acc)
+		if err != nil {
+			return false, err
+		}
+		acc = next
+		return false, nil
+	})
+	return acc, err
 }
 
-func scanForElementsFoldInner(decoder *xml.Decoder, tagName string, acc eval.Value, handler func(node eval.Value, acc eval.Value) (eval.Value, error)) (eval.Value, error) {
-	return scanForElementsFoldRec(decoder, parseXmlTagQuery(tagName), nil, acc, handler)
+// ScanXMLElements calls visit with each outermost element of input that matches
+// tagName, in document order, until visit asks to stop. It holds one matched
+// element at a time. errMsg is the Err text of _xml_parseFold and
+// _xml_parseFoldStep, or "". Both engines run their folds through it.
+func ScanXMLElements(input, tagName string, visit func(node eval.Value) (stop bool, err error)) (errMsg string) {
+	if len(input) > xmlMaxInputSize {
+		return fmt.Sprintf("XML input too large: %d bytes (max %d)", len(input), xmlMaxInputSize)
+	}
+	decoder := xml.NewDecoder(strings.NewReader(input))
+	if _, err := scanElements(decoder, parseXmlTagQuery(tagName), nil, visit); err != nil {
+		return fmt.Sprintf("fold handler error: %v", err)
+	}
+	return ""
 }
 
-func scanForElementsFoldRec(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, acc eval.Value, handler func(node eval.Value, acc eval.Value) (eval.Value, error)) (eval.Value, error) {
+func scanElements(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, visit func(node eval.Value) (stop bool, err error)) (stopped bool, err error) {
 	for {
 		tok, err := decoder.Token()
 		if err != nil {
-			if err == io.EOF {
-				return acc, nil
-			}
-			return acc, nil // non-EOF error — stop scanning
+			return false, nil // EOF, or malformed input outside a match: stop scanning
 		}
-
 		switch t := tok.(type) {
 		case xml.StartElement:
 			localPM := extractPrefixMap(t, pm)
 			resolvedName := resolveTagName(t.Name, localPM)
+			var stop bool
 			if q.matches(resolvedName, localPM) {
-				// Build subtree for this matched element
+				// Build the subtree of this matched element only.
 				attrs := buildAttrs(t, localPM)
 				childNodes, parseErr := parseXmlChildren(decoder, 1, localPM, spaceMode(t, false))
 				if parseErr != nil {
-					return acc, parseErr
+					return false, parseErr
 				}
-				node := makeXmlElement(resolvedName, attrs, childNodes)
-
-				// Call handler with current accumulator
-				newAcc, handlerErr := handler(node, acc)
-				if handlerErr != nil {
-					return acc, handlerErr
-				}
-				acc = newAcc
+				stop, err = visit(makeXmlElement(resolvedName, attrs, childNodes))
 			} else {
-				// Descend into non-matching element
-				var descErr error
-				acc, descErr = scanForElementsFoldRec(decoder, q, localPM, acc, handler)
-				if descErr != nil {
-					return acc, descErr
-				}
+				stop, err = scanElements(decoder, q, localPM, visit)
+			}
+			if stop || err != nil {
+				return stop, err
 			}
 		case xml.EndElement:
-			return acc, nil // End of current element scope
+			return false, nil // End of current element scope
 		}
 		// CharData, Comment, etc. — skip without allocation
 	}

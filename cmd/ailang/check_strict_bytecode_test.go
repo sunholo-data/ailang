@@ -42,9 +42,18 @@ export func main() -> () ! {IO} {
 `, rec, rec))
 
 	// clean.ail is the two Phase B repro classes (601-element literal,
-	// 60-arm else-if chain over a 16-field record) plus an std/list import
-	// whose image carries evaluator-only helpers (takeMap, takeFlatMap) that
-	// nothing here reaches: none of it may be reported.
+	// 60-arm else-if chain over a 16-field record) plus an import whose image
+	// carries an evaluator-only function (widelib.wideHelper) that nothing here
+	// reaches: none of it may be reported.
+	writeFile(t, filepath.Join(dir, "widelib.ail"), fmt.Sprintf(`module widelib
+
+export pure func plus(a: int, b: int) -> int = a + b
+
+export pure func wideHelper() -> int {
+  let r = {%s};
+  r.f7
+}
+`, rec))
 	xs, f16, init16, arms := make([]string, 601), make([]string, 16), make([]string, 16), make([]string, 60)
 	for i := range xs {
 		xs[i] = fmt.Sprintf("%d.5", i)
@@ -58,6 +67,7 @@ export func main() -> () ! {IO} {
 	clean = filepath.Join(dir, "clean.ail")
 	writeFile(t, clean, fmt.Sprintf(`module clean
 import std/list (length)
+import widelib (plus)
 
 type R = {%s}
 
@@ -67,7 +77,7 @@ pure func pick(r: R, k: int) -> R = %s else r
 
 export func main() -> () ! {IO} {
   println(show(length(lut())));
-  println(show(pick({%s}, 59).f11))
+  println(show(plus(pick({%s}, 59).f11, 0)))
 }
 `, strings.Join(f16, ", "), strings.Join(xs, ", "), strings.Join(arms, " else "), strings.Join(init16, ", ")))
 	return wide, clean
@@ -127,8 +137,9 @@ func TestCheckStrictBytecodeReportsBC001(t *testing.T) {
 		t.Errorf("--format agent: exit=%d\n%s", code, out)
 	}
 
-	// Both Phase B repro classes compile; unreached std helpers are silent.
-	if out, errOut, code := check("--strict-bytecode", clean); code != 0 || strings.Contains(out+errOut, "BC001:") {
+	// Both Phase B repro classes compile; unreached imported helpers are silent.
+	// Run beside the files: that is where `import widelib` is looked up.
+	if out, errOut, code := runAilangIn(t, bin, filepath.Dir(clean), "check", "--relax-modules", "--strict-bytecode", clean); code != 0 || strings.Contains(out+errOut, "BC001:") {
 		t.Errorf("check --strict-bytecode on the fixed repros: exit=%d\n%s%s", code, out, errOut)
 	}
 

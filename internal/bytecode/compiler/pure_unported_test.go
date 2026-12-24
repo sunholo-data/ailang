@@ -9,8 +9,15 @@ import (
 
 // TestCompile_PureUnportedBuiltinSaysPure is #1447: a pure registry builtin the
 // VM cannot run must be reported as pure, with the reason — never as an
-// "effectful builtin … Phase 2E". __xml_getAttrMap remains unported (opaque XmlNode values).
+// "effectful builtin … Phase 2E". Every pure builtin runs on the VM today, so
+// the test takes one out of the compiler's table.
 func TestCompile_PureUnportedBuiltinSaysPure(t *testing.T) {
+	idx, ok := builtinIndex["__xml_getAttrMap"]
+	if !ok {
+		t.Fatal("__xml_getAttrMap is not a native builtin")
+	}
+	delete(builtinIndex, "__xml_getAttrMap")
+	t.Cleanup(func() { builtinIndex["__xml_getAttrMap"] = idx })
 	reason := evalReasonOf(t, "__xml_getAttrMap")
 	if !strings.Contains(reason, `pure builtin "__xml_getAttrMap" has no VM implementation (opaque-type`) {
 		t.Errorf("EvalReason = %q, want the pure-unported message with its opaque-type reason", reason)

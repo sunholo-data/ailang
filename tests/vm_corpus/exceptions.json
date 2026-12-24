@@ -45,12 +45,6 @@
       "std/ai.step": "compiler: effectful builtin \"__ai_step\" not yet wired (Phase 2E)"
     }
   },
-  "examples/runnable/bounded_take_flatmap.ail": {
-    "crosses": {
-      "std/list.takeFlatMap": "compiler: pure builtin \"__list_takeFlatMap\" has no VM implementation (closure-arg: function-typed parameter; needs a native HOF port)",
-      "std/list.takeMap": "compiler: pure builtin \"__list_takeMap\" has no VM implementation (closure-arg: function-typed parameter; needs a native HOF port)"
-    }
-  },
   "examples/runnable/complex_types.ail": {
     "not_run": "Error: module examples/runnable/complex_types exports no functions, so there is no entrypoint 'main' to run; add 'export func main() ...', or use 'ailang check' to type-check a library module"
   },
@@ -59,11 +53,6 @@
   },
   "examples/runnable/guards_basic.ail": {
     "evaluator": "a file without a module line runs on the evaluator"
-  },
-  "examples/runnable/html_parser.ail": {
-    "crosses": {
-      "std/html.parse": "compiler: pure builtin \"__html_parse\" has no VM implementation (opaque-type: a named type the converter does not know)"
-    }
   },
   "examples/runnable/list_sum.ail": {
     "evaluator": "a file without a module line runs on the evaluator"

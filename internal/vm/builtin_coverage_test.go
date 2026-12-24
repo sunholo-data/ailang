@@ -19,21 +19,8 @@ import (
 // the VM cannot run, with the reason bytecode.AdaptReason computes for it. The
 // coverage test fails when a pure builtin is in no bucket (add a native port,
 // or list it here with its reason) and when an entry here has become native or
-// adapted (delete it). The list may only shrink.
-var unportedPure = map[string]string{
-	"__get_header":           bytecode.ReasonPolymorphic,
-	"__has_header":           bytecode.ReasonPolymorphic,
-	"__html_parse":           bytecode.ReasonOpaque,
-	"__html_parseFragment":   bytecode.ReasonOpaque,
-	"__list_takeFlatMap":     bytecode.ReasonClosure,
-	"__list_takeMap":         bytecode.ReasonClosure,
-	"__xml_flatMapChildren":  bytecode.ReasonOpaque,
-	"__xml_foldChildren":     bytecode.ReasonOpaque,
-	"__xml_foldChildrenStep": bytecode.ReasonOpaque,
-	"__xml_getAttrMap":       bytecode.ReasonOpaque,
-	"__xml_mapChildren":      bytecode.ReasonOpaque,
-	"__xml_parseFoldStep":    bytecode.ReasonPolymorphic,
-}
+// adapted (delete it). Empty since M-VM-FULL-COVERAGE package C.
+var unportedPure = map[string]string{}
 
 func TestPureBuiltinCoverage(t *testing.T) {
 	native := map[string]bool{}

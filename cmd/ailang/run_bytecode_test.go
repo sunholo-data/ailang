@@ -144,12 +144,7 @@ export func main() -> () ! {IO} = {
 func TestCLI_RunBytecode_StrictFails(t *testing.T) {
 	tmpDir := t.TempDir()
 	src := filepath.Join(tmpDir, "bcrun_strict.ail")
-	srcContent := `module test/bcrun_strict
-
-import std/list (takeFlatMap)
-
-export func main() -> [int] = takeFlatMap(1, \x. [x, x], [1])
-`
+	srcContent := "module test/bcrun_strict\n" + evaluatorOnlyMain + "\n"
 	if err := os.WriteFile(src, []byte(srcContent), 0644); err != nil {
 		t.Fatalf("write src: %v", err)
 	}

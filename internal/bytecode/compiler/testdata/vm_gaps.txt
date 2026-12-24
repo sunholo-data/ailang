@@ -13,12 +13,6 @@ _dom_apply_batch_result
 _dom_apply_patch
 _dom_apply_patch_result
 _dom_subscribe
-_get_header
-_has_header
-_html_parse
-_html_parseFragment
-_list_takeFlatMap
-_list_takeMap
 _msg_subscribe
 _net_httpRequestBytesWith
 _net_httpRequestWith
@@ -43,11 +37,5 @@ _stream_status
 _stream_transmit_binary
 _web_fetch
 _web_search
-_xml_flatMapChildren
-_xml_foldChildren
-_xml_foldChildrenStep
-_xml_getAttrMap
-_xml_mapChildren
-_xml_parseFoldStep
 _zip_xml_scanFold
 _zip_xml_scanFoldStep

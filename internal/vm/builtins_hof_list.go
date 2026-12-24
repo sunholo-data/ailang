@@ -106,3 +106,66 @@ func hofBuiltinListMapAccumL(caller ClosureCaller, args []bytecode.Value) (bytec
 	}
 	return bytecode.NewTuple([]bytecode.Value{bytecode.NewList(out), state}), nil
 }
+
+// appendUpTo appends the elements of list to dst until dst holds limit. It
+// reads through a view, so a long unwritten range is not built for a prefix.
+func appendUpTo(dst []bytecode.Value, list bytecode.Value, limit int) []bytecode.Value {
+	view := list.View()
+	for i := range min(view.Len(), limit-len(dst)) {
+		dst = append(dst, view.At(i))
+	}
+	return dst
+}
+
+// hofBuiltinListTakeMap implements __list_takeMap: (int, a -> b, [a]) -> [b].
+// f runs on the first n elements only.
+func hofBuiltinListTakeMap(caller ClosureCaller, args []bytecode.Value) (bytecode.Value, error) {
+	var argv callArgs // one buffer for every callback (#1501)
+	if err := arity("_list_takeMap", args, 3); err != nil {
+		return bytecode.Value{}, err
+	}
+	n, err := intArg("_list_takeMap", args, 0)
+	if err != nil {
+		return bytecode.Value{}, err
+	}
+	if args[2].Tag != bytecode.TagList {
+		return bytecode.Value{}, fmt.Errorf("_list_takeMap: arg 2 must be list, got %s", args[2].Tag)
+	}
+	elems := args[2].View()
+	out := make([]bytecode.Value, max(0, min(n, elems.Len())))
+	for i := range out {
+		if out[i], err = caller.CallClosure(args[1], argv.of1(elems.At(i))); err != nil {
+			return bytecode.Value{}, builtins.CallbackErr(err, "_list_takeMap: callback error at index %d", i)
+		}
+	}
+	return bytecode.NewWholeList(out), nil
+}
+
+// hofBuiltinListTakeFlatMap implements __list_takeFlatMap:
+// (int, a -> [b], [a]) -> [b]. f stops being called once n results exist.
+func hofBuiltinListTakeFlatMap(caller ClosureCaller, args []bytecode.Value) (bytecode.Value, error) {
+	var argv callArgs // one buffer for every callback (#1501)
+	if err := arity("_list_takeFlatMap", args, 3); err != nil {
+		return bytecode.Value{}, err
+	}
+	n, err := intArg("_list_takeFlatMap", args, 0)
+	if err != nil {
+		return bytecode.Value{}, err
+	}
+	if args[2].Tag != bytecode.TagList {
+		return bytecode.Value{}, fmt.Errorf("_list_takeFlatMap: arg 2 must be list, got %s", args[2].Tag)
+	}
+	elems := args[2].View()
+	out := make([]bytecode.Value, 0, max(0, min(n, elems.Len())))
+	for i := 0; i < elems.Len() && len(out) < n; i++ {
+		v, err := caller.CallClosure(args[1], argv.of1(elems.At(i)))
+		if err != nil {
+			return bytecode.Value{}, builtins.CallbackErr(err, "_list_takeFlatMap: callback error")
+		}
+		if v.Tag != bytecode.TagList {
+			return bytecode.Value{}, fmt.Errorf("_list_takeFlatMap: callback must return a List, got %s", v.Tag)
+		}
+		out = appendUpTo(out, v, n)
+	}
+	return bytecode.NewList(out), nil
+}
