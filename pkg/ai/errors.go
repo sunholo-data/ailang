@@ -181,6 +181,8 @@ func ClassifyHTTPError(provider string, statusCode int, body string) *AIError {
 		if strings.Contains(bodyLower, "context length") ||
 			strings.Contains(bodyLower, "context_length") ||
 			strings.Contains(bodyLower, "maximum context") ||
+			strings.Contains(bodyLower, "context window") ||
+			strings.Contains(bodyLower, "prompt is too long") ||
 			strings.Contains(bodyLower, "too many tokens") {
 			return NewAIError(CodeContextLength, msg, false)
 		}
