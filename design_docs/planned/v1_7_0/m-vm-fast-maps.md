@@ -181,15 +181,15 @@ test-only. Maps still convert when they cross between the engines.
 
 | Decision | Why High Impact | Chosen By | Deadline | Change Cost |
 |---|---|---|---|---|
-| D1: accept one pause of O(n) when an old version of a large map is changed | About 30 ms at 200,000 entries, once per table | human | design | medium |
-| D2: a shared table, not a hash trie | Every map in every program uses it | human | design | high |
+| D1: accept one pause of O(n) when an old version of a large map is changed | About 30 ms at 200,000 entries, once per table | human: accepted, Mark, 2026-12-24 | design | medium |
+| D2: a shared table, not a hash trie | Every map in every program uses it | human: accepted, Mark, 2026-12-24 | design | high |
 | Key order stays as it is, ints as text included | Output of existing programs | agent, already settled | design | high |
 | One lock per table from Phase 1 | Adding it after the server moves means shipping a race first | agent | design | low |
 | No ownership analysis | It is the only way below option H, for 10 to 20% | agent | design | medium |
 
 **Design freeze:**
-- [ ] D1: the pause is acceptable
-- [ ] D2: the shared table
+- [x] D1: the pause is acceptable (2026-12-24)
+- [x] D2: the shared table (2026-12-24)
 
 **Deferred, agent may choose by measurement:** the limits 8, 32 and 8 MB; building the tree straight from the sorted
 slots to shorten the pause; `update` as one built-in, if it still gains 5% after Phase 3.
