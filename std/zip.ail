@@ -4,7 +4,8 @@
 -- Stream XML entries via fold for memory-efficient processing (v0.11.0).
 --
 -- Requires: FS capability (--caps FS) for the path-based functions.
--- buildArchive / buildArchiveWithBytes are PURE (in-memory, no FS) -- ailang#644.
+-- buildArchive / buildArchiveWithBytes and the *Bytes/*From readers are PURE
+-- (in-memory, no FS) -- ailang#644 / M-STDLIB-ZIP-MEMORY-READ.
 --
 -- Security: Path traversal rejected, 10K entry limit, 100MB decompressed size limit.
 --
@@ -104,3 +105,36 @@ export pure func buildArchive(entries: [{ name: string, content: string }]) -> R
 -- Security: path traversal rejected, 10K entry limit, 100MB total content limit.
 export pure func buildArchiveWithBytes(entries: [{ name: string, data: string }]) -> Result[string, string] =
   _zip_buildArchiveWithBytes(entries)
+
+-- M-STDLIB-ZIP-MEMORY-READ: in-memory ZIP reading and streaming XML fold
+-- (base64-encoded archive string, no filesystem, no FS effect).
+
+-- List all entry paths in a base64-encoded ZIP archive held in memory.
+-- Pure counterpart of listEntries.
+-- Security: 100MB decoded archive limit, 10K entry limit.
+export pure func listEntriesBytes(data: string) -> Result[[string], string] =
+  _zip_listEntriesBytes(data)
+
+-- Read a UTF-8 text entry from a base64-encoded ZIP archive held in memory.
+-- Pure counterpart of readEntry.
+-- Security: path traversal rejected, 100MB decoded archive & entry size limits.
+export pure func readEntryFrom(data: string, entry: string) -> Result[string, string] =
+  _zip_readEntryFrom(data, entry)
+
+-- Read a binary entry (base64-encoded) from a base64-encoded ZIP archive held in memory.
+-- Pure counterpart of readEntryBytes; enables nested zip-in-zip chaining without scratch files.
+-- Security: path traversal rejected, 100MB decoded archive & entry size limits.
+export pure func readEntryBytesFrom(data: string, entry: string) -> Result[string, string] =
+  _zip_readEntryBytesFrom(data, entry)
+
+-- Stream an XML entry from a base64-encoded ZIP archive held in memory,
+-- folding over elements matching tag without materializing the full XML.
+-- Pure counterpart of scanFold.
+export pure func scanFoldFrom[a](data: string, entry: string, tag: string, init: a, f: (a, XmlNode) -> a) -> Result[a, string] =
+  _zip_xml_scanFoldFrom(data, entry, tag, init, f)
+
+-- Bounded variant of scanFoldFrom: handler returns FoldStep[a] = Continue(a) | Stop(a).
+-- Returning Stop(acc') halts the scan without reading the rest of the entry.
+-- Pure counterpart of scanFoldStep.
+export pure func scanFoldStepFrom[a](data: string, entry: string, tag: string, init: a, f: (a, XmlNode) -> FoldStep[a]) -> Result[a, string] =
+  _zip_xml_scanFoldStepFrom(data, entry, tag, init, f)

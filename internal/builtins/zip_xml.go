@@ -102,32 +102,32 @@ func zipXmlScanFoldStepImpl(ctx *effects.EffContext, args []eval.Value) (eval.Va
 	}
 	defer closeZip()
 
-	var entry *zip.File
-	for _, f := range archive.File {
-		if f.Name == entryName {
-			entry = f
-			break
-		}
-	}
-	if entry == nil {
-		return zipMakeErr(fmt.Sprintf("entry not found: %s", entryName)), nil
+	return scanZipEntryFoldStep(ctx, archive, entryName, tagVal.Value, acc, handler), nil
+}
+
+// scanZipEntryFoldStep streams an entry from an open *zip.Reader into the
+// bounded XML fold engine, shared by the FS and in-memory builtins.
+func scanZipEntryFoldStep(ctx *effects.EffContext, archive *zip.Reader, entryName, tagName string, acc, handler eval.Value) eval.Value {
+	entry, err := findZipEntry(archive, entryName)
+	if err != nil {
+		return zipMakeErr(err.Error())
 	}
 
 	rc, err := entry.Open()
 	if err != nil {
-		return zipMakeErr(fmt.Sprintf("cannot read entry: %v", err)), nil
+		return zipMakeErr(fmt.Sprintf("cannot read entry: %v", err))
 	}
 	defer rc.Close()
 
 	decoder := xml.NewDecoder(rc)
 
-	finalAcc, _, foldErr := scanForElementsFoldStepInner(decoder, tagVal.Value, acc, func(node eval.Value, currentAcc eval.Value) (eval.Value, error) {
+	finalAcc, _, foldErr := scanForElementsFoldStepInner(decoder, tagName, acc, func(node eval.Value, currentAcc eval.Value) (eval.Value, error) {
 		return ctx.FnCallerN(handler, []eval.Value{currentAcc, node})
 	})
 	if foldErr != nil {
-		return zipMakeErr("fold handler error: " + eval.ErrorText(foldErr)), nil
+		return zipMakeErr("fold handler error: " + eval.ErrorText(foldErr))
 	}
-	return zipMakeOk(finalAcc), nil
+	return zipMakeOk(finalAcc)
 }
 
 // ============================================================================
@@ -213,37 +213,35 @@ func zipXmlScanFoldImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value,
 	}
 	defer closeZip()
 
-	// 2. Find entry
-	var entry *zip.File
-	for _, f := range archive.File {
-		if f.Name == entryName {
-			entry = f
-			break
-		}
-	}
-	if entry == nil {
-		return zipMakeErr(fmt.Sprintf("entry not found: %s", entryName)), nil
+	return scanZipEntryFold(ctx, archive, entryName, tagVal.Value, acc, handler), nil
+}
+
+// scanZipEntryFold streams an entry from an open *zip.Reader into the XML fold
+// engine, shared by the FS and in-memory builtins.
+func scanZipEntryFold(ctx *effects.EffContext, archive *zip.Reader, entryName, tagName string, acc, handler eval.Value) eval.Value {
+	entry, err := findZipEntry(archive, entryName)
+	if err != nil {
+		return zipMakeErr(err.Error())
 	}
 
-	// 3. Open decompressed stream (NOT io.ReadAll!)
+	// Open decompressed stream (NOT io.ReadAll!)
 	rc, err := entry.Open()
 	if err != nil {
-		return zipMakeErr(fmt.Sprintf("cannot read entry: %v", err)), nil
+		return zipMakeErr(fmt.Sprintf("cannot read entry: %v", err))
 	}
 	defer rc.Close()
 
-	// 4. Pipe stream directly into XML decoder
+	// Pipe stream directly into XML decoder
 	decoder := xml.NewDecoder(rc)
-	tagName := tagVal.Value
 
-	// 5. Fold over matching elements using shared scanForElementsFold
+	// Fold over matching elements using shared scanForElementsFold
 	var foldErr error
 	acc, foldErr = scanForElementsFold(decoder, tagName, acc, func(node eval.Value, currentAcc eval.Value) (eval.Value, error) {
 		return ctx.FnCallerN(handler, []eval.Value{currentAcc, node})
 	})
 	if foldErr != nil {
-		return zipMakeErr("fold handler error: " + eval.ErrorText(foldErr)), nil
+		return zipMakeErr("fold handler error: " + eval.ErrorText(foldErr))
 	}
 
-	return zipMakeOk(acc), nil
+	return zipMakeOk(acc)
 }
