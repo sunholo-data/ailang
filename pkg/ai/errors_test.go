@@ -114,6 +114,16 @@ func TestClassifyHTTPError_StatusCodes(t *testing.T) {
 			wantCode: CodeContextLength, wantRetry: false,
 		},
 		{
+			name:       "400 Anthropic prompt too long",
+			statusCode: 400, body: `{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 210000 tokens > 200000 maximum"}}`,
+			wantCode: CodeContextLength, wantRetry: false,
+		},
+		{
+			name:       "400 OpenAI context window",
+			statusCode: 400, body: `{"error":{"message":"Your input exceeds the context window of this model."}}`,
+			wantCode: CodeContextLength, wantRetry: false,
+		},
+		{
 			name:       "400 schema validation",
 			statusCode: 400, body: `{"error":"response does not match schema"}`,
 			wantCode: CodeSchemaValidation, wantRetry: false,
