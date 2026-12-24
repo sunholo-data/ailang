@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -46,11 +47,64 @@ func TestStrictEvalOnlyErrorListsEveryEntry(t *testing.T) {
 	}
 }
 
-// The non-strict warning always states the exact total, lists at most ten
-// names, and is silent for an empty report.
+// The default non-verbose notice is a single compact line that never dumps
+// nested EvalReason chains, always states the exact total, and is silent on empty.
 func TestWarnEvalOnly(t *testing.T) {
 	var empty bytes.Buffer
 	WarnEvalOnly(&empty, "main", nil)
+	if empty.Len() != 0 {
+		t.Errorf("empty report printed %q", empty.String())
+	}
+
+	// Single entry with a long nested reason stays one short line.
+	longReason := "references evaluator-only demo/selfcheck/pkg.loadPackage, whose result (record Package (field types unknown)) cannot cross the VM/evaluator bridge; demo/selfcheck/pkg.loadPackage is evaluator-only because: references evaluator-only std/list.takeFlatMap, whose parameter 2 (a function value) cannot cross the VM/evaluator bridge; std/list.takeFlatMap is evaluator-only because: compiler: pure builtin \"__list_takeFlatMap\" has no VM implementation"
+	var single bytes.Buffer
+	WarnEvalOnly(&single, "main", []bytecode.EvalOnlyEntry{{
+		Name:   "selfcheck/pkg.loadPackage",
+		File:   filepath.FromSlash("/tmp/demo/selfcheck/pkg.ail"),
+		Line:   126,
+		Reason: longReason,
+	}})
+	sOut := single.String()
+	if strings.Count(sOut, "\n") != 1 {
+		t.Fatalf("expected 1 line, got %q", sOut)
+	}
+	if len(strings.TrimSuffix(sOut, "\n")) > 140 {
+		t.Errorf("single-entry notice too long (%d chars): %q", len(sOut)-1, sOut)
+	}
+	if !strings.HasPrefix(sOut, "note: ") || !strings.Contains(sOut, "1 evaluator-only function(s) reachable from main") || !strings.Contains(sOut, "selfcheck/pkg.loadPackage at pkg.ail:126") || !strings.Contains(sOut, "run on the evaluator") {
+		t.Errorf("unexpected single-entry notice: %q", sOut)
+	}
+	if strings.Contains(sOut, "takeFlatMap") || strings.Contains(sOut, "because:") {
+		t.Errorf("single-entry notice leaked nested EvalReason: %q", sOut)
+	}
+
+	entries := make([]bytecode.EvalOnlyEntry, 13)
+	for i := range entries {
+		entries[i] = bytecode.EvalOnlyEntry{Name: fmt.Sprintf("m.f%02d", i), Reason: "why", File: "m.ail", Line: i + 1}
+	}
+	var b bytes.Buffer
+	WarnEvalOnly(&b, "main", entries)
+	out := b.String()
+	if strings.Count(out, "\n") != 1 {
+		t.Fatalf("expected 1 line for 13 entries, got %q", out)
+	}
+	if !strings.Contains(out, "13 evaluator-only function(s) reachable from main") {
+		t.Errorf("warning lacks the exact total:\n%s", out)
+	}
+	if !strings.Contains(out, "m.f00, m.f01, m.f02") || strings.Contains(out, "m.f03") {
+		t.Errorf("warning must summarize first three names:\n%s", out)
+	}
+	if !strings.Contains(out, "+10 more") {
+		t.Errorf("warning lacks the remainder count:\n%s", out)
+	}
+}
+
+// The verbose warning preserves the full multi-line format used by --verbose
+// and tools/vm-parity.
+func TestWarnEvalOnlyVerbose(t *testing.T) {
+	var empty bytes.Buffer
+	WarnEvalOnlyVerbose(&empty, "main", nil)
 	if empty.Len() != 0 {
 		t.Errorf("empty report printed %q", empty.String())
 	}
@@ -60,7 +114,7 @@ func TestWarnEvalOnly(t *testing.T) {
 		entries[i] = bytecode.EvalOnlyEntry{Name: fmt.Sprintf("m.f%02d", i), Reason: "why", File: "m.ail", Line: i + 1}
 	}
 	var b bytes.Buffer
-	WarnEvalOnly(&b, "main", entries)
+	WarnEvalOnlyVerbose(&b, "main", entries)
 	out := b.String()
 	if !strings.Contains(out, "13 evaluator-only function(s) reachable from main") {
 		t.Errorf("warning lacks the exact total:\n%s", out)

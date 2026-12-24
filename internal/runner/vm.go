@@ -233,7 +233,11 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, inst *runtime.ModuleInstance, p
 	// the result is the same, and whoever runs the program cannot change it.
 	if !params.StrictBytecode && !params.quietEngine() {
 		var buf bytes.Buffer
-		WarnEvalOnly(&buf, entry, evalOnly)
+		if !params.Quiet {
+			WarnEvalOnlyVerbose(&buf, entry, evalOnly)
+		} else {
+			WarnEvalOnly(&buf, entry, evalOnly)
+		}
 		if msg := buf.String(); msg != "" && params.shouldEmitBytecodeWarn(msg) {
 			fmt.Fprint(os.Stderr, msg)
 		}

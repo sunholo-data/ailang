@@ -3,6 +3,7 @@ package runner
 import (
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -20,9 +21,13 @@ import (
 // --strict-bytecode, and not at all on a non-strict --bytecode run. These
 // helpers turn the tag into a BC001 diagnostic at the earliest gate.
 
-// evalOnlyWarnLimit caps how many names the non-strict warning lists; the
-// total it prints is always exact.
-const evalOnlyWarnLimit = 10
+// evalOnlyWarnLimit caps how many names the verbose warning lists;
+// evalOnlyWarnCompactLimit caps the compact single-line notice. The total
+// printed is always exact.
+const (
+	evalOnlyWarnLimit        = 10
+	evalOnlyWarnCompactLimit = 3
+)
 
 // StrictBytecodeReport compiles res to a bytecode image and returns the
 // evaluator-only prototypes reachable from the entry module's own functions —
@@ -119,10 +124,42 @@ func StrictEvalOnlyError(entry string, entries []bytecode.EvalOnlyEntry) error {
 	return fmt.Errorf("%s", b.String())
 }
 
-// WarnEvalOnly prints the non-strict --bytecode notice: these functions will
-// run on the evaluator through the bridge. The total is exact; at most
-// evalOnlyWarnLimit names are listed. Prints nothing for an empty report.
+// WarnEvalOnly prints the compact, one-line default notice when functions run
+// on the evaluator through the bridge. Full chains stay in WarnEvalOnlyVerbose
+// (--verbose) and BC001Report (--strict-bytecode). Prints nothing for an empty
+// report.
 func WarnEvalOnly(w io.Writer, entry string, entries []bytecode.EvalOnlyEntry) {
+	if len(entries) == 0 {
+		return
+	}
+	if len(entries) == 1 {
+		e := entries[0]
+		loc := entryCompactLocation(e)
+		if loc != "" {
+			loc = " at " + loc
+		}
+		fmt.Fprintf(w, "note: 1 evaluator-only function(s) reachable from %s: %s%s (run on the evaluator; BC001)\n",
+			entry, e.Name, loc)
+		return
+	}
+	shown := min(len(entries), evalOnlyWarnCompactLimit)
+	names := make([]string, shown)
+	for i := range shown {
+		names[i] = entries[i].Name
+	}
+	summary := strings.Join(names, ", ")
+	if extra := len(entries) - shown; extra > 0 {
+		summary += fmt.Sprintf(", +%d more", extra)
+	}
+	fmt.Fprintf(w, "note: %d evaluator-only function(s) reachable from %s: %s (run on the evaluator; BC001)\n",
+		len(entries), entry, summary)
+}
+
+// WarnEvalOnlyVerbose prints the detailed multi-line non-strict --bytecode
+// warning used under --verbose (and parsed by tools/vm-parity). The total is
+// exact; at most evalOnlyWarnLimit names are listed with their full reason.
+// Prints nothing for an empty report.
+func WarnEvalOnlyVerbose(w io.Writer, entry string, entries []bytecode.EvalOnlyEntry) {
 	if len(entries) == 0 {
 		return
 	}
@@ -139,6 +176,17 @@ func WarnEvalOnly(w io.Writer, entry string, entries []bytecode.EvalOnlyEntry) {
 		}
 		fmt.Fprintf(w, "    %s%s: %s\n", e.Name, loc, e.Reason)
 	}
+}
+
+func entryCompactLocation(e bytecode.EvalOnlyEntry) string {
+	base := filepath.Base(filepath.ToSlash(e.File))
+	if e.File == "" {
+		return ""
+	}
+	if e.Line > 0 {
+		return fmt.Sprintf("%s:%d", base, e.Line)
+	}
+	return base
 }
 
 func entryLocation(e bytecode.EvalOnlyEntry) string {
