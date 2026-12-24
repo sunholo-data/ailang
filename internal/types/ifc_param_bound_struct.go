@@ -26,11 +26,92 @@ import (
 // back to the flat bound on arg.label (always sound).
 
 // ifcShape tracks per-position abstract values for composite expressions.
+// Children carry only labels and optional nested shapes (fn is always nil on
+// shape children because the enclosing ifcVal.fn already carries the join of
+// all child callables, and walkStructDemand only inspects labels).
+const (
+	ifcMaxShapeDepth = 4
+	ifcMaxShapeNodes = 32
+)
+
 type ifcShape struct {
 	fields map[string]ifcVal // record fields
 	elems  []ifcVal          // tuple elements or constructor fields
 	list   *ifcVal           // list/array element join
 	ctor   string            // constructor name when constructed via Ctor(...)
+}
+
+func shapeChild(v ifcVal) ifcVal {
+	return ifcVal{label: v.label, shape: v.shape}
+}
+
+// normalizeShape bounds a shape's depth and total node count (dropping deeper
+// subtrees to nil while keeping their joined labels — always sound because
+// walkStructDemand falls back to the conservative flat bound) and collapses
+// uniform non-ADT shapes whose children all share parentLabel with no nested
+// shape (exact: checking L against every field bound equals checking L against
+// their meet). ADT constructor shapes are kept even when uniform because
+// paramBoundIn meets across sibling constructors.
+func normalizeShape(parentLabel Label, s *ifcShape, maxDepth int) *ifcShape {
+	if s == nil || maxDepth <= 0 {
+		return nil
+	}
+	budget := ifcMaxShapeNodes
+	return normalizeShapeBudget(parentLabel, s, maxDepth, &budget)
+}
+
+func normalizeShapeBudget(parentLabel Label, s *ifcShape, depthLeft int, budget *int) *ifcShape {
+	if s == nil || depthLeft <= 0 || *budget <= 0 {
+		return nil
+	}
+	*budget--
+	normVal := func(v ifcVal) ifcVal {
+		return ifcVal{
+			label: v.label,
+			shape: normalizeShapeBudget(v.label, v.shape, depthLeft-1, budget),
+		}
+	}
+	if len(s.fields) > 0 {
+		fields := make(map[string]ifcVal, len(s.fields))
+		uniform := true
+		for k, v := range s.fields {
+			nv := normVal(v)
+			fields[k] = nv
+			if nv.shape != nil || !LabelEqual(nv.label, parentLabel) {
+				uniform = false
+			}
+		}
+		if uniform {
+			return nil
+		}
+		return &ifcShape{fields: fields}
+	}
+	if len(s.elems) > 0 {
+		elems := make([]ifcVal, len(s.elems))
+		uniform := s.ctor == ""
+		for i, e := range s.elems {
+			ne := normVal(e)
+			elems[i] = ne
+			if ne.shape != nil || !LabelEqual(ne.label, parentLabel) {
+				uniform = false
+			}
+		}
+		if uniform {
+			return nil
+		}
+		return &ifcShape{ctor: s.ctor, elems: elems}
+	}
+	if s.list != nil {
+		nl := normVal(*s.list)
+		if nl.shape == nil && LabelEqual(nl.label, parentLabel) {
+			return nil
+		}
+		return &ifcShape{list: &nl}
+	}
+	if s.ctor != "" {
+		return &ifcShape{ctor: s.ctor}
+	}
+	return nil
 }
 
 func joinShape(a, b *ifcShape) *ifcShape {
@@ -41,7 +122,7 @@ func joinShape(a, b *ifcShape) *ifcShape {
 		fields := make(map[string]ifcVal, len(a.fields))
 		for k, av := range a.fields {
 			if bv, ok := b.fields[k]; ok {
-				fields[k] = joinVals(av, bv)
+				fields[k] = shapeChild(joinVals(av, bv))
 			}
 		}
 		if len(fields) > 0 {
@@ -52,12 +133,12 @@ func joinShape(a, b *ifcShape) *ifcShape {
 	if a.ctor == b.ctor && len(a.elems) > 0 && len(a.elems) == len(b.elems) {
 		elems := make([]ifcVal, len(a.elems))
 		for i := range a.elems {
-			elems[i] = joinVals(a.elems[i], b.elems[i])
+			elems[i] = shapeChild(joinVals(a.elems[i], b.elems[i]))
 		}
 		return &ifcShape{ctor: a.ctor, elems: elems}
 	}
 	if a.list != nil && b.list != nil {
-		j := joinVals(*a.list, *b.list)
+		j := shapeChild(joinVals(*a.list, *b.list))
 		return &ifcShape{list: &j}
 	}
 	return nil
@@ -68,15 +149,15 @@ func shapeKey(s *ifcShape) string {
 }
 
 func shapeKeyDepth(s *ifcShape, depth int) string {
-	if s == nil || depth > ifcAnalysisDepth {
+	if s == nil || depth > ifcMaxShapeDepth {
 		return ""
 	}
 	valKey := func(v ifcVal) string {
 		sk := shapeKeyDepth(v.shape, depth+1)
 		if sk != "" {
-			return v.label.String() + "&" + callableKey(v.fn) + "#" + sk
+			return v.label.String() + "#" + sk
 		}
-		return v.label.String() + "&" + callableKey(v.fn)
+		return v.label.String()
 	}
 	if len(s.fields) > 0 {
 		keys := make([]string, 0, len(s.fields))
@@ -103,11 +184,14 @@ func shapeKeyDepth(s *ifcShape, depth int) string {
 	if s.list != nil {
 		return "[" + valKey(*s.list) + "]"
 	}
+	if s.ctor != "" {
+		return s.ctor + "()"
+	}
 	return ""
 }
 
-func (c *ifcChecker) trimShape(s *ifcShape, keepConcrete bool, depth int) *ifcShape {
-	if s == nil || depth > ifcAnalysisDepth {
+func (c *ifcChecker) trimShape(parentLabel Label, s *ifcShape, keepConcrete bool, depth int) *ifcShape {
+	if s == nil || depth >= ifcMaxShapeDepth {
 		return nil
 	}
 	trimVal := func(v ifcVal) ifcVal {
@@ -115,73 +199,76 @@ func (c *ifcChecker) trimShape(s *ifcShape, keepConcrete bool, depth int) *ifcSh
 		if keepConcrete {
 			l = LabelJoin(l, eraseRho(v.label))
 		}
-		return ifcVal{label: l, fn: v.fn, shape: c.trimShape(v.shape, keepConcrete, depth+1)}
+		return ifcVal{label: l, shape: c.trimShape(l, v.shape, keepConcrete, depth+1)}
 	}
+	var out *ifcShape
 	if len(s.fields) > 0 {
 		fields := make(map[string]ifcVal, len(s.fields))
 		for k, v := range s.fields {
 			fields[k] = trimVal(v)
 		}
-		return &ifcShape{fields: fields}
-	}
-	if len(s.elems) > 0 {
+		out = &ifcShape{fields: fields}
+	} else if len(s.elems) > 0 {
 		elems := make([]ifcVal, len(s.elems))
 		for i, e := range s.elems {
 			elems[i] = trimVal(e)
 		}
-		return &ifcShape{ctor: s.ctor, elems: elems}
-	}
-	if s.list != nil {
+		out = &ifcShape{ctor: s.ctor, elems: elems}
+	} else if s.list != nil {
 		v := trimVal(*s.list)
-		return &ifcShape{list: &v}
+		out = &ifcShape{list: &v}
+	} else if s.ctor != "" {
+		out = &ifcShape{ctor: s.ctor}
 	}
-	return nil
+	return normalizeShape(parentLabel, out, ifcMaxShapeDepth-depth)
 }
 
 func (c *ifcChecker) substShape(v ifcVal, owner string, args []ifcVal, depth int) *ifcShape {
-	if depth > ifcAnalysisDepth {
+	if depth >= ifcMaxShapeDepth {
 		return nil
 	}
 	if v.shape == nil {
 		// If v.label is a bare single label variable of owner, preserve the
-		// corresponding actual argument's shape through replay.
+		// corresponding actual argument's shape through replay, bounded to
+		// remaining depth so recursive calls cannot build unbounded trees.
 		parts := normalisedParts(v.label)
 		if len(parts) == 1 {
 			if lv, ok := parts[0].(labelVar); ok {
-				if r, ok := c.rhos[lv.name]; ok && r.owner == owner && r.idx < len(args) {
-					return args[r.idx].shape
+				if r, ok := c.rhoRefOf(lv.name); ok && r.owner == owner && r.idx < len(args) {
+					return normalizeShape(args[r.idx].label, args[r.idx].shape, ifcMaxShapeDepth-depth)
 				}
 			}
 		}
 		return nil
 	}
 	s := v.shape
+	parentLabel := c.substLabel(v.label, owner, args)
 	subVal := func(x ifcVal) ifcVal {
 		return ifcVal{
 			label: c.substLabel(x.label, owner, args),
-			fn:    c.substCallable(x.fn, owner, args),
 			shape: c.substShape(x, owner, args, depth+1),
 		}
 	}
+	var out *ifcShape
 	if len(s.fields) > 0 {
 		fields := make(map[string]ifcVal, len(s.fields))
 		for k, fv := range s.fields {
 			fields[k] = subVal(fv)
 		}
-		return &ifcShape{fields: fields}
-	}
-	if len(s.elems) > 0 {
+		out = &ifcShape{fields: fields}
+	} else if len(s.elems) > 0 {
 		elems := make([]ifcVal, len(s.elems))
 		for i, e := range s.elems {
 			elems[i] = subVal(e)
 		}
-		return &ifcShape{ctor: s.ctor, elems: elems}
-	}
-	if s.list != nil {
+		out = &ifcShape{ctor: s.ctor, elems: elems}
+	} else if s.list != nil {
 		lv := subVal(*s.list)
-		return &ifcShape{list: &lv}
+		out = &ifcShape{list: &lv}
+	} else if s.ctor != "" {
+		out = &ifcShape{ctor: s.ctor}
 	}
-	return nil
+	return normalizeShape(parentLabel, out, ifcMaxShapeDepth-depth)
 }
 
 // paramBoundIn computes the flat bound of t starting from an accumulated path
@@ -439,12 +526,12 @@ func (c *ifcChecker) recordVal(e *ast.Record, env ifcEnv) ifcVal {
 	fields := make(map[string]ifcVal, len(e.Fields))
 	for _, f := range e.Fields {
 		fv := c.valueOf(f.Value, env)
-		fields[f.Name] = fv
+		fields[f.Name] = shapeChild(fv)
 		result.label = LabelJoin(result.label, fv.label)
 		result.fn = joinCallable(result.fn, fv.fn)
 	}
 	if len(fields) > 0 {
-		result.shape = &ifcShape{fields: fields}
+		result.shape = normalizeShape(result.label, &ifcShape{fields: fields}, ifcMaxShapeDepth)
 	}
 	return result
 }
@@ -456,19 +543,19 @@ func (c *ifcChecker) recordUpdateVal(e *ast.RecordUpdate, env ifcEnv) ifcVal {
 	if base.shape != nil && len(base.shape.fields) > 0 {
 		fields = make(map[string]ifcVal, len(base.shape.fields)+len(e.Fields))
 		for k, v := range base.shape.fields {
-			fields[k] = v
+			fields[k] = shapeChild(v)
 		}
 	}
 	for _, f := range e.Fields {
 		fv := c.valueOf(f.Value, env)
 		if fields != nil {
-			fields[f.Name] = fv
+			fields[f.Name] = shapeChild(fv)
 		}
 		result.label = LabelJoin(result.label, fv.label)
 		result.fn = joinCallable(result.fn, fv.fn)
 	}
 	if len(fields) > 0 {
-		result.shape = &ifcShape{fields: fields}
+		result.shape = normalizeShape(result.label, &ifcShape{fields: fields}, ifcMaxShapeDepth)
 	}
 	return result
 }
@@ -482,7 +569,12 @@ func (c *ifcChecker) joinListElems(elems []ast.Expr, env ifcEnv) ifcVal {
 		vals[i] = c.valueOf(el, env)
 	}
 	joined := joinVals(vals...)
-	return ifcVal{label: joined.label, fn: joined.fn, shape: &ifcShape{list: &joined}}
+	elem := shapeChild(joined)
+	return ifcVal{
+		label: joined.label,
+		fn:    joined.fn,
+		shape: normalizeShape(joined.label, &ifcShape{list: &elem}, ifcMaxShapeDepth),
+	}
 }
 
 func (c *ifcChecker) joinTupleElems(elems []ast.Expr, env ifcEnv) ifcVal {
@@ -490,12 +582,12 @@ func (c *ifcChecker) joinTupleElems(elems []ast.Expr, env ifcEnv) ifcVal {
 	parts := make([]ifcVal, len(elems))
 	for i, el := range elems {
 		ev := c.valueOf(el, env)
-		parts[i] = ev
+		parts[i] = shapeChild(ev)
 		result.label = LabelJoin(result.label, ev.label)
 		result.fn = joinCallable(result.fn, ev.fn)
 	}
 	if len(parts) > 0 {
-		result.shape = &ifcShape{elems: parts}
+		result.shape = normalizeShape(result.label, &ifcShape{elems: parts}, ifcMaxShapeDepth)
 	}
 	return result
 }

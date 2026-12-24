@@ -463,12 +463,12 @@ func (c *ifcChecker) handOffVal(e ast.Expr, t ast.Type, env ifcEnv) ifcVal {
 			fields := make(map[string]ifcVal, len(x.Fields))
 			for _, f := range x.Fields {
 				fv := c.handOffVal(f.Value, c.types.fieldType(t, f.Name), env)
-				fields[f.Name] = fv
+				fields[f.Name] = shapeChild(fv)
 				result.label = LabelJoin(result.label, fv.label)
 				result.fn = joinCallable(result.fn, fv.fn)
 			}
 			if len(fields) > 0 {
-				result.shape = &ifcShape{fields: fields}
+				result.shape = normalizeShape(result.label, &ifcShape{fields: fields}, ifcMaxShapeDepth)
 			}
 			return result
 		}
@@ -559,10 +559,15 @@ func (c *ifcChecker) callVal(call *ast.FuncCall, env ifcEnv) (out ifcVal) {
 		return ifcVal{label: LabelConst(src), fn: fn}
 	}
 	var ctorShape *ifcShape
+	resLabel := LabelJoin(callee.label, joinLabels(argLabels))
 	if !bound && (constructor || name == "Some" || name == "None" || name == "Ok" || name == "Err") {
-		ctorShape = &ifcShape{ctor: name, elems: args}
+		elems := make([]ifcVal, len(args))
+		for i, a := range args {
+			elems[i] = shapeChild(a)
+		}
+		ctorShape = normalizeShape(resLabel, &ifcShape{ctor: name, elems: elems}, ifcMaxShapeDepth)
 	}
-	return ifcVal{label: LabelJoin(callee.label, joinLabels(argLabels)), fn: fn, shape: ctorShape}
+	return ifcVal{label: resLabel, fn: fn, shape: ctorShape}
 }
 
 // calleeResultLabel computes the label produced by calling a known local function.

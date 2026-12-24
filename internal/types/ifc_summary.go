@@ -286,7 +286,7 @@ func (c *ifcChecker) exportParams(sig *ifcSig, sum *ifcSummary) []IFCParam {
 						if !ok {
 							continue
 						}
-						r, ok := c.rhos[v.name]
+						r, ok := c.rhoRefOf(v.name)
 						if !ok || r.owner != ownerKey || r.idx < 0 || r.idx >= n {
 							continue
 						}

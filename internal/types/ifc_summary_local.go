@@ -72,6 +72,27 @@ func (c *ifcChecker) rho(owner string, idx int) Label {
 	return LabelVar(name)
 }
 
+func (c *ifcChecker) rhoRefOf(name string) (rhoRef, bool) {
+	if r, ok := c.rhos[name]; ok {
+		return r, true
+	}
+	if !strings.HasPrefix(name, "ρ") {
+		return rhoRef{}, false
+	}
+	rest := name[len("ρ"):]
+	hash := strings.LastIndexByte(rest, '#')
+	if hash <= 0 || hash+1 >= len(rest) {
+		return rhoRef{}, false
+	}
+	var idx int
+	if _, err := fmt.Sscanf(rest[hash+1:], "%d", &idx); err != nil {
+		return rhoRef{}, false
+	}
+	r := rhoRef{owner: rest[:hash], idx: idx}
+	c.rhos[name] = r
+	return r, true
+}
+
 func hasLabelVar(l Label) bool {
 	for _, p := range normalisedParts(l) {
 		if _, ok := p.(labelVar); ok {
@@ -110,8 +131,10 @@ func (c *ifcChecker) eraseOwner(l Label, owner string) Label {
 		return l
 	}
 	return mapParts(l, func(p Label) Label {
-		if v, ok := p.(labelVar); ok && c.rhos[v.name].owner == owner {
-			return LabelBottom()
+		if v, ok := p.(labelVar); ok {
+			if r, ok := c.rhoRefOf(v.name); ok && r.owner == owner {
+				return LabelBottom()
+			}
 		}
 		return p
 	})
@@ -123,8 +146,10 @@ func (c *ifcChecker) activeRho(l Label) Label {
 		return LabelBottom()
 	}
 	return mapParts(l, func(p Label) Label {
-		if v, ok := p.(labelVar); ok && c.isActive(c.rhos[v.name].owner) {
-			return p
+		if v, ok := p.(labelVar); ok {
+			if r, ok := c.rhoRefOf(v.name); ok && c.isActive(r.owner) {
+				return p
+			}
 		}
 		return LabelBottom()
 	})
@@ -139,8 +164,8 @@ func (c *ifcChecker) substLabel(l Label, owner string, args []ifcVal) Label {
 		if !ok {
 			return p
 		}
-		r := c.rhos[v.name]
-		if r.owner != owner {
+		r, ok := c.rhoRefOf(v.name)
+		if !ok || r.owner != owner {
 			return p
 		}
 		if r.idx < len(args) {
@@ -180,7 +205,7 @@ func (c *ifcChecker) recordDeferred(target *ifcCallable, args []ifcVal, via []st
 		if keepConcrete {
 			l = LabelJoin(l, eraseRho(a.label))
 		}
-		trimmed[i] = ifcVal{label: l, fn: a.fn, shape: c.trimShape(a.shape, keepConcrete, 0)}
+		trimmed[i] = ifcVal{label: l, fn: a.fn, shape: c.trimShape(l, a.shape, keepConcrete, 0)}
 	}
 	c.owners[len(c.owners)-1].record(ifcDeferred{target: target, args: trimmed, via: append([]string(nil), via...)})
 }
@@ -222,7 +247,7 @@ func (c *ifcChecker) applyCallable(fn *ifcCallable, args []ifcVal, at *ast.FuncC
 			if c.isActive(a.owner) {
 				c.recordDeferred(single(a), args, via, true)
 			}
-			result = joinCallable(result, probe(a.owner, a.idx, a.res+1))
+			result = joinCallable(result, probe(a.owner, a.idx, nextProbeRes(a.res)))
 		case fnOpaque:
 			if a.imported != nil {
 				// An imported function's exported demands (#1134, #2187): Checks
@@ -339,7 +364,11 @@ func (c *ifcChecker) substCallable(fn *ifcCallable, owner string, args []ifcVal)
 		switch {
 		case a.kind == fnProbe && a.owner == owner:
 			if a.idx < len(args) {
-				out = joinCallable(out, c.resultN(args[a.idx].fn, a.res))
+				if a.res == probeAnyRes {
+					out = joinCallable(out, c.resultStar(args[a.idx].fn, ifcMaxProbeRes))
+				} else {
+					out = joinCallable(out, c.resultN(args[a.idx].fn, a.res))
+				}
 			}
 		case a.kind == fnLambda:
 			n := &ifcFn{kind: fnLambda, name: a.name, params: a.params, owner: a.owner,
@@ -354,7 +383,8 @@ func (c *ifcChecker) substCallable(fn *ifcCallable, owner string, args []ifcVal)
 				}
 				n.deferred = append(n.deferred, nd)
 			}
-			foldSelf(n) // substitution can bring an instance of a.owner inside n
+			n.deferred = dedupDeferred(n.deferred)
+			c.foldSelf(n) // substitution can bring an instance of a.owner inside n
 			out = joinCallable(out, single(n))
 		default:
 			out = joinCallable(out, single(a))
@@ -363,10 +393,10 @@ func (c *ifcChecker) substCallable(fn *ifcCallable, owner string, args []ifcVal)
 	return out
 }
 
-// resultN is the callable obtained by applying fn n times to unknown args.
-func (c *ifcChecker) resultN(fn *ifcCallable, n int) *ifcCallable {
-	if n == 0 || fn == nil {
-		return fn
+// resultStep is the callable obtained by applying fn once to unknown args.
+func (c *ifcChecker) resultStep(fn *ifcCallable) *ifcCallable {
+	if fn == nil {
+		return nil
 	}
 	var out *ifcCallable
 	for _, a := range fn.alts {
@@ -380,12 +410,53 @@ func (c *ifcChecker) resultN(fn *ifcCallable, n int) *ifcCallable {
 		case fnDeclared:
 			out = joinCallable(out, a.result)
 		case fnProbe:
-			out = joinCallable(out, probe(a.owner, a.idx, a.res+1))
+			out = joinCallable(out, probe(a.owner, a.idx, nextProbeRes(a.res)))
 		case fnOpaque:
 			out = joinCallable(out, single(a))
 		}
 	}
-	return c.resultN(out, n-1)
+	return out
+}
+
+// resultN is the callable obtained by applying fn n times to unknown args.
+func (c *ifcChecker) resultN(fn *ifcCallable, n int) *ifcCallable {
+	for n > 0 && fn != nil {
+		fn = c.resultStep(fn)
+		n--
+	}
+	return fn
+}
+
+// resultStar is the sound join of resultN(fn, k) for every k >= minSteps, used
+// to substitute widened probes (probeAnyRes) without dropping demands at any
+// currying depth.
+func (c *ifcChecker) resultStar(fn *ifcCallable, minSteps int) *ifcCallable {
+	cur := c.resultN(fn, minSteps)
+	if cur == nil {
+		return nil
+	}
+	var out *ifcCallable
+	visited := make(map[string]bool)
+	queue := append([]*ifcFn(nil), cur.alts...)
+	for len(queue) > 0 {
+		c.analysisStep()
+		a := queue[0]
+		queue = queue[1:]
+		k := fnKey(a)
+		if visited[k] {
+			continue
+		}
+		visited[k] = true
+		out = joinCallable(out, single(a))
+		if next := c.resultStep(single(a)); next != nil {
+			for _, na := range next.alts {
+				if !visited[fnKey(na)] {
+					queue = append(queue, na)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // --- module fixed point ------------------------------------------------------
@@ -409,7 +480,14 @@ func (c *ifcChecker) summariseModule(file *ast.File) {
 			s, _ := c.walkFunc(c.sigs[fn.Name], true)
 			fp := s.fingerprint()
 			if len(fp) > ifcSummaryBytes {
-				panic(ifcAnalysisLimit{reason: "summary size", where: fn.Name})
+				panic(ifcAnalysisLimit{
+					reason:    "summary size",
+					where:     fn.Name,
+					observed:  len(fp),
+					limit:     ifcSummaryBytes,
+					unit:      "bytes",
+					component: summarizeLargestContributor(c.sigs[fn.Name], s),
+				})
 			}
 			if fp != c.summaries[fn.Name].fingerprint() {
 				changed = true
@@ -494,7 +572,7 @@ func (c *ifcChecker) lambdaVal(node ast.Expr, params []*ast.Param, body ast.Expr
 	c.pop()
 	fn.deferred = s.deferred
 	fn.result = v.fn
-	foldSelf(fn)
+	c.foldSelf(fn)
 	return ifcVal{label: c.eraseOwner(v.label, key), fn: single(fn)}
 }
 
