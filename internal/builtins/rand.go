@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"math"
 	"math/rand"
 	"sync"
 
@@ -107,12 +108,44 @@ func randIntImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error)
 	// M-EFFECT-REPLAY-CONTRACTS: dispatch on the Rand mode threaded onto the
 	// effect context (os = unchanged global source, seeded = dedicated
 	// deterministic source, crypto = crypto/rand).
-	span := max - min + 1
-	offset, err := randIntn(ctx, "_rand_int", span)
+	last := uint64(max) - uint64(min) // the largest offset; max - min may not fit an int
+	if last >= math.MaxInt {
+		offset, err := randWide(ctx, "_rand_int", last)
+		if err != nil {
+			return nil, err
+		}
+		return &eval.IntValue{Value: int(uint64(min) + offset)}, nil
+	}
+	offset, err := randIntn(ctx, "_rand_int", int(last)+1)
 	if err != nil {
 		return nil, err
 	}
 	return &eval.IntValue{Value: min + offset}, nil
+}
+
+// randWide returns a random number in [0, last] where last+1 does not fit an
+// int. It draws 64 bits until they are in the range, so every number is equally
+// likely; at least half of all draws are.
+func randWide(ctx *effects.EffContext, op string, last uint64) (uint64, error) {
+	for {
+		var v uint64
+		switch ctx.CurrentRandMode() {
+		case "seeded":
+			var err error
+			if v, err = ctx.SeededUint64(op); err != nil {
+				return 0, err
+			}
+		case "crypto":
+			v = effects.CryptoUint64()
+		default: // "os"
+			randMu.Lock()
+			v = randSource.Uint64()
+			randMu.Unlock()
+		}
+		if v <= last {
+			return v, nil
+		}
+	}
 }
 
 // randIntn returns a random int in [0, n) using the mode currently in effect on

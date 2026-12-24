@@ -27,6 +27,9 @@ export func moded(n: int) -> () ! {IO, Rand[mode=seeded]} {
   println(show(mapE(\x. randInt(0, x), [10, 100, 1000])));
   println(show(randFloat(0.0, 1.0)))
 }
+export func wide(n: int) -> () ! {IO, Rand[mode=seeded]} {
+  println(show([randInt(0, 9223372036854775807), randInt(-9223372036854775807 - 1, 9223372036854775807), draw()]))
+}
 export func mixed(n: int) -> () ! {IO, Rand} {
   randSeed(n);
   println(show([draw(), far(1), draw(), far(2), draw()]))
@@ -47,6 +50,7 @@ func TestRandSequenceIsTheSameOnBothEngines(t *testing.T) {
 		{entry: "cryptoOnly"},
 		{entry: "moded", seed: "42"},
 		{entry: "moded", errOut: "RAND_SEEDED_NO_SEED"},
+		{entry: "wide", seed: "42"},
 		{entry: "mixed", crosses: true},
 	} {
 		if tc.seed == "" {

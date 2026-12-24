@@ -128,6 +128,16 @@ func (ctx *EffContext) SeededIntn(op string, n int) (int, error) {
 	return src.r.Intn(n), nil
 }
 
+// SeededUint64 returns 64 deterministic bits from the per-context seeded source
+// (see SeededIntn for the seed contract).
+func (ctx *EffContext) SeededUint64(op string) (uint64, error) {
+	src, err := ctx.seededSourceOrErr(op)
+	if err != nil {
+		return 0, err
+	}
+	return src.r.Uint64(), nil
+}
+
 // SeededFloat64 returns a deterministic float in [0.0, 1.0) from the per-context
 // seeded source (see SeededIntn for the seed contract).
 func (ctx *EffContext) SeededFloat64(op string) (float64, error) {
@@ -187,7 +197,7 @@ func CryptoIntn(n int) int {
 	// final partial block so the modulo is uniform (avoids modulo bias).
 	limit := ^uint64(0) - (^uint64(0) % uint64(n))
 	for {
-		v := cryptoUint64()
+		v := CryptoUint64()
 		if v < limit {
 			return int(v % uint64(n))
 		}
@@ -197,12 +207,12 @@ func CryptoIntn(n int) int {
 // CryptoFloat64 returns a crypto/rand float in [0.0, 1.0) for Rand[mode=crypto].
 // Uses 53 bits of entropy (the float64 mantissa) for a uniform result.
 func CryptoFloat64() float64 {
-	return float64(cryptoUint64()>>11) / (1 << 53)
+	return float64(CryptoUint64()>>11) / (1 << 53)
 }
 
-// cryptoUint64 reads 8 bytes from crypto/rand as a uint64, panicking on entropy
+// CryptoUint64 reads 8 bytes from crypto/rand as a uint64, panicking on entropy
 // failure (no silent fallback — see CryptoIntn).
-func cryptoUint64() uint64 {
+func CryptoUint64() uint64 {
 	var b [8]byte
 	if _, err := io.ReadFull(cryptorand.Reader, b[:]); err != nil {
 		panic("effects/rand_mode: failed to read entropy from crypto/rand: " + err.Error())
