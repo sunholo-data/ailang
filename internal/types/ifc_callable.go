@@ -138,8 +138,29 @@ type ifcDeferred struct {
 
 func single(f *ifcFn) *ifcCallable { return &ifcCallable{alts: []*ifcFn{f}} }
 
+const (
+	// ifcMaxProbeRes is the exact application-depth threshold for fnProbe.
+	// Probes with res in [0, ifcMaxProbeRes) track exact currying depth;
+	// deeper applications widen to probeAnyRes ("applied >= ifcMaxProbeRes
+	// times"), whose substitution joins every result reachable at depth >=
+	// ifcMaxProbeRes. This keeps the probe domain finite in recursive loops
+	// while remaining sound for arbitrary currying depths.
+	ifcMaxProbeRes = 4
+	probeAnyRes    = -1
+)
+
+func nextProbeRes(res int) int {
+	if res == probeAnyRes || res+1 >= ifcMaxProbeRes {
+		return probeAnyRes
+	}
+	return res + 1
+}
+
 // joinCallable is the join of two callables: the union of their alternatives
-// (deduplicated by identity, order preserved). nil is the identity.
+// (deduplicated by identity, order preserved). Distinct instances of the same
+// lambda literal (owner) are merged into one canonical instance so fixed-point
+// iteration cannot accumulate exponential copies of the same literal. nil is
+// the identity.
 func joinCallable(a, b *ifcCallable) *ifcCallable {
 	if a == nil || len(a.alts) == 0 {
 		if b == nil || len(b.alts) == 0 {
@@ -151,15 +172,45 @@ func joinCallable(a, b *ifcCallable) *ifcCallable {
 		return a
 	}
 	seen := make(map[string]bool, len(a.alts)+len(b.alts))
+	lamIdx := make(map[string]int)
 	out := &ifcCallable{}
-	for _, f := range append(append([]*ifcFn{}, a.alts...), b.alts...) {
+	changed := false
+	add := func(f *ifcFn, fromB bool) {
+		if f.kind == fnLambda {
+			if idx, ok := lamIdx[f.owner]; ok {
+				if fnKey(out.alts[idx]) == fnKey(f) {
+					return
+				}
+				merged := mergeLambda(out.alts[idx], f)
+				if fnKey(merged) != fnKey(out.alts[idx]) {
+					out.alts[idx] = merged
+					changed = true
+				}
+				return
+			}
+			lamIdx[f.owner] = len(out.alts)
+			out.alts = append(out.alts, f)
+			if fromB {
+				changed = true
+			}
+			return
+		}
 		k := fnKey(f)
 		if !seen[k] {
 			seen[k] = true
 			out.alts = append(out.alts, f)
+			if fromB {
+				changed = true
+			}
 		}
 	}
-	if len(out.alts) == len(a.alts) {
+	for _, f := range a.alts {
+		add(f, false)
+	}
+	for _, f := range b.alts {
+		add(f, true)
+	}
+	if !changed && len(out.alts) == len(a.alts) {
 		return a
 	}
 	return out
@@ -193,7 +244,11 @@ func fnKey(f *ifcFn) string {
 	case fnTop:
 		k = "T:" + f.name
 	case fnProbe:
-		k = fmt.Sprintf("P:%s#%d^%d", f.owner, f.idx, f.res)
+		if f.res == probeAnyRes {
+			k = fmt.Sprintf("P:%s#%d^*", f.owner, f.idx)
+		} else {
+			k = fmt.Sprintf("P:%s#%d^%d", f.owner, f.idx, f.res)
+		}
 	case fnOpaque:
 		if f.imported != nil {
 			k = "I:" + f.name
