@@ -35,6 +35,7 @@ func checkUntestedSources(absDir string, manifest *pkg.PackageManifest) bool {
 		return true
 	}
 	report := check.CheckPackageFiles(absDir, manifest, nonTest, check.PackageOptions{})
+	emitTestCompileWarnings(report.CompileWarnings)
 	ok := true
 	for _, fr := range report.Files {
 		switch fr.Status {

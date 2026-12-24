@@ -304,7 +304,11 @@ func (st *modulePipelineState) compileAllAndFinalize() error {
 		argOrderModIDs = append(argOrderModIDs, modID)
 	}
 	sort.Strings(argOrderModIDs)
+	pkgName := st.cfg.pkg.name()
 	for _, modID := range argOrderModIDs {
+		if IsExternalDependencyModule(modID, pkgName) {
+			continue
+		}
 		st.result.Warnings = append(st.result.Warnings, DetectArgOrderWarnings(st.compiledUnits[modID].Core)...)
 		st.result.Warnings = append(st.result.Warnings, DetectTakeAfterFlatMap(st.compiledUnits[modID].Core)...)
 		st.result.Warnings = append(st.result.Warnings, DetectJSONIntArm(st.compiledUnits[modID])...)
@@ -314,10 +318,10 @@ func (st *modulePipelineState) compileAllAndFinalize() error {
 	}
 	// Needs every unit at once: the deprecation lives in the defining module,
 	// the use in another.
-	st.result.Warnings = append(st.result.Warnings, DetectDeprecatedUses(st.compiledUnits, st.cfg.pkg.name())...)
-	st.result.Warnings = append(st.result.Warnings, DetectMovedImports(st.compiledUnits, st.cfg.pkg.name())...)
+	st.result.Warnings = append(st.result.Warnings, DetectDeprecatedUses(st.compiledUnits, pkgName)...)
+	st.result.Warnings = append(st.result.Warnings, DetectMovedImports(st.compiledUnits, pkgName)...)
 	// Needs the imported modules' interfaces, restored on a cache hit too.
-	st.result.Warnings = append(st.result.Warnings, DetectTypeNameWarnings(st.compiledUnits, st.modLinker.GetIface, st.cfg.pkg.name())...)
+	st.result.Warnings = append(st.result.Warnings, DetectTypeNameWarnings(st.compiledUnits, st.modLinker.GetIface, pkgName)...)
 
 	link.RegisterAdtModule(st.modLinker)
 	st.saveCacheAndReportStats()
@@ -444,7 +448,9 @@ func (st *modulePipelineState) compileFreshModule(mod *loader.LoadedModule, modI
 		return withLowerTypeNote(err, mod.File)
 	}
 
-	st.result.Warnings = append(st.result.Warnings, compileResult.Warnings...)
+	if !IsExternalDependencyModule(string(modID), st.cfg.pkg.name()) {
+		st.result.Warnings = append(st.result.Warnings, compileResult.Warnings...)
+	}
 	unit.MatchWarnings = compileResult.MatchWarnings
 
 	if compileResult.TypeChecker != nil {

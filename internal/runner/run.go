@@ -274,10 +274,8 @@ func Run(ctx context.Context, opts Options) (status int) {
 		FormatTypeDebugOutput(result.DebugSink, result.TypeChecker, opts.DebugTypesNode)
 	}
 
-	// Display exhaustiveness warnings
-	for _, warning := range result.Warnings {
-		fmt.Fprintf(os.Stderr, "%s\n", yellow(warning.String()))
-	}
+	// Compile-time lints (result.Warnings) belong to authoring channels
+	// (`ailang check`, `ailang test`, `ailang publish`), not `ailang run` (#2992).
 
 	// Entrypoint resolution and execution
 	// Only attempt entrypoint resolution if the module has exports
