@@ -1,0 +1,1168 @@
+-- Symbiosis Clauses 2 & 4: Pure Rules for Semantic Contract Linter (D-6)
+--
+-- Pure AILANG port (`! {}`) of all parsing, splicing, tautology filtering,
+-- body-mutation synthesis, Z3 verification verdict decoding, Z3-proved SFT
+-- admissibility contracts, and Corpus v2 `z3_contract_pair` /
+-- `z3_contract_repair` episode synthesis from `tools/finetune/ai_contract_linter.py`.
+
+module tools/symbiosis_contract_linter/rules
+import std/array (Array, fromList as arrFromList, getOpt as arrGetOpt, length as arrLen)
+import std/json (
+  Json, JNull, JBool, JNumber, JString, JArray, JObject, JInt,
+  asObject, decode, get, getArray, getBool, getInt, getNumber, getObject, getString,
+  ja, jb, jint, jnum, jo, js, kv
+)
+import std/list (all, any, drop, filter, filterMap, find as listFind, foldl, headOr, length, map, nthOr, sortBy, take)
+import std/option (Option, Some, None)
+import std/regex (compile, findAll, findFirst, isMatch, replaceAll)
+import std/result (Result, Ok, Err)
+import std/string (
+  chars, concat, contains, endsWith, find, formatFixed, intToStr,
+  join, length as strLen, split, startsWith, stringToFloat, stringToInt, substring, toLower, trim
+)
+import tools/symbiosis_contract_linter/quarantine (
+  QuarantineSpec, encodePyCompact, encodePyPretty, isBannedCode, isBannedPath, isBannedText,
+  normSha256, normalizeSlashes, sanitizePathStr
+)
+
+-- ============================================================================
+-- Constants & Types
+-- ============================================================================
+
+export pure func defaultContractModel() -> string = "marked/ailang-gemma-4-12b:nvfp4"
+
+export pure func defaultOllamaUrl() -> string = "http://127.0.0.1:11434"
+
+export pure func contractSystemPrompt() -> string =
+  "You are AILANG's formal contract verifier. Given a pure exported function, add non-trivial Z3-verifiable `requires` / `ensures` contracts (and boundary `tests` when helpful) matching exact types."
+
+export pure func agentSystemPrompt() -> string =
+  "You are an autonomous AILANG coding agent inside a workspace. Inspect existing files and interfaces with tools, make targeted edits, verify with `ailang check` / `ailang test`, and summarize only after verification passes."
+
+export type FnLocation = {
+  name: string,
+  hdrStart: int,
+  bodyOpen: int,
+  bodyEnd: int,
+  kind: string,
+  header: string,
+  body: string
+}
+
+export type StrippedContracts = {
+  cleanCode: string,
+  requiresClause: string,
+  ensuresClause: string,
+  testsClause: string
+}
+
+export type ExistingContractFn = {
+  name: string,
+  loc: FnLocation,
+  requiresClause: string,
+  ensuresClause: string,
+  testsClause: string
+}
+
+export type ModelProposal = {
+  requiresClause: string,
+  ensuresClause: string,
+  testsClause: string,
+  llmSec: float,
+  tokens: int
+}
+
+export type VerifyFnResult = {
+  function: string,
+  status: string,
+  rawJson: Json
+}
+
+export type VerifyCheckResult = {
+  checkPassed: bool,
+  verified: int,
+  counterexample: int,
+  verifyResults: [VerifyFnResult],
+  rawJson: Json,
+  testsPassed: bool,
+  testsOut: string
+}
+
+export type MutationWitness = {
+  mutatedBody: string,
+  mutatedCode: string,
+  verifyReport: Json,
+  counterexampleResults: [Json],
+  hasCounterexample: bool
+}
+
+export type LintRecord = {
+  packageName: string,
+  file: string,
+  function: string,
+  z3Proved: bool,
+  nonVacuous: bool,
+  z3Counterexample: bool,
+  testsVerified: bool,
+  verified: int,
+  counterexample: int,
+  requiresClause: string,
+  ensuresClause: string,
+  testsClause: string,
+  counterexampleDetail: string,
+  llmSec: float,
+  tokens: int,
+  trialsUsed: int,
+  status: string,
+  hasFromExistingLayout: bool,
+  verifyReport: Json,
+  hasMutationWitness: bool,
+  mutationWitness: MutationWitness,
+  contractedCode: string
+}
+
+-- ============================================================================
+-- Z3-Verified Contracts (`ailang verify`)
+-- ============================================================================
+
+export pure func classifyLintStatus(
+  z3Proved: bool,
+  nonVacuous: bool,
+  z3Counterexample: bool,
+  testsVerified: bool
+) -> string
+  ensures {
+    ((result != "PROVED+TESTS" && result != "PROVED_Z3") || (z3Proved && nonVacuous)) &&
+    (result != "PROVED+TESTS" || testsVerified) &&
+    (result != "COUNTEREXAMPLE" || (z3Counterexample && ((z3Proved && nonVacuous) == false))) &&
+    (result != "TESTS_ONLY" || (testsVerified && ((z3Proved && nonVacuous) == false) && (z3Counterexample == false)))
+  } {
+  if z3Proved && nonVacuous && testsVerified then "PROVED+TESTS"
+  else if z3Proved && nonVacuous then "PROVED_Z3"
+  else if z3Counterexample then "COUNTEREXAMPLE"
+  else if testsVerified then "TESTS_ONLY"
+  else "DROPPED_SILENTLY"
+}
+
+export pure func isSftRecordEligible(
+  verified: int,
+  counterexample: int,
+  nonVacuous: bool,
+  quarantined: bool,
+  nontrivialEnsures: bool
+) -> bool
+  requires { verified >= 0 && counterexample >= 0 }
+  ensures {
+    (result == false) ||
+    (verified >= 1 && counterexample == 0 && nonVacuous && (quarantined == false) && nontrivialEnsures)
+  } {
+  verified >= 1 && counterexample == 0 && nonVacuous && (quarantined == false) && nontrivialEnsures
+}
+
+-- ============================================================================
+-- String & Rune Array Scanning Helpers
+-- ============================================================================
+
+pure func isWsChar(c: string) -> bool =
+  c != "" && trim(c) == ""
+
+pure func rstripIdx(arr: Array[string], idx: int) -> int =
+  if idx <= 0 then 0
+  else match arrGetOpt(arr, idx - 1) {
+    Some(c) => if isWsChar(c) then rstripIdx(arr, idx - 1) else idx,
+    None => 0
+  }
+
+export pure func rstrip(s: string) -> string = {
+  let arr = arrFromList(chars(s))
+  let endIdx = rstripIdx(arr, arrLen(arr))
+  substring(s, 0, endIdx)
+}
+
+pure func charAtArr(arr: Array[string], idx: int) -> string =
+  match arrGetOpt(arr, idx) {
+    Some(c) => c,
+    None => ""
+  }
+
+pure func findNextNewlineArr(arr: Array[string], i: int, n: int) -> int =
+  if i >= n then n
+  else if charAtArr(arr, i) == "\n" then i + 1
+  else findNextNewlineArr(arr, i + 1, n)
+
+pure func findMatchingBraceArr(arr: Array[string], i: int, n: int, depth: int, inStr: bool) -> int =
+  if i >= n then -1
+  else {
+    let ch = charAtArr(arr, i)
+    if inStr then {
+      if ch == "\\" && i + 1 < n then findMatchingBraceArr(arr, i + 2, n, depth, true)
+      else if ch == "\"" then findMatchingBraceArr(arr, i + 1, n, depth, false)
+      else findMatchingBraceArr(arr, i + 1, n, depth, true)
+    } else {
+      let nextCh = charAtArr(arr, i + 1)
+      if ch == "\"" then findMatchingBraceArr(arr, i + 1, n, depth, true)
+      else if (ch == "-" || ch == "/") && i + 1 < n && nextCh == ch
+      then findMatchingBraceArr(arr, findNextNewlineArr(arr, i + 2, n), n, depth, false)
+      else if ch == "{" then findMatchingBraceArr(arr, i + 1, n, depth + 1, false)
+      else if ch == "}" then {
+        let nextDepth = depth - 1
+        if nextDepth == 0 then i else findMatchingBraceArr(arr, i + 1, n, nextDepth, false)
+      } else findMatchingBraceArr(arr, i + 1, n, depth, false)
+    }
+  }
+
+export pure func findMatchingBrace(code: string, openIdx: int) -> int = {
+  let arr = arrFromList(chars(code))
+  let n = arrLen(arr)
+  if openIdx < 0 || openIdx >= n || charAtArr(arr, openIdx) != "{" then -1
+  else findMatchingBraceArr(arr, openIdx, n, 0, false)
+}
+
+pure func findMatchingBracketArr(arr: Array[string], i: int, n: int, depth: int) -> int =
+  if i >= n then -1
+  else {
+    let ch = charAtArr(arr, i)
+    let nextDepth = if ch == "[" then depth + 1 else if ch == "]" then depth - 1 else depth
+    if nextDepth == 0 then i else findMatchingBracketArr(arr, i + 1, n, nextDepth)
+  }
+
+-- ============================================================================
+-- Function Discovery, Location, Stripping & Clause Splicing
+-- ============================================================================
+
+pure func isHeaderClausePrefix(before: string) -> bool =
+  endsWith(before, "!") ||
+  endsWith(before, "->") ||
+  match compile("\\b(requires|ensures|tests)\\s*$") {
+    Ok(re) => isMatch(re, before),
+    Err(_) => false
+  }
+
+pure func findDoubleNewlineFrom(code: string, startIdx: int) -> int = {
+  let tail = substring(code, startIdx, strLen(code))
+  let rel = find(tail, "\n\n")
+  if rel < 0 then strLen(code) else startIdx + rel
+}
+
+pure func locateFnScan(
+  code: string,
+  arr: Array[string],
+  fnName: string,
+  hdrStart: int,
+  i: int,
+  n: int,
+  pdepth: int,
+  seenArrow: bool,
+  inStr: bool
+) -> Result[FnLocation, string] =
+  if i >= n then Err(concat(["body start not found for ", fnName]))
+  else {
+    let ch = charAtArr(arr, i)
+    if inStr then {
+      if ch == "\\" && i + 1 < n
+      then locateFnScan(code, arr, fnName, hdrStart, i + 2, n, pdepth, seenArrow, true)
+      else if ch == "\""
+      then locateFnScan(code, arr, fnName, hdrStart, i + 1, n, pdepth, seenArrow, false)
+      else locateFnScan(code, arr, fnName, hdrStart, i + 1, n, pdepth, seenArrow, true)
+    } else {
+      let nextCh = charAtArr(arr, i + 1)
+      if ch == "\""
+      then locateFnScan(code, arr, fnName, hdrStart, i + 1, n, pdepth, seenArrow, true)
+      else if (ch == "-" || ch == "/") && i + 1 < n && nextCh == ch
+      then locateFnScan(code, arr, fnName, hdrStart, findNextNewlineArr(arr, i + 2, n), n, pdepth, seenArrow, false)
+      else if ch == "(" || ch == "["
+      then locateFnScan(code, arr, fnName, hdrStart, i + 1, n, pdepth + 1, seenArrow, false)
+      else if ch == ")" || ch == "]"
+      then {
+        let nextP = if pdepth > 0 then pdepth - 1 else 0
+        locateFnScan(code, arr, fnName, hdrStart, i + 1, n, nextP, seenArrow, false)
+      }
+      else if pdepth == 0 then {
+        if ch == "-" && i + 1 < n && nextCh == ">"
+        then locateFnScan(code, arr, fnName, hdrStart, i + 2, n, 0, true, false)
+        else if seenArrow && ch == "=" && nextCh != ">" && nextCh != "=" &&
+                (let prevCh = charAtArr(arr, i - 1) in prevCh != "!" && prevCh != "<" && prevCh != ">" && prevCh != "=")
+        then {
+          let bodyEnd = findDoubleNewlineFrom(code, i)
+          Ok({
+            name: fnName,
+            hdrStart: hdrStart,
+            bodyOpen: i,
+            bodyEnd: bodyEnd,
+            kind: "=",
+            header: trim(substring(code, hdrStart, i)),
+            body: substring(code, i + 1, bodyEnd)
+          })
+        }
+        else if seenArrow && ch == "{"
+        then {
+          let before = rstrip(substring(code, hdrStart, i))
+          if isHeaderClausePrefix(before) then {
+            let close = findMatchingBraceArr(arr, i, n, 0, false)
+            if close < 0 then Err(concat(["body start not found for ", fnName]))
+            else locateFnScan(code, arr, fnName, hdrStart, close + 1, n, 0, seenArrow, false)
+          } else {
+            let close = findMatchingBraceArr(arr, i, n, 0, false)
+            if close < 0 then Err(concat(["unclosed body brace for ", fnName]))
+            else Ok({
+              name: fnName,
+              hdrStart: hdrStart,
+              bodyOpen: i,
+              bodyEnd: close + 1,
+              kind: "{",
+              header: trim(substring(code, hdrStart, i)),
+              body: substring(code, i + 1, close)
+            })
+          }
+        }
+        else locateFnScan(code, arr, fnName, hdrStart, i + 1, n, pdepth, seenArrow, false)
+      }
+      else locateFnScan(code, arr, fnName, hdrStart, i + 1, n, pdepth, seenArrow, false)
+    }
+  }
+
+export pure func locateFunction(code: string, fnName: string) -> Result[FnLocation, string] =
+  match compile(concat(["(?m)^export[ \\t]+(?:pure[ \\t]+)?func[ \\t]+", fnName, "\\b"])) {
+    Err(e) => Err(e),
+    Ok(re) => match findFirst(re, code) {
+      None => Err(concat(["function ", fnName, " not found"])),
+      Some(m) => {
+        let arr = arrFromList(chars(code))
+        locateFnScan(code, arr, fnName, m.start, m.start, arrLen(arr), 0, false, false)
+      }
+    }
+  }
+
+pure func headerHasContractOrTests(hdrZone: string) -> bool =
+  match compile("\\b(requires|ensures|tests)\\b") {
+    Ok(re) => isMatch(re, hdrZone),
+    Err(_) => false
+  }
+
+pure func headerHasRequiresOrEnsures(hdrZone: string) -> bool =
+  match compile("\\b(requires|ensures)\\b") {
+    Ok(re) => isMatch(re, hdrZone),
+    Err(_) => false
+  }
+
+export pure func discoverUncontractedPureFuncs(code: string) -> [string] =
+  match compile("(?m)^export[ \\t]+pure[ \\t]+func[ \\t]+([A-Za-z_][A-Za-z0-9_]*)[ \\t]*\\(") {
+    Err(_) => [],
+    Ok(re) => filterMap(\m. match m.groups {
+      _ :: g1 :: _ => {
+        let fnName = g1.text
+        match locateFunction(code, fnName) {
+          Err(_) => None,
+          Ok(loc) => {
+            let hdrZone = substring(code, loc.hdrStart, loc.bodyOpen)
+            if headerHasContractOrTests(hdrZone) then None else Some(fnName)
+          }
+        }
+      },
+      _ => None
+    }, findAll(re, code))
+  }
+
+export pure func spliceClauses(code: string, bodyOpen: int, req: string, ens: string, tests: string) -> string = {
+  let reqList = if req != "" then [concat(["  requires { ", req, " }"])] else []
+  let ensList = if ens != "" then [concat(["  ensures { ", ens, " }"])] else []
+  let tstList = if tests != "" then {
+    let tTrim = trim(tests)
+    let tClean = if startsWith(tTrim, "tests") then trim(substring(tTrim, 5, strLen(tTrim))) else tTrim
+    [concat(["  tests ", tClean])]
+  } else []
+  let clauses = reqList ++ ensList ++ tstList
+  if length(clauses) == 0 then code
+  else concat([rstrip(substring(code, 0, bodyOpen)), "\n", join("\n", clauses), "\n", substring(code, bodyOpen, strLen(code))])
+}
+
+type Span = { start: int, end: int }
+
+pure func extractBraceClause(hdrZone: string, hdrArr: Array[string], kw: string) -> Option[(string, Span)] =
+  match compile(concat(["\\b", kw, "\\s*\\{"])) {
+    Err(_) => None,
+    Ok(re) => match findFirst(re, hdrZone) {
+      None => None,
+      Some(m) => {
+        let tail = substring(hdrZone, m.start, strLen(hdrZone))
+        let relBrace = find(tail, "{")
+        if relBrace < 0 then None
+        else {
+          let openIdx = m.start + relBrace
+          let closeIdx = findMatchingBraceArr(hdrArr, openIdx, arrLen(hdrArr), 0, false)
+          if closeIdx < 0 then None
+          else Some((trim(substring(hdrZone, openIdx + 1, closeIdx)), { start: m.start, end: closeIdx + 1 }))
+        }
+      }
+    }
+  }
+
+pure func extractTestsClause(hdrZone: string, hdrArr: Array[string]) -> Option[(string, Span)] =
+  match compile("\\btests\\s*\\[") {
+    Err(_) => None,
+    Ok(re) => match findFirst(re, hdrZone) {
+      None => None,
+      Some(m) => {
+        let tail = substring(hdrZone, m.start, strLen(hdrZone))
+        let relBrk = find(tail, "[")
+        if relBrk < 0 then None
+        else {
+          let openIdx = m.start + relBrk
+          let closeIdx = findMatchingBracketArr(hdrArr, openIdx, arrLen(hdrArr), 0)
+          if closeIdx < 0 then None
+          else Some((trim(substring(hdrZone, openIdx, closeIdx + 1)), { start: m.start, end: closeIdx + 1 }))
+        }
+      }
+    }
+  }
+
+pure func cutSpansLoop(hdrZone: string, spans: [Span], prev: int, acc: [string]) -> [string] =
+  match spans {
+    [] => acc ++ [substring(hdrZone, prev, strLen(hdrZone))],
+    sp :: rest => cutSpansLoop(hdrZone, rest, sp.end, acc ++ [substring(hdrZone, prev, sp.start)])
+  }
+
+export pure func stripFnContracts(code: string, fnName: string) -> Result[StrippedContracts, string] =
+  match locateFunction(code, fnName) {
+    Err(e) => Err(e),
+    Ok(loc) => {
+      let hdrZone = substring(code, loc.hdrStart, loc.bodyOpen)
+      let hdrArr = arrFromList(chars(hdrZone))
+      let reqOpt = extractBraceClause(hdrZone, hdrArr, "requires")
+      let ensOpt = extractBraceClause(hdrZone, hdrArr, "ensures")
+      let tstOpt = extractTestsClause(hdrZone, hdrArr)
+      let reqVal = match reqOpt { Some((v, _)) => v, None => "" }
+      let ensVal = match ensOpt { Some((v, _)) => v, None => "" }
+      let tstVal = match tstOpt { Some((v, _)) => v, None => "" }
+      let spansRaw = filterMap(\x. x, [
+        match reqOpt { Some((_, sp)) => Some(sp), None => None },
+        match ensOpt { Some((_, sp)) => Some(sp), None => None },
+        match tstOpt { Some((_, sp)) => Some(sp), None => None }
+      ])
+      if length(spansRaw) == 0 then Ok({
+        cleanCode: code,
+        requiresClause: reqVal,
+        ensuresClause: ensVal,
+        testsClause: tstVal
+      })
+      else {
+        let sorted = sortBy(\a b. a.start - b.start, spansRaw)
+        let kept = concat(cutSpansLoop(hdrZone, sorted, 0, []))
+        let collapsed = match compile("[ \\t]*\\n[ \\t]*\\n") {
+          Ok(re) => replaceAll(re, kept, "\n"),
+          Err(_) => kept
+        }
+        let cleanHdr = concat([rstrip(collapsed), " "])
+        Ok({
+          cleanCode: concat([substring(code, 0, loc.hdrStart), cleanHdr, substring(code, loc.bodyOpen, strLen(code))]),
+          requiresClause: reqVal,
+          ensuresClause: ensVal,
+          testsClause: tstVal
+        })
+      }
+    }
+  }
+
+-- ============================================================================
+-- Tautology Filter & Non-Vacuity Body Mutation Synthesis
+-- ============================================================================
+
+pure func isTrivialEnsuresLiteral(low: string) -> bool =
+  low == "" || low == "true" || low == "false" || low == "1 == 1" ||
+  low == "0 == 0" || low == "result == result" || low == "(result == result)"
+
+export pure func isSyntacticallyNontrivial(ens: string) -> bool = {
+  let collapsed = match compile("\\s+") {
+    Ok(re) => replaceAll(re, trim(ens), " "),
+    Err(_) => trim(ens)
+  }
+  let low = toLower(collapsed)
+  if isTrivialEnsuresLiteral(low) || (contains(collapsed, "result") == false)
+  then false
+  else {
+    let reflexiveHit = match compile("^\\(?([A-Za-z0-9_.]+)\\s*==\\s*([A-Za-z0-9_.]+)\\)?$") {
+      Ok(reEq) => match findFirst(reEq, collapsed) {
+        Some(m) => match m.groups {
+          _ :: g1 :: g2 :: _ => g1.text == g2.text,
+          _ => false
+        },
+        None => false
+      },
+      Err(_) => false
+    }
+    if reflexiveHit then false
+    else {
+      let arms = match compile("=>\\s*([A-Za-z0-9_]+)") {
+        Ok(reArm) => filterMap(\m. match m.groups {
+          _ :: g1 :: _ => Some(g1.text),
+          _ => None
+        }, findAll(reArm, collapsed)),
+        Err(_) => []
+      }
+      if contains(collapsed, "match result") && length(arms) > 0 && all(\a. a == "true", arms)
+      then false
+      else true
+    }
+  }
+}
+
+export pure func discoverExistingContractFuncs(code: string) -> [ExistingContractFn] =
+  match compile("(?m)^export[ \\t]+(?:pure[ \\t]+)?func[ \\t]+([A-Za-z_][A-Za-z0-9_]*)[ \\t]*\\(") {
+    Err(_) => [],
+    Ok(re) => filterMap(\m. match m.groups {
+      _ :: g1 :: _ => {
+        let fnName = g1.text
+        match locateFunction(code, fnName) {
+          Err(_) => None,
+          Ok(loc) => {
+            let hdrZone = substring(code, loc.hdrStart, loc.bodyOpen)
+            if headerHasRequiresOrEnsures(hdrZone) == false then None
+            else match stripFnContracts(code, fnName) {
+              Err(_) => None,
+              Ok(st) =>
+                if isSyntacticallyNontrivial(st.ensuresClause)
+                then Some({
+                  name: fnName,
+                  loc: loc,
+                  requiresClause: st.requiresClause,
+                  ensuresClause: st.ensuresClause,
+                  testsClause: st.testsClause
+                })
+                else None
+            }
+          }
+        }
+      },
+      _ => None
+    }, findAll(re, code))
+  }
+
+pure func isDigitChar(c: string) -> bool =
+  c == "0" || c == "1" || c == "2" || c == "3" || c == "4" ||
+  c == "5" || c == "6" || c == "7" || c == "8" || c == "9"
+
+pure func isIdentChar(c: string) -> bool =
+  isDigitChar(c) || c == "_" ||
+  (c >= "a" && c <= "z") || (c >= "A" && c <= "Z")
+
+pure func isIdentOrDotChar(c: string) -> bool =
+  isIdentChar(c) || c == "."
+
+pure func scanDigitsEnd(arr: Array[string], i: int, n: int) -> int =
+  if i >= n then n
+  else if isDigitChar(charAtArr(arr, i)) then scanDigitsEnd(arr, i + 1, n)
+  else i
+
+-- Exact RE2-free scanner for Python `(?<![A-Za-z0-9_.])(\d+)(?![A-Za-z0-9_.])`
+pure func findFirstStandaloneInt(arr: Array[string], i: int, n: int) -> Option[(int, int)] =
+  if i >= n then None
+  else if isDigitChar(charAtArr(arr, i)) then {
+    let endIdx = scanDigitsEnd(arr, i + 1, n)
+    let prevBad = i > 0 && isIdentOrDotChar(charAtArr(arr, i - 1))
+    let nextBad = endIdx < n && isIdentOrDotChar(charAtArr(arr, endIdx))
+    if (prevBad == false) && (nextBad == false) then Some((i, endIdx))
+    else findFirstStandaloneInt(arr, endIdx, n)
+  } else findFirstStandaloneInt(arr, i + 1, n)
+
+-- Exact RE2-free scanner for Python `(?<![A-Za-z0-9_])(\d+\.\d+)`
+pure func findFirstStandaloneFloat(arr: Array[string], i: int, n: int) -> Option[(int, int)] =
+  if i >= n then None
+  else if isDigitChar(charAtArr(arr, i)) then {
+    let intEnd = scanDigitsEnd(arr, i + 1, n)
+    let prevBad = i > 0 && isIdentChar(charAtArr(arr, i - 1))
+    if (prevBad == false) && intEnd + 1 < n && charAtArr(arr, intEnd) == "." && isDigitChar(charAtArr(arr, intEnd + 1))
+    then {
+      let fracEnd = scanDigitsEnd(arr, intEnd + 2, n)
+      Some((i, fracEnd))
+    } else findFirstStandaloneFloat(arr, intEnd, n)
+  } else findFirstStandaloneFloat(arr, i + 1, n)
+
+pure func operatorFlips() -> [(string, string)] = [
+  (" >= ", " < "),
+  (" <= ", " > "),
+  (" < ", " >= "),
+  (" > ", " <= "),
+  (" == ", " != "),
+  ("true", "false"),
+  (" + ", " - "),
+  (" - ", " + ")
+]
+
+pure func applyFirstOperatorFlip(body: string, ops: [(string, string)]) -> Option[string] =
+  match ops {
+    [] => None,
+    (op, repl) :: rest => {
+      let idx = find(body, op)
+      if idx >= 0
+      then Some(concat([substring(body, 0, idx), repl, substring(body, idx + strLen(op), strLen(body))]))
+      else applyFirstOperatorFlip(body, rest)
+    }
+  }
+
+pure func returnTypeFallback(retType: string) -> Option[string] =
+  if retType == "int" then Some("\n  -9999\n")
+  else if retType == "float" then Some("\n  -9999.0\n")
+  else if retType == "bool" then Some("\n  false\n")
+  else if retType == "string" then Some("\n  \"__mut__\"\n")
+  else None
+
+export pure func generateBodyMutations(body: string, header: string) -> [string] = {
+  let arr = arrFromList(chars(body))
+  let n = arrLen(arr)
+  let intMut = match findFirstStandaloneInt(arr, 0, n) {
+    None => [],
+    Some((s, e)) => match stringToInt(substring(body, s, e)) {
+      None => [],
+      Some(v) => {
+        let alt = if v == 0 then "-1" else intToStr(v + 999)
+        [concat([substring(body, 0, s), alt, substring(body, e, strLen(body))])]
+      }
+    }
+  }
+  let fltMut = match findFirstStandaloneFloat(arr, 0, n) {
+    None => [],
+    Some((s, e)) => match stringToFloat(substring(body, s, e)) {
+      None => [],
+      Some(v) => {
+        let alt = formatFixed(v + 9999.0, 1)
+        [concat([substring(body, 0, s), alt, substring(body, e, strLen(body))])]
+      }
+    }
+  }
+  let strMut = match compile("\"([^\"]*)\"") {
+    Err(_) => [],
+    Ok(reStr) => match findFirst(reStr, body) {
+      None => [],
+      Some(m) => {
+        let inner = match m.groups { _ :: g1 :: _ => g1.text, _ => "" }
+        let repl = if inner != "" then "\"\"" else "\"__mut__\""
+        [concat([substring(body, 0, m.start), repl, substring(body, m.end, strLen(body))])]
+      }
+    }
+  }
+  let opMut = match applyFirstOperatorFlip(body, operatorFlips()) {
+    Some(mutated) => [mutated],
+    None => []
+  }
+  let baseMuts = intMut ++ fltMut ++ strMut ++ opMut
+  let withFallback = if length(baseMuts) < 3 && header != "" then {
+    let retType = match compile("->\\s*([A-Za-z0-9_\\[\\]]+)") {
+      Ok(reRet) => match findFirst(reRet, header) {
+        Some(m) => match m.groups { _ :: g1 :: _ => g1.text, _ => "" },
+        None => ""
+      },
+      Err(_) => ""
+    }
+    match returnTypeFallback(retType) {
+      Some(fb) => if trim(fb) != trim(body) then baseMuts ++ [fb] else baseMuts,
+      None => baseMuts
+    }
+  } else baseMuts
+  take(3, withFallback)
+}
+
+export pure func buildMutatedCode(
+  origCode: string,
+  loc: FnLocation,
+  mutBody: string,
+  req: string,
+  ens: string,
+  existingContracts: bool
+) -> string = {
+  let wrappedBody = if loc.kind == "{" then concat(["{", mutBody, "}"]) else concat(["=", mutBody])
+  let mutFull = concat([substring(origCode, 0, loc.bodyOpen), wrappedBody, substring(origCode, loc.bodyEnd, strLen(origCode))])
+  if existingContracts then mutFull
+  else spliceClauses(mutFull, loc.bodyOpen, req, ens, "")
+}
+
+-- ============================================================================
+-- `ailang check --verify` & Ollama Proposal JSON Parsers
+-- ============================================================================
+
+pure func extractFirstJsonBlock(raw: string) -> string = {
+  let openIdx = find(raw, "{")
+  if openIdx < 0 then ""
+  else {
+    let arr = arrFromList(chars(raw))
+    let closeIdx = findLastCloseBrace(arr, arrLen(arr) - 1, openIdx)
+    if closeIdx < openIdx then ""
+    else substring(raw, openIdx, closeIdx + 1)
+  }
+}
+
+pure func findLastCloseBrace(arr: Array[string], idx: int, minIdx: int) -> int =
+  if idx < minIdx then -1
+  else if charAtArr(arr, idx) == "}" then idx
+  else findLastCloseBrace(arr, idx - 1, minIdx)
+
+export pure func parseVerifyCheckStdout(stdout: string) -> VerifyCheckResult = {
+  let blk = extractFirstJsonBlock(stdout)
+  let outObj = if blk == "" then JObject([]) else match decode(blk) {
+    Ok(j) => j,
+    Err(_) => JObject([])
+  }
+  let chkObj = match getObject(outObj, "check") { Some(j) => j, None => JObject([]) }
+  let verObj = match getObject(outObj, "verify") { Some(j) => j, None => JObject([]) }
+  let chkPassed = match getBool(chkObj, "passed") { Some(b) => b, None => false }
+  let verifiedCnt = match getInt(verObj, "verified") { Some(n) => n, None => 0 }
+  let cexCnt = match getInt(verObj, "counterexample") { Some(n) => n, None => 0 }
+  let rawRes = match getArray(verObj, "results") { Some(arr) => arr, None => [] }
+  let parsedRes = map(\item. {
+    function: match getString(item, "function") { Some(s) => s, None => "" },
+    status: match getString(item, "status") { Some(s) => s, None => "" },
+    rawJson: item
+  }, rawRes)
+  {
+    checkPassed: chkPassed,
+    verified: verifiedCnt,
+    counterexample: cexCnt,
+    verifyResults: parsedRes,
+    rawJson: outObj,
+    testsPassed: false,
+    testsOut: ""
+  }
+}
+
+export pure func fnVerified(v: VerifyCheckResult, fnName: string) -> bool =
+  if (v.checkPassed == false) || v.verified < 1 || v.counterexample != 0 then false
+  else if fnName == "" then true
+  else match listFind(\r. r.function == fnName, v.verifyResults) {
+    Some(r) => r.status == "verified",
+    None => true
+  }
+
+export pure func emptyMutationWitness() -> MutationWitness = {
+  mutatedBody: "",
+  mutatedCode: "",
+  verifyReport: JObject([]),
+  counterexampleResults: [],
+  hasCounterexample: false
+}
+
+export pure func buildOllamaPrompt(fileCode: string, fnName: string) -> string =
+  concat([
+    "You are AILANG's formal contract & edge-case linter. Inspect `", fnName, "` in the module below and ",
+    "propose a non-trivial Z3 postcondition (`ensures`), optional precondition (`requires`), and 3 boundary ",
+    "inline `tests`.\n",
+    "Rules:\n",
+    "- In `ensures`, `result` names the return value. Only use pure expressions/imports already in scope in this file ",
+    "(never write trivial `true`, `result == result`, or `Ok(_) => true, Err(_) => true`).\n",
+    "- For `tests`, 1-arg functions use `[(arg1, expected), ...]`; multi-arg functions wrap args in a tuple ",
+    "`[((a, b), expected), ...]`; 0-arg functions use `[((), expected)]`.\n",
+    "- Reply with ONLY a single JSON object:\n",
+    "{\"requires\": \"\", \"ensures\": \"<bool expr>\", \"tests\": \"[...]\" }\n\n",
+    "```ailang\n", fileCode, "\n```"
+  ])
+
+export pure func buildOllamaRequestJson(fileCode: string, fnName: string, model: string, temp: float) -> string =
+  encodePyCompact(jo([
+    kv("model", js(model)),
+    kv("messages", ja([
+      jo([
+        kv("role", js("user")),
+        kv("content", js(buildOllamaPrompt(fileCode, fnName)))
+      ])
+    ])),
+    kv("stream", jb(false)),
+    kv("options", jo([
+      kv("temperature", jnum(temp)),
+      kv("num_predict", jint(900)),
+      kv("num_ctx", jint(16384))
+    ]))
+  ]))
+
+pure func jsonFieldAsTrimmedStr(obj: Json, key: string) -> string =
+  match get(obj, key) {
+    Some(JString(s)) => trim(s),
+    Some(JInt(n)) => intToStr(n),
+    Some(JBool(b)) => if b then "True" else "",
+    _ => ""
+  }
+
+export pure func parseOllamaChatResponse(respBody: string, wallSec: float) -> ModelProposal =
+  match decode(respBody) {
+    Err(_) => { requiresClause: "", ensuresClause: "", testsClause: "", llmSec: wallSec, tokens: 0 },
+    Ok(d) => {
+      let msgObj = match getObject(d, "message") { Some(m) => m, None => JObject([]) }
+      let content = match getString(msgObj, "content") { Some(s) => s, None => "" }
+      let toks = match getInt(d, "eval_count") { Some(n) => n, None => 0 }
+      let blk = extractFirstJsonBlock(content)
+      let propObj = if blk == "" then JObject([]) else match decode(blk) {
+        Ok(p) => p,
+        Err(_) => JObject([])
+      }
+      {
+        requiresClause: jsonFieldAsTrimmedStr(propObj, "requires"),
+        ensuresClause: jsonFieldAsTrimmedStr(propObj, "ensures"),
+        testsClause: jsonFieldAsTrimmedStr(propObj, "tests"),
+        llmSec: wallSec,
+        tokens: toks
+      }
+    }
+  }
+
+export pure func parseFixtureProposals(proposalsJson: string, fnName: string) -> [ModelProposal] =
+  match decode(proposalsJson) {
+    Err(_) => [],
+    Ok(root) => {
+      let fnValOpt = match get(root, fnName) {
+        Some(v) => Some(v),
+        None => match getObject(root, "functions") {
+          Some(fObj) => get(fObj, fnName),
+          None => None
+        }
+      }
+      match fnValOpt {
+        Some(JArray(items)) => map(\item. {
+          requiresClause: jsonFieldAsTrimmedStr(item, "requires"),
+          ensuresClause: jsonFieldAsTrimmedStr(item, "ensures"),
+          testsClause: jsonFieldAsTrimmedStr(item, "tests"),
+          llmSec: match getNumber(item, "llm_sec") { Some(x) => x, None => 0.0 },
+          tokens: match getInt(item, "tokens") { Some(n) => n, None => 0 }
+        }, items),
+        _ => []
+      }
+    }
+  }
+
+-- ============================================================================
+-- Corpus v2 SFT Episode Synthesis (`z3_contract_pair` & `z3_contract_repair`)
+-- ============================================================================
+
+export pure func inferFamilyGroup(sourcePath: string, finalCode: string, fallback: string) -> string = {
+  let modHit = match compile("(?m)^\\s*module\\s+([A-Za-z0-9_/-]+)") {
+    Ok(reMod) => match findFirst(reMod, finalCode) {
+      Some(m) => match m.groups { _ :: g1 :: _ => g1.text, _ => "" },
+      None => ""
+    },
+    Err(_) => ""
+  }
+  if modHit != "" then {
+    let parts = split(modHit, "/")
+    let p0 = nthOr(parts, 0, "")
+    let p1 = nthOr(parts, 1, "")
+    if length(parts) >= 2 && p0 != "src" && p0 != "benchmark"
+    then concat(["pkg:", p0, "/", p1])
+    else concat(["mod:", modHit])
+  } else {
+    let p = normalizeSlashes(sourcePath)
+    if p != "" && p != "." then concat(["file:", p]) else fallback
+  }
+}
+
+pure func makeCorpusEpisodeJson(
+  epId: string,
+  bucket: string,
+  familyGroup: string,
+  sourcePath: string,
+  finalCode: string,
+  messages: [Json]
+) -> Json =
+  jo([
+    kv("id", js(epId)),
+    kv("bucket", js(bucket)),
+    kv("family_group", js(familyGroup)),
+    kv("source_path", js(sanitizePathStr(sourcePath))),
+    kv("norm_sha256", js(normSha256(finalCode))),
+    kv("messages", ja(messages))
+  ])
+
+pure func formatCounterexampleHint(cexItems: [Json]) -> string =
+  match cexItems {
+    [] => "",
+    first :: _ => match getArray(first, "model") {
+      None => "",
+      Some(models) =>
+        if length(models) == 0 then ""
+        else {
+          let pairs = filterMap(\mObj. match getString(mObj, "name") {
+            None => None,
+            Some(nm) => {
+              let valStr = match get(mObj, "value") {
+                Some(JString(s)) => s,
+                Some(other) => encodePyCompact(other),
+                None => ""
+              }
+              Some(concat([nm, "=", valStr]))
+            }
+          }, take(4, models))
+          if length(pairs) == 0 then ""
+          else concat([" (", join(", ", pairs), ")"])
+        }
+    }
+  }
+
+pure func isEmptyJsonObject(j: Json) -> bool =
+  match asObject(j) {
+    Some(kvs) => length(kvs) == 0,
+    None => false
+  }
+
+pure func toolCallMsg(thought: string, callId: string, toolName: string, argsSortedJson: string, weight: int) -> Json =
+  jo([
+    kv("role", js("assistant")),
+    kv("reasoning_content", js(thought)),
+    kv("content", js("")),
+    kv("tool_calls", ja([
+      jo([
+        kv("id", js(callId)),
+        kv("type", js("function")),
+        kv("function", jo([
+          kv("name", js(toolName)),
+          kv("arguments", js(argsSortedJson))
+        ]))
+      ])
+    ])),
+    kv("weight", jint(weight))
+  ])
+
+pure func toolResultMsg(callId: string, toolName: string, content: string) -> Json =
+  jo([
+    kv("role", js("tool")),
+    kv("tool_call_id", js(callId)),
+    kv("name", js(toolName)),
+    kv("content", js(content))
+  ])
+
+export pure func auditRecordToSftEpisodes(
+  rec: LintRecord,
+  sourceCode: string,
+  spec: QuarantineSpec,
+  bannedHashes: [string],
+  customSystemPrompt: string
+) -> [Json] = {
+  let verified = if rec.verified >= 0 then rec.verified else 0
+  let counterexample = if rec.counterexample >= 0 then rec.counterexample else 0
+  let rawFile = if rec.file != "" then rec.file else "module.ail"
+  let relFile = sanitizePathStr(rawFile)
+  let fnName = rec.function
+  let pkg = rec.packageName
+  let preQuarantined =
+    isBannedPath(spec, relFile) ||
+    isBannedText(spec, sourceCode) ||
+    isBannedCode(spec, sourceCode, bannedHashes)
+  if isSftRecordEligible(verified, counterexample, rec.nonVacuous, preQuarantined, true) == false
+  then []
+  else match stripFnContracts(sourceCode, fnName) {
+    Err(_) => [],
+    Ok(stripped) => {
+      let req = if trim(rec.requiresClause) != "" then trim(rec.requiresClause) else stripped.requiresClause
+      let ens = if trim(rec.ensuresClause) != "" then trim(rec.ensuresClause) else stripped.ensuresClause
+      let tst = if trim(rec.testsClause) != "" then trim(rec.testsClause) else stripped.testsClause
+      let nontrivial = isSyntacticallyNontrivial(ens)
+      if isSftRecordEligible(verified, counterexample, rec.nonVacuous, false, nontrivial) == false
+      then []
+      else {
+        let contracted = if rec.contractedCode != "" then rec.contractedCode
+          else if stripped.ensuresClause != "" || stripped.requiresClause != "" then sourceCode
+          else match locateFunction(stripped.cleanCode, fnName) {
+            Ok(uLoc) => spliceClauses(stripped.cleanCode, uLoc.bodyOpen, req, ens, tst),
+            Err(_) => ""
+          }
+        if contracted == "" || isBannedCode(spec, contracted, bannedHashes)
+        then []
+        else {
+          let fam = if pkg != "" && contains(pkg, "/")
+            then concat(["pkg:", pkg])
+            else inferFamilyGroup(relFile, contracted, concat(["z3:", relFile]))
+          let reqThought = if req != "" then concat(["enforce `requires { ", req, " }`; "]) else ""
+          let tstThought = if tst != "" then concat([" with boundary `tests ", tst, "`."]) else "."
+          let pairThought = concat([
+            "Analyze `", fnName, "` in `", relFile, "` for Z3 formal verification: ",
+            reqThought, "prove `ensures { ", ens, " }`", tstThought
+          ])
+          let sysPair = if customSystemPrompt != "" then customSystemPrompt else contractSystemPrompt()
+          let tstPrompt = if tst != "" then " and inline `tests`" else ""
+          let userPair = concat([
+            "Add formal Z3-verifiable contracts (`requires`/`ensures`)", tstPrompt,
+            " to `", fnName, "` in `", relFile, "`, returning the complete AILANG module.\n\n```ailang\n",
+            trim(stripped.cleanCode), "\n```"
+          ])
+          let pairEp = makeCorpusEpisodeJson(
+            concat(["z3_pair:", relFile, ":", fnName]),
+            "z3_contract_pair",
+            fam,
+            relFile,
+            contracted,
+            [
+              jo([kv("role", js("system")), kv("content", js(sysPair))]),
+              jo([kv("role", js("user")), kv("content", js(userPair))]),
+              jo([
+                kv("role", js("assistant")),
+                kv("reasoning_content", js(pairThought)),
+                kv("content", js(contracted)),
+                kv("weight", jint(1))
+              ])
+            ]
+          )
+          let repairEps = if rec.hasMutationWitness && rec.mutationWitness.hasCounterexample &&
+                             rec.mutationWitness.mutatedCode != "" && rec.mutationWitness.mutatedCode != contracted
+          then {
+            let mutCode = rec.mutationWitness.mutatedCode
+            match (locateFunction(mutCode, fnName), locateFunction(contracted, fnName)) {
+              (Ok(badLoc), Ok(goodLoc)) => {
+                let badSpan = substring(mutCode, badLoc.hdrStart, badLoc.bodyEnd)
+                let goodSpan = substring(contracted, goodLoc.hdrStart, goodLoc.bodyEnd)
+                let splitParts = if badSpan != "" then split(mutCode, badSpan) else []
+                let replacedOnce = if length(splitParts) == 2
+                  then concat([nthOr(splitParts, 0, ""), goodSpan, nthOr(splitParts, 1, "")])
+                  else ""
+                if badSpan != "" && goodSpan != "" && length(splitParts) == 2 && replacedOnce == contracted
+                then {
+                  let cexRepObj = if isEmptyJsonObject(rec.mutationWitness.verifyReport)
+                    then jo([kv("verify", jo([kv("counterexample", jint(1)), kv("results", ja(rec.mutationWitness.counterexampleResults))]))])
+                    else rec.mutationWitness.verifyReport
+                  let passRepObj = if isEmptyJsonObject(rec.verifyReport)
+                    then jo([
+                      kv("check", jo([kv("passed", jb(true))])),
+                      kv("verify", jo([kv("outcome", js("verified")), kv("verified", jint(verified)), kv("counterexample", jint(0))]))
+                    ])
+                    else rec.verifyReport
+                  let cexJson = encodePyCompact(cexRepObj)
+                  let passJson = encodePyCompact(passRepObj)
+                  let hint = formatCounterexampleHint(rec.mutationWitness.counterexampleResults)
+                  let sysRepair = if customSystemPrompt != "" then customSystemPrompt else agentSystemPrompt()
+                  let argsRead = encodePyCompact(jo([kv("path", js(relFile))]))
+                  let argsEditBad = encodePyCompact(jo([
+                    kv("edits", ja([jo([kv("new", js(badSpan)), kv("old", js(goodSpan))])])),
+                    kv("path", js(relFile))
+                  ]))
+                  let argsEditGood = encodePyCompact(jo([
+                    kv("edits", ja([jo([kv("new", js(goodSpan)), kv("old", js(badSpan))])])),
+                    kv("path", js(relFile))
+                  ]))
+                  let argsCheck = encodePyCompact(jo([
+                    kv("args", ja([js("check"), js("--verify"), js(relFile)])),
+                    kv("cmd", js("ailang"))
+                  ]))
+                  let readOut = encodePyCompact(jo([kv("tool", js("ReadFile")), kv("path", js(relFile)), kv("content", js(contracted))]))
+                  let editDone = concat(["Edited `", relFile, "` (1 block replaced)."])
+                  let checkCmdStr = concat(["ailang check --verify ", relFile])
+                  let bashFailOut = encodePyCompact(jo([
+                    kv("tool", js("BashExec")),
+                    kv("cmd", js(checkCmdStr)),
+                    kv("exit_code", jint(1)),
+                    kv("stdout", js(cexJson)),
+                    kv("stderr", js("")),
+                    kv("truncated", jb(false))
+                  ]))
+                  let bashPassOut = encodePyCompact(jo([
+                    kv("tool", js("BashExec")),
+                    kv("cmd", js(checkCmdStr)),
+                    kv("exit_code", jint(0)),
+                    kv("stdout", js(passJson)),
+                    kv("stderr", js("")),
+                    kv("truncated", jb(false))
+                  ]))
+                  [makeCorpusEpisodeJson(
+                    concat(["z3_repair:", relFile, ":", fnName]),
+                    "z3_contract_repair",
+                    fam,
+                    relFile,
+                    contracted,
+                    [
+                      jo([kv("role", js("system")), kv("content", js(sysRepair))]),
+                      jo([kv("role", js("user")), kv("content", js(concat(["Verify `", fnName, "` in `", relFile, "` using `ailang check --verify` and repair any Z3 contract violation."])))]),
+                      toolCallMsg(concat(["Read `", relFile, "` to inspect `", fnName, "` and its contracts."]), "call_1", "ReadFile", argsRead, 1),
+                      toolResultMsg("call_1", "ReadFile", readOut),
+                      toolCallMsg(concat(["Test candidate body edit in `", fnName, "`."]), "call_2", "EditFile", argsEditBad, 0),
+                      toolResultMsg("call_2", "EditFile", editDone),
+                      toolCallMsg(concat(["Run `ailang check --verify ", relFile, "` to verify Z3 obligations."]), "call_3", "BashExec", argsCheck, 1),
+                      toolResultMsg("call_3", "BashExec", bashFailOut),
+                      toolCallMsg(concat(["Z3 refuted `", fnName, "` with counterexample", hint, " violating `ensures { ", ens, " }`. Restore contract-compliant body via `EditFile`."]), "call_4", "EditFile", argsEditGood, 1),
+                      toolResultMsg("call_4", "EditFile", editDone),
+                      toolCallMsg(concat(["Re-run `ailang check --verify ", relFile, "` to confirm Z3 proves `", fnName, "`."]), "call_5", "BashExec", argsCheck, 1),
+                      toolResultMsg("call_5", "BashExec", bashPassOut),
+                      jo([
+                        kv("role", js("assistant")),
+                        kv("reasoning_content", js(concat(["`ailang check --verify ", relFile, "` passed with `counterexample: 0`."]))),
+                        kv("content", js(concat(["Repaired `", fnName, "` in `", relFile, "` and verified Z3 contracts pass."]))),
+                        kv("weight", jint(1))
+                      ])
+                    ]
+                  )]
+                } else []
+              },
+              _ => []
+            }
+          } else []
+          [pairEp] ++ repairEps
+        }
+      }
+    }
+  }
+}
+
+-- ============================================================================
+-- Summary JSON Rendering (`ai_contract_linter.py:main`)
+-- ============================================================================
+
+export pure func lintRecordToPublicJson(r: LintRecord) -> Json =
+  if r.hasFromExistingLayout then
+    jo([
+      kv("package", js(r.packageName)),
+      kv("file", js(r.file)),
+      kv("function", js(r.function)),
+      kv("z3_proved", jb(r.z3Proved)),
+      kv("non_vacuous", jb(r.nonVacuous)),
+      kv("z3_counterexample", jb(r.z3Counterexample)),
+      kv("tests_verified", jb(r.testsVerified)),
+      kv("verified", jint(r.verified)),
+      kv("counterexample", jint(r.counterexample)),
+      kv("requires", js(r.requiresClause)),
+      kv("ensures", js(r.ensuresClause)),
+      kv("tests", js(r.testsClause)),
+      kv("status", js(r.status))
+    ])
+  else
+    jo([
+      kv("package", js(r.packageName)),
+      kv("file", js(r.file)),
+      kv("function", js(r.function)),
+      kv("z3_proved", jb(r.z3Proved)),
+      kv("non_vacuous", jb(r.nonVacuous)),
+      kv("z3_counterexample", jb(r.z3Counterexample)),
+      kv("tests_verified", jb(r.testsVerified)),
+      kv("verified", jint(r.verified)),
+      kv("counterexample", jint(r.counterexample)),
+      kv("requires", js(r.requiresClause)),
+      kv("ensures", js(r.ensuresClause)),
+      kv("tests", js(r.testsClause)),
+      kv("counterexample_detail", js(r.counterexampleDetail)),
+      kv("llm_sec", jnum(r.llmSec)),
+      kv("tokens", jint(r.tokens)),
+      kv("trials_used", jint(r.trialsUsed)),
+      kv("status", js(r.status))
+    ])
+
+pure func countWhere[a](p: a -> bool, xs: [a]) -> int =
+  length(filter(p, xs))
+
+export pure func buildSummaryJson(
+  modelLabel: string,
+  results: [LintRecord],
+  sftCount: int,
+  wallSec: float
+) -> Json =
+  jo([
+    kv("model", js(modelLabel)),
+    kv("total_functions", jint(length(results))),
+    kv("z3_proved_non_vacuous", jint(countWhere(\r. r.z3Proved && r.nonVacuous, results))),
+    kv("tests_verified", jint(countWhere(\r. r.testsVerified, results))),
+    kv("z3_counterexamples", jint(countWhere(\r. r.z3Counterexample, results))),
+    kv("sft_episodes_emitted", jint(sftCount)),
+    kv("wall_sec", jnum(wallSec)),
+    kv("results", ja(map(lintRecordToPublicJson, results)))
+  ])
+
+export pure func renderSummaryPretty(
+  modelLabel: string,
+  results: [LintRecord],
+  sftCount: int,
+  wallSec: float
+) -> string =
+  encodePyPretty(buildSummaryJson(modelLabel, results, sftCount, wallSec))
+
+export pure func renderSftJsonl(episodes: [Json]) -> string =
+  if length(episodes) == 0 then ""
+  else concat([join("\n", map(encodePyCompact, episodes)), "\n"])

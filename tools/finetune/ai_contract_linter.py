@@ -19,12 +19,23 @@ non-vacuity check:
 Per Symbiosis Mission D-6, this script serves as the tested Python reference oracle for the
 upcoming pure-AILANG port (`! {FS, Process, Net}`) and `motoko-ext-ailang-lint` extension.
 """
+from __future__ import annotations
+
 import argparse, json, os, re, shutil, subprocess, tempfile, time, urllib.request
 import concurrent.futures as cf
 
 import extract_telemetry as et  # noqa: E402
 
-AILANG_BIN = os.environ.get("AILANG_BIN") or os.path.expanduser("~/go/bin/ailang")
+def _default_ailang_bin() -> str:
+    env_bin = os.environ.get("AILANG_BIN")
+    if env_bin:
+        return env_bin
+    home_bin = os.path.expanduser("~/go/bin/ailang")
+    if os.path.isfile(home_bin):
+        return home_bin
+    return shutil.which("ailang") or home_bin
+
+AILANG_BIN = _default_ailang_bin()
 DEFAULT_MODEL = os.environ.get("LINT_MODEL", "marked/ailang-gemma-4-12b:nvfp4")
 DEFAULT_OLLAMA_URL = os.environ.get("LINT_OLLAMA_URL", "http://127.0.0.1:11434")
 

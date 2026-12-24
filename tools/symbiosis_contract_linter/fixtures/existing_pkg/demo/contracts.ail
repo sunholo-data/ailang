@@ -1,0 +1,18 @@
+module demo/contracts
+
+export func clampBounded(x: int, lo: int, hi: int) -> int ! {}
+requires { lo <= hi }
+ensures { result >= lo && result <= hi }
+tests [((5, 0, 10), 5), ((-3, 0, 10), 0), ((25, 0, 10), 10)] {
+  if x < lo then lo else if x > hi then hi else x
+}
+
+export func vacuousTrivial(x: int) -> int ! {}
+ensures { true } {
+  x + 1
+}
+
+export func vacuousStructural(x: int) -> int ! {}
+ensures { result >= 0 || result < 0 } {
+  x + 1
+}

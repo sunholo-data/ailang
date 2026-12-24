@@ -90,11 +90,11 @@ Constraints found while checking:
 
 ---
 
+## STATUS 2026-12-24 — Iteration 7: Landed Queue Item 9a `D-6` AILANG port of `ai_contract_linter` (`tools/symbiosis_contract_linter/{quarantine,rules,engine,main,rules_test}.ail` + `linter_test.go`), splitting pure Z3-verified rules (`! {}`, `2/2` Z3 obligations proved in `9.4 ms` via `ailang-verify`), offline Z3/mutation/test refereeing (`! {FS, Process}`), and live `:nvfp4` Ollama synthesis (`! {FS, Process, Net}`). Verified exact JSON summary + Corpus v2 `z3_contract_pair` / 11-turn `z3_contract_repair` SFT JSONL parity against the Python reference oracle (`tools/finetune/ai_contract_linter.py`) on committed fixtures (`6/6` AILANG tests, `3/3` Go reference-parity tests, `5/5` Python tests passing), and filed 3 `D-6` porting gaps to `ailang-core-triage` (`std/fs` `mkdirTempResult`/`removeAllResult`, `std/list` bounded `parMapE`, and `internal/smt` bare-name `concat` collision). Live `:nvfp4` package synthesis and `9b` paired `logic_error` uplift UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run. Next: queue item 9d/9c (`[NEXT]` — `$0` Cloud Run GPU vs Studio Executor paper cost/latency audit & async post-publish executor spec).
+
 ## STATUS 2026-12-23 — Iteration 6: Landed Queue Item 7 World episode labelled-data spec (`m-symbiosis-world-episode-data-source.md`, Clauses 2 & 3), Z3-verified `D-6` AILANG row-eligibility/privacy/held-out module (`tools/symbiosis_world_data/*.ail`, `1/1` Z3 proved, `15/15` AILANG + Go tests passing), and uniform World ACP `session/update` transcript support in `tools/finetune/error_recovery_rate.py` (`--acp-glob`, streaming `tool_call_update` coalescing, attended `launch-*` quarantine, and fix for World `ailang-check` `ok:true` vs `passed:false`/`errors` JSON unpacking; `17/17` Python tests passing). Verified live in World that PR #1024 tools (`episode-summary`, `workspace-checkpoint*`) and `AILANG v1.5.0` interpreter are now active on the daemon. Host ACP transcript recovery rates UNMEASURED in World (`D-5`) — awaiting `[ATTENDED-RUN]` (or `mission-world` preset-scoped `Workspace.Read` in `episodes:preset=...`). Next: queue item 9a (`[NEXT]` — port `ai_contract_linter.py` to AILANG under `D-6` against committed fixtures).
 
 ## STATUS 2026-12-18 — Iteration 5: Landed Clause 5 untrained base-model watch manifest (`symbiosis_base_candidates.json`), controlled Motoko/standard untrained registry lanes (`motoko-local-inkling-2-mini`, `ollama-inkling-2-mini`, `motoko-local-gemma4-12b` in `models.yml`), pure-AILANG 4-gate entry & `anchor_v1` anchored-ELO analyzer (`tools/symbiosis_base_watch/*.ail`, `D-6`; matches Go `FitFromTrialsAnchored` within `< 0.1` ELO, closing `eval-elo`'s unanchored `--agent` gap), and durable rig runner (`base_model_entry_gate.sh`, `4/4` Python + Go tests passing). Hardware fit/shape verified from banked specs (`GREEN`: `~22 GB <= 50 GB`, `3.4B <= 8B` active); live Ollama prefix-cache re-probe, MLX looped-MoE LoRA check, and solo Motoko Held-Out Core ELO delta UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run. Next: queue item 7 (`[NEXT]` — World episodes as a labelled data source + ACP transcript parser).
-
-## STATUS 2026-12-18 — Iteration 4: Landed Clause 1 three-version release manifest (`ailang_12b_releases.json` + `build_model_card.py` + `publish_ailang_12b.sh`), durable non-`/tmp` motoko session archival + `chains import-motoko` (`staleness_gate.sh`, `run_g2d_motoko.sh`), and AILANG path-filtered staleness gate (`tools/symbiosis_staleness/*.ail`, `D-6`; Go + 8 new Python tests passing; `internal/embed` base-path bug filed to `ailang-core-triage`). Paired staleness delta UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run on `v1.0.0...origin/dev`. Next: queue item 4 (`[NEXT]` — clause 5 Inkling 2 Mini untrained entry check).
 
 ## Background: what has been measured (2026-12-15)
 
@@ -535,8 +535,8 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
    harness versions with each result (clause 1). Then replay the same plan with a second worker model
    for a paired comparison. Starting the swarm on the live daemon is attended *(2026-12-23 note:
    daemon upgrade to `v1.5.0` + PR #1024 tools confirmed live in `sched-20261223t132318z-ae284306`)*.
-9. [NEXT] **Compiler- & Z3-refereed semantic contract linter (`ai_contract_linter`)**: clauses 2 and 4,
-   medium *(non-GPU sub-item `(a)` `D-6` AILANG port against committed fixtures is next in World; live `:nvfp4` eval uplift `(b)` is `[GPU-NEEDED]`)*. `AILANG 12B` (`marked/ailang-gemma-4-12b:nvfp4`, `Best-of-2`) proposes `requires`/`ensures`
+9. [NEXT] `[GPU-NEEDED]` **Compiler- & Z3-refereed semantic contract linter (`ai_contract_linter`)**: clauses 2 and 4,
+   medium *(sub-item `(a)` `D-6` AILANG port landed 2026-12-24; non-GPU sub-item `(d)` `$0` Cloud Run GPU vs Studio Executor paper audit + `(c)` async post-publish executor worker spec is next in World; live `:nvfp4` synthesis & `(b)` eval uplift are `[GPU-NEEDED]`)*. `AILANG 12B` (`marked/ailang-gemma-4-12b:nvfp4`, `Best-of-2`) proposes `requires`/`ensures`
    contracts and boundary `tests [...]` for uncontracted exported pure functions; `ailang check --verify`
    (Z3), `ailang test`, and a Z3 body-mutation non-vacuity check filter proposals to `0%` false-positive
    noise.
@@ -551,24 +551,69 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
        (`cmd/registry-validator/main.go`, `POST /publish`) 100% deterministic, CPU-only, and `<2 s`
        (never put LLM inference in the synchronous `/publish` path, and do not provision Cloud Run GPUs
        without an approved cost/volume case).
-     - **(a) Port `ai_contract_linter.py` to AILANG (`D-6`)**: `! {FS, Process, Net}`, verified against
-       the Python reference JSON on committed fixtures.
-     - **(b) Measure bigger-model eval uplift (`motoko-ext-ailang-lint`)**: wire as an opt-in
-       `SolverJudge` / post-edit pass so larger coding models (Haiku, Sonnet, Opus, `Qwen 3.8 27B`) get
-       fast local `12B :nvfp4` Z3 contract + adversarial boundary-test synthesis before finishing, and
-       measure paired eval uplift (`ailang eval-paired`) on `logic_error` benchmarks — plus downstream
-       uplift when imported packages expose proved `requires`/`ensures` in `ailang iface` / `ailang pkg docs`
-       (activating `uncontracted_requires_violations` in `ai_check.go`).
+     - **(a) [DONE 2026-12-24, Iteration 7] Port `ai_contract_linter.py` to AILANG (`D-6`)**: landed
+       `tools/symbiosis_contract_linter/{quarantine,rules,engine,main,rules_test}.ail` +
+       `tools/symbiosis_contract_linter/linter_test.go` + committed fixtures under
+       `tools/symbiosis_contract_linter/fixtures/`. Capabilities are narrowed per layer:
+       `rules.ail`/`quarantine.ail` (`! {}`, `2/2` Z3 contracts proved in `9.4 ms` via `ailang-verify`),
+       `engine.runOfflineLinter` / `runOfflineFromConfigJson` (`! {FS, Process}` for `--from-existing-contracts`
+       and `--proposals-json`), and `engine.runLiveLinter` / `runLiveFromConfigJson` (`! {FS, Process, Net}`
+       for live local Ollama `:nvfp4`). Verified exact JSON summary and Corpus v2 `z3_contract_pair` +
+       11-turn `z3_contract_repair` SFT JSONL parity against `tools/finetune/ai_contract_linter.py`
+       (`6/6` AILANG tests, `3/3` Go reference-parity suites, and `5/5` Python tests passing). Filed 3
+       `D-6` porting gaps to `design_docs/planned/ailang-core-triage/`:
+       [std-fs-mkdirtemp-and-removeall.md](planned/ailang-core-triage/std-fs-mkdirtemp-and-removeall.md),
+       [std-list-bounded-concurrent-parmape.md](planned/ailang-core-triage/std-list-bounded-concurrent-parmape.md),
+       and [smt-callee-requires-bare-name-collision.md](planned/ailang-core-triage/smt-callee-requires-bare-name-collision.md).
+     - **(b) `[GPU-NEEDED]` Measure bigger-model eval uplift (`motoko-ext-ailang-lint`)**: route any
+       `motoko-ext-ailang-lint` harness extension wiring to `motoko-mission.md` per the Boundaries table,
+       invoke `tools/symbiosis_contract_linter` as an opt-in post-edit pass so larger coding models
+       (Haiku, Sonnet, Opus, `Qwen 3.8 27B`) get fast local `12B :nvfp4` Z3 contract + adversarial
+       boundary-test synthesis before finishing, and measure paired eval uplift (`ailang eval-paired`) on
+       `logic_error` benchmarks — plus downstream uplift when imported packages expose proved
+       `requires`/`ensures` in `ailang iface` / `ailang pkg docs` (activating
+       `uncontracted_requires_violations` in `ai_check.go`).
      - **(c) Async post-publish Studio Executor worker (`$0`, `0 s` cold start)**: design & trial an
        executor job consuming Pub/Sub `ailang-cascade` events after `ailang publish`, running `4×`
        parallel co-resident `12B :nvfp4` (`8.5 GB` Metal RAM) on the Mac Studio (`~10–18 s`/package) to
        attach verified contract/test PRs or registry quality cards at zero cloud GPU spend.
-     - **(d) Cloud Run GPU vs. Executor paper cost/latency audit (design-only, `$0`)**: document the
-       exact break-even external traffic, scale-to-zero cold-start (`~18–25 s` on `1× L4` + GCS volume
-       mount vs `~3–5 s` warm batched vLLM), and per-package cost (`~$0.002`/pkg) so we know precisely
-       when (if ever) an external `ailang-ai-linter` cloud service is justified over Studio executors.
+     - **(d) `[NEXT in World, $0 non-GPU]` Cloud Run GPU vs. Executor paper cost/latency audit (design-only, `$0`)**:
+       document the exact break-even external traffic, scale-to-zero cold-start (`~18–25 s` on `1× L4` +
+       GCS volume mount vs `~3–5 s` warm batched vLLM), and per-package cost (`~$0.002`/pkg) alongside
+       the `(c)` Studio Executor Pub/Sub job specification so we know precisely when (if ever) an external
+       `ailang-ai-linter` cloud service is justified over Studio executors.
      - **(e) Clause 2 self-training flywheel**: bank every non-vacuous Z3-proved `(function, contract, tests)`
-       triple into the compiler-graded self-training pool for future `12B` and `27B` rounds.
+       triple (`--emit-sft-jsonl` in `tools/symbiosis_contract_linter`) into the compiler-graded
+       self-training pool for future `12B` and `27B` rounds.
+   - **Exact rig command (`[GPU-NEEDED]`, runs the `D-6` AILANG contract linter live against local Ollama `:nvfp4` and banks verified Clause 2 SFT pairs/repairs)**:
+     ```bash
+     # 1. Pure ! {FS, Process, Net} entrypoint (no IO/Env capabilities granted):
+     ailang run \
+       --caps FS,Process,Net \
+       --net-allow-http --net-allow-localhost --net-timeout 180s \
+       --entry runLiveFromConfigJson \
+       --args-json '["{\"pkg_dir\":\"packages/auth\",\"file\":\"jwt.ail\",\"model\":\"marked/ailang-gemma-4-12b:nvfp4\",\"trials\":2,\"out\":\".ailang/state/symbiosis/contract_linter_auth.json\",\"emit_sft_jsonl\":\".ailang/state/symbiosis/contract_linter_auth_sft.jsonl\"}"]' \
+       tools/symbiosis_contract_linter/engine.ail
+
+     # 2. Drop-in CLI entrypoint matching ai_contract_linter.py flags:
+     ailang run \
+       --caps IO,FS,Env,Process,Net \
+       --net-allow-http --net-allow-localhost --net-timeout 180s \
+       --entry main \
+       tools/symbiosis_contract_linter/main.ail -- \
+       --pkg-dir packages/auth \
+       --file jwt.ail \
+       --model marked/ailang-gemma-4-12b:nvfp4 \
+       --trials 2 \
+       --out .ailang/state/symbiosis/contract_linter_auth.json \
+       --emit-sft-jsonl .ailang/state/symbiosis/contract_linter_auth_sft.jsonl
+     ```
+     Expected output: queries local `marked/ailang-gemma-4-12b:nvfp4` (`Best-of-2`, `temp=0.2` then `0.8`)
+     over `http://127.0.0.1:11434/api/chat`, filters every proposal through `ailang check --verify` (Z3),
+     `ailang test`, and the Z3 body-mutation non-vacuity gate (`0%` false-positive noise), writes the
+     JSON audit summary to `.ailang/state/symbiosis/contract_linter_auth.json`, and banks only non-vacuous
+     Z3-proved, quarantine-clean `z3_contract_pair` + `z3_contract_repair` episodes into
+     `.ailang/state/symbiosis/contract_linter_auth_sft.jsonl` (`TST-CORPUS-05`).
 
 ---
 **Document created**: 2026-12-15 (attended draft). Iteration 0 ratifies it with Mark before any

@@ -1,0 +1,1032 @@
+-- Symbiosis Clauses 2 & 4: Effectful Z3 & Mutation-Refereed Contract Linter Engine (D-6)
+--
+-- Effect capabilities are strictly narrowed per operational mode:
+--   * Offline Z3 + mutation non-vacuity + inline-test refereeing (`--from-existing-contracts`
+--     and `--proposals-json`): `! {FS, Process}` (zero Net, IO, or Env capability).
+--   * Live Ollama `:nvfp4` proposal + Z3/mutation/test refereeing: `! {FS, Process, Net}`
+--     (exact Queue Item 9a effect row).
+
+module tools/symbiosis_contract_linter/engine
+import std/bytes (toString as bytesToString)
+import std/crypto (sha256Hex)
+import std/fs (
+  fileExists, isDir, isFile, listDir, mkdirAllResult,
+  readFileRaw, readFileResult, removeDirResult, removeFileResult, writeFileBytesResult, writeFileResult
+)
+import std/json (
+  Json, JObject, decode, getBool, getInt, getString, getStringArrayOrEmpty, ja
+)
+import std/list (any, drop, filter, filterMap, find as listFind, foldl, foldlE, headOr, length, map, nth, nthOr, sortBy, take)
+import std/math (floatToInt, intToFloat)
+import std/net (httpRequest)
+import std/option (Option, Some, None)
+import std/process (execWith)
+import std/regex (compile, findFirst)
+import std/result (Result, Ok, Err)
+import std/string (
+  compare, concat, contains, endsWith, intToStr, join,
+  length as strLen, split, startsWith, substring, trim
+)
+import tools/symbiosis_contract_linter/quarantine (
+  QuarantineSpec, emptyQuarantineSpec, encodePyCompact, isBannedCode, isBannedPath, isBannedText,
+  normSha256, normalizeSlashes, parseQuarantineSpec
+)
+import tools/symbiosis_contract_linter/rules (
+  ExistingContractFn, FnLocation, LintRecord, ModelProposal, MutationWitness, VerifyCheckResult,
+  auditRecordToSftEpisodes, buildMutatedCode, buildOllamaRequestJson, classifyLintStatus,
+  defaultContractModel, defaultOllamaUrl, discoverExistingContractFuncs, discoverUncontractedPureFuncs,
+  emptyMutationWitness, fnVerified, generateBodyMutations, isSyntacticallyNontrivial,
+  locateFunction, parseFixtureProposals, parseOllamaChatResponse, parseVerifyCheckStdout,
+  renderSftJsonl, renderSummaryPretty, spliceClauses
+)
+
+export type EngineConfig = {
+  ailangBin: string,
+  pkgDir: string,
+  file: string,
+  functions: [string],
+  model: string,
+  ollamaUrl: string,
+  rigLease: string,
+  trials: int,
+  concurrency: int,
+  outPath: string,
+  emitSftJsonl: string,
+  fromExistingContracts: bool,
+  scanDirs: [string],
+  quarantinePath: string,
+  heldoutPath: string,
+  maxFunctions: int,
+  proposalsJsonPath: string,
+  scratchDir: string,
+  systemPrompt: string
+}
+
+export pure func defaultEngineConfig() -> EngineConfig = {
+  ailangBin: "ailang",
+  pkgDir: "",
+  file: "",
+  functions: [],
+  model: defaultContractModel(),
+  ollamaUrl: defaultOllamaUrl(),
+  rigLease: "",
+  trials: 2,
+  concurrency: 2,
+  outPath: "",
+  emitSftJsonl: "",
+  fromExistingContracts: false,
+  scanDirs: [],
+  quarantinePath: "tools/finetune/quarantine.json",
+  heldoutPath: "tools/finetune/heldout.json",
+  maxFunctions: 0,
+  proposalsJsonPath: "",
+  scratchDir: "",
+  systemPrompt: ""
+}
+
+-- ============================================================================
+-- Pure Path Manipulation Helpers
+-- ============================================================================
+
+pure func stripTrailingSlashes(p: string) -> string = {
+  let n = strLen(p)
+  if n > 1 && endsWith(p, "/") then stripTrailingSlashes(substring(p, 0, n - 1)) else p
+}
+
+export pure func pathBaseName(p: string) -> string = {
+  let clean = stripTrailingSlashes(normalizeSlashes(trim(p)))
+  let segs = filter(\s. s != "", split(clean, "/"))
+  let n = length(segs)
+  if n == 0 then "" else nthOr(segs, n - 1, "")
+}
+
+export pure func pathDirName(p: string) -> string = {
+  let clean = stripTrailingSlashes(normalizeSlashes(trim(p)))
+  let parts = split(clean, "/")
+  let n = length(parts)
+  if n <= 1 then ""
+  else {
+    let prefix = join("/", take(n - 1, parts))
+    if prefix == "" && startsWith(clean, "/") then "/" else prefix
+  }
+}
+
+pure func joinPath(dir: string, rel: string) -> string = {
+  let d = stripTrailingSlashes(normalizeSlashes(dir))
+  let r = normalizeSlashes(rel)
+  if d == "" || d == "." then r
+  else if r == "" || r == "." then d
+  else if d == "/" then concat(["/", r])
+  else concat([d, "/", r])
+}
+
+pure func relFromRoot(root: string, fullPath: string) -> string = {
+  let r = stripTrailingSlashes(normalizeSlashes(root))
+  let f = normalizeSlashes(fullPath)
+  if f == r then "."
+  else {
+    let pref = if r == "/" then "/" else concat([r, "/"])
+    if startsWith(f, pref) then substring(f, strLen(pref), strLen(f))
+    else f
+  }
+}
+
+pure func round2(x: float) -> float = {
+  let scaled = if x >= 0.0 then floatToInt(x * 100.0 + 0.5) else floatToInt(x * 100.0 - 0.5)
+  intToFloat(scaled) / 100.0
+}
+
+pure func resolveScratchRoot(cfg: EngineConfig) -> string =
+  if trim(cfg.scratchDir) != "" then stripTrailingSlashes(normalizeSlashes(trim(cfg.scratchDir)))
+  else if trim(cfg.outPath) != "" then {
+    let d = pathDirName(cfg.outPath)
+    joinPath(if d == "" then "." else d, ".ailang-scratch-linter")
+  }
+  else if trim(cfg.emitSftJsonl) != "" then {
+    let d = pathDirName(cfg.emitSftJsonl)
+    joinPath(if d == "" then "." else d, ".ailang-scratch-linter")
+  }
+  else ".ailang-scratch/contract_linter"
+
+-- ============================================================================
+-- Filesystem Tree Copy, Cleanup & Pruned Walk (`! {FS}`)
+-- ============================================================================
+
+pure func isScratchIgnoredDir(name: string) -> bool =
+  name == ".git" || name == "node_modules" || name == ".ailang" ||
+  name == "eval_results" || name == "target" || name == "dist" ||
+  name == ".claude" || name == "__pycache__" ||
+  name == ".ailang-scratch" || name == ".ailang-scratch-linter"
+
+pure func isScanSkippedDir(name: string) -> bool =
+  isScratchIgnoredDir(name) || name == "testdata" || name == ".godot" || startsWith(name, ".wt-")
+
+pure func isHashSkipPath(p: string) -> bool = {
+  let norm = concat(["/", normalizeSlashes(p)])
+  contains(norm, "/testdata/") || contains(norm, "/archive/broken/") ||
+  contains(norm, "/.ailang/cache/") || contains(norm, "/.ailang-scratch/") ||
+  contains(norm, "/.ailang-scratch-linter/")
+}
+
+func copyFileRaw(src: string, dst: string) -> () ! {FS} = {
+  let parent = pathDirName(dst)
+  let _ = if parent != "" then mkdirAllResult(parent) else Ok(())
+  match readFileRaw(src) {
+    Ok(b) => {
+      let _ = writeFileBytesResult(dst, b)
+      ()
+    },
+    Err(_) => ()
+  }
+}
+
+func copyPkgTree(srcDir: string, dstDir: string) -> () ! {FS} =
+  if isDir(srcDir) == false then ()
+  else {
+    let _ = mkdirAllResult(dstDir)
+    let names = sortBy(compare, listDir(srcDir))
+    foldlE(\_ name. {
+      if isScratchIgnoredDir(name) then ()
+      else {
+        let sChild = joinPath(srcDir, name)
+        let dChild = joinPath(dstDir, name)
+        if isDir(sChild) then copyPkgTree(sChild, dChild)
+        else if isFile(sChild) then copyFileRaw(sChild, dChild)
+        else ()
+      }
+    }, (), names)
+  }
+
+func copySiblingAilFiles(srcSub: string, dstSub: string) -> () ! {FS} = {
+  let _ = mkdirAllResult(dstSub)
+  if isDir(srcSub) == false then ()
+  else {
+    let names = sortBy(compare, listDir(srcSub))
+    foldlE(\_ name. {
+      let sChild = joinPath(srcSub, name)
+      if endsWith(name, ".ail") && isFile(sChild)
+      then copyFileRaw(sChild, joinPath(dstSub, name))
+      else ()
+    }, (), names)
+  }
+}
+
+func removeTreeBestEffort(dir: string) -> () ! {FS} =
+  if isDir(dir) == false then {
+    let _ = removeFileResult(dir)
+    ()
+  } else {
+    let names = listDir(dir)
+    let _ = foldlE(\_ name. {
+      let child = joinPath(dir, name)
+      if isDir(child) then removeTreeBestEffort(child)
+      else {
+        let _ = removeFileResult(child)
+        ()
+      }
+    }, (), names)
+    let _ = removeDirResult(dir)
+    ()
+  }
+
+func countPkgAilFiles(dir: string) -> int ! {FS} =
+  if isDir(dir) == false then 0
+  else {
+    let names = listDir(dir)
+    foldlE(\acc name. {
+      if isScratchIgnoredDir(name) then acc
+      else {
+        let child = joinPath(dir, name)
+        if isDir(child) then acc + countPkgAilFiles(child)
+        else if endsWith(name, ".ail") && isFile(child) then acc + 1
+        else acc
+      }
+    }, 0, names)
+  }
+
+-- ============================================================================
+-- Quarantine Manifest & Quarantined Code Hash Loader (`! {FS}`)
+-- ============================================================================
+
+func readTextOrEmpty(path: string) -> string ! {FS} =
+  if trim(path) == "" || (isFile(path) == false) then ""
+  else match readFileResult(path) {
+    Ok(s) => s,
+    Err(_) => ""
+  }
+
+export func loadQuarantineFromFs(quarantinePath: string, heldoutPath: string) -> QuarantineSpec ! {FS} = {
+  let qPath = if trim(quarantinePath) != "" then trim(quarantinePath) else "tools/finetune/quarantine.json"
+  let qDir = pathDirName(qPath)
+  let hPath = if trim(heldoutPath) != "" then trim(heldoutPath)
+    else if qDir != "" then joinPath(qDir, "heldout.json")
+    else "tools/finetune/heldout.json"
+  let qTxt = readTextOrEmpty(qPath)
+  let hTxt = readTextOrEmpty(hPath)
+  if qTxt == "" && hTxt == "" then emptyQuarantineSpec()
+  else parseQuarantineSpec(qTxt, hTxt)
+}
+
+func collectHashesInDir(spec: QuarantineSpec, root: string, curDir: string, acc: [string]) -> [string] ! {FS} =
+  if isDir(curDir) == false then acc
+  else {
+    let names = sortBy(compare, listDir(curDir))
+    foldlE(\curAcc name. {
+      if name == ".git" || name == "node_modules" || name == "target" || name == "dist" ||
+         name == "__pycache__" || name == ".venv" || name == "hidden_tests" || name == "testdata" ||
+         name == ".ailang-scratch" || name == ".ailang-scratch-linter"
+      then curAcc
+      else {
+        let fullP = joinPath(curDir, name)
+        let relP = relFromRoot(root, fullP)
+        if isDir(fullP) then collectHashesInDir(spec, root, fullP, curAcc)
+        else if endsWith(name, ".ail") && isFile(fullP) && (isHashSkipPath(fullP) == false) then {
+          if isBannedPath(spec, relP) || isBannedPath(spec, fullP) then {
+            let txt = readTextOrEmpty(fullP)
+            if trim(txt) == "" then curAcc else curAcc ++ [normSha256(txt)]
+          } else curAcc
+        } else curAcc
+      }
+    }, acc, names)
+  }
+
+export func collectQuarantinedHashes(spec: QuarantineSpec, roots: [string]) -> [string] ! {FS} =
+  foldlE(\acc r. {
+    let clean = stripTrailingSlashes(normalizeSlashes(trim(r)))
+    if clean == "" || (isDir(clean) == false) then acc
+    else collectHashesInDir(spec, clean, clean, acc)
+  }, [], roots)
+
+-- ============================================================================
+-- Z3 Verification & Mutation Non-Vacuity Referee (`! {FS, Process}`)
+-- ============================================================================
+
+pure func lastChars(s: string, maxLen: int) -> string = {
+  let n = strLen(s)
+  if n <= maxLen then s else substring(s, n - maxLen, n)
+}
+
+export func verifyCandidate(
+  ailangBin: string,
+  scratchRoot: string,
+  pkgDir: string,
+  relFile: string,
+  candidateCode: string,
+  runTests: bool
+) -> VerifyCheckResult ! {FS, Process} = {
+  let relNorm = normalizeSlashes(relFile)
+  let pkgNorm = stripTrailingSlashes(normalizeSlashes(pkgDir))
+  let hasPkg = isFile(joinPath(pkgNorm, "ailang.toml"))
+  let rawBase = pathBaseName(pkgNorm)
+  let pkgBase = if rawBase == "" || rawBase == "." || rawBase == "/" then "pkg" else rawBase
+  let digest = substring(sha256Hex(concat([pkgNorm, ":", relNorm, ":", intToStr(if runTests then 1 else 0), ":", candidateCode])), 0, 16)
+  let caseDir = joinPath(scratchRoot, concat(["cand_", digest]))
+  let work = joinPath(caseDir, pkgBase)
+  let _ = removeTreeBestEffort(caseDir)
+  let _ = if hasPkg then copyPkgTree(pkgNorm, work)
+    else {
+      let relDir = pathDirName(relNorm)
+      let srcSub = if relDir == "" then pkgNorm else joinPath(pkgNorm, relDir)
+      let dstSub = if relDir == "" then work else joinPath(work, relDir)
+      copySiblingAilFiles(srcSub, dstSub)
+    }
+  let targetP = joinPath(work, relNorm)
+  let targetParent = pathDirName(targetP)
+  let _ = if targetParent != "" then mkdirAllResult(targetParent) else Ok(())
+  let _ = writeFileResult(targetP, candidateCode)
+  let checkArgs = ["check", "--verify"] ++ (if hasPkg then [] else ["--relax-modules"]) ++ [relNorm]
+  let baseRes = match execWith({
+    cmd: ailangBin,
+    args: checkArgs,
+    env: [],
+    clearEnv: false,
+    cwd: work,
+    timeoutMs: 12000
+  }) {
+    Err(_) => {
+      checkPassed: false,
+      verified: 0,
+      counterexample: 0,
+      verifyResults: [],
+      rawJson: JObject([]),
+      testsPassed: false,
+      testsOut: ""
+    },
+    Ok(out) => parseVerifyCheckStdout(bytesToString(out.stdout))
+  }
+  let finalRes = if baseRes.checkPassed && runTests then {
+    match execWith({
+      cmd: ailangBin,
+      args: ["test", relNorm],
+      env: [],
+      clearEnv: false,
+      cwd: work,
+      timeoutMs: 12000
+    }) {
+      Err(_) => { baseRes | testsPassed: false, testsOut: "timeout" },
+      Ok(tOut) => {
+        let combined = concat([bytesToString(tOut.stdout), bytesToString(tOut.stderr)])
+        { baseRes | testsPassed: tOut.exitCode == 0, testsOut: lastChars(combined, 300) }
+      }
+    }
+  } else baseRes
+  let _ = removeTreeBestEffort(caseDir)
+  finalRes
+}
+
+func findWitnessLoop(
+  ailangBin: string,
+  scratchRoot: string,
+  pkgDir: string,
+  relFile: string,
+  origCode: string,
+  loc: FnLocation,
+  req: string,
+  ens: string,
+  existingContracts: bool,
+  mutBodies: [string],
+  fallbackOpt: Option[MutationWitness]
+) -> Option[MutationWitness] ! {FS, Process} =
+  match mutBodies {
+    [] => fallbackOpt,
+    mutBody :: rest => {
+      let cand = buildMutatedCode(origCode, loc, mutBody, req, ens, existingContracts)
+      let v = verifyCandidate(ailangBin, scratchRoot, pkgDir, relFile, cand, false)
+      if v.checkPassed == false
+      then findWitnessLoop(ailangBin, scratchRoot, pkgDir, relFile, origCode, loc, req, ens, existingContracts, rest, fallbackOpt)
+      else {
+        let fnResOpt = listFind(\r. r.function == loc.name, v.verifyResults)
+        let hasCex = match fnResOpt {
+          Some(fnRes) => fnRes.status == "counterexample",
+          None => v.counterexample >= 1
+        }
+        if hasCex then {
+          let cexList = match fnResOpt {
+            Some(fnRes) => [fnRes.rawJson],
+            None => map(\r. r.rawJson, v.verifyResults)
+          }
+          Some({
+            mutatedBody: mutBody,
+            mutatedCode: cand,
+            verifyReport: v.rawJson,
+            counterexampleResults: cexList,
+            hasCounterexample: true
+          })
+        } else {
+          let notVerified = match fnResOpt {
+            Some(fnRes) => fnRes.status != "verified",
+            None => v.verified == 0
+          }
+          let nextFallback = match fallbackOpt {
+            Some(_) => fallbackOpt,
+            None => if notVerified then Some({
+              mutatedBody: mutBody,
+              mutatedCode: cand,
+              verifyReport: v.rawJson,
+              counterexampleResults: map(\r. r.rawJson, v.verifyResults),
+              hasCounterexample: false
+            }) else None
+          }
+          findWitnessLoop(ailangBin, scratchRoot, pkgDir, relFile, origCode, loc, req, ens, existingContracts, rest, nextFallback)
+        }
+      }
+    }
+  }
+
+export func findNonVacuousWitness(
+  ailangBin: string,
+  scratchRoot: string,
+  pkgDir: string,
+  relFile: string,
+  origCode: string,
+  loc: FnLocation,
+  req: string,
+  ens: string,
+  existingContracts: bool
+) -> Option[MutationWitness] ! {FS, Process} = {
+  let muts = generateBodyMutations(loc.body, loc.header)
+  findWitnessLoop(ailangBin, scratchRoot, pkgDir, relFile, origCode, loc, req, ens, existingContracts, muts, None)
+}
+
+-- ============================================================================
+-- Offline Existing-Contract Verification & Directory Scanner (`! {FS, Process}`)
+-- ============================================================================
+
+export func verifyExistingContractFile(
+  ailangBin: string,
+  scratchRoot: string,
+  pkgDir: string,
+  relFile: string,
+  spec: QuarantineSpec,
+  bannedHashes: [string]
+) -> [(LintRecord, string)] ! {FS, Process} = {
+  let relNorm = normalizeSlashes(relFile)
+  let pkgNorm = stripTrailingSlashes(normalizeSlashes(pkgDir))
+  let fullP = joinPath(pkgNorm, relNorm)
+  if isBannedPath(spec, fullP) || isBannedPath(spec, relNorm) || (isFile(fullP) == false)
+  then []
+  else {
+    let code = readTextOrEmpty(fullP)
+    if code == "" || ((contains(code, "ensures") == false) && (contains(code, "requires") == false))
+    then []
+    else if tools_isBannedSource(spec, code, bannedHashes)
+    then []
+    else {
+      let cands = discoverExistingContractFuncs(code)
+      if length(cands) == 0 then []
+      else {
+        let v = verifyCandidate(ailangBin, scratchRoot, pkgNorm, relNorm, code, false)
+        if (v.checkPassed == false) || v.verified < 1 || v.counterexample != 0
+        then []
+        else {
+          let pkgBase = pathBaseName(pkgNorm)
+          foldlE(\acc cand. {
+            if fnVerified(v, cand.name) == false then acc
+            else match findNonVacuousWitness(ailangBin, scratchRoot, pkgNorm, relNorm, code, cand.loc, cand.requiresClause, cand.ensuresClause, true) {
+              None => acc,
+              Some(witness) => {
+                let hasTst = cand.testsClause != ""
+                let rec = {
+                  packageName: pkgBase,
+                  file: relNorm,
+                  function: cand.name,
+                  z3Proved: true,
+                  nonVacuous: true,
+                  z3Counterexample: false,
+                  testsVerified: hasTst,
+                  verified: v.verified,
+                  counterexample: v.counterexample,
+                  requiresClause: cand.requiresClause,
+                  ensuresClause: cand.ensuresClause,
+                  testsClause: cand.testsClause,
+                  counterexampleDetail: "",
+                  llmSec: 0.0,
+                  tokens: 0,
+                  trialsUsed: 0,
+                  status: classifyLintStatus(true, true, false, hasTst),
+                  hasFromExistingLayout: true,
+                  verifyReport: v.rawJson,
+                  hasMutationWitness: true,
+                  mutationWitness: witness,
+                  contractedCode: code
+                }
+                acc ++ [(rec, code)]
+              }
+            }
+          }, [], cands)
+        }
+      }
+    }
+  }
+}
+
+pure func tools_isBannedSource(spec: QuarantineSpec, code: string, bannedHashes: [string]) -> bool =
+  isBannedText(spec, code) || isBannedCode(spec, code, bannedHashes)
+
+func findAilangTomlUpward(cur: string, stop: string) -> Option[string] ! {FS} =
+  if isFile(joinPath(cur, "ailang.toml")) then Some(cur)
+  else if cur == stop || pathDirName(cur) == cur || pathDirName(cur) == "" then None
+  else findAilangTomlUpward(pathDirName(cur), stop)
+
+pure func stepUpDirs(p: string, steps: int) -> string =
+  if steps <= 0 then p else stepUpDirs(pathDirName(p), steps - 1)
+
+pure func countSlashes(s: string) -> int =
+  length(split(s, "/")) - 1
+
+func resolveScanTarget(apFile: string, stopRoot: string) -> (string, string) ! {FS} = {
+  let normFile = normalizeSlashes(apFile)
+  let normStop = stripTrailingSlashes(normalizeSlashes(stopRoot))
+  let startDir = pathDirName(normFile)
+  match findAilangTomlUpward(startDir, normStop) {
+    Some(pkgRoot) => (pkgRoot, relFromRoot(pkgRoot, normFile)),
+    None => {
+      let txt = readTextOrEmpty(normFile)
+      let head = if strLen(txt) > 1024 then substring(txt, 0, 1024) else txt
+      let modName = match compile("(?m)^\\s*module\\s+([A-Za-z0-9_/-]+)") {
+        Ok(reMod) => match findFirst(reMod, head) {
+          Some(m) => match m.groups { _ :: g1 :: _ => trim(g1.text), _ => "" },
+          None => ""
+        },
+        Err(_) => ""
+      }
+      if modName != "" then {
+        let modClean = stripTrailingSlashes(modName)
+        let modSuf = concat([modClean, ".ail"])
+        if endsWith(normFile, concat(["/", modSuf])) then {
+          let rootDir = stepUpDirs(normFile, countSlashes(modSuf) + 1)
+          (if rootDir == "" then "." else rootDir, modSuf)
+        } else (normStop, relFromRoot(normStop, normFile))
+      } else (normStop, relFromRoot(normStop, normFile))
+    }
+  }
+}
+
+func collectScanTargetsInDir(
+  spec: QuarantineSpec,
+  stopRoot: string,
+  curDir: string,
+  acc: [(string, string)]
+) -> [(string, string)] ! {FS} =
+  if isDir(curDir) == false then acc
+  else {
+    let names = sortBy(compare, listDir(curDir))
+    foldlE(\curAcc name. {
+      let child = joinPath(curDir, name)
+      if isDir(child) then {
+        if isScanSkippedDir(name) || isBannedPath(spec, child)
+        then curAcc
+        else collectScanTargetsInDir(spec, stopRoot, child, curAcc)
+      } else if endsWith(name, ".ail") && isFile(child) && (isBannedPath(spec, child) == false) then {
+        let txt = readTextOrEmpty(child)
+        if contains(txt, "ensures") == false then curAcc
+        else {
+          let pair = resolveScanTarget(child, stopRoot)
+          match pair {
+            (pdir, rfile) => {
+              let tooBig = if isFile(joinPath(pdir, "ailang.toml"))
+                then countPkgAilFiles(pdir) > 35
+                else false
+              if tooBig then curAcc else curAcc ++ [(pdir, rfile)]
+            }
+          }
+        }
+      } else curAcc
+    }, acc, names)
+  }
+
+func scanTargetsLoop(
+  ailangBin: string,
+  scratchRoot: string,
+  targets: [(string, string)],
+  spec: QuarantineSpec,
+  maxFunctions: int,
+  bannedHashes: [string],
+  systemPrompt: string,
+  emitSft: bool,
+  accRes: [LintRecord],
+  accSft: [Json]
+) -> ([LintRecord], [Json]) ! {FS, Process} =
+  match targets {
+    [] => (accRes, accSft),
+    (pdir, rfile) :: rest =>
+      if maxFunctions > 0 && length(accRes) >= maxFunctions
+      then (accRes, accSft)
+      else {
+        let fileRecs = verifyExistingContractFile(ailangBin, scratchRoot, pdir, rfile, spec, bannedHashes)
+        let stepped = foldl(\st item. match (st, item) {
+          ((curR, curS), (rec, src)) =>
+            if maxFunctions > 0 && length(curR) >= maxFunctions
+            then (curR, curS)
+            else {
+              let newEps = if emitSft
+                then auditRecordToSftEpisodes(rec, src, spec, bannedHashes, systemPrompt)
+                else []
+              (curR ++ [rec], curS ++ newEps)
+            }
+        }, (accRes, accSft), fileRecs)
+        match stepped {
+          (nextR, nextS) => scanTargetsLoop(ailangBin, scratchRoot, rest, spec, maxFunctions, bannedHashes, systemPrompt, emitSft, nextR, nextS)
+        }
+      }
+  }
+
+export func scanExistingContracts(
+  ailangBin: string,
+  scratchRoot: string,
+  roots: [string],
+  spec: QuarantineSpec,
+  maxFunctions: int,
+  bannedHashes: [string],
+  systemPrompt: string,
+  emitSft: bool
+) -> ([LintRecord], [Json]) ! {FS, Process} = {
+  let allTargets = foldlE(\acc sdir. {
+    let clean = stripTrailingSlashes(normalizeSlashes(trim(sdir)))
+    if clean == "" || (isDir(clean) == false) then acc
+    else collectScanTargetsInDir(spec, clean, clean, acc)
+  }, [], roots)
+  let cappedTargets = if maxFunctions > 0 then take(maxFunctions * 2, allTargets) else allTargets
+  scanTargetsLoop(ailangBin, scratchRoot, cappedTargets, spec, maxFunctions, bannedHashes, systemPrompt, emitSft, [], [])
+}
+
+-- ============================================================================
+-- Proposal Referee Loop: Shared Core (`! {FS, Process}`) & Live (`! {FS, Process, Net}`)
+-- ============================================================================
+
+pure func emptyLintRecord(pkgBase: string, relNorm: string, fnName: string) -> LintRecord = {
+  packageName: pkgBase,
+  file: relNorm,
+  function: fnName,
+  z3Proved: false,
+  nonVacuous: false,
+  z3Counterexample: false,
+  testsVerified: false,
+  verified: 0,
+  counterexample: 0,
+  requiresClause: "",
+  ensuresClause: "",
+  testsClause: "",
+  counterexampleDetail: "",
+  llmSec: 0.0,
+  tokens: 0,
+  trialsUsed: 0,
+  status: "DROPPED_SILENTLY",
+  hasFromExistingLayout: false,
+  verifyReport: JObject([]),
+  hasMutationWitness: false,
+  mutationWitness: emptyMutationWitness(),
+  contractedCode: ""
+}
+
+func applyProposalStep(
+  ailangBin: string,
+  scratchRoot: string,
+  pkgNorm: string,
+  relNorm: string,
+  origCode: string,
+  loc: FnLocation,
+  cur: LintRecord,
+  prop: ModelProposal
+) -> LintRecord ! {FS, Process} = {
+  let req = trim(prop.requiresClause)
+  let ens = trim(prop.ensuresClause)
+  let tst = trim(prop.testsClause)
+  let base = {
+    cur |
+    llmSec: round2(cur.llmSec + prop.llmSec),
+    tokens: cur.tokens + prop.tokens,
+    trialsUsed: cur.trialsUsed + 1
+  }
+  let afterZ3 = if (base.z3Proved == false) && isSyntacticallyNontrivial(ens) then {
+    let cCode = spliceClauses(origCode, loc.bodyOpen, req, ens, "")
+    let v = verifyCandidate(ailangBin, scratchRoot, pkgNorm, relNorm, cCode, false)
+    if fnVerified(v, loc.name) then {
+      match findNonVacuousWitness(ailangBin, scratchRoot, pkgNorm, relNorm, origCode, loc, req, ens, false) {
+        None => base,
+        Some(witness) => {
+          base |
+          z3Proved: true,
+          nonVacuous: true,
+          requiresClause: req,
+          ensuresClause: ens,
+          verified: v.verified,
+          counterexample: v.counterexample,
+          verifyReport: v.rawJson,
+          hasMutationWitness: true,
+          mutationWitness: witness,
+          contractedCode: cCode
+        }
+      }
+    } else if v.checkPassed && v.counterexample >= 1 then {
+      let detailFull = encodePyCompact(ja(map(\r. r.rawJson, v.verifyResults)))
+      let detailClip = if strLen(detailFull) > 400 then substring(detailFull, 0, 400) else detailFull
+      {
+        base |
+        z3Counterexample: true,
+        requiresClause: req,
+        ensuresClause: ens,
+        counterexample: v.counterexample,
+        counterexampleDetail: detailClip
+      }
+    } else base
+  } else base
+  let afterTests = if (afterZ3.testsVerified == false) && startsWith(tst, "[") then {
+    let tstCode = spliceClauses(origCode, loc.bodyOpen, "", "", tst)
+    let vt = verifyCandidate(ailangBin, scratchRoot, pkgNorm, relNorm, tstCode, true)
+    if vt.checkPassed && vt.testsPassed then {
+      let updatedContracted = if afterZ3.z3Proved
+        then spliceClauses(origCode, loc.bodyOpen, afterZ3.requiresClause, afterZ3.ensuresClause, tst)
+        else afterZ3.contractedCode
+      {
+        afterZ3 |
+        testsVerified: true,
+        testsClause: tst,
+        contractedCode: updatedContracted
+      }
+    } else afterZ3
+  } else afterZ3
+  {
+    afterTests |
+    status: classifyLintStatus(afterTests.z3Proved, afterTests.nonVacuous, afterTests.z3Counterexample, afterTests.testsVerified)
+  }
+}
+
+func runFixtureProposalsLoop(
+  ailangBin: string,
+  scratchRoot: string,
+  pkgNorm: string,
+  relNorm: string,
+  origCode: string,
+  loc: FnLocation,
+  proposals: [ModelProposal],
+  remainingTrials: int,
+  cur: LintRecord
+) -> LintRecord ! {FS, Process} =
+  if remainingTrials <= 0 || (cur.z3Proved && cur.testsVerified) then cur
+  else {
+    let emptyProp = { requiresClause: "", ensuresClause: "", testsClause: "", llmSec: 0.0, tokens: 0 }
+    let stepPair = match proposals {
+      [] => (emptyProp, []),
+      prop :: rest => (prop, rest)
+    }
+    match stepPair {
+      (prop, rest) => {
+        let nextRec = applyProposalStep(ailangBin, scratchRoot, pkgNorm, relNorm, origCode, loc, cur, prop)
+        runFixtureProposalsLoop(ailangBin, scratchRoot, pkgNorm, relNorm, origCode, loc, rest, remainingTrials - 1, nextRec)
+      }
+    }
+  }
+
+export func lintFunctionFromProposals(
+  ailangBin: string,
+  scratchRoot: string,
+  pkgDir: string,
+  relFile: string,
+  origCode: string,
+  fnName: string,
+  proposals: [ModelProposal],
+  trials: int
+) -> Result[LintRecord, string] ! {FS, Process} =
+  match locateFunction(origCode, fnName) {
+    Err(e) => Err(e),
+    Ok(loc) => {
+      let pkgNorm = stripTrailingSlashes(normalizeSlashes(pkgDir))
+      let relNorm = normalizeSlashes(relFile)
+      let initRec = emptyLintRecord(pathBaseName(pkgNorm), relNorm, fnName)
+      let maxT = if trials > 0 then trials else 1
+      Ok(runFixtureProposalsLoop(ailangBin, scratchRoot, pkgNorm, relNorm, origCode, loc, proposals, maxT, initRec))
+    }
+  }
+
+-- Live Ollama `/api/chat` call (`! {Net}`)
+export func askModel(
+  fileCode: string,
+  fnName: string,
+  model: string,
+  ollamaUrl: string,
+  rigLease: string,
+  temp: float
+) -> ModelProposal ! {Net} = {
+  let baseHdrs = [{ name: "Content-Type", value: "application/json" }]
+  let hdrs = if trim(rigLease) != "" && trim(rigLease) != "none"
+    then baseHdrs ++ [{ name: "X-Rig-Lease", value: trim(rigLease) }]
+    else baseHdrs
+  let url = concat([stripTrailingSlashes(trim(ollamaUrl)), "/api/chat"])
+  let body = buildOllamaRequestJson(fileCode, fnName, model, temp)
+  match httpRequest("POST", url, hdrs, body) {
+    Ok(resp) => if resp.ok then parseOllamaChatResponse(resp.body, 0.0)
+                else { requiresClause: "", ensuresClause: "", testsClause: "", llmSec: 0.0, tokens: 0 },
+    Err(_) => { requiresClause: "", ensuresClause: "", testsClause: "", llmSec: 0.0, tokens: 0 }
+  }
+}
+
+func runLiveProposalsLoop(
+  ailangBin: string,
+  scratchRoot: string,
+  pkgNorm: string,
+  relNorm: string,
+  origCode: string,
+  loc: FnLocation,
+  model: string,
+  ollamaUrl: string,
+  rigLease: string,
+  trialIdx: int,
+  maxTrials: int,
+  cur: LintRecord
+) -> LintRecord ! {FS, Process, Net} =
+  if trialIdx >= maxTrials || (cur.z3Proved && cur.testsVerified) then cur
+  else {
+    let temp = if trialIdx == 0 then 0.2 else 0.8
+    let prop = askModel(origCode, loc.name, model, ollamaUrl, rigLease, temp)
+    let nextRec = applyProposalStep(ailangBin, scratchRoot, pkgNorm, relNorm, origCode, loc, cur, prop)
+    runLiveProposalsLoop(ailangBin, scratchRoot, pkgNorm, relNorm, origCode, loc, model, ollamaUrl, rigLease, trialIdx + 1, maxTrials, nextRec)
+  }
+
+export func lintFunctionLive(
+  ailangBin: string,
+  scratchRoot: string,
+  pkgDir: string,
+  relFile: string,
+  origCode: string,
+  fnName: string,
+  model: string,
+  ollamaUrl: string,
+  rigLease: string,
+  trials: int
+) -> Result[LintRecord, string] ! {FS, Process, Net} =
+  match locateFunction(origCode, fnName) {
+    Err(e) => Err(e),
+    Ok(loc) => {
+      let pkgNorm = stripTrailingSlashes(normalizeSlashes(pkgDir))
+      let relNorm = normalizeSlashes(relFile)
+      let initRec = emptyLintRecord(pathBaseName(pkgNorm), relNorm, fnName)
+      let maxT = if trials > 0 then trials else 1
+      Ok(runLiveProposalsLoop(ailangBin, scratchRoot, pkgNorm, relNorm, origCode, loc, model, ollamaUrl, rigLease, 0, maxT, initRec))
+    }
+  }
+
+-- ============================================================================
+-- Top-Level Offline (`! {FS, Process}`) & Live (`! {FS, Process, Net}`) Runners
+-- ============================================================================
+
+func writeOutputsIfConfigured(cfg: EngineConfig, summaryPretty: string, sftEps: [Json]) -> Result[(), string] ! {FS} = {
+  let sftRes = if trim(cfg.emitSftJsonl) != "" then {
+    let p = trim(cfg.emitSftJsonl)
+    let dir = pathDirName(p)
+    let _ = if dir != "" then mkdirAllResult(dir) else Ok(())
+    writeFileResult(p, renderSftJsonl(sftEps))
+  } else Ok(())
+  match sftRes {
+    Err(e) => Err(e),
+    Ok(_) =>
+      if trim(cfg.outPath) != "" then {
+        let p = trim(cfg.outPath)
+        let dir = pathDirName(p)
+        let _ = if dir != "" then mkdirAllResult(dir) else Ok(())
+        writeFileResult(p, summaryPretty)
+      } else Ok(())
+  }
+}
+
+export func runOfflineLinter(cfg: EngineConfig) -> Result[string, string] ! {FS, Process} = {
+  let spec = loadQuarantineFromFs(cfg.quarantinePath, cfg.heldoutPath)
+  let hashRoots = if length(cfg.scanDirs) > 0 then cfg.scanDirs
+    else if trim(cfg.pkgDir) != "" then [cfg.pkgDir]
+    else []
+  let bannedHashes = collectQuarantinedHashes(spec, hashRoots)
+  let scratchRoot = resolveScratchRoot(cfg)
+  let emitSft = trim(cfg.emitSftJsonl) != ""
+  let pairRes = if cfg.fromExistingContracts then {
+    let singlePairs = if trim(cfg.pkgDir) != "" && trim(cfg.file) != ""
+      then verifyExistingContractFile(cfg.ailangBin, scratchRoot, cfg.pkgDir, cfg.file, spec, bannedHashes)
+      else []
+    let singleRecs = map(\(r, _). r, singlePairs)
+    let singleEps = if emitSft
+      then foldl(\acc (r, src). acc ++ auditRecordToSftEpisodes(r, src, spec, bannedHashes, cfg.systemPrompt), [], singlePairs)
+      else []
+    let scanned = if length(cfg.scanDirs) > 0
+      then scanExistingContracts(cfg.ailangBin, scratchRoot, cfg.scanDirs, spec, cfg.maxFunctions, bannedHashes, cfg.systemPrompt, emitSft)
+      else ([], [])
+    match scanned {
+      (scanRecs, scanEps) => Ok(("offline-z3", singleRecs ++ scanRecs, singleEps ++ scanEps))
+    }
+  } else if trim(cfg.proposalsJsonPath) != "" then {
+    if trim(cfg.pkgDir) == "" || trim(cfg.file) == ""
+    then Err("--pkg-dir and --file are required with --proposals-json")
+    else {
+      let srcPath = joinPath(cfg.pkgDir, cfg.file)
+      match readFileResult(srcPath) {
+        Err(e) => Err(concat(["cannot read ", srcPath, ": ", e])),
+        Ok(origCode) => match readFileResult(cfg.proposalsJsonPath) {
+          Err(e) => Err(concat(["cannot read proposals fixture ", cfg.proposalsJsonPath, ": ", e])),
+          Ok(propJson) => {
+            let fns = if length(cfg.functions) > 0 then cfg.functions else discoverUncontractedPureFuncs(origCode)
+            let recs = foldlE(\acc fnName. {
+              let props = parseFixtureProposals(propJson, fnName)
+              match lintFunctionFromProposals(cfg.ailangBin, scratchRoot, cfg.pkgDir, cfg.file, origCode, fnName, props, cfg.trials) {
+                Ok(r) => acc ++ [r],
+                Err(_) => acc
+              }
+            }, [], fns)
+            let eps = if emitSft
+              then foldl(\acc r. acc ++ auditRecordToSftEpisodes(r, origCode, spec, bannedHashes, cfg.systemPrompt), [], recs)
+              else []
+            Ok((cfg.model, recs, eps))
+          }
+        }
+      }
+    }
+  } else Err("runOfflineLinter requires --from-existing-contracts or --proposals-json")
+  let _ = removeTreeBestEffort(scratchRoot)
+  match pairRes {
+    Err(e) => Err(e),
+    Ok((modelLabel, recs, sftEps)) => {
+      let summaryStr = renderSummaryPretty(modelLabel, recs, length(sftEps), 0.0)
+      match writeOutputsIfConfigured(cfg, summaryStr, sftEps) {
+        Err(e) => Err(e),
+        Ok(_) => Ok(summaryStr)
+      }
+    }
+  }
+}
+
+-- Queue Item 9a exact `! {FS, Process, Net}` entrypoint:
+export func runLiveLinter(cfg: EngineConfig) -> Result[string, string] ! {FS, Process, Net} =
+  if cfg.fromExistingContracts || trim(cfg.proposalsJsonPath) != ""
+  then runOfflineLinter(cfg)
+  else if trim(cfg.pkgDir) == "" || trim(cfg.file) == ""
+  then Err("--pkg-dir and --file are required unless --from-existing-contracts is set")
+  else {
+    let spec = loadQuarantineFromFs(cfg.quarantinePath, cfg.heldoutPath)
+    let bannedHashes = collectQuarantinedHashes(spec, [cfg.pkgDir])
+    let scratchRoot = resolveScratchRoot(cfg)
+    let srcPath = joinPath(cfg.pkgDir, cfg.file)
+    let res = match readFileResult(srcPath) {
+      Err(e) => Err(concat(["cannot read ", srcPath, ": ", e])),
+      Ok(origCode) => {
+        let fns = if length(cfg.functions) > 0 then cfg.functions else discoverUncontractedPureFuncs(origCode)
+        let recs = foldlE(\acc fnName. {
+          match lintFunctionLive(cfg.ailangBin, scratchRoot, cfg.pkgDir, cfg.file, origCode, fnName, cfg.model, cfg.ollamaUrl, cfg.rigLease, cfg.trials) {
+            Ok(r) => acc ++ [r],
+            Err(_) => acc
+          }
+        }, [], fns)
+        let emitSft = trim(cfg.emitSftJsonl) != ""
+        let eps = if emitSft
+          then foldl(\acc r. acc ++ auditRecordToSftEpisodes(r, origCode, spec, bannedHashes, cfg.systemPrompt), [], recs)
+          else []
+        let summaryStr = renderSummaryPretty(cfg.model, recs, length(eps), 0.0)
+        match writeOutputsIfConfigured(cfg, summaryStr, eps) {
+          Err(e) => Err(e),
+          Ok(_) => Ok(summaryStr)
+        }
+      }
+    }
+    let _ = removeTreeBestEffort(scratchRoot)
+    res
+  }
+
+export pure func parseConfigJson(cfgJson: string) -> Result[EngineConfig, string] =
+  match decode(cfgJson) {
+    Err(e) => Err(e),
+    Ok(obj) => {
+      let base = defaultEngineConfig()
+      Ok({
+        base |
+        ailangBin: match getString(obj, "ailang_bin") { Some(s) => if trim(s) != "" then trim(s) else base.ailangBin, None => base.ailangBin },
+        pkgDir: match getString(obj, "pkg_dir") { Some(s) => trim(s), None => base.pkgDir },
+        file: match getString(obj, "file") { Some(s) => trim(s), None => base.file },
+        functions: getStringArrayOrEmpty(obj, "functions"),
+        model: match getString(obj, "model") { Some(s) => if trim(s) != "" then trim(s) else base.model, None => base.model },
+        ollamaUrl: match getString(obj, "ollama_url") { Some(s) => if trim(s) != "" then trim(s) else base.ollamaUrl, None => base.ollamaUrl },
+        rigLease: match getString(obj, "rig_lease") { Some(s) => trim(s), None => base.rigLease },
+        trials: match getInt(obj, "trials") { Some(n) => if n > 0 then n else base.trials, None => base.trials },
+        concurrency: match getInt(obj, "parallel") { Some(n) => if n > 0 then n else base.concurrency, None => base.concurrency },
+        outPath: match getString(obj, "out") { Some(s) => trim(s), None => base.outPath },
+        emitSftJsonl: match getString(obj, "emit_sft_jsonl") { Some(s) => trim(s), None => base.emitSftJsonl },
+        fromExistingContracts: match getBool(obj, "from_existing_contracts") { Some(b) => b, None => base.fromExistingContracts },
+        scanDirs: getStringArrayOrEmpty(obj, "scan_dirs"),
+        quarantinePath: match getString(obj, "quarantine") { Some(s) => if trim(s) != "" then trim(s) else base.quarantinePath, None => base.quarantinePath },
+        heldoutPath: match getString(obj, "heldout") { Some(s) => if trim(s) != "" then trim(s) else base.heldoutPath, None => base.heldoutPath },
+        maxFunctions: match getInt(obj, "max_functions") { Some(n) => if n >= 0 then n else 0, None => base.maxFunctions },
+        proposalsJsonPath: match getString(obj, "proposals_json") { Some(s) => trim(s), None => base.proposalsJsonPath },
+        scratchDir: match getString(obj, "scratch_dir") { Some(s) => trim(s), None => base.scratchDir },
+        systemPrompt: match getString(obj, "system_prompt") { Some(s) => s, None => base.systemPrompt }
+      })
+    }
+  }
+
+-- Pure `! {FS, Process}` JSON-config entrypoint (`ailang run --caps FS,Process --entry runOfflineFromConfigJson --args-json '["{...}"]' engine.ail`)
+export func runOfflineFromConfigJson(cfgJson: string) -> Result[string, string] ! {FS, Process} =
+  match parseConfigJson(cfgJson) {
+    Err(e) => Err(e),
+    Ok(cfg) => runOfflineLinter(cfg)
+  }
+
+-- Pure `! {FS, Process, Net}` JSON-config entrypoint (`ailang run --caps FS,Process,Net --net-allow-http --net-allow-localhost --net-timeout 180s --entry runLiveFromConfigJson --args-json '["{...}"]' engine.ail`)
+export func runLiveFromConfigJson(cfgJson: string) -> Result[string, string] ! {FS, Process, Net} =
+  match parseConfigJson(cfgJson) {
+    Err(e) => Err(e),
+    Ok(cfg) => runLiveLinter(cfg)
+  }

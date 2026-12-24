@@ -1,0 +1,356 @@
+-- Symbiosis Clauses 2 & 4: Corpus v2 Quarantine & Python-Compatible JSON Codec (D-6)
+--
+-- Pure AILANG port of tools/finetune/quarantine.py + extract_telemetry.py path/code
+-- quarantine and normalization helpers, plus deterministic Python-compatible JSON
+-- rendering (`separators=(", ", ": ")` and `indent=2`, preserving `.0` on whole
+-- floats) so `tools/symbiosis_contract_linter` matches `ai_contract_linter.py`
+-- reference outputs byte-for-byte.
+
+module tools/symbiosis_contract_linter/quarantine
+import std/crypto (sha256Hex)
+import std/json (
+  Json, JNull, JBool, JNumber, JString, JArray, JObject, JInt,
+  decode, encode, getStringArrayOrEmpty
+)
+import std/list (any, filter, filterMap, foldl, length, map)
+import std/option (Option, Some, None)
+import std/regex (Regex, compile, findAll, isMatch, replaceAll)
+import std/result (Result, Ok, Err)
+import std/string (
+  chars, concat, contains, endsWith, find, floatToStr, intToStr,
+  join, length as strLen, repeat, replace, split, startsWith, substring, toLower, trim
+)
+
+export type QuarantineSpec = {
+  evalBenchmarkIds: [string],
+  evalBenchmarkStems: [string],
+  globRegexes: [Regex],
+  pleIdsLower: [string],
+  pleRegexes: [Regex],
+  moduleRegexes: [Regex],
+  bannedTruncationMarkers: [string],
+  bannedRepoMarkers: [string]
+}
+
+-- ============================================================================
+-- Comment/Whitespace Normalization & SHA-256 (`quarantine.py:norm_sha256`)
+-- ============================================================================
+
+export pure func stripCommentsAndWs(code: string) -> string = {
+  let noComments = match compile("--[^\\n]*|//[^\\n]*") {
+    Ok(re) => replaceAll(re, code, ""),
+    Err(_) => code
+  }
+  match compile("[ \\t\\n\\r\\f\\v]+") {
+    Ok(reWs) => replaceAll(reWs, noComments, ""),
+    Err(_) => noComments
+  }
+}
+
+export pure func normSha256(code: string) -> string =
+  sha256Hex(stripCommentsAndWs(code))
+
+-- ============================================================================
+-- Path Normalization & Host Prefix Sanitization (`extract_telemetry.py`)
+-- ============================================================================
+
+export pure func normalizeSlashes(p: string) -> string =
+  replace(p, "\\", "/")
+
+pure func stripTrailingSlash(p: string) -> string = {
+  let n = strLen(p)
+  if n > 1 && endsWith(p, "/") then stripTrailingSlash(substring(p, 0, n - 1)) else p
+}
+
+pure func stripLeadingSlashes(p: string) -> string = {
+  let n = strLen(p)
+  if n > 0 && startsWith(p, "/") then stripLeadingSlashes(substring(p, 1, n)) else p
+}
+
+pure func hostPathPatterns() -> [string] = [
+  "(?:[A-Za-z]:)?(?:/private)?/var/folders/[^/\\s\"']+/[^/\\s\"']+/T/ailang_eval/[^/\\s\"']+/(?:[^/\\s\"']+/)?",
+  "(?:[A-Za-z]:)?(?:/private)?/var/folders/[^/\\s\"']+/[^/\\s\"']+/T/[^/\\s\"']+/",
+  "(?:[A-Za-z]:)?/(?:Users|home)/[^/\\s\"']+/(?:[^/\\s\"']+/){0,8}?workspace/",
+  "(?:[A-Za-z]:)?/(?:Users|home)/[^/\\s\"']+/(?:\\.claude/worktrees/[^/\\s\"']+/|dev/(?:sunholo-data/)?[^/\\s\"']+/)",
+  "(?:[A-Za-z]:)?(?:/private)?/tmp/[^/\\s\"']+/",
+  "(?:[A-Za-z]:)?(?:/Users|/home)/[^/\\s\"']+/"
+]
+
+pure func applyRegexStrip(acc: string, pat: string) -> string =
+  match compile(pat) {
+    Ok(re) => replaceAll(re, acc, ""),
+    Err(_) => acc
+  }
+
+export pure func sanitizePathStr(path: string) -> string = {
+  let raw = trim(normalizeSlashes(path))
+  if raw == "" then ""
+  else {
+    let scrubbed = foldl(applyRegexStrip, raw, hostPathPatterns())
+    let noDot = if startsWith(scrubbed, "./") then substring(scrubbed, 2, strLen(scrubbed)) else scrubbed
+    let rel = stripLeadingSlashes(noDot)
+    if rel == "" then "." else rel
+  }
+}
+
+-- ============================================================================
+-- Glob-to-RE2 & Quarantine Manifest Loading (`quarantine.json` + `heldout.json`)
+-- ============================================================================
+
+pure func escapeRegexChar(ch: string) -> string =
+  if ch == "." || ch == "+" || ch == "(" || ch == ")" || ch == "[" || ch == "]" ||
+     ch == "{" || ch == "}" || ch == "^" || ch == "$" || ch == "|" || ch == "\\"
+  then concat(["\\", ch])
+  else ch
+
+pure func globToRegexLoop(s: string, i: int, n: int, acc: [string]) -> [string] =
+  if i >= n then acc
+  else if i + 3 <= n && substring(s, i, i + 3) == "**/"
+  then globToRegexLoop(s, i + 3, n, acc ++ ["(?:.+/)?"])
+  else if i + 3 == n && substring(s, i, i + 3) == "/**"
+  then globToRegexLoop(s, i + 3, n, acc ++ ["(?:/.*)?"])
+  else if i + 2 <= n && substring(s, i, i + 2) == "**"
+  then globToRegexLoop(s, i + 2, n, acc ++ [".*"])
+  else {
+    let ch = substring(s, i, i + 1)
+    if ch == "*" then globToRegexLoop(s, i + 1, n, acc ++ ["[^/]*" ])
+    else if ch == "?" then globToRegexLoop(s, i + 1, n, acc ++ ["[^/]"])
+    else globToRegexLoop(s, i + 1, n, acc ++ [escapeRegexChar(ch)])
+  }
+
+export pure func globToRegexPattern(globPat: string) -> string = {
+  let pat = trim(normalizeSlashes(globPat))
+  let parts = globToRegexLoop(pat, 0, strLen(pat), ["^"])
+  concat(parts ++ ["$"])
+}
+
+pure func escapeRegexLiteral(lit: string) -> string =
+  concat(map(escapeRegexChar, chars(lit)))
+
+pure func stripVersionSuffix(id: string) -> string =
+  match compile("_v[0-9]+$") {
+    Ok(re) => replaceAll(re, id, ""),
+    Err(_) => id
+  }
+
+pure func compileOpt(pat: string) -> Option[Regex] =
+  match compile(pat) {
+    Ok(re) => Some(re),
+    Err(_) => None
+  }
+
+pure func compilePleRegex(slug: string) -> Option[Regex] = {
+  let esc = escapeRegexLiteral(slug)
+  compileOpt(concat(["(?i)(?:^|[^A-Za-z0-9_-])", esc, "(?:$|[^A-Za-z0-9_-])"]))
+}
+
+pure func compileModulePrefixRegex(pref: string) -> Option[Regex] = {
+  let clean = stripTrailingSlash(trim(pref))
+  let esc = escapeRegexLiteral(clean)
+  compileOpt(concat(["(?:^|[\\r\\n]|\\\\n)[ \\t]*(?:module|import)[ \\t]+", esc, "(?:/|$|[\\s(])"]))
+}
+
+pure func fallbackBannedSubstrs() -> [string] = [
+  "/benchmarks/", "/eval_results/", "/eval_projects/", "/task-chess/", "/task-inventory/",
+  "/examples/chess/", "chess_perft.ail", "docx_parser.ail", "markdown_parser.ail",
+  "/thirdparty-bench/", "/ple-harness/runs/", "/ple-harness/workspaces/",
+  "/ple-harness/.worktrees/", "/testdata/", "/archive/broken/", "/.ailang/cache/", "/.ailang-scratch/"
+]
+
+export pure func emptyQuarantineSpec() -> QuarantineSpec = {
+  evalBenchmarkIds: [],
+  evalBenchmarkStems: [],
+  globRegexes: [],
+  pleIdsLower: [],
+  pleRegexes: [],
+  moduleRegexes: [],
+  bannedTruncationMarkers: ["…(+", "bytes) [truncated", "... (truncated"],
+  bannedRepoMarkers: ["google/physical-engineerings-last-exam"]
+}
+
+export pure func parseQuarantineSpec(quarantineJson: string, heldoutJson: string) -> QuarantineSpec = {
+  let qObj = match decode(quarantineJson) {
+    Ok(j) => j,
+    Err(_) => JObject([])
+  }
+  let hObj = match decode(heldoutJson) {
+    Ok(j) => j,
+    Err(_) => JObject([])
+  }
+  let qIds = getStringArrayOrEmpty(qObj, "eval_benchmark_ids")
+  let hCore = getStringArrayOrEmpty(hObj, "core")
+  let hStretch = getStringArrayOrEmpty(hObj, "stretch")
+  let hRetired = getStringArrayOrEmpty(hObj, "retired_excluded")
+  let allIds = filter(\s. s != "", qIds ++ hCore ++ hStretch ++ hRetired)
+  let stems = map(stripVersionSuffix, allIds)
+  let globs = getStringArrayOrEmpty(qObj, "banned_path_globs")
+  let modPrefs = getStringArrayOrEmpty(qObj, "banned_module_prefixes")
+  let pleIds = getStringArrayOrEmpty(qObj, "ple_task_ids")
+  let truncs = getStringArrayOrEmpty(qObj, "banned_truncation_markers")
+  let repos = getStringArrayOrEmpty(qObj, "banned_repo_markers")
+  {
+    evalBenchmarkIds: allIds,
+    evalBenchmarkStems: stems,
+    globRegexes: filterMap(\g. compileOpt(globToRegexPattern(g)), globs),
+    pleIdsLower: map(toLower, pleIds),
+    pleRegexes: filterMap(compilePleRegex, pleIds),
+    moduleRegexes: filterMap(compileModulePrefixRegex, modPrefs),
+    bannedTruncationMarkers: if length(truncs) > 0 then truncs else ["…(+", "bytes) [truncated", "... (truncated"],
+    bannedRepoMarkers: if length(repos) > 0 then repos else ["google/physical-engineerings-last-exam"]
+  }
+}
+
+-- ============================================================================
+-- Quarantine Checks (`isBannedPath`, `isBannedText`, `isBannedCode`)
+-- ============================================================================
+
+pure func listHasStr(xs: [string], target: string) -> bool =
+  any(\x. x == target, xs)
+
+export pure func isBannedBenchmarkId(spec: QuarantineSpec, benchId: string) -> bool = {
+  let raw = trim(benchId)
+  if raw == "" then false
+  else {
+    let tailCands = if contains(raw, ":") then {
+      let idx = find(raw, ":")
+      let pref = substring(raw, 0, idx)
+      let tail = trim(substring(raw, idx + 1, strLen(raw)))
+      if pref == "bench" || pref == "benchmark" || pref == "eval" || (contains(raw, "/") == false)
+      then [raw, tail]
+      else [raw]
+    } else [raw]
+    any(\c. c != "" && (listHasStr(spec.evalBenchmarkIds, c) || listHasStr(spec.evalBenchmarkStems, stripVersionSuffix(c))), tailCands)
+  }
+}
+
+pure func dropExt(seg: string) -> string = {
+  let parts = split(seg, ".")
+  let n = length(parts)
+  if n <= 1 then seg
+  else join(".", filterMap(\x. x, takeInit(parts)))
+}
+
+pure func takeInit(xs: [string]) -> [Option[string]] =
+  match xs {
+    [] => [],
+    [_] => [],
+    x :: rest => Some(x) :: takeInit(rest)
+  }
+
+pure func evalWorkspaceHit(spec: QuarantineSpec, wsSeg: string) -> bool =
+  if isBannedBenchmarkId(spec, wsSeg) then true
+  else match compile("^(.+?)_(?:pi|motoko|claude|codex|opencode|gemini|agent|ailang|python|[0-9]{8})(?:$|[_-])") {
+    Ok(re) => {
+      let ms = findAll(re, wsSeg)
+      any(\m. match m.groups {
+        _ :: g1 :: _ => isBannedBenchmarkId(spec, g1.text),
+        _ => false
+      }, ms)
+    },
+    Err(_) => false
+  }
+
+pure func hasEvalWorkspaceSegHit(spec: QuarantineSpec, normText: string) -> bool =
+  match compile("(?:^|/)ailang_eval/([^/\\s\"']+)") {
+    Ok(re) => {
+      let ms = findAll(re, normText)
+      any(\m. match m.groups {
+        _ :: g1 :: _ => evalWorkspaceHit(spec, g1.text),
+        _ => false
+      }, ms)
+    },
+    Err(_) => false
+  }
+
+export pure func isBannedPath(spec: QuarantineSpec, path: string) -> bool = {
+  let norm = trim(normalizeSlashes(path))
+  if norm == "" then false
+  else {
+    let trimmed = stripTrailingSlash(norm)
+    let globHit = if length(spec.globRegexes) > 0
+      then any(\re. isMatch(re, trimmed), spec.globRegexes)
+      else {
+        let low = concat(["/", stripLeadingSlashes(toLower(trimmed))])
+        any(\sub. contains(low, sub), fallbackBannedSubstrs())
+      }
+    if globHit then true
+    else {
+      let segs = filter(\s. s != "", split(trimmed, "/"))
+      let pleHit = any(\seg. {
+        let sLow = toLower(seg)
+        let stemLow = dropExt(sLow)
+        let baseLow = stripVersionSuffix(stemLow)
+        listHasStr(spec.pleIdsLower, sLow) || listHasStr(spec.pleIdsLower, stemLow) || listHasStr(spec.pleIdsLower, baseLow)
+      }, segs)
+      if pleHit then true
+      else if length(spec.globRegexes) == 0 && any(\seg. {
+        let stem = dropExt(seg)
+        isBannedBenchmarkId(spec, seg) || isBannedBenchmarkId(spec, stem)
+      }, segs)
+      then true
+      else hasEvalWorkspaceSegHit(spec, trimmed)
+    }
+  }
+}
+
+export pure func isBannedText(spec: QuarantineSpec, text: string) -> bool =
+  if text == "" then false
+  else if any(\re. isMatch(re, text), spec.moduleRegexes) then true
+  else if any(\re. isMatch(re, text), spec.pleRegexes) then true
+  else if any(\m. contains(text, m), spec.bannedRepoMarkers) then true
+  else if any(\m. contains(text, m), spec.bannedTruncationMarkers) then true
+  else hasEvalWorkspaceSegHit(spec, normalizeSlashes(text))
+
+export pure func isBannedCode(spec: QuarantineSpec, code: string, bannedHashes: [string]) -> bool =
+  if trim(code) == "" then false
+  else if isBannedText(spec, code) then true
+  else if length(bannedHashes) > 0 then listHasStr(bannedHashes, normSha256(code))
+  else false
+
+-- ============================================================================
+-- Python-Compatible JSON Renderer (`json.dumps` with `.0` floats & `indent=2`)
+-- ============================================================================
+
+pure func formatPyFloat(x: float) -> string = {
+  let s = floatToStr(x)
+  if contains(s, ".") || contains(s, "e") || contains(s, "E") || contains(s, "N") || contains(s, "I")
+  then s
+  else concat([s, ".0"])
+}
+
+export pure func encodePyCompact(j: Json) -> string =
+  match j {
+    JNull => "null",
+    JBool(b) => if b then "true" else "false",
+    JInt(n) => intToStr(n),
+    JNumber(x) => formatPyFloat(x),
+    JString(s) => encode(JString(s)),
+    JArray(xs) => concat(["[", join(", ", map(encodePyCompact, xs)), "]"]),
+    JObject(kvs) => concat(["{", join(", ", map(\pair. concat([encode(JString(pair.key)), ": ", encodePyCompact(pair.value)]), kvs)), "}"])
+  }
+
+pure func encodePyPrettyAt(j: Json, depth: int) -> string =
+  match j {
+    JNull => "null",
+    JBool(b) => if b then "true" else "false",
+    JInt(n) => intToStr(n),
+    JNumber(x) => formatPyFloat(x),
+    JString(s) => encode(JString(s)),
+    JArray(xs) =>
+      if length(xs) == 0 then "[]"
+      else {
+        let innerPad = repeat(" ", (depth + 1) * 2)
+        let closePad = repeat(" ", depth * 2)
+        concat(["[\n", join(",\n", map(\x. concat([innerPad, encodePyPrettyAt(x, depth + 1)]), xs)), "\n", closePad, "]"])
+      },
+    JObject(kvs) =>
+      if length(kvs) == 0 then "{}"
+      else {
+        let innerPad = repeat(" ", (depth + 1) * 2)
+        let closePad = repeat(" ", depth * 2)
+        concat(["{\n", join(",\n", map(\pair. concat([innerPad, encode(JString(pair.key)), ": ", encodePyPrettyAt(pair.value, depth + 1)]), kvs)), "\n", closePad, "}"])
+      }
+  }
+
+export pure func encodePyPretty(j: Json) -> string =
+  encodePyPrettyAt(j, 0)

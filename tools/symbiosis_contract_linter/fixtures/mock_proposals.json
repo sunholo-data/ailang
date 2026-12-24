@@ -1,0 +1,45 @@
+{
+  "clamp100": [
+    {
+      "requires": "",
+      "ensures": "result >= 0 || result <= 100",
+      "tests": "",
+      "llm_sec": 0.42,
+      "tokens": 64
+    },
+    {
+      "requires": "",
+      "ensures": "result >= 0 && result <= 100",
+      "tests": "[(50, 50), (-1, 0), (150, 100)]",
+      "llm_sec": 0.58,
+      "tokens": 81
+    }
+  ],
+  "badSpecTarget": [
+    {
+      "requires": "",
+      "ensures": "result > 1000",
+      "tests": "",
+      "llm_sec": 0.3,
+      "tokens": 40
+    }
+  ],
+  "testsOnlyTarget": [
+    {
+      "requires": "",
+      "ensures": "true",
+      "tests": "[(0, 1), (4, 5)]",
+      "llm_sec": 0.25,
+      "tokens": 35
+    }
+  ],
+  "droppedTarget": [
+    {
+      "requires": "",
+      "ensures": "nonexistentPredicate(result)",
+      "tests": "",
+      "llm_sec": 0.2,
+      "tokens": 28
+    }
+  ]
+}

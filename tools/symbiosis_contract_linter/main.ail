@@ -1,0 +1,136 @@
+-- Symbiosis Clauses 2 & 4: Semantic Contract Linter CLI (D-6: written in AILANG)
+--
+-- Drop-in AILANG port of `tools/finetune/ai_contract_linter.py`.
+--
+-- Narrowest capability invocations:
+--   1. Pure `! {FS, Process}` (no IO/Env/Net) via JSON config on `engine.ail`:
+--        ailang run --caps FS,Process --entry runOfflineFromConfigJson \
+--          --args-json '["{\"from_existing_contracts\":true,\"scan_dirs\":[\"pkg\"],\"out\":\"out.json\"}"]' \
+--          tools/symbiosis_contract_linter/engine.ail
+--   2. Pure `! {FS, Process, Net}` (exact Queue Item 9a effect row) via JSON config on `engine.ail`:
+--        ailang run --caps FS,Process,Net --net-allow-http --net-allow-localhost --net-timeout 180s \
+--          --entry runLiveFromConfigJson \
+--          --args-json '["{\"pkg_dir\":\"pkg\",\"file\":\"math.ail\",\"out\":\"out.json\"}"]' \
+--          tools/symbiosis_contract_linter/engine.ail
+--   3. CLI flag entrypoint (`main.ail`, drop-in compatible with `ai_contract_linter.py`):
+--      Offline CPU-only Z3 + non-vacuity verification (no Net capability needed):
+--        ailang run --caps IO,FS,Env,Process --entry main \
+--          tools/symbiosis_contract_linter/main.ail -- \
+--          --from-existing-contracts --scan-dirs <dir> --emit-sft-jsonl <out.jsonl> --out <summary.json>
+--      Live local `AILANG 12B :nvfp4` contract synthesis + Z3/mutation/test refereeing:
+--        ailang run --caps IO,FS,Env,Process,Net --net-allow-http --net-allow-localhost --net-timeout 180s \
+--          --entry main tools/symbiosis_contract_linter/main.ail -- \
+--          --pkg-dir <pkg> --file <rel.ail> --trials 2 --out <summary.json>
+
+module tools/symbiosis_contract_linter/main
+import std/env (getArgs, getEnvOr)
+import std/io (eprintln, exit, println)
+import std/list (drop, length, takeWhile)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, startsWith, stringToInt, trim)
+import tools/symbiosis_contract_linter/engine (
+  EngineConfig, defaultEngineConfig, runLiveLinter, runOfflineLinter
+)
+
+pure func parsePosInt(flagName: string, raw: string) -> Result[int, string] =
+  match stringToInt(trim(raw)) {
+    Some(n) => if n <= 0 then Err(concat([flagName, " must be > 0, got ", raw])) else Ok(n),
+    None => Err(concat([flagName, " requires an integer, got ", raw]))
+  }
+
+pure func parseNonNegInt(flagName: string, raw: string) -> Result[int, string] =
+  match stringToInt(trim(raw)) {
+    Some(n) => if n < 0 then Err(concat([flagName, " must be >= 0, got ", raw])) else Ok(n),
+    None => Err(concat([flagName, " requires an integer, got ", raw]))
+  }
+
+pure func isFlagToken(tok: string) -> bool =
+  startsWith(trim(tok), "--")
+
+pure func takeVariadicValues(args: [string]) -> ([string], [string]) = {
+  let vals = takeWhile(\t. isFlagToken(t) == false, args)
+  let rest = drop(length(vals), args)
+  (vals, rest)
+}
+
+export pure func parseCliArgs(args: [string], cfg: EngineConfig) -> Result[EngineConfig, string] =
+  match args {
+    [] => Ok(cfg),
+    "--from-existing-contracts" :: rest => parseCliArgs(rest, { cfg | fromExistingContracts: true }),
+    "--ailang-bin" :: v :: rest => parseCliArgs(rest, { cfg | ailangBin: trim(v) }),
+    "--pkg-dir" :: v :: rest => parseCliArgs(rest, { cfg | pkgDir: trim(v) }),
+    "--file" :: v :: rest => parseCliArgs(rest, { cfg | file: trim(v) }),
+    "--model" :: v :: rest => parseCliArgs(rest, { cfg | model: trim(v) }),
+    "--ollama-url" :: v :: rest => parseCliArgs(rest, { cfg | ollamaUrl: trim(v) }),
+    "--rig-lease" :: v :: rest => parseCliArgs(rest, { cfg | rigLease: trim(v) }),
+    "--out" :: v :: rest => parseCliArgs(rest, { cfg | outPath: trim(v) }),
+    "--emit-sft-jsonl" :: v :: rest => parseCliArgs(rest, { cfg | emitSftJsonl: trim(v) }),
+    "--quarantine" :: v :: rest => parseCliArgs(rest, { cfg | quarantinePath: trim(v) }),
+    "--heldout" :: v :: rest => parseCliArgs(rest, { cfg | heldoutPath: trim(v) }),
+    "--proposals-json" :: v :: rest => parseCliArgs(rest, { cfg | proposalsJsonPath: trim(v) }),
+    "--scratch-dir" :: v :: rest => parseCliArgs(rest, { cfg | scratchDir: trim(v) }),
+    "--system-prompt" :: v :: rest => parseCliArgs(rest, { cfg | systemPrompt: v }),
+    "--trials" :: v :: rest => match parsePosInt("--trials", v) {
+      Err(e) => Err(e),
+      Ok(n) => parseCliArgs(rest, { cfg | trials: n })
+    },
+    "--parallel" :: v :: rest => match parsePosInt("--parallel", v) {
+      Err(e) => Err(e),
+      Ok(n) => parseCliArgs(rest, { cfg | concurrency: n })
+    },
+    "--max-functions" :: v :: rest => match parseNonNegInt("--max-functions", v) {
+      Err(e) => Err(e),
+      Ok(n) => parseCliArgs(rest, { cfg | maxFunctions: n })
+    },
+    "--functions" :: rest => {
+      let pair = takeVariadicValues(rest)
+      match pair {
+        (vals, tailArgs) => parseCliArgs(tailArgs, { cfg | functions: cfg.functions ++ vals })
+      }
+    },
+    "--scan-dirs" :: rest => {
+      let pair = takeVariadicValues(rest)
+      match pair {
+        (vals, tailArgs) => parseCliArgs(tailArgs, { cfg | scanDirs: cfg.scanDirs ++ vals })
+      }
+    },
+    unknown :: _ => Err(concat(["unknown or incomplete argument: ", unknown]))
+  }
+
+func initConfigFromEnv() -> EngineConfig ! {Env} = {
+  let base = defaultEngineConfig()
+  let binEnv = trim(getEnvOr("AILANG_BIN", ""))
+  let modEnv = trim(getEnvOr("LINT_MODEL", ""))
+  let urlEnv = trim(getEnvOr("LINT_OLLAMA_URL", ""))
+  let leaseEnv = trim(getEnvOr("AILANG_RIG_LEASE", ""))
+  {
+    base |
+    ailangBin: if binEnv != "" then binEnv else base.ailangBin,
+    model: if modEnv != "" then modEnv else base.model,
+    ollamaUrl: if urlEnv != "" then urlEnv else base.ollamaUrl,
+    rigLease: leaseEnv
+  }
+}
+
+export func main() -> () ! {IO, FS, Env, Process, Net} = {
+  let baseCfg = initConfigFromEnv()
+  match parseCliArgs(getArgs(), baseCfg) {
+    Err(msg) => {
+      eprintln(concat(["symbiosis_contract_linter error: ", msg]))
+      exit(2)
+    },
+    Ok(cfg) => {
+      let runRes = if cfg.fromExistingContracts || trim(cfg.proposalsJsonPath) != ""
+        then runOfflineLinter(cfg)
+        else runLiveLinter(cfg)
+      match runRes {
+        Err(errMsg) => {
+          eprintln(concat(["symbiosis_contract_linter error: ", errMsg]))
+          exit(1)
+        },
+        Ok(summaryJson) => println(summaryJson)
+      }
+    }
+  }
+}

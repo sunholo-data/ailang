@@ -1,0 +1,25 @@
+module demo/math_ops
+
+export pure func clamp100(x: int) -> int {
+  if x < 0 then 0
+  else if x > 100 then 100
+  else x
+}
+
+export pure func badSpecTarget(x: int) -> int {
+  x + 1
+}
+
+export pure func testsOnlyTarget(x: int) -> int {
+  x + 1
+}
+
+export pure func droppedTarget(x: int) -> int {
+  x * 2
+}
+
+export pure func alreadyTested(x: int) -> int
+  tests [(-1, 0), (5, 5)]
+{
+  if x < 0 then 0 else x
+}

@@ -1,0 +1,26 @@
+{
+  "model": "offline-z3",
+  "total_functions": 1,
+  "z3_proved_non_vacuous": 1,
+  "tests_verified": 1,
+  "z3_counterexamples": 0,
+  "sft_episodes_emitted": 2,
+  "wall_sec": 0.0,
+  "results": [
+    {
+      "package": "existing_pkg",
+      "file": "demo/contracts.ail",
+      "function": "clampBounded",
+      "z3_proved": true,
+      "non_vacuous": true,
+      "z3_counterexample": false,
+      "tests_verified": true,
+      "verified": 2,
+      "counterexample": 0,
+      "requires": "lo <= hi",
+      "ensures": "result >= lo && result <= hi",
+      "tests": "[((5, 0, 10), 5), ((-3, 0, 10), 0), ((25, 0, 10), 10)]",
+      "status": "PROVED+TESTS"
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+module tools/symbiosis_contract_linter/rules_test
+import std/json (JObject)
+import std/list (any, length)
+import std/result (Result, Ok, Err)
+import std/string (contains, length as strLen)
+import tools/symbiosis_contract_linter/quarantine (
+  isBannedPath, isBannedText, normSha256, parseQuarantineSpec, sanitizePathStr
+)
+import tools/symbiosis_contract_linter/rules (
+  LintRecord, auditRecordToSftEpisodes, classifyLintStatus, discoverExistingContractFuncs,
+  discoverUncontractedPureFuncs, emptyMutationWitness, generateBodyMutations,
+  isSftRecordEligible, isSyntacticallyNontrivial, locateFunction, spliceClauses, stripFnContracts
+)
+
+pure func sampleModule() -> string =
+  "module demo/math\n\nexport pure func clamp100(x: int) -> int {\n  if x < 0 then 0\n  else if x > 100 then 100\n  else x\n}\n\nexport pure func alreadyContracted(x: int) -> int\n  ensures { result >= 0 }\n{\n  if x < 0 then 0 else x\n}\n"
+
+test "discoverUncontractedPureFuncs skips already contracted exports" {
+  discoverUncontractedPureFuncs(sampleModule()) == ["clamp100"]
+}
+
+test "isSyntacticallyNontrivial rejects trivial and ADT wildcard tautologies" {
+  (isSyntacticallyNontrivial("true") == false) &&
+  (isSyntacticallyNontrivial("result == result") == false) &&
+  (isSyntacticallyNontrivial("(result == result)") == false) &&
+  (isSyntacticallyNontrivial("match result { Ok(_) => true, Err(_) => true }") == false) &&
+  isSyntacticallyNontrivial("result >= 0 && result <= 100") &&
+  isSyntacticallyNontrivial("match result { Ok(u) => length(u) >= 6, Err(_) => true }")
+}
+
+test "spliceClauses and generateBodyMutations preserve structure and match Python rules" {
+  match locateFunction(sampleModule(), "clamp100") {
+    Err(_) => false,
+    Ok(loc) => {
+      let spliced = spliceClauses(sampleModule(), loc.bodyOpen, "", "result >= 0 && result <= 100", "[(50, 50), (-1, 0)]")
+      let muts = generateBodyMutations(loc.body, loc.header)
+      contains(spliced, "ensures { result >= 0 && result <= 100 }") &&
+      contains(spliced, "tests [(50, 50), (-1, 0)]") &&
+      length(muts) >= 2 &&
+      any(\m. m != loc.body, muts)
+    }
+  }
+}
+
+test "stripFnContracts extracts requires/ensures/tests and produces uncontracted source" {
+  let code = "module demo/contracts\n\nexport func clampBounded(x: int, lo: int, hi: int) -> int ! {}\nrequires { lo <= hi }\nensures { result >= lo && result <= hi }\ntests [((5, 0, 10), 5)] {\n  if x < lo then lo else if x > hi then hi else x\n}\n"
+  match stripFnContracts(code, "clampBounded") {
+    Err(_) => false,
+    Ok(st) =>
+      st.requiresClause == "lo <= hi" &&
+      st.ensuresClause == "result >= lo && result <= hi" &&
+      st.testsClause == "[((5, 0, 10), 5)]" &&
+      (contains(st.cleanCode, "ensures") == false) &&
+      (contains(st.cleanCode, "requires") == false) &&
+      length(discoverExistingContractFuncs(code)) == 1
+  }
+}
+
+test "classifyLintStatus and isSftRecordEligible satisfy Z3 decision tables" {
+  classifyLintStatus(true, true, false, true) == "PROVED+TESTS" &&
+  classifyLintStatus(true, true, false, false) == "PROVED_Z3" &&
+  classifyLintStatus(false, false, true, false) == "COUNTEREXAMPLE" &&
+  classifyLintStatus(false, false, false, true) == "TESTS_ONLY" &&
+  classifyLintStatus(false, false, false, false) == "DROPPED_SILENTLY" &&
+  isSftRecordEligible(1, 0, true, false, true) &&
+  (isSftRecordEligible(0, 0, true, false, true) == false) &&
+  (isSftRecordEligible(1, 1, true, false, true) == false) &&
+  (isSftRecordEligible(1, 0, false, false, true) == false) &&
+  (isSftRecordEligible(1, 0, true, true, true) == false)
+}
+
+test "auditRecordToSftEpisodes enforces strict non-vacuity and quarantine gates" {
+  let spec = parseQuarantineSpec(
+    "{\"eval_benchmark_ids\":[\"merge_sort\"],\"banned_path_globs\":[\"**/benchmarks/**\",\"**/eval_results/**\"],\"banned_module_prefixes\":[\"pkg/chess/\"],\"ple_task_ids\":[\"roof-deck-design\"]}",
+    "{\"core\":[\"contract_bst_validate\"]}"
+  )
+  let baseRec = {
+    packageName: "demo/math",
+    file: "demo/math.ail",
+    function: "clamp100",
+    z3Proved: true,
+    nonVacuous: true,
+    z3Counterexample: false,
+    testsVerified: true,
+    verified: 1,
+    counterexample: 0,
+    requiresClause: "",
+    ensuresClause: "result >= 0 && result <= 100",
+    testsClause: "[(50, 50), (-1, 0)]",
+    counterexampleDetail: "",
+    llmSec: 0.0,
+    tokens: 0,
+    trialsUsed: 1,
+    status: "PROVED+TESTS",
+    hasFromExistingLayout: false,
+    verifyReport: JObject([]),
+    hasMutationWitness: false,
+    mutationWitness: emptyMutationWitness(),
+    contractedCode: ""
+  }
+  let unverifiedEps = auditRecordToSftEpisodes({ baseRec | verified: 0 }, sampleModule(), spec, [], "")
+  let cexEps = auditRecordToSftEpisodes({ baseRec | counterexample: 1 }, sampleModule(), spec, [], "")
+  let vacuousEps = auditRecordToSftEpisodes({ baseRec | nonVacuous: false }, sampleModule(), spec, [], "")
+  let trivialEps = auditRecordToSftEpisodes({ baseRec | ensuresClause: "true" }, sampleModule(), spec, [], "")
+  let bannedEps = auditRecordToSftEpisodes({ baseRec | file: "benchmarks/frontier_refs/x.ail" }, sampleModule(), spec, [], "")
+  let goodEps = auditRecordToSftEpisodes(baseRec, sampleModule(), spec, [], "")
+  length(unverifiedEps) == 0 &&
+  length(cexEps) == 0 &&
+  length(vacuousEps) == 0 &&
+  length(trivialEps) == 0 &&
+  length(bannedEps) == 0 &&
+  length(goodEps) == 1 &&
+  strLen(normSha256(sampleModule())) == 64 &&
+  sanitizePathStr("/Users/mark/dev/sunholo-data/ailang/demo/math.ail") == "demo/math.ail" &&
+  isBannedPath(spec, "benchmarks/frontier_refs/x.ail") &&
+  isBannedText(spec, "module pkg/chess/board\n")
+}
