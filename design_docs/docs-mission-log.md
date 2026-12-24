@@ -2136,3 +2136,15 @@ files (39 failures, nine skips). Nine benchmark tests passed and two
 render suites lacked `@babel/core`, including on a short retry. The client
 build could not read the host checkout's `docs/package.json`. Checkpoint
 only because the World profile lacks Git.
+
+## 42 — 2026-12-24 — docs-16 worker tag routing (World, partial verification)
+
+Replaced the duplicate messaging diagram with matching worker and sender
+examples. Checked local and remote routing against the worker runbook and
+manual tag configuration against tools/launchd/install_coordinator.sh.
+The guide stayed at 94 lines. No live task was sent.
+
+Long starts returned no run IDs on retry. Short runs passed 29 benchmark
+tests. Sync and build timed out. Temporary file creation was denied during
+example verification (39 failures, nine skips). Restored four generated
+changes. World exposes checkpoints but no branch commit command.

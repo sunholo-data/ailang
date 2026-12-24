@@ -11,18 +11,6 @@ reviewBy: 2027-02-26
 
 With a language-only build, install `ailang-ops` beside `ailang` or on `PATH`. The CLI delegates `messages` (alias `msg`), `storage` and `coordinator` to that executable. If it’s missing, these commands exit with code 2.
 
-## Architecture
-
-```mermaid
-sequenceDiagram
-    participant Ext as "External Project / Client"
-    participant Store as "collaboration.db / Firestore"
-    participant GH as "GitHub Issues (--github)"
-    Ext->>Store: "ailang messages send user 'msg'"
-    Ext->>GH: "(Optional) --github creates issue"
-    Store-->>Ext: "ailang messages list --unread / read / ack"
-```
-
 ## Quick Reference
 
 ```bash
@@ -49,7 +37,19 @@ ailang storage status   # Verify active store per plane (messaging/coordinator/o
 ## Cloud Task Inputs & Tag Routing
 
 - **Cloud task inputs (`--inputs-file`)**: Pass external repo attachments (`repo`, `ref`, `path`, optional `sha256` / `manifest.sha256`, max 16 inputs / 256 MiB) to cloud agents whose `inputs_allow` grants the repo. Delivered read-only under `.incoming/<N>/` as untrusted data (see [`examples/task_inputs`](https://github.com/sunholo-data/ailang/tree/dev/examples/task_inputs)).
-- **Tag-routed sends (`--requires`)**: Stamp Pub/Sub attributes (`ailang messages send eval-rig "..." --requires "gpu:m4-max-40core,ollama:gemma4-26b-ailang"`) so only workers advertising matching `worker_tags` claim the task (requires local HTTP listener via `make coord-install`; see [Coordinator Workers runbook](https://github.com/sunholo-data/ailang/blob/dev/docs/internal/runbooks/coordinator-workers.md)).
+
+A worker must advertise a match for **every** tag in `--requires`. For example, add this field to the `eval-rig` agent in `~/.ailang/config.yaml` before starting the coordinator.
+
+```yaml
+worker_tags: ["gpu:m4-max-40core", "ollama:gemma4-26b-ailang"]
+```
+
+On macOS, `make coord-install` installs the local daemon. Passing `TAGS` prints configuration instructions without editing the file. Send through the local HTTP listener or set `AILANG_COORDINATOR_URL` for a [remote coordinator](https://github.com/sunholo-data/ailang/blob/dev/docs/internal/runbooks/coordinator-workers.md#example-2-sending-a-tag-routed-task-from-elsewhere).
+
+```bash
+ailang messages send eval-rig "Run the smoke tests" \
+  --requires "gpu:m4-max-40core,ollama:gemma4-26b-ailang"
+```
 
 ## GitHub Integration & Semantic Search
 
