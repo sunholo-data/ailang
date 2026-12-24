@@ -184,6 +184,8 @@ func sanitizeModuleID(moduleID string) string {
 		switch moduleID[i] {
 		case '/', '\\':
 			result = append(result, '_', '_')
+		case ':': // the drive of an absolute path; Windows refuses it in a name
+			result = append(result, '_')
 		default:
 			result = append(result, moduleID[i])
 		}

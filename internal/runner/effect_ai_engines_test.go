@@ -215,7 +215,7 @@ func runHost(t *testing.T, source string, opts Options) hostRun {
 	}
 	r := hostRun{engineRun: runWithDefault(t, true, opts), requests: strings.Join(script.requests, "\n")}
 	for _, s := range []*string{&r.out, &r.errOut} {
-		*s = strings.ReplaceAll(*s, strings.TrimPrefix(filepath.Dir(opts.Filename), "/"), "DIR")
+		*s = hideDir(*s, filepath.Dir(opts.Filename))
 		*s = localPort.ReplaceAllString(traceNoise.ReplaceAllString(*s, ""), "HOST")
 	}
 	// Only an error message may say where the VM stopped, not output or trace.

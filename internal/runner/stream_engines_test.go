@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -110,7 +111,7 @@ AllSourcesClosed
 	{entry: "noHandler", leavesOpen: true, code: 1, out: "before\n", errOut: "_stream_runEventLoop: no handler registered (call onEvent first)"},
 	{entry: "gone", code: 1, out: "before\n", errOut: "_stream_onEvent: connection 1 not found"},
 	{entry: "failures", out: failed("RT001: integer division by zero at streams.ail:157:35") + failed("RT010: unreachable code reached: no B") +
-		failed("readFile: open missing.txt: no such file or directory") + failed("RT_REC_003: max recursion depth 1000 exceeded") + "go on\n10\n"},
+		failed("readFile: open missing.txt: "+syscall.Errno(2).Error()) + failed("RT_REC_003: max recursion depth 1000 exceeded") + "go on\n10\n"},
 	{entry: "loopFailure", out: `Opened("SSE")
 StreamError(Timeout("handler error: RT001: integer division by zero at streams.ail:157:35"))
 after

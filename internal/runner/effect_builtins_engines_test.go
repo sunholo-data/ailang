@@ -285,10 +285,6 @@ func (p effectProgram) runSource(t *testing.T, opts Options, source string) engi
 	}
 	r := runWithDefault(t, true, opts)
 	ids := map[string]string{}
-	// The run's directory in every spelling: a path, a module name (no leading
-	// slash), and on Windows also escaped, with "__" in cache names, and with
-	// the short or the long user name.
-	tempDir := regexp.MustCompile(`[^\s"=()]*` + regexp.QuoteMeta(filepath.Base(filepath.Dir(dir))) + `[\\/_]+` + filepath.Base(dir))
 	scrub := func(s string) string {
 		// Span ids are random: number them, so that the nesting still shows.
 		s = spanID.ReplaceAllStringFunc(s, func(m string) string {
@@ -298,7 +294,7 @@ func (p effectProgram) runSource(t *testing.T, opts Options, source string) engi
 			}
 			return `"` + part[1] + `#":` + ids[part[2]]
 		})
-		s = tempDir.ReplaceAllString(s, "DIR")
+		s = hideDir(s, dir)
 		return uuidPattern.ReplaceAllString(traceNoise.ReplaceAllString(s, ""), "UUID")
 	}
 	r.out, r.errOut = scrub(r.out), vmErrorPlace.ReplaceAllString(scrub(r.errOut), "")
@@ -371,4 +367,12 @@ func TestEffectBuiltinProgramsCoverTheList(t *testing.T) {
 			t.Errorf("no program for %s", name)
 		}
 	}
+}
+
+// hideDir writes DIR for a test's temporary directory in every spelling: a path,
+// a module name (no leading slash), and on Windows also escaped, with "__" in
+// cache names, and with the short or the long user name.
+func hideDir(s, dir string) string {
+	parent, base := filepath.Base(filepath.Dir(dir)), filepath.Base(dir)
+	return regexp.MustCompile(`[^\s"=()]*`+regexp.QuoteMeta(parent)+`[\\/_]+`+base).ReplaceAllString(s, "DIR")
 }

@@ -96,7 +96,7 @@ func runVault(t *testing.T, opts Options, v *vault) vaultRun {
 		if strings.Contains(*s, secretMarker) {
 			t.Errorf("%s with %+v shows the secret:\n%s", opts.Entry, SelectEngine(opts, true), *s)
 		}
-		*s = strings.ReplaceAll(*s, strings.TrimPrefix(filepath.Dir(opts.Filename), "/"), "DIR")
+		*s = hideDir(*s, filepath.Dir(opts.Filename))
 		*s = traceNoise.ReplaceAllString(*s, "")
 	}
 	if strings.Contains(r.audit, secretMarker) {
