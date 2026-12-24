@@ -4,7 +4,7 @@
 
 - Concise routing index: https://ailang.sunholo.com/llms.txt
 - Active prompt: v0.16.21
-- Last updated: 2026-12-23T21:56:46Z
+- Last updated: 2026-12-24T13:30:57Z
 
 ---
 
@@ -2658,7 +2658,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 - **Experimental flags on Stable commands:** `run --bytecode`, `run --policy`, `--ai*` / `--routing-*` / `--allow-routing`, `--budget-report`, resource caps (`--max-memory`, `--net-*`, `--fs-max-bytes`, `--process-allowlist`), `check --format agent`, and `ai-check` JSON report schema (`--no-verify`).
 - **Stable contract behaviour:** `check --verify` exit codes follow [Contracts Guide](/docs/guides/contracts#exit-codes); `ailang run` checks contracts only with `--verify-contracts` (evaluator only; refused with `CTR004` on `--bytecode`).
 
-### Experimental CLI (28)
+### Experimental CLI (27)
 
 | Command | Listed in | Also accepted | Why Experimental |
 |---------|-----------|---------------|------------------|
@@ -2680,7 +2680,6 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 | `pkg release` | pkg | — | advisory package leases are new |
 | `pkg claims` | pkg | — | advisory package leases are new |
 | `pkg commit` | pkg | — | the lease-aware, nested-package-safe commit is new |
-| `messages` | ops | `msg` | Heavily used, still changing |
 | `serve-api` | ops | — | ⚠ close call — the Stable MCP tools are served by it, and published packages deploy with it, but the flags and annotations are still growing (v0.51–v0.55) |
 | `mcp` | ops | — | `ailang mcp check` connector readiness |
 | `agent-prompt` | dev | — | ⚠ close call — the agent teaching prompt is versioned separately from `prompt` |
@@ -2691,7 +2690,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 | `sandbox-check` | dev | — | close to diagnostics |
 | `watch` | dev | — | tooling convenience |
 
-*(Removed: `ailang compile --emit-go` was retired after `v0.60.5`; use `ailang run` / `--bytecode`.)*
+*(Removed: `ailang compile --emit-go` was retired after `v0.60.5`; use `ailang run` / `--bytecode`. Fleet/ops commands including `messages`, `coordinator`, `chains`, `serve`, and fleet `eval` moved to the private `ailang-ops` companion binary in Phase 3 and are transparently delegated when `ailang-ops` is installed.)*
 
 ### Internal CLI (46)
 
@@ -2808,7 +2807,7 @@ For **Stable** tools, the promise covers tool name, input schema, hints, and res
 
 - **Enforced in CI:** `.surface-golden/mcp.json` records each tool as `tools/list` returns it from the three deployments (docs, IAM executor, OAuth executor): its parameters and their types, which are required, its hints, and which deployments list it. A tool is Experimental when its export carries `@experimental`. `make check-stable-surface` fails when a Stable tool disappears or leaves a deployment, loses or re-types a parameter, gains a required one, changes its hints or loses its tier. New tools, new optional parameters and relaxed requirements pass. Descriptions may change. The response envelope is covered by the tools' own tests, not by this gate.
 
-### Stable MCP tools (24)
+### Stable MCP tools (23)
 
 | Tool | Source | What it does |
 |------|--------|--------------|
@@ -2835,7 +2834,8 @@ For **Stable** tools, the promise covers tool name, input schema, hints, and res
 | `design_docs_list` | `mcp_tools/design.ail` | ⚠ close call — exposes the repo's internal design-doc layout (`state`) |
 | `design_doc` | `mcp_tools/design.ail` | ⚠ close call — as above |
 | `roadmap` | `mcp_tools/design.ail` | ⚠ close call — as above |
-| `executor_whoami` | `executor_oauth/oauth.ail` | ⚠ close call — the signed-in account, served only on `/mcp/connect/` at `executor.ailang.sunholo.com` |
+
+*(Note: the OAuth 2.1 wrapper and `executor_whoami` tool continue to run live on `https://executor.ailang.sunholo.com/mcp/connect/`, built from private `sunholo-data/ailang-ops` since Phase 3.)*
 
 ### Experimental MCP tools (4)
 
@@ -2943,7 +2943,6 @@ The visible top level: what `ailang --help` lists.
 |---|---|---|
 | `ailang check` | `ailang ai-check` | Type-check files or directories (--verify adds contract verification) |
 | `ailang docs` | — | Show stdlib module documentation (--list to enumerate) |
-| `ailang eval` | — | Benchmarks: run one, or a subcommand (suite, report, elo, ...) |
 | `ailang examples` | — | Search and explore working code examples |
 | `ailang fmt` | — | Format AILANG source (stdout / --write / --check) |
 | `ailang help` | — | Show help for ailang, a group or a command |
@@ -2954,7 +2953,6 @@ The visible top level: what `ailang --help` lists.
 | `ailang prompt` | — | Display the AILANG teaching prompt (for AI code generation) |
 | `ailang repl` | — | Start the interactive REPL |
 | `ailang run` | — | Run an AILANG program (--bytecode for the VM) |
-| `ailang serve` | `ailang server` | Start the Observatory dashboard server (default port 1957) |
 | `ailang test` | — | Run tests (--package for package mode) |
 | `ailang verify` | — | Verify contracts and proof obligations |
 | `ailang version` | — | Show version, commit hash and build time |
@@ -2976,62 +2974,21 @@ Reachable as `ailang dev <command>` and, unchanged, as `ailang <command>`.
 | `ailang dev doctor` | `ailang doctor` | Environment diagnostics (builtins, memory, managed_agents, ...) |
 | `ailang dev editor` | `ailang editor` | Install editor syntax highlighting (vscode, vim, neovim) |
 | `ailang dev export-training` | `ailang export-training` | Export traces as AI training data |
-| `ailang dev generate-extension-registry` | `ailang generate-extension-registry` | Emit the static extension dispatch file from [extensions] |
 | `ailang dev inspect` | `ailang inspect` | Semantic module X-ray (types, signatures, effects, contracts, calls; --state: implicit state machines) |
 | `ailang dev micro-rag` | `ailang micro-rag`, `ailang microrag`, `ailang urag` | Micro-RAG index and retrieval operations |
-| `ailang dev pi` | `ailang pi` | Manage pi extensions (install, uninstall, status) |
-| `ailang dev policy-check` | `ailang policy-check` | Evaluate a policy program against its cases |
-| `ailang dev policy-tool` | `ailang policy-tool` | Typed tool endpoint of the ailang_only lane: one JSON request on stdin, one response on stdout |
 | `ailang dev replay` | `ailang replay` | Replay and verify against a recorded trace |
 | `ailang dev sandbox-check` | `ailang sandbox-check` | Diagnose FS sandbox path resolution (AILANG_FS_SANDBOX) |
 | `ailang dev select-best` | `ailang select-best` | Pick the best candidate from generated variants |
 | `ailang dev watch` | `ailang watch` | Watch a file for changes and re-run it |
 
-## `ailang ops` — Fleet operations: messages, coordinator, quota, chains, models
+## `ailang ops` — Server and MCP commands (fleet ops delegate to ailang-ops)
 
 Reachable as `ailang ops <command>` and, unchanged, as `ailang <command>`.
 
 | Command | Top-level spelling | What it does |
 |---|---|---|
-| `ailang ops access-approvals` | `ailang access-approvals` | Durable local access approvals: JSON request, decide, claim and execute (dummy only) |
-| `ailang ops access-control` | `ailang access-control` | Access control management |
-| `ailang ops budget` | `ailang budget` | Budget monitoring |
-| `ailang ops chains` | `ailang chains` | Execution chains, traces, observatory and dashboard queries |
-| `ailang ops coordinator` | `ailang coordinator` | Manage the autonomous agent daemon |
-| `ailang ops credit-gateway` | `ailang credit-gateway` | Serve the guarded Claude API credit gateway |
-| `ailang ops daemon` | `ailang daemon` | Local ailang daemon: run, install, uninstall, status |
-| `ailang ops design-quorum` | `ailang design-quorum` | N-reviewer design quorum, reject-by-default |
-| `ailang ops design-review` | `ailang design-review` | AI review of a design document |
-| `ailang ops exec` | `ailang exec` | Unified AI execution for programmatic use |
 | `ailang ops mcp` | `ailang mcp` | Model Context Protocol server operations |
-| `ailang ops messages` | `ailang messages`, `ailang msg` | Agent message plane: list, send, read, ack |
-| `ailang ops models` | `ailang models` | Model registry: role, source, publish |
-| `ailang ops quota` | `ailang quota` | Subscription quota ledger, provider usage checks, and cloud ration overrides |
-| `ailang ops rig-gate` | `ailang rig-gate` | GPU admission gateway in front of ollama (rig lock lease) |
 | `ailang ops serve-api` | `ailang serve-api` | Serve AILANG exports as REST endpoints; --static sends security headers, --static-header overrides, --no-static-security-headers opts out |
-| `ailang ops storage` | `ailang storage` | Storage plane status (which backend each store resolved to) |
-| `ailang ops workspaces` | `ailang workspaces` | Workspace management |
-
-## `ailang eval` — Benchmarks and eval analysis
-
-Reachable as `ailang eval <command>` and, unchanged, as `ailang <command>`.
-
-| Command | Top-level spelling | What it does |
-|---|---|---|
-| `ailang eval analyze` | `ailang eval-analyze` | Analyze eval results and generate design docs |
-| `ailang eval browser-profile` | `ailang browser-profile` | Manage persistent authenticated browser identities |
-| `ailang eval censored-pairs` | `ailang eval-censored-pairs` | Censored fmt pairs with treatment/order integrity gates |
-| `ailang eval compare` | `ailang eval-compare` | Compare two eval runs |
-| `ailang eval elo` | `ailang eval-elo` | Per-language (AILANG vs Python) ELO leaderboard and benchmark difficulty |
-| `ailang eval matrix` | `ailang eval-matrix` | Performance matrix with statistics |
-| `ailang eval paired` | `ailang eval-paired` | Paired A/B comparison + McNemar (not aggregate rates) |
-| `ailang eval publish` | `ailang eval-publish` | Per-release Docusaurus publication of eval results |
-| `ailang eval report` | `ailang eval-report` | Generate a comprehensive eval report |
-| `ailang eval run` | `ailang eval` | Run one benchmark (the bare `ailang eval` form) |
-| `ailang eval suite` | `ailang eval-suite` | Run the full benchmark suite (parallel) |
-| `ailang eval summary` | `ailang eval-summary` | Summarize eval results |
-| `ailang eval sweet-spot` | `ailang eval-sweet-spot` | Cost-vs-time-vs-success sweet-spot ranking |
-| `ailang eval trend` | `ailang eval-trend` | Failure-feedback candidate triage across eval history |
 
 ## Compatibility spellings
 
@@ -3042,16 +2999,12 @@ caller keeps working; new code should use the canonical spelling.
 |---|---|---|
 | `ailang add` | `ailang pkg add` | Add a dependency (--path, --git or --registry) |
 | `ailang bin` | `ailang pkg bin` | List or uninstall the [bin] command shims (list, uninstall \<name\>) |
-| `ailang dashboard` | `ailang chains dashboard` | Dashboard operations for task visualization |
-| `ailang eval-chains` | `ailang chains eval` | Link eval runs to their execution chains |
 | `ailang install` | `ailang pkg install` | Install a package (omit the version for latest); [bin] commands go on PATH |
 | `ailang internal-dump-iface`, `ailang dump-iface` | — | Dump a package's canonical interface JSON (internal) |
 | `ailang lock` | `ailang pkg lock` | Resolve dependencies and write the lockfile |
-| `ailang observatory` | `ailang chains observatory` | Observatory analytics |
 | `ailang pkg-docs` | `ailang pkg docs` | Display a package's AGENT.md (AI usage guide) |
 | `ailang publish` | `ailang pkg publish` | Publish the current package (--key-file PATH or legacy env key) |
 | `ailang search` | `ailang pkg search` | Search the registry by keyword or tag |
-| `ailang trace` | `ailang chains trace` | Distributed trace management |
 | `ailang tree` | `ailang pkg tree` | Show the dependency tree |
 | `ailang unpublish` | `ailang pkg unpublish` | Remove a package version from the registry |
 
@@ -3218,7 +3171,7 @@ reviewBy: 2027-05-26
 |---|---|---|
 | **`int` wrap vs `verify --int-model=int64`** | Runtime `int` wraps at signed 64-bit (`9223372036854775807 + 1 == -9223372036854775808`). `ailang verify` defaults to unbounded Z3 `Int` (emitting an `int_overflow` caveat note); `--int-model=int64` promotes overflow to `VIOLATION`. | Pass `ailang verify --int-model=int64` or bound inputs in `requires`. |
 | **Non-tail recursion (~5 KB/frame) & depth cap** | `ailang run` caps recursion at `10,000` levels/frames by default (`RT_REC_003`). Non-tail recursion allocates ~5 KB/frame (evaluator hops goroutines every `131,072` levels). | Use tail recursion (constant depth) or `std/list` (`map`, `foldl`, `takeMap`), or pass `--max-recursion-depth N`. |
-| **List prepend (`::`, `++`) & strict `take`** | `ListValue` is a flat Go slice, so `x :: xs` and `xs ++ [x]` copy `O(n)` per step (`O(n²)` in loops). Arguments are strict: `take(n, flatMap(f, xs))` materialises the whole `flatMap` first. | Use `map`, `takeMap`, `takeFlatMap`, or `foldl` with a scalar/record accumulator. |
+| **List append (`++`) & strict `take`** | `xs ++ [x]` copies the list, `O(n)` per step (`O(n²)` in loops). `x :: xs` is `O(1)` amortized on the default engine; under `--evaluator` it copies too. Arguments are strict: `take(n, flatMap(f, xs))` materialises the whole `flatMap` first. | Use `map`, `takeMap`, `takeFlatMap`, or `foldl` with a scalar/record accumulator. |
 | **Bounded Z3 recursion & verification scope** | `ailang verify` unrolls named recursion (`--verify-recursive-depth N`, default `2`) and literal-lambda HOFs (`map`/`filter`/`foldl`/`any`/`flatMap`, depth `3`). Induction proves a contract for every input in two shapes: direct self-recursion on a list tail (`x :: rest`, `[x, ...rest]`; `VERIFIED (inductive: structural on xs)`), and on `n - k` (`k >= 1`) when `requires` implies `n >= 0` (`countdown on n`). Other unbounded recursion (mutual, through a helper, inside `map`/`foldl`, or a countdown with no such `requires`) is `inconclusive`. A bitwise encoding blocker in a body or contract selects 64-bit bitvectors for that goal; bitwise goals with integer fields or elements in records, ADTs, or lists are `skipped`, as are function-typed parameters. Floats model as SMT `Real` (non-NaN input assumed; `/0`, `sqrt(<0)`, `log(<=0)` are violations); opaque helpers note `helpers_not_checked`. | Bound depth/lengths in `requires`, guard floats with `std/math.isNaN`, and run runtime contract checks via `ailang run --verify-contracts` (evaluator only; `--bytecode --verify-contracts` errors `CTR004`). |
 | **Explicit-flow IFC (`T<label>`, `Declassify`)** | Information-flow labels track **explicit data flow** only, not implicit control-flow channels (branching on a tainted boolean to return untainted literals). Parameters allow one `not` refinement (`string{not a, not b}` does not parse). | Use explicit `Declassify` at boundary functions; group forbidden labels under a shared parent label (`string{not sensitive}`). |
 | **Bytecode VM coverage** | `200 / 227` runnable examples run entirely on the VM, the default engine of `ailang run`. Remaining gaps (unwired effect builtins, contract-module ADTs, user ADTs/closures passed to evaluator-only helpers, newtype `w.x` access) run on the evaluator: same result, slower. `--bytecode` or `--verbose` names them; `--strict-bytecode` refuses them (`BC001`). `Array.set` copies `O(n)` per update on both engines. | Run `ailang check --strict-bytecode` in CI to catch fallbacks; build arrays via `fromList`/`updateMany`/`accumulate`. |
