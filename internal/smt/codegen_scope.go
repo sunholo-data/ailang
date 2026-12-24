@@ -56,6 +56,10 @@ func patternBinders(p core.CorePattern) []string {
 // binds it under. A raw name would collide with a declared accessor or
 // function of the same name (`Some(p) => p.p` was a Z3 error), as for let (#215).
 func encodePatternScoped(expr core.CoreExpr, p core.CorePattern) (string, error) {
+	return encodePatternScopedHint(expr, p, "")
+}
+
+func encodePatternScopedHint(expr core.CoreExpr, p core.CorePattern, hint string) (string, error) {
 	previous := activeParamRenames
 	local := make(map[string]string, len(previous))
 	for k, v := range previous {
@@ -66,7 +70,7 @@ func encodePatternScoped(expr core.CoreExpr, p core.CorePattern) (string, error)
 	}
 	activeParamRenames = local
 	defer func() { activeParamRenames = previous }()
-	return EncodeExpr(expr)
+	return encodeExprWithSortHint(expr, hint)
 }
 
 // letSymbol is the SMT symbol a Core let binds name under. The $l_ prefix keeps

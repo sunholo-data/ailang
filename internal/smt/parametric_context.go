@@ -95,5 +95,12 @@ func encodeCheckedConstructor(expr core.CoreExpr, name string, args []core.CoreE
 	if err != nil {
 		return "", err
 	}
-	return encodeConstructorApp(symbol, args)
+	var fieldHints []string
+	if fields, ok := constructorFields(checkedSort(expr), name); ok && len(fields) == len(args) {
+		fieldHints = make([]string, len(fields))
+		for i, f := range fields {
+			fieldHints[i] = f.Sort
+		}
+	}
+	return encodeConstructorApp(symbol, args, fieldHints)
 }

@@ -51,52 +51,68 @@ func beginRecordSorts(opts []EncodeFunctionOpts) ([]pendingDecl, func(), error) 
 		if info == nil {
 			continue
 		}
-		key := strings.Join(info.FieldNames, ",")
-		if owner, taken := activeFieldSetToSort[key]; taken {
-			if owner == info.SortName {
-				continue // the same sort declared twice
-			}
-			// A named alias, or another inline record with the same field
-			// names (record_names.go), is found first; a literal tells them
-			// apart by its type (recordForLiteral). Each sort is a candidate
-			// once, however often it is declared.
-			if _, seen := activeRecordTypes[info.SortName]; !seen {
-				activeShadowedRecords[key] = append(activeShadowedRecords[key], info)
-				activeRecordTypes[info.SortName] = info
-			}
-			continue
-		}
-		activeRecordTypes[info.SortName] = info
-		activeFieldSetToSort[key] = info.SortName
+		registerRecordSort(info, false)
 	}
 	return aliasDecls, done, nil
 }
 
-// activeShadowedRecords holds, by field set, the inline records of ADT fields
-// whose field names a named alias already claims: std/json's {key, value:
-// Json} next to a package's `type A2UIProp = {key: string, value: string}`.
+// activeShadowedRecords holds, by field set, any additional declared record
+// sorts sharing that field set: an inline ADT-field record next to a named
+// alias (std/json's {key, value: Json} next to A2UIProp), or a second named
+// record alias sharing identical field names across modules (#2933).
 var activeShadowedRecords map[string][]*RecordTypeInfo
 
-// recordForLiteral is the record sort a literal builds. By field names alone
-// it is ambiguous when an alias and an inline record share them, and taking
-// the alias built an A2UIProp holding a Json, which Z3 rejected (an ERROR,
-// not a skip). The literal's checked type then picks: its name, else its
-// field sorts. A literal it cannot pick for is a skip.
+// recordForLiteral is the record sort a literal builds without an enclosing sort hint.
 func recordForLiteral(rec *core.Record) (*RecordTypeInfo, error) {
+	return recordForLiteralWithHint(rec, "")
+}
+
+// recordForLiteralWithHint resolves the record sort a literal builds. By field
+// names alone it is ambiguous when two named aliases or an alias and an inline
+// record share them (#2933). Disambiguation consults:
+//  1. the literal's checked nominal record/type name in CoreTI,
+//  2. the expected sort threaded from the enclosing typed position,
+//  3. the literal's checked field sorts when they uniquely match one candidate.
+//
+// A literal that remains ambiguous returns ErrUnsupportedConstruct (a skip,
+// never an arbitrary constructor that causes a Z3 sort mismatch).
+func recordForLiteralWithHint(rec *core.Record, expectedSort string) (*RecordTypeInfo, error) {
 	primary := lookupRecordByFields(rec.Fields)
 	names := fieldNamesFromExprMap(rec.Fields)
-	shadowed := activeShadowedRecords[strings.Join(names, ",")]
+	key := strings.Join(names, ",")
+	shadowed := activeShadowedRecords[key]
 	if primary == nil || len(shadowed) == 0 {
 		return primary, nil
 	}
 	candidates := append([]*RecordTypeInfo{primary}, shadowed...)
-	if t, ok := hofExprType(rec).(*types.TRecord); ok {
+	t := hofExprType(rec)
+	switch tr := t.(type) {
+	case *types.TRecord:
+		if tr.TypeName != "" {
+			for _, c := range candidates {
+				if c.SortName == tr.TypeName {
+					return c, nil
+				}
+			}
+		}
+	case *types.TCon:
+		if tr.Name != "" {
+			for _, c := range candidates {
+				if c.SortName == tr.Name {
+					return c, nil
+				}
+			}
+		}
+	}
+	if expectedSort != "" {
 		for _, c := range candidates {
-			if t.TypeName != "" && c.SortName == t.TypeName {
+			if c.SortName == expectedSort {
 				return c, nil
 			}
 		}
-		if sorts, err := MapRecordFields(t); err == nil {
+	}
+	if tr, ok := t.(*types.TRecord); ok {
+		if sorts, err := MapRecordFields(tr); err == nil {
 			var match []*RecordTypeInfo
 			for _, c := range candidates {
 				if maps.Equal(c.FieldSorts, sorts) {
@@ -113,6 +129,38 @@ func recordForLiteral(rec *core.Record) (*RecordTypeInfo, error) {
 		sortNames[i] = c.SortName
 	}
 	return nil, fmt.Errorf("%w: record construction: fields %v match more than one declared record (%s), and the literal's type does not pick one", ErrUnsupportedConstruct, names, strings.Join(sortNames, ", "))
+}
+
+// recordForPatternWithHint resolves the record sort a record pattern matches,
+// using expectedSort (from the match scrutinee or enclosing constructor field)
+// when multiple declared record types share the pattern's field names.
+func recordForPatternWithHint(fields map[string]core.CorePattern, expectedSort string) (*RecordTypeInfo, error) {
+	primary := lookupRecordByFields(fields)
+	if primary == nil {
+		return nil, nil
+	}
+	names := make([]string, 0, len(fields))
+	for name := range fields {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	shadowed := activeShadowedRecords[strings.Join(names, ",")]
+	if len(shadowed) == 0 {
+		return primary, nil
+	}
+	candidates := append([]*RecordTypeInfo{primary}, shadowed...)
+	if expectedSort != "" {
+		for _, c := range candidates {
+			if c.SortName == expectedSort {
+				return c, nil
+			}
+		}
+	}
+	sortNames := make([]string, len(candidates))
+	for i, c := range candidates {
+		sortNames[i] = c.SortName
+	}
+	return nil, fmt.Errorf("%w: record pattern: fields %v match more than one declared record (%s), and the scrutinee's type does not pick one", ErrUnsupportedConstruct, names, strings.Join(sortNames, ", "))
 }
 
 // recordInfoFromDecl reads a record sort back from its declaration,
@@ -180,13 +228,32 @@ func resolveRecordLiteralSeeds(seeds map[string]bool, aliases map[string]*types.
 			bySet[key] = append(bySet[key], info.SortName)
 		}
 	}
-	for name, rec := range aliases {
+	aliasNames := make([]string, 0, len(aliases))
+	for name := range aliases {
+		aliasNames = append(aliasNames, name)
+	}
+	sort.Strings(aliasNames)
+	aliasBySet := map[string][]string{}
+	encodableAliasBySet := map[string][]string{}
+	for _, name := range aliasNames {
+		rec := aliases[name]
 		names := make([]string, 0, len(rec.Fields))
 		for f := range rec.Fields {
 			names = append(names, f)
 		}
 		sort.Strings(names)
-		bySet[strings.Join(names, ",")] = []string{name} // an alias wins
+		key := strings.Join(names, ",")
+		aliasBySet[key] = append(aliasBySet[key], name)
+		if _, err := MapRecordFields(&types.TRecord{Fields: rec.Fields, TypeName: name}); err == nil {
+			encodableAliasBySet[key] = append(encodableAliasBySet[key], name)
+		}
+	}
+	for key, all := range aliasBySet {
+		if enc := encodableAliasBySet[key]; len(enc) > 0 {
+			bySet[key] = enc // named aliases win deterministically over inline records (#2933)
+		} else {
+			bySet[key] = all
+		}
 	}
 	for _, lit := range literals {
 		delete(seeds, lit)

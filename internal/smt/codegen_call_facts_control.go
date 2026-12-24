@@ -12,6 +12,10 @@ func encodedCore(value string) core.CoreExpr {
 // boundary. Guard facts belong to the first reachable matching pattern, even
 // when that guard is false; body facts belong only to the selected arm.
 func encodeFactMatch(m *core.Match) (string, error) {
+	return encodeFactMatchHint(m, "")
+}
+
+func encodeFactMatchHint(m *core.Match, expectedSort string) (string, error) {
 	forceIte := needsIteMatch(m)
 	input := *m
 	input.Arms = reachableFactMatchArms(m)
@@ -28,7 +32,7 @@ func encodeFactMatch(m *core.Match) (string, error) {
 	var guards []string
 	anyBodyFacts := false
 	for i, arm := range m.Arms {
-		value, bodyFacts, err := captureCallFacts(func() (string, error) { return encodePatternScoped(arm.Body, arm.Pattern) })
+		value, bodyFacts, err := captureCallFacts(func() (string, error) { return encodePatternScopedHint(arm.Body, arm.Pattern, expectedSort) })
 		if err != nil {
 			return "", err
 		}

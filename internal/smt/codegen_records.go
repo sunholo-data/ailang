@@ -124,10 +124,7 @@ func collectRecordTypeSafe(t types.Type, ctx *SMTContext, result *EncodeResult, 
 		FieldNames: fieldNames,
 		FieldSorts: fieldSorts,
 	}
-	activeRecordTypes[sortName] = info
-
-	// Build field-set key for lookup during encoding
-	activeFieldSetToSort[key] = sortName
+	registerRecordSort(info, rec.TypeName != "")
 
 	// Emit declaration (inner records already emitted by recursive calls above)
 	decl := DeclareRecordDatatype(sortName, fieldSorts)
@@ -273,7 +270,11 @@ func inferTypeFromExpr(expr core.CoreExpr) types.Type {
 // encodeRecord encodes a record construction expression.
 // Record{Fields: {x: 5, y: 10}} → (mk_Point 5 10)
 func encodeRecord(rec *core.Record) (string, error) {
-	info, err := recordForLiteral(rec)
+	return encodeRecordWithHint(rec, "")
+}
+
+func encodeRecordWithHint(rec *core.Record, expectedSort string) (string, error) {
+	info, err := recordForLiteralWithHint(rec, expectedSort)
 	if err != nil {
 		return "", err
 	}
@@ -289,7 +290,8 @@ func encodeRecord(rec *core.Record) (string, error) {
 			return "", fmt.Errorf("record construction: missing field %q", fieldName)
 		}
 		// The field's declared sort resolves an otherwise-ambiguous empty list
-		// literal (ailang#689); an unknown field sort leaves behaviour unchanged.
+		// literal (ailang#689) or record literal (#2933); an unknown field sort
+		// leaves behaviour unchanged.
 		encoded, err := encodeExprWithSortHint(fieldExpr, info.FieldSorts[fieldName])
 		if err != nil {
 			return "", fmt.Errorf("record field %q: %w", fieldName, err)
@@ -445,9 +447,14 @@ func encodeList(list *core.List) (string, error) {
 		return "(as seq.empty (Seq Int))", nil
 	}
 
+	elemHint := ""
+	if elemSort, ok := seqElemSort(seqSortOf(list)); ok {
+		elemHint = elemSort
+	}
+
 	// Single element: (seq.unit elem)
 	if len(list.Elements) == 1 {
-		elem, err := EncodeExpr(list.Elements[0])
+		elem, err := encodeExprWithSortHint(list.Elements[0], elemHint)
 		if err != nil {
 			return "", fmt.Errorf("list element 0: %w", err)
 		}
@@ -458,7 +465,7 @@ func encodeList(list *core.List) (string, error) {
 	// Build right-to-left
 	encoded := make([]string, len(list.Elements))
 	for i, elem := range list.Elements {
-		e, err := EncodeExpr(elem)
+		e, err := encodeExprWithSortHint(elem, elemHint)
 		if err != nil {
 			return "", fmt.Errorf("list element %d: %w", i, err)
 		}

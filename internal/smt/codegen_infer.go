@@ -64,7 +64,7 @@ func inferResultSortInner(body core.CoreExpr, ctx *SMTContext, ctorToType map[st
 		}
 	case *core.Record:
 		// Record construction returns the record sort
-		if info := lookupRecordByFields(b.Fields); info != nil {
+		if info, err := recordForLiteral(b); err == nil && info != nil {
 			return info.SortName
 		}
 	case *core.RecordAccess:
