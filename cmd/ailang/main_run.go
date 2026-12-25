@@ -81,6 +81,7 @@ func runCommand() {
 	aiMaxTokensFlag := fs.Int("ai-max-tokens", 0, "Cap per-call AI output tokens across providers (overrides models.yml max_output_tokens and provider floors; also AILANG_AI_MAX_TOKENS)")
 	aiModelFlag := fs.String("ai", "", "Enable AI effect with model (e.g., claude-haiku-4-5, gpt5-mini, gemini-2-5-flash, anthropic/claude-sonnet-4.5 (OpenRouter))")
 	aiReasoningEffortFlag := fs.String("ai-reasoning-effort", "", "Default reasoning effort for AI calls (off|low|medium|high|xhigh|max)")
+	aiAllowUnverifiedEffortFlag := fs.String("ai-allow-unverified-effort", "", "Allow explicit reasoning effort on unverified models: 1/true/*, 0/false, or comma-separated <provider>:*, <provider>:<model>, or <model> (also AILANG_AI_ALLOW_UNVERIFIED_EFFORT)")
 	aiTimeoutFlag := fs.String("ai-timeout", "", "HTTP timeout for AI provider calls (positive Go duration like 30s, 2m, or integer seconds; overrides AILANG_AI_TIMEOUT; default 120s)")
 	var aiRoutesFlag stringSliceFlag
 	fs.Var(&aiRoutesFlag, "ai-route", "Secondary AI provider route <provider>=<model> (repeatable; e.g. --ai-route gemini=gemini-2.5-flash-image)")
@@ -256,6 +257,10 @@ func runCommand() {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		exitRunLifetime(1)
 	}
+	if _, err := (aiSetup{AllowUnverifiedEffort: *aiAllowUnverifiedEffortFlag}).resolveAllowUnverifiedEffort(); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
+		exitRunLifetime(1)
+	}
 	if _, err := (aiSetup{Timeout: *aiTimeoutFlag}).resolveTimeout(); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		exitRunLifetime(1)
@@ -344,5 +349,5 @@ func runCommand() {
 		return
 	}
 	semanticOpts.Evaluator = *evaluatorFlag
-	runFile(filename, programArgs, *traceFlag, *seedFlag, *virtualTime, *jsonFlag, *compactFlag, *quietFlag, *binopShimFlag, *failOnShimFlag, *requireLoweringFlag, *trackInstantiationsFlag, *noMonoFlag, *debugCompileFlag, *strictSyntaxFlagRun, *entryFlag, *argsJSONFlag, *printFlag, *noPrintFlag, *batchFlag, *capsFlag, *maxRecursionDepthFlag, *stdlibPathFlag, *traceLoaderFlag, *strictVersionFlag, *allowEnvFlag, *allowEnvFileFlag, *envFlag, *envSnapshotFlag, *writeEnvSnapshotFlag, aiSetup{Stub: *aiStubFlag, StubFixtures: *aiStubFixturesFlag, Model: *aiModelFlag, NoADC: *aiNoADCFlag, KeyFile: *aiKeyFileFlag, Host: *aiHostFlag, MaxTokens: *aiMaxTokensFlag, ReasoningEffort: *aiReasoningEffortFlag, Timeout: *aiTimeoutFlag, Routes: []string(aiRoutesFlag)}, routingValues, *debugFlag, *relaxModulesFlag, *debugTypesFlag, *debugTypesNodeFlag, *noBudgetsFlag, *budgetReportFlag, *verifyContractsFlag, *emitTraceFlag, *traceTierFlag, *netAllowHTTPFlag, *netAllowDomainsFlag, *netAllowLocalhostFlag, *netAllowMetadataFlag, *netAllowPrivateCIDRsFlag, *netAllowPrivateHostsFlag, *netTimeoutFlag, *streamAllowHTTPFlag, *streamAllowDomainsFlag, *streamAllowLocalhostFlag, *streamMaxMessageFlag, *streamIdleTimeoutFlag, *streamMaxDurationFlag, *processTimeoutFlag, *processAllowlistFlag, *processMaxOutputFlag, *releaseFlag, *bytecodeFlag, *strictBytecodeFlag, *orRefererFlag, *orTitleFlag, *orCategoriesFlag, *fsMaxBytesFlag, *packageDirFlag, *netMaxBytesFlag, semanticOpts)
+	runFile(filename, programArgs, *traceFlag, *seedFlag, *virtualTime, *jsonFlag, *compactFlag, *quietFlag, *binopShimFlag, *failOnShimFlag, *requireLoweringFlag, *trackInstantiationsFlag, *noMonoFlag, *debugCompileFlag, *strictSyntaxFlagRun, *entryFlag, *argsJSONFlag, *printFlag, *noPrintFlag, *batchFlag, *capsFlag, *maxRecursionDepthFlag, *stdlibPathFlag, *traceLoaderFlag, *strictVersionFlag, *allowEnvFlag, *allowEnvFileFlag, *envFlag, *envSnapshotFlag, *writeEnvSnapshotFlag, aiSetup{Stub: *aiStubFlag, StubFixtures: *aiStubFixturesFlag, Model: *aiModelFlag, NoADC: *aiNoADCFlag, KeyFile: *aiKeyFileFlag, Host: *aiHostFlag, MaxTokens: *aiMaxTokensFlag, ReasoningEffort: *aiReasoningEffortFlag, AllowUnverifiedEffort: *aiAllowUnverifiedEffortFlag, Timeout: *aiTimeoutFlag, Routes: []string(aiRoutesFlag)}, routingValues, *debugFlag, *relaxModulesFlag, *debugTypesFlag, *debugTypesNodeFlag, *noBudgetsFlag, *budgetReportFlag, *verifyContractsFlag, *emitTraceFlag, *traceTierFlag, *netAllowHTTPFlag, *netAllowDomainsFlag, *netAllowLocalhostFlag, *netAllowMetadataFlag, *netAllowPrivateCIDRsFlag, *netAllowPrivateHostsFlag, *netTimeoutFlag, *streamAllowHTTPFlag, *streamAllowDomainsFlag, *streamAllowLocalhostFlag, *streamMaxMessageFlag, *streamIdleTimeoutFlag, *streamMaxDurationFlag, *processTimeoutFlag, *processAllowlistFlag, *processMaxOutputFlag, *releaseFlag, *bytecodeFlag, *strictBytecodeFlag, *orRefererFlag, *orTitleFlag, *orCategoriesFlag, *fsMaxBytesFlag, *packageDirFlag, *netMaxBytesFlag, semanticOpts)
 }

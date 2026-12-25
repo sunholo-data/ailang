@@ -94,6 +94,37 @@ func TestHandler_WithReasoningEffort_ThreadsAllMethods(t *testing.T) {
 	}
 }
 
+func TestHandler_WithAllowUnverifiedReasoningEffort_ThreadsAllMethods(t *testing.T) {
+	allow, err := ParseUnverifiedEffortAllowlist("ollama:deepseek-v4.1-flash:cloud")
+	if err != nil {
+		t.Fatalf("ParseUnverifiedEffortAllowlist: %v", err)
+	}
+	p := &captureReasoningProvider{}
+	h := NewHandler(p, "deepseek-v4.1-flash:cloud", WithAllowUnverifiedReasoningEffort(allow))
+	msgs := []Message{{Role: "user", Content: "hi"}}
+
+	checks := []struct {
+		name string
+		run  func() error
+	}{
+		{"Call", func() error { _, e := h.Call("hi"); return e }},
+		{"CallJson", func() error { _, e := h.CallJson("hi", ""); return e }},
+		{"CallWithContext", func() error { _, e := h.CallWithContext(context.Background(), "hi"); return e }},
+		{"GenerateWithDetails", func() error { _, e := h.GenerateWithDetails(context.Background(), "hi"); return e }},
+		{"StepWithOptions", func() error { _, e := h.StepWithOptions("", msgs, nil, nil, StepOptions{}); return e }},
+		{"StepWithStreamOptions", func() error { _, e := h.StepWithStreamOptions("", msgs, nil, nil, StepOptions{}, nil); return e }},
+	}
+	for _, tc := range checks {
+		p.lastReq = nil
+		if err := tc.run(); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if p.lastReq == nil || p.lastReq.AllowUnverifiedReasoningEffort != allow {
+			t.Fatalf("%s: AllowUnverifiedReasoningEffort was not forwarded", tc.name)
+		}
+	}
+}
+
 func TestParseStepOptions(t *testing.T) {
 	// Empty and {} succeed with zero value.
 	for _, raw := range []string{"", "   ", "{}"} {

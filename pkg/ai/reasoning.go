@@ -322,8 +322,10 @@ func ResolveReasoning(req *Request, provider, model string) (ReasoningDecision, 
 		if err := validateBudgetVsMaxTokens(provider, budgetTokens, req.MaxTokens); err != nil {
 			return none, err
 		}
-		if err := checkCapability(provider, model, effortForBudget(provider, budgetTokens)); err != nil {
-			return none, err
+		if !req.AllowUnverifiedReasoningEffort.Allows(provider, model) {
+			if err := checkCapability(provider, model, effortForBudget(provider, budgetTokens)); err != nil {
+				return none, err
+			}
 		}
 		return ReasoningDecision{Kind: ReasoningBudgetKind, Budget: budgetTokens, BudgetSet: true}, nil
 	}
@@ -333,9 +335,11 @@ func ResolveReasoning(req *Request, provider, model string) (ReasoningDecision, 
 		return none, nil
 	}
 
-	// Capability-gate the effort for the provider/model.
-	if err := checkCapability(provider, model, resolvedEffort); err != nil {
-		return none, err
+	// Capability-gate the effort for the provider/model unless explicitly opted in.
+	if !req.AllowUnverifiedReasoningEffort.Allows(provider, model) {
+		if err := checkCapability(provider, model, resolvedEffort); err != nil {
+			return none, err
+		}
 	}
 
 	// For absolute-budget providers, map the effort and validate MaxTokens.

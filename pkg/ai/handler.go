@@ -43,6 +43,10 @@ type Handler struct {
 	// ("" = unset, preserving provider defaults). Set via WithReasoningEffort.
 	reasoningEffort string
 
+	// allowUnverifiedEffort is the explicit operator opt-in allowlist for
+	// models not yet in reasoningCapabilities (nil = strict fail-loud default).
+	allowUnverifiedEffort *UnverifiedEffortAllowlist
+
 	// lastRoute caches routing metadata from the most recent successful
 	// Generate() call. nil when the response had no routing-distinct
 	// metadata (direct providers, OR calls that didn't engage routing).
@@ -125,6 +129,15 @@ func WithReasoningEffort(effort string) HandlerOption {
 	}
 }
 
+// WithAllowUnverifiedReasoningEffort sets an explicit operator opt-in allowlist
+// letting validated reasoning controls pass through checkCapability for matching
+// (provider, model) pairs. Passing nil keeps strict fail-loud refusal.
+func WithAllowUnverifiedReasoningEffort(allow *UnverifiedEffortAllowlist) HandlerOption {
+	return func(h *Handler) {
+		h.allowUnverifiedEffort = allow
+	}
+}
+
 // StepOptions is the parsed std/ai.stepWithOptions JSON options object.
 // Unknown keys are rejected with CodeSchemaValidation so misspelt options
 // never fail silently.
@@ -193,15 +206,16 @@ func NewHandler(provider Provider, model string, opts ...HandlerOption) *Handler
 // It sends the input to the provider and returns the generated text.
 func (h *Handler) Call(input string) (string, error) {
 	resp, err := h.provider.Generate(context.Background(), &Request{
-		Model:             h.model,
-		SystemPrompt:      h.systemPrompt,
-		UserPrompt:        input,
-		MaxTokens:         h.maxTokens,
-		MaxTokensExplicit: h.maxTokensExplicit,
-		Routing:           h.routingPolicy,
-		DeclaredAIMode:    h.declaredAIMode,
-		Attribution:       h.attribution,
-		ReasoningEffort:   h.reasoningEffort,
+		Model:                          h.model,
+		SystemPrompt:                   h.systemPrompt,
+		UserPrompt:                     input,
+		MaxTokens:                      h.maxTokens,
+		MaxTokensExplicit:              h.maxTokensExplicit,
+		Routing:                        h.routingPolicy,
+		DeclaredAIMode:                 h.declaredAIMode,
+		Attribution:                    h.attribution,
+		ReasoningEffort:                h.reasoningEffort,
+		AllowUnverifiedReasoningEffort: h.allowUnverifiedEffort,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -282,16 +296,17 @@ func (h *Handler) CallJson(input string, schema string) (string, error) {
 	}
 
 	resp, err := h.provider.Generate(context.Background(), &Request{
-		Model:             h.model,
-		SystemPrompt:      h.systemPrompt,
-		UserPrompt:        input,
-		MaxTokens:         maxTokens,
-		MaxTokensExplicit: h.maxTokensExplicit,
-		ResponseFormat:    "json",
-		ResponseSchema:    schema,
-		Routing:           h.routingPolicy,
-		DeclaredAIMode:    h.declaredAIMode,
-		ReasoningEffort:   h.reasoningEffort,
+		Model:                          h.model,
+		SystemPrompt:                   h.systemPrompt,
+		UserPrompt:                     input,
+		MaxTokens:                      maxTokens,
+		MaxTokensExplicit:              h.maxTokensExplicit,
+		ResponseFormat:                 "json",
+		ResponseSchema:                 schema,
+		Routing:                        h.routingPolicy,
+		DeclaredAIMode:                 h.declaredAIMode,
+		ReasoningEffort:                h.reasoningEffort,
+		AllowUnverifiedReasoningEffort: h.allowUnverifiedEffort,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -305,14 +320,15 @@ func (h *Handler) CallJson(input string, schema string) (string, error) {
 // CallWithContext is like Call but accepts a context for cancellation/timeout.
 func (h *Handler) CallWithContext(ctx context.Context, input string) (string, error) {
 	resp, err := h.provider.Generate(ctx, &Request{
-		Model:             h.model,
-		SystemPrompt:      h.systemPrompt,
-		UserPrompt:        input,
-		MaxTokens:         h.maxTokens,
-		MaxTokensExplicit: h.maxTokensExplicit,
-		Routing:           h.routingPolicy,
-		DeclaredAIMode:    h.declaredAIMode,
-		ReasoningEffort:   h.reasoningEffort,
+		Model:                          h.model,
+		SystemPrompt:                   h.systemPrompt,
+		UserPrompt:                     input,
+		MaxTokens:                      h.maxTokens,
+		MaxTokensExplicit:              h.maxTokensExplicit,
+		Routing:                        h.routingPolicy,
+		DeclaredAIMode:                 h.declaredAIMode,
+		ReasoningEffort:                h.reasoningEffort,
+		AllowUnverifiedReasoningEffort: h.allowUnverifiedEffort,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -325,14 +341,15 @@ func (h *Handler) CallWithContext(ctx context.Context, input string) (string, er
 // This is useful for eval harness and cost tracking.
 func (h *Handler) GenerateWithDetails(ctx context.Context, input string) (*Response, error) {
 	return h.provider.Generate(ctx, &Request{
-		Model:             h.model,
-		SystemPrompt:      h.systemPrompt,
-		UserPrompt:        input,
-		MaxTokens:         h.maxTokens,
-		MaxTokensExplicit: h.maxTokensExplicit,
-		Routing:           h.routingPolicy,
-		DeclaredAIMode:    h.declaredAIMode,
-		ReasoningEffort:   h.reasoningEffort,
+		Model:                          h.model,
+		SystemPrompt:                   h.systemPrompt,
+		UserPrompt:                     input,
+		MaxTokens:                      h.maxTokens,
+		MaxTokensExplicit:              h.maxTokensExplicit,
+		Routing:                        h.routingPolicy,
+		DeclaredAIMode:                 h.declaredAIMode,
+		ReasoningEffort:                h.reasoningEffort,
+		AllowUnverifiedReasoningEffort: h.allowUnverifiedEffort,
 	})
 }
 
@@ -441,16 +458,17 @@ func (h *Handler) StepWithStreamOptions(model string, messages []Message, tools 
 		return resp, nil
 	}
 	resp, err := streamingProvider.StreamStep(context.Background(), &Request{
-		Model:             chosenModel,
-		SystemPrompt:      h.systemPrompt,
-		MaxTokens:         maxTokens,
-		MaxTokensExplicit: maxTokensExplicit,
-		Routing:           h.routingPolicy,
-		DeclaredAIMode:    h.declaredAIMode,
-		ReasoningEffort:   effort,
-		Messages:          messages,
-		Tools:             tools,
-		CacheBreakpoints:  cacheBreakpoints,
+		Model:                          chosenModel,
+		SystemPrompt:                   h.systemPrompt,
+		MaxTokens:                      maxTokens,
+		MaxTokensExplicit:              maxTokensExplicit,
+		Routing:                        h.routingPolicy,
+		DeclaredAIMode:                 h.declaredAIMode,
+		ReasoningEffort:                effort,
+		AllowUnverifiedReasoningEffort: h.allowUnverifiedEffort,
+		Messages:                       messages,
+		Tools:                          tools,
+		CacheBreakpoints:               cacheBreakpoints,
 	}, onChunk)
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -478,16 +496,17 @@ func (h *Handler) StepWithOptions(model string, messages []Message, tools []Tool
 	}
 	maxTokens, maxTokensExplicit := h.effectiveMaxTokens(chosenModel, opts)
 	resp, err := h.provider.Step(context.Background(), &Request{
-		Model:             chosenModel,
-		SystemPrompt:      h.systemPrompt,
-		MaxTokens:         maxTokens,
-		MaxTokensExplicit: maxTokensExplicit,
-		Routing:           h.routingPolicy,
-		DeclaredAIMode:    h.declaredAIMode,
-		ReasoningEffort:   effort,
-		Messages:          messages,
-		Tools:             tools,
-		CacheBreakpoints:  cacheBreakpoints,
+		Model:                          chosenModel,
+		SystemPrompt:                   h.systemPrompt,
+		MaxTokens:                      maxTokens,
+		MaxTokensExplicit:              maxTokensExplicit,
+		Routing:                        h.routingPolicy,
+		DeclaredAIMode:                 h.declaredAIMode,
+		ReasoningEffort:                effort,
+		AllowUnverifiedReasoningEffort: h.allowUnverifiedEffort,
+		Messages:                       messages,
+		Tools:                          tools,
+		CacheBreakpoints:               cacheBreakpoints,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {

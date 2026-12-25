@@ -317,3 +317,220 @@ func TestResolveReasoning_XHighMax_And_AdaptiveAnthropicBypass(t *testing.T) {
 		t.Fatalf("gemini max: got %v, want ErrUnsupportedReasoningEffort", err)
 	}
 }
+
+func TestParseUnverifiedEffortAllowlist(t *testing.T) {
+	disabled := []string{"", "   ", "0", "false", "FALSE", " False "}
+	for _, raw := range disabled {
+		allow, err := ParseUnverifiedEffortAllowlist(raw)
+		if err != nil {
+			t.Fatalf("ParseUnverifiedEffortAllowlist(%q): unexpected error %v", raw, err)
+		}
+		if allow != nil {
+			t.Fatalf("ParseUnverifiedEffortAllowlist(%q) = %+v, want nil", raw, allow)
+		}
+		if allow.Allows("ollama", "deepseek-v4.1-flash:cloud") {
+			t.Fatalf("nil allowlist must reject")
+		}
+	}
+
+	all := []string{"1", "true", "TRUE", "*", " * "}
+	for _, raw := range all {
+		allow, err := ParseUnverifiedEffortAllowlist(raw)
+		if err != nil {
+			t.Fatalf("ParseUnverifiedEffortAllowlist(%q): unexpected error %v", raw, err)
+		}
+		if !allow.Allows("ollama", "deepseek-v4.1-flash:cloud") || !allow.Allows("openai", "gpt-6-luna") || !allow.Allows("gemini", "gemini-helium") {
+			t.Fatalf("ParseUnverifiedEffortAllowlist(%q): expected allow-all", raw)
+		}
+	}
+
+	allow, err := ParseUnverifiedEffortAllowlist("ollama:deepseek-v4.1-flash:cloud, ollama:gemini-helium")
+	if err != nil {
+		t.Fatalf("ollama list: unexpected error %v", err)
+	}
+	if !allow.Allows("ollama", "deepseek-v4.1-flash:cloud") {
+		t.Fatal("expected ollama:deepseek-v4.1-flash:cloud to match")
+	}
+	if !allow.Allows("ollama", "gemini-helium") {
+		t.Fatal("expected ollama:gemini-helium to match")
+	}
+	if allow.Allows("openai", "gemini-helium") {
+		t.Fatal("ollama:gemini-helium must not match openai")
+	}
+	if allow.Allows("ollama", "other:cloud") {
+		t.Fatal("unlisted ollama model must not match")
+	}
+
+	// Bare selector with colon (Ollama tag) must NOT be mis-parsed as provider:model.
+	bare, err := ParseUnverifiedEffortAllowlist("deepseek-v4.1-flash:cloud")
+	if err != nil {
+		t.Fatalf("bare tag: unexpected error %v", err)
+	}
+	if !bare.Allows("ollama", "deepseek-v4.1-flash:cloud") || !bare.Allows("openai", "deepseek-v4.1-flash:cloud") {
+		t.Fatal("bare deepseek-v4.1-flash:cloud should match any provider")
+	}
+	if bare.Allows("ollama", "deepseek-v4.1-flash") {
+		t.Fatal("bare deepseek-v4.1-flash:cloud should not match untagged model")
+	}
+
+	// Provider aliases normalize to ResolveReasoning's provider keys.
+	alias, err := ParseUnverifiedEffortAllowlist("google:gemini-helium, chatgpt:gpt-6-luna, lyceum:m1, zai:glm-5, openrouter:z-ai/glm-5.3-flash")
+	if err != nil {
+		t.Fatalf("alias list: unexpected error %v", err)
+	}
+	for _, tc := range []struct {
+		provider, model string
+		want            bool
+	}{
+		{"gemini", "gemini-helium", true},
+		{"google", "gemini-helium", true},
+		{"openai", "gemini-helium", false},
+		{"openai", "gpt-6-luna", true},
+		{"openai", "m1", true},
+		{"openai", "glm-5", true},
+		{"openrouter", "z-ai/glm-5.3-flash", true},
+		{"ollama", "z-ai/glm-5.3-flash", false},
+	} {
+		if got := alias.Allows(tc.provider, tc.model); got != tc.want {
+			t.Errorf("Allows(%q, %q) = %v, want %v", tc.provider, tc.model, got, tc.want)
+		}
+	}
+
+	// Provider wildcard.
+	wild, err := ParseUnverifiedEffortAllowlist("ollama:*, google:*")
+	if err != nil {
+		t.Fatalf("provider wildcard: unexpected error %v", err)
+	}
+	if !wild.Allows("ollama", "anything:cloud") || !wild.Allows("gemini", "gemini-helium") {
+		t.Fatal("expected ollama:* and google:* to match")
+	}
+	if wild.Allows("openai", "gpt-6-luna") {
+		t.Fatal("openai must not match ollama:*, google:*")
+	}
+
+	// Malformed inputs fail loudly.
+	invalid := []string{
+		",",
+		"a,,b",
+		",ollama:*",
+		"ollama:*,",
+		"1,ollama:*",
+		"true,foo",
+		"0,ollama:*",
+		"false,foo",
+		"*,ollama:*",
+		"foo,*",
+		"ollama:",
+		"google: ",
+		":cloud",
+		"deepseek-v4.1-flash:",
+	}
+	for _, raw := range invalid {
+		if got, err := ParseUnverifiedEffortAllowlist(raw); err == nil {
+			t.Errorf("ParseUnverifiedEffortAllowlist(%q) = %+v, want error", raw, got)
+		}
+	}
+}
+
+func TestResolveReasoning_UnverifiedEffortOptIn(t *testing.T) {
+	// Default (nil allowlist) still refuses unregistered models.
+	_, err := ResolveReasoning(&Request{ReasoningEffort: ReasoningEffortLow}, reasoningProviderOllama, "deepseek-v4.1-flash:cloud")
+	if !errors.Is(err, ErrUnsupportedReasoningEffort) {
+		t.Fatalf("default refusal: got %v, want ErrUnsupportedReasoningEffort", err)
+	}
+
+	// Matching allowlist bypasses checkCapability for qualitative effort and thinking_budget_tokens.
+	allow, err := ParseUnverifiedEffortAllowlist("ollama:deepseek-v4.1-flash:cloud,google:gemini-helium,openai:gpt-6-luna")
+	if err != nil {
+		t.Fatalf("parse allowlist: %v", err)
+	}
+
+	dec, err := ResolveReasoning(&Request{
+		ReasoningEffort:                ReasoningEffortLow,
+		AllowUnverifiedReasoningEffort: allow,
+	}, reasoningProviderOllama, "deepseek-v4.1-flash:cloud")
+	if err != nil {
+		t.Fatalf("opted-in ollama low: unexpected error %v", err)
+	}
+	if dec.Kind != ReasoningEffortKind || dec.Effort != ReasoningEffortLow {
+		t.Fatalf("opted-in ollama low: got %+v", dec)
+	}
+
+	// openai:gpt-6-luna with "off" passes resolver so client can emit reasoning_effort:"none".
+	dec, err = ResolveReasoning(&Request{
+		ReasoningEffort:                ReasoningEffortOff,
+		AllowUnverifiedReasoningEffort: allow,
+	}, reasoningProviderOpenAI, "gpt-6-luna")
+	if err != nil {
+		t.Fatalf("opted-in openai gpt-6-luna off: unexpected error %v", err)
+	}
+	if dec.Kind != ReasoningEffortKind || dec.Effort != ReasoningEffortOff {
+		t.Fatalf("opted-in openai gpt-6-luna off: got %+v", dec)
+	}
+
+	// gemini thinking_budget_tokens passes capability check when opted in (still checks MaxTokens).
+	dec, err = ResolveReasoning(&Request{
+		Options:                        map[string]any{"thinking_budget_tokens": 1024},
+		MaxTokens:                      2048,
+		AllowUnverifiedReasoningEffort: allow,
+	}, reasoningProviderGemini, "gemini-helium")
+	if err != nil {
+		t.Fatalf("opted-in gemini budget: unexpected error %v", err)
+	}
+	if dec.Kind != ReasoningBudgetKind || dec.Budget != 1024 || !dec.BudgetSet {
+		t.Fatalf("opted-in gemini budget: got %+v", dec)
+	}
+
+	// Other validation STILL runs and fails loudly even when opted in.
+	stillRejected := []struct {
+		name     string
+		provider string
+		model    string
+		req      *Request
+		wantErr  error
+	}{
+		{
+			name:     "invalid_effort",
+			provider: reasoningProviderOllama,
+			model:    "deepseek-v4.1-flash:cloud",
+			req:      &Request{ReasoningEffort: "bogus", AllowUnverifiedReasoningEffort: allow},
+			wantErr:  ErrInvalidReasoningEffort,
+		},
+		{
+			name:     "gemini_max_no_budget_mapping",
+			provider: reasoningProviderGemini,
+			model:    "gemini-helium",
+			req:      &Request{ReasoningEffort: ReasoningEffortMax, MaxTokens: 64000, AllowUnverifiedReasoningEffort: allow},
+			wantErr:  ErrUnsupportedReasoningEffort,
+		},
+		{
+			name:     "gemini_budget_exceeds_max_tokens",
+			provider: reasoningProviderGemini,
+			model:    "gemini-helium",
+			req:      &Request{Options: map[string]any{"thinking_budget_tokens": 4096}, MaxTokens: 4096, AllowUnverifiedReasoningEffort: allow},
+			wantErr:  ErrReasoningBudgetExceedsMaxTokens,
+		},
+		{
+			name:     "conflicting_typed_and_option",
+			provider: reasoningProviderOpenAI,
+			model:    "gpt-6-luna",
+			req:      &Request{ReasoningEffort: ReasoningEffortLow, Options: map[string]any{"reasoning_effort": "high"}, AllowUnverifiedReasoningEffort: allow},
+			wantErr:  ErrConflictingReasoningConfig,
+		},
+		{
+			name:     "non_matching_model_refused",
+			provider: reasoningProviderOllama,
+			model:    "other-model:cloud",
+			req:      &Request{ReasoningEffort: ReasoningEffortLow, AllowUnverifiedReasoningEffort: allow},
+			wantErr:  ErrUnsupportedReasoningEffort,
+		},
+	}
+	for _, tc := range stillRejected {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ResolveReasoning(tc.req, tc.provider, tc.model)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("%s: got %v, want %v", tc.name, err, tc.wantErr)
+			}
+		})
+	}
+}

@@ -37,6 +37,10 @@ type aiSetup struct {
 	// ReasoningEffort is the --ai-reasoning-effort default effort level
 	// (""|off|low|medium|high|xhigh|max). Empty = unset (provider default).
 	ReasoningEffort string
+	// AllowUnverifiedEffort is the --ai-allow-unverified-effort opt-in spec;
+	// "" falls back to AILANG_AI_ALLOW_UNVERIFIED_EFFORT. Explicit "0"/"false"
+	// overrides an inherited enabled env var.
+	AllowUnverifiedEffort string
 	// Timeout is the --ai-timeout HTTP deadline (positive Go duration like 30s,
 	// 2m, or integer seconds like 120); "" falls back to AILANG_AI_TIMEOUT,
 	// else the provider's built-in default (120s).
@@ -90,6 +94,28 @@ func (s aiSetup) validateReasoningEffort() error {
 		return fmt.Errorf("--ai-reasoning-effort: invalid value %q (expected one of: off, low, medium, high, xhigh, max)", s.ReasoningEffort)
 	}
 	return nil
+}
+
+// resolveAllowUnverifiedEffort parses --ai-allow-unverified-effort, winning over
+// AILANG_AI_ALLOW_UNVERIFIED_EFFORT when non-empty (including "0"/"false" to
+// disable an inherited env var). Returns (nil, nil) when disabled.
+func (s aiSetup) resolveAllowUnverifiedEffort() (*ai.UnverifiedEffortAllowlist, error) {
+	if raw := strings.TrimSpace(s.AllowUnverifiedEffort); raw != "" {
+		allow, err := ai.ParseUnverifiedEffortAllowlist(raw)
+		if err != nil {
+			return nil, fmt.Errorf("--ai-allow-unverified-effort: %w", err)
+		}
+		return allow, nil
+	}
+	raw := config.AIAllowUnverifiedEffort()
+	if raw == "" {
+		return nil, nil
+	}
+	allow, err := ai.ParseUnverifiedEffortAllowlist(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", config.EnvAIAllowUnverifiedEffort, err)
+	}
+	return allow, nil
 }
 
 // resolvedHost returns the trimmed --ai-host flag, falling back to
@@ -153,10 +179,11 @@ func (s aiSetup) stubHandler() (effects.AIHandler, error) {
 // aiAuth is the resolved #1499 credential policy handed to the factory, plus
 // handler-level reasoning defaults resolved from aiSetup.
 type aiAuth struct {
-	options           []factory.Option
-	fromKeyFile       bool
-	explicitMaxTokens int
-	reasoningEffort   string
+	options               []factory.Option
+	fromKeyFile           bool
+	explicitMaxTokens     int
+	reasoningEffort       string
+	allowUnverifiedEffort *ai.UnverifiedEffortAllowlist
 }
 
 // resolveAuth reads the key file (flag, else AILANG_AI_KEY_FILE) once and
@@ -165,6 +192,10 @@ type aiAuth struct {
 // environment, and the file is read before the program's first instruction.
 func (s aiSetup) resolveAuth() (aiAuth, error) {
 	if err := s.validateReasoningEffort(); err != nil {
+		return aiAuth{}, err
+	}
+	allowUnverified, err := s.resolveAllowUnverifiedEffort()
+	if err != nil {
 		return aiAuth{}, err
 	}
 	maxTok, err := s.resolvedMaxTokens()
@@ -176,8 +207,9 @@ func (s aiSetup) resolveAuth() (aiAuth, error) {
 		return aiAuth{}, err
 	}
 	a := aiAuth{
-		explicitMaxTokens: maxTok,
-		reasoningEffort:   s.ReasoningEffort,
+		explicitMaxTokens:     maxTok,
+		reasoningEffort:       s.ReasoningEffort,
+		allowUnverifiedEffort: allowUnverified,
 	}
 	if timeout > 0 {
 		a.options = append(a.options, factory.WithHTTPTimeout(timeout))

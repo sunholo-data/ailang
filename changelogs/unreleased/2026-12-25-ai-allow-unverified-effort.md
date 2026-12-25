@@ -1,0 +1,9 @@
+### Added — Operator opt-in for unverified `reasoning_effort` models (`--ai-allow-unverified-effort` / `AILANG_AI_ALLOW_UNVERIFIED_EFFORT`) (2026-12-25)
+
+Added an explicit, default-off operator opt-in allowing validated `reasoning_effort` and `thinking_budget_tokens` controls to pass through the `reasoningCapabilities` gate for models not yet live-verified (such as `ollama:deepseek-v4.1-flash:cloud`, proxy-routed `gemini-helium`, or `openai:gpt-6-luna` with `reasoning_effort: "off"` emitting `"none"` on Chat Completions).
+
+- New env var `AILANG_AI_ALLOW_UNVERIFIED_EFFORT` (registered in `internal/config/ai.go` and snapshotted in `pkg/ai/factory/frozen.go`) and CLI flag `--ai-allow-unverified-effort` on `ailang run` (flag wins over env, including `0`/`false` to disable an inherited env var).
+- New `ai.UnverifiedEffortAllowlist` / `ai.ParseUnverifiedEffortAllowlist` in `pkg/ai/reasoning_capability.go` supporting `""`/`0`/`false` (strict fail-loud default), `1`/`true`/`*`, and comma-separated `<provider>:*`, `<provider>:<model>`, or `<model>` selectors with provider alias normalization (`google`/`vertex` → `gemini`; `chatgpt`/`lyceum`/`zai` → `openai`) and full support for colon-bearing Ollama tags (e.g. `ollama:deepseek-v4.1-flash:cloud` and bare `deepseek-v4.1-flash:cloud`).
+- Invalid effort values, conflicts, budget ranges, unmappable fixed-budget efforts, and `MaxTokens` checks still fail loudly even when opted in; `checkCapability` errors now hint at the opt-in flag and env var.
+- Threaded through `ai.Handler` (`WithAllowUnverifiedReasoningEffort`), deferred `prepareRunAIHandler`, eager `setupAIHandler`, and secondary `--ai-route` handlers.
+- See [`design_docs/planned/v1_6_4/m-ai-reasoning-effort-opt-in.md`](../design_docs/planned/v1_6_4/m-ai-reasoning-effort-opt-in.md).
