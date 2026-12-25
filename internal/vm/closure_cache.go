@@ -7,7 +7,8 @@ import (
 )
 
 // Both caches here belong to a VM and not to its image: an image is shared
-// across goroutines.
+// across goroutines. A VM that runs a loaded Program shares its top-level values
+// and only reads them (program.go).
 
 // zeroCapClosure returns this VM's shared closure for an image prototype that
 // captures nothing, creating it on first use. Every use of a known top-level
@@ -24,7 +25,7 @@ func (vm *VM) zeroCapClosure(imageIdx int, proto *bytecode.FuncPrototype) byteco
 	return vm.zeroCapClosures[imageIdx]
 }
 
-// topValue is a top-level value binding this VM has read.
+// topValue is a top-level value binding that has been computed.
 type topValue struct {
 	value bytecode.Value
 	ready bool
@@ -51,6 +52,9 @@ func (vm *VM) loadNested(frame *Frame, inst bytecode.Instruction, idx int) error
 		vm.topValues = make([]topValue, len(vm.Image.Prototypes))
 	}
 	if !vm.topValues[imageIdx].ready {
+		if vm.load != nil {
+			return vm.errWrap(frame, "", vm.load.notReady(imageIdx), inst)
+		}
 		value, err := vm.CallClosure(vm.zeroCapClosure(imageIdx, vm.Image.Prototypes[imageIdx]), nil)
 		if err != nil {
 			return err

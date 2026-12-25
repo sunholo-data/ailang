@@ -313,7 +313,7 @@ func (fc *funcCompiler) wideReturn(e stmt.Expr) error {
 			func() error { return fc.wideReturn(e.Else) })
 	case stmt.Call:
 		// As in compileReturnExpr, a function with a frame keeps it pushed.
-		if err := fc.wideCall(e, fc.proto.Frame == nil); err != nil {
+		if err := fc.wideCall(e, fc.tailCalls()); err != nil {
 			return err
 		}
 	default:

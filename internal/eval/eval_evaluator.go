@@ -2,6 +2,7 @@ package eval
 
 import (
 	"fmt"
+	"sync/atomic"
 
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/types"
@@ -182,6 +183,7 @@ func NewCoreEvaluatorWithRegistry(registry *types.DictionaryRegistry) *CoreEvalu
 	env := NewEnvironment()
 	// The evaluator is built BEFORE registerBuiltins so prelude builtins can
 	// close over it and read effContext at CALL time (SetEffContext runs later).
+	made.Add(1)
 	e := &CoreEvaluator{
 		env:               env,
 		registry:          registry,
@@ -194,6 +196,7 @@ func NewCoreEvaluatorWithRegistry(registry *types.DictionaryRegistry) *CoreEvalu
 // NewCoreEvaluator creates a new core evaluator without a registry (for REPL)
 func NewCoreEvaluator() *CoreEvaluator {
 	env := NewEnvironment()
+	made.Add(1)
 	e := &CoreEvaluator{
 		env:               env,
 		registry:          types.NewDictionaryRegistry(),
@@ -203,6 +206,13 @@ func NewCoreEvaluator() *CoreEvaluator {
 	return e
 }
 
+// made counts the evaluators of this process.
+var made atomic.Int64
+
+// Made returns how many evaluators this process has made, forks included. A run
+// on the bytecode VM alone makes none (TST-ONEENG-04).
+func Made() int64 { return made.Load() }
+
 // Fork creates a new evaluator for concurrent request handling.
 // It shares read-only state (registry, config) but creates fresh per-request
 // state (env, resolver, recursionDepth). This is the concurrency primitive:
@@ -210,6 +220,7 @@ func NewCoreEvaluator() *CoreEvaluator {
 func (e *CoreEvaluator) Fork() *CoreEvaluator {
 	env := NewEnvironment()
 
+	made.Add(1)
 	forked := &CoreEvaluator{
 		env:                   env,
 		registry:              e.registry, // shared, read-only after init

@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
-	"github.com/sunholo-data/ailang/internal/eval"
 )
 
 // The wide form of the instruction set (internal/bytecode/wide.go), for
@@ -85,6 +84,9 @@ func (vm *VM) runWide(frame *Frame, inst bytecode.Instruction) (*Frame, error) {
 	case bytecode.WideClosure:
 		imageIdx := frame.Proto.NestedProtos[arg(2)]
 		proto := vm.Image.Prototypes[imageIdx]
+		if vm.load.waits(imageIdx) {
+			return nil, vm.errWrap(frame, "", errUndefined(false), inst)
+		}
 		switch {
 		case proto.NumCaptures == 0:
 			*dst = vm.zeroCapClosure(imageIdx, proto)
@@ -100,7 +102,7 @@ func (vm *VM) runWide(frame *Frame, inst bytecode.Instruction) (*Frame, error) {
 	case bytecode.WideCellGet:
 		cell := regs[inst.C()].AsTuple()
 		if len(cell) == 0 {
-			return nil, vm.errWrap(frame, "", errRecursiveValue(), inst)
+			return nil, vm.errWrap(frame, "", errUndefined(true), inst)
 		}
 		*dst = cell[0]
 	case bytecode.WideCellSet:
@@ -112,13 +114,6 @@ func (vm *VM) runWide(frame *Frame, inst bytecode.Instruction) (*Frame, error) {
 	}
 	frame.IP += bytecode.WideSize(code, ip)
 	return frame, nil
-}
-
-// errRecursiveValue is the evaluator's error for a recursive value read while
-// it is computed.
-func errRecursiveValue() error {
-	_, err := (&eval.IndirectValue{Cell: &eval.RefCell{Visiting: true}}).Force()
-	return err
 }
 
 // enterWide moves the parameters and captures of a function that starts into n

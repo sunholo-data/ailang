@@ -43,23 +43,24 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 }
 
 // NotCompiled is the EvalReason of a function CompileReachable left out.
-const NotCompiled = "not compiled: the entry function does not reach it"
+const NotCompiled = "not compiled: the program does not reach it"
 
-// CompileReachable is Compile for a program that starts at entry, a canonical
-// name ("module/path.name", or the bare name in a single-module program). It
-// compiles only the functions that entry reaches through compiled code: those
+// CompileReachable is Compile for a program that starts at the roots, which are
+// canonical names ("module/path.name", or the bare name in a single-module
+// program): its entry function and its top-level values. It compiles only the
+// functions that the roots reach through compiled code: those
 // are all the VM can call, because bytecode names another function only through
 // NestedProtos, and a function on the evaluator calls the rest there.
 //
 // What the VM runs is the same as with Compile. Every other function keeps its
 // prototype, at the same index, as an evaluator-only stub with the reason
-// NotCompiled. If entry is not in the program nothing is compiled.
-func CompileReachable(prog *stmt.Program, entry string) (*bytecode.BytecodeImage, error) {
-	return compile(prog, &entry)
+// NotCompiled. A root that is not in the program is ignored.
+func CompileReachable(prog *stmt.Program, roots ...string) (*bytecode.BytecodeImage, error) {
+	return compile(prog, append([]string{}, roots...))
 }
 
-// compile compiles the functions root reaches, or all of them if root is nil.
-func compile(prog *stmt.Program, root *string) (*bytecode.BytecodeImage, error) {
+// compile compiles the functions roots reach, or all of them if roots is nil.
+func compile(prog *stmt.Program, roots []string) (*bytecode.BytecodeImage, error) {
 	if prog == nil {
 		return nil, fmt.Errorf("compiler: nil program")
 	}
@@ -234,12 +235,12 @@ func compile(prog *stmt.Program, root *string) (*bytecode.BytecodeImage, error) 
 			edges[topIdx] = fc.edges
 		}
 	}
-	if root == nil {
+	if roots == nil {
 		for i := range prog.FuncDecls {
 			compileDecl(&prog.FuncDecls[i])
 		}
 	} else {
-		compileFrom(img, prog, funcIdx, edges, *root, compileDecl)
+		compileFrom(img, prog, funcIdx, edges, roots, compileDecl)
 	}
 
 	// Phase 2b: a native function must not reach an evaluator-only one with
@@ -273,16 +274,18 @@ func compile(prog *stmt.Program, root *string) (*bytecode.BytecodeImage, error) 
 	return img, nil
 }
 
-// compileFrom calls compileDecl for root and for each function that compiled
+// compileFrom calls compileDecl for the roots and for each function that compiled
 // code references, once each, and marks the rest NotCompiled.
-func compileFrom(img *bytecode.BytecodeImage, prog *stmt.Program, funcIdx map[string]int, edges map[int]map[int]bool, root string, compileDecl func(*stmt.FuncDecl)) {
+func compileFrom(img *bytecode.BytecodeImage, prog *stmt.Program, funcIdx map[string]int, edges map[int]map[int]bool, roots []string, compileDecl func(*stmt.FuncDecl)) {
 	// Before the first compile, the prototypes are those of prog.FuncDecls in
 	// the same order. Later ones belong to the function that made them.
 	reached := make([]bool, len(prog.FuncDecls))
 	var next []int
-	if idx, ok := funcIdx[root]; ok {
-		reached[idx] = true
-		next = append(next, idx)
+	for _, root := range roots {
+		if idx, ok := funcIdx[root]; ok && !reached[idx] {
+			reached[idx] = true
+			next = append(next, idx)
+		}
 	}
 	for len(next) > 0 {
 		idx := next[0]
@@ -339,6 +342,11 @@ type funcCompiler struct {
 	// instruction it appends, so VM runtime errors can report a source
 	// location. Zero means "no line info available".
 	currentLine int
+
+	// value is set for a top-level value. It computes with one frame, below the
+	// calls it makes, so no call may take the place of that frame: the recursion
+	// limit is then the evaluator's.
+	value bool
 
 	// recGroup is set when this prototype is a member of a local `letrec`
 	// group: member name → image prototype index. A reference to a member
@@ -429,6 +437,7 @@ func newFuncCompiler(img *bytecode.BytecodeImage, proto *bytecode.FuncPrototype,
 
 // compile lowers a single FuncDecl into the funcCompiler's prototype.
 func (fc *funcCompiler) compile(fd *stmt.FuncDecl) error {
+	fc.value = fd.Value
 	// Seed source-location info from the FuncDecl. Statements override the
 	// line on entry; if a statement has no line of its own, the function's
 	// declaration line is the best fallback.

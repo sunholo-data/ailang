@@ -29,6 +29,9 @@ func (vm *VM) makeClosure(frame *Frame, inst bytecode.Instruction) error {
 		}
 		caps[i] = frame.Regs[captureInst.B()]
 	}
+	if vm.load.waits(imageIdx) {
+		return vm.errWrap(frame, "", errUndefined(false), inst)
+	}
 	if innerProto.NumCaptures == 0 {
 		frame.Regs[inst.A()] = vm.zeroCapClosure(imageIdx, innerProto)
 	} else {

@@ -15,10 +15,12 @@ import (
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
-	"github.com/sunholo-data/ailang/internal/runtime"
 	ailtrace "github.com/sunholo-data/ailang/internal/trace"
 	"github.com/sunholo-data/ailang/internal/types"
 )
+
+// EvaluatorBuiltin is runtime.BuiltinRegistry.Get (evaluator_builtins_test.go).
+var EvaluatorBuiltin func(e *eval.CoreEvaluator, name string) (eval.Value, bool)
 
 // These tests take their cases from bytecode.EffectBuiltinNames, so a new entry
 // is covered without a new test. They compare the VM's dispatch with the
@@ -159,7 +161,7 @@ func (c effectCase) onEvaluator(t *testing.T, ctx *effects.EffContext) gateRun {
 	t.Helper()
 	ev := eval.NewCoreEvaluator()
 	ev.SetEffContext(ctx)
-	fn, ok := runtime.NewBuiltinRegistry(ev).Get(c.spec.Name)
+	fn, ok := EvaluatorBuiltin(ev, c.spec.Name)
 	if !ok {
 		t.Fatalf("%s is not in the evaluator's registry", c.spec.Name)
 	}

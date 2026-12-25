@@ -47,6 +47,7 @@ type VM struct {
 	// Both are indexed by image prototype: see closure_cache.go.
 	zeroCapClosures []bytecode.Value
 	topValues       []topValue
+	load            *Loader // nil: a top-level value is computed when it is first read
 }
 
 // NewVM constructs a VM bound to an image. The image is not validated here;
