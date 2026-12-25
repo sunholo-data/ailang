@@ -1,11 +1,11 @@
 # M-AI-REASONING-EFFORT-OPT-IN — Operator Opt-In for Unverified Reasoning Effort
 
-**Status:** Implemented (v1.6.4 candidate)
+**Status:** Implemented (v1.6.4)
 **Date:** 2026-12-25
 **Related Triage:**
-- [`design_docs/planned/ailang-core-triage/ai-reasoning-effort-unverified-model-opt-in.md`](../ailang-core-triage/ai-reasoning-effort-unverified-model-opt-in.md)
-- [`design_docs/planned/ailang-core-triage/openai-step-tools-gpt6-luna-chat-conflict.md`](../ailang-core-triage/openai-step-tools-gpt6-luna-chat-conflict.md)
-- [`design_docs/planned/v1_1_0/m-ai-reasoning-effort-levels.md`](../v1_1_0/m-ai-reasoning-effort-levels.md)
+- [`design_docs/planned/ailang-core-triage/ai-reasoning-effort-unverified-model-opt-in.md`](../../planned/ailang-core-triage/ai-reasoning-effort-unverified-model-opt-in.md)
+- [`design_docs/planned/ailang-core-triage/openai-step-tools-gpt6-luna-chat-conflict.md`](../../planned/ailang-core-triage/openai-step-tools-gpt6-luna-chat-conflict.md)
+- [`design_docs/planned/v1_1_0/m-ai-reasoning-effort-levels.md`](../../planned/v1_1_0/m-ai-reasoning-effort-levels.md)
 
 ## Problem
 
