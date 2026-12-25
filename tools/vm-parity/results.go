@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -41,10 +42,13 @@ func hash(lines []string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+var commandDir = regexp.MustCompile(`resolvedPath: \\"[^"\\]*/`)
+
 func savedTrace(r Run) string {
 	events := slices.Clone(r.Trace.Events)
 	for i := range events {
-		events[i] = portable(events[i])
+		// Where a command is installed depends on the machine.
+		events[i] = commandDir.ReplaceAllString(portable(events[i]), `resolvedPath: \"`)
 	}
 	return hash(events)
 }

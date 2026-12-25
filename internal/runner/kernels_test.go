@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -67,11 +68,44 @@ func kernelCall(tb testing.TB, e *entryImage, o *kernel.Options, ctx context.Con
 	return bytecode.Value{}, nil
 }
 
-func sameOnBoth(tb testing.TB, e *entryImage, fn string, args ...bytecode.Value) (failed bool) {
+// engines are a VM that enters compiled code and one that does not. They are kept
+// between calls, because compiling takes most of the time, but only until an error:
+// a VM does not enter a compiled function again after that.
+type engines struct {
+	image           *entryImage
+	plain, compiled *vm.VM
+	free            func()
+}
+
+func bothEngines(tb testing.TB, e *entryImage) *engines {
+	b := &engines{image: e, free: func() {}}
+	b.renew()
+	tb.Cleanup(func() { b.free() })
+	return b
+}
+
+func (b *engines) renew() {
+	b.free()
+	b.plain, b.compiled = vm.NewVM(b.image.img), vm.NewVM(b.image.img)
+	for _, m := range []*vm.VM{b.plain, b.compiled} {
+		m.Effects = &effects.EffContext{GoCtx: context.Background()}
+	}
+	b.free = attachKernels(b.compiled, b.image, true, kernel.Options{})
+}
+
+func sameOnBoth(tb testing.TB, on *engines, fn string, args ...bytecode.Value) (failed bool) {
 	tb.Helper()
-	ctx := context.Background()
-	a, errA := kernelCall(tb, e, nil, ctx, fn, args...)
-	b, errB := kernelCall(tb, e, &kernel.Options{}, ctx, fn, args...)
+	i := slices.IndexFunc(on.image.img.Prototypes, func(p *bytecode.FuncPrototype) bool {
+		return strings.HasPrefix(p.Name, "bench/") && strings.HasSuffix(p.Name, "."+fn)
+	})
+	if i < 0 {
+		tb.Fatalf("no function %s", fn)
+	}
+	a, errA := on.plain.Run(on.image.img.Prototypes[i], args)
+	b, errB := on.compiled.Run(on.image.img.Prototypes[i], args)
+	if errA != nil || errB != nil {
+		on.renew()
+	}
 	if fmt.Sprint(errA) != fmt.Sprint(errB) {
 		tb.Fatalf("%s: errors differ\n vm:       %v\n compiled: %v", fn, errA, errB)
 	}
@@ -128,12 +162,13 @@ func TestKernelOperators(t *testing.T) {
 	}
 	e := kernelProgram(t, "ops", src)
 	mustCompile(t, e, names...)
+	on := bothEngines(t, e)
 	ints := []int64{0, 1, -1, 2, 7, 63, 64, 65, -64, math.MaxInt64, math.MinInt64, 1 << 40, -1234567}
 	floats := []float64{0, math.Copysign(0, -1), 1.5, -2.25, math.Inf(1), math.Inf(-1), math.NaN(), 1e308, 5e-324, 1 << 63, -(1 << 63), 9.3e18}
 	failed := 0
 	for _, o := range ops {
 		check := func(a, b bytecode.Value) {
-			if sameOnBoth(t, e, "go_"+o.name, a, b) {
+			if sameOnBoth(t, on, "go_"+o.name, a, b) {
 				failed++
 			}
 		}
@@ -227,14 +262,16 @@ func TestKernelLists(t *testing.T) {
 	if why := kernel.Explain(e.prog)["bench/lists.turns"]; !strings.Contains(why, "replaces two lists") {
 		t.Errorf("turns: %q. Compacting one of two changing lists would overwrite the other", why)
 	}
+	on := bothEngines(t, e)
 	for _, fn := range []string{"order", "unused", "hidden", "longer", "turns", "some", "sum", "walk", "acc", "grow", "nested"} {
 		for _, n := range []int64{0, 1, 2, 3, 4, 5, 6, 7, 40, 41} {
-			sameOnBoth(t, e, "go_"+fn, bytecode.NewInt(n))
+			sameOnBoth(t, on, "go_"+fn, bytecode.NewInt(n))
 		}
 	}
 	// The recursion limit, to the frame.
 	for n := int64(vm.DefaultMaxStack) - 15; n < int64(vm.DefaultMaxStack)+5; n++ {
-		sameOnBoth(t, e, "go_deep", bytecode.NewInt(n), bytecode.NewInt(4))
+		on.renew() // near the limit the VM takes over, which is no error
+		sameOnBoth(t, on, "go_deep", bytecode.NewInt(n), bytecode.NewInt(4))
 	}
 }
 
@@ -374,16 +411,13 @@ export pure func go_near(a: Array[int], i: int) -> int = near(a, i)
 // function on random arguments.
 func TestKernelRandomPrograms(t *testing.T) {
 	programs := 60
-	if testing.Short() {
-		programs = 10
-	}
 	compiled, functions, calls, failed := 0, 0, 0, 0
 	reasons := map[string]int{}
 	for seed := range programs {
 		g := &programGen{r: rand.New(rand.NewSource(int64(seed)))}
 		src := g.program()
 		e := kernelProgram(t, "random", src)
-		why := kernel.Explain(e.prog)
+		on, why := bothEngines(t, e), kernel.Explain(e.prog)
 		for i, f := range g.funcs {
 			functions++
 			if why["bench/random."+f.name] == "" {
@@ -399,7 +433,7 @@ func TestKernelRandomPrograms(t *testing.T) {
 							t.Logf("seed %d, function %d\n%s", seed, i, src)
 						}
 					}()
-					if sameOnBoth(t, e, "go_"+f.name, bytecode.NewInt(g.smallInt()), bytecode.NewInt(g.smallInt())) {
+					if sameOnBoth(t, on, "go_"+f.name, bytecode.NewInt(g.smallInt()), bytecode.NewInt(g.smallInt())) {
 						failed++
 					}
 				}()

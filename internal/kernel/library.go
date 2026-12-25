@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"github.com/sunholo-data/ailang/internal/mathx"
 	"math"
 	"strings"
 
@@ -54,10 +55,14 @@ var hostFuncs = append([]hostFunc{
 	{"toInt", []byte{f64}, []byte{i64}, func(_ context.Context, stack []uint64) {
 		stack[0] = uint64(int64(math.Float64frombits(stack[0])))
 	}},
-}, unary(map[string]func(float64) float64{
-	"round": math.Round, "exp": math.Exp, "log": math.Log, "log10": math.Log10, "tanh": math.Tanh,
-	"sin": math.Sin, "cos": math.Cos, "tan": math.Tan, "atan": math.Atan,
-})...)
+}, unary(mathFuncs)...)
+
+// mathFuncs are the functions the VM calls: internal/mathx, not math, whose
+// results depend on the processor.
+var mathFuncs = map[string]func(float64) float64{
+	"round": math.Round, "exp": mathx.Exp, "log": mathx.Log, "log10": mathx.Log10, "tanh": mathx.Tanh,
+	"sin": mathx.Sin, "cos": mathx.Cos, "tan": mathx.Tan, "atan": mathx.Atan,
+}
 
 func unary(fs map[string]func(float64) float64) []hostFunc {
 	names := map[string]bool{}

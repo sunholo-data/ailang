@@ -2162,7 +2162,7 @@
    "",
    "Done!"
   ],
-  "trace": "37ceba96a6e23832",
+  "trace": "0caf01e0e97d2d82",
   "uses": {
    "IO": 9,
    "Process": 4
@@ -2230,7 +2230,7 @@
    "ran: no --process-allowlist in effect",
    "ran: no --process-allowlist in effect"
   ],
-  "trace": "a8999b34ad52e572",
+  "trace": "97fd918dc6116db2",
   "uses": {
    "IO": 3,
    "Process": 3
@@ -3289,11 +3289,11 @@
    "Titles: [\"AILANG Guide\", \"Functional Design\", \"AI Patterns\"]",
    "0"
   ],
-  "trace": "bd8fc15e02906065",
+  "trace": "293bda16aafda7fc",
   "uses": {
    "IO": 2
   },
-  "depth": 1
+  "depth": 2
  },
  "examples/runnable/xml_lenient.ail": {
   "exit": 0,
@@ -3414,12 +3414,12 @@
    "Count: 3",
    "0"
   ],
-  "trace": "0a4942ceceafdc3b",
+  "trace": "a70f63b0ec6ced7d",
   "uses": {
    "FS": 2,
    "IO": 2
   },
-  "depth": 1
+  "depth": 2
  },
  "tests/vm_corpus/effects/budget_in_callback.ail": {
   "exit": 1,
