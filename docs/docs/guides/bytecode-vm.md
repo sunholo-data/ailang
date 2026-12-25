@@ -85,21 +85,14 @@ All three print `832040`.
 
 ## When a function falls back
 
-The VM compiles almost everything: 200 of the 227 runnable examples in the repository that
-have a module line and a repeatable output run entirely on it. A function it cannot compile is marked *evaluator-only*. For example, a record
-literal with 300 fields needs more than the 256 registers one instruction can address:
+The VM compiles every function of a type-checked program, of any size. One that needs more than
+256 registers, 250 parameters or a jump of more than 32767 instructions, such as a function that
+builds a record of 300 fields, compiles to a form without those limits. That form is slower than the ordinary one, so
+split a function on a hot path. `ailang disasm` shows it as `WIDE_…` and `SLOT_…` instructions.
 
-```text
-$ ailang run --caps IO --bytecode wide.ail
-⚠ bytecode: 1 evaluator-only function(s) reachable from main run on the evaluator via the bridge (--strict-bytecode rejects them as BC001):
-    wide.wideRec at wide.ail:3: register allocator: contiguous block of 300 would exceed 256
-300
-```
-
-Stdout is unchanged. Without `--bytecode` the run says nothing, unless the entry function
-itself cannot run on the VM: then the whole program runs on the evaluator and one line on
-stderr says so. Under `--strict-bytecode` the same program fails with `BC001`. The
-[`BC001` page](/docs/reference/errors/bc001) lists the reasons and their fixes.
+If the compiler ever meets a function it cannot compile, the function is marked *evaluator-only*:
+a normal run hands it to the evaluator, `--bytecode` names it on stderr, and `--strict-bytecode`
+fails with [`BC001`](/docs/reference/errors/bc001).
 
 Three things run only on the evaluator:
 

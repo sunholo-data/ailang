@@ -226,7 +226,8 @@ Estimates are agent-days. Every phase ships alone, and every phase ends with the
       trace on each run, and compares all of them as soon as it gets one. Still open: the standard library tests
       and generated programs. It found that the evaluator did not record `println` without an
       import; fixed the same day.
-- [ ] **Phase 1: compiler refusals (2 to 4).** Can start now, next to M-VM-FULL-COVERAGE.
+- [x] **Phase 1: compiler refusals (2 to 4).** Every shape compiles; no `check` error was needed. A function
+      over a limit of the instruction format gets the wide form (`internal/bytecode/wide.go`).
       *Exit:* no refusal reason is left except those that `check` reports as errors (TST-ONEENG-03).
 - [ ] **Phase 2: loading on the VM (3 to 5).** The loaded program, shared top-level values, the effect
       context in the runtime. The old loader stays behind `--evaluator`.
