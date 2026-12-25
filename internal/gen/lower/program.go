@@ -145,8 +145,8 @@ func lowerFuncDecls(coreProg *core.Program, cti types.CoreTypeInfo) ([]stmt.Func
 }
 
 // lowerTopLevelDeclSafe wraps lowerTopLevelDecl with a panic recovery so a
-// single function that trips a lower-pass fast-fail (e.g. non-tail-position
-// match lowering) is degraded to an EvalOnly stub instead of aborting the
+// single function that trips a lower-pass fast-fail (e.g. an unknown
+// Core node) is degraded to an EvalOnly stub instead of aborting the
 // entire image compile. This is the M-BYTECODE-BATCH mechanism that lets
 // --bytecode --batch run on real-world programs where a minority of
 // functions use shapes the lower pass can't emit yet. At call time, the
@@ -167,11 +167,7 @@ func lowerTopLevelDeclSafe(
 			// declaration so the EvalOnly stubs can still be resolved by
 			// the bridge at call time. For LetRec we may emit multiple
 			// stubs; for a plain Let we emit one.
-			reason := fmt.Sprintf("lower panic: %v", r)
-			if fm, ok := r.(frameModePanic); ok {
-				reason = fm.String()
-			}
-			stubs := makeEvalOnlyStubs(e, reason)
+			stubs := makeEvalOnlyStubs(e, fmt.Sprintf("lower panic: %v", r))
 			if len(stubs) == 0 {
 				err = fmt.Errorf("lower: %v", r)
 				return

@@ -41,6 +41,16 @@ func UniqueLocals(e CoreExpr) CoreExpr {
 	return rename.expr(e, nil)
 }
 
+// RenameFree renames the free references of e by names, which are names that no
+// binder in e uses. Nothing else changes.
+func RenameFree(e CoreExpr, names map[string]string) CoreExpr {
+	var env *scopeEnv
+	for _, from := range sortedKeys(names) {
+		env = &scopeEnv{from: from, to: names[from], next: env}
+	}
+	return (&uniquifier{}).expr(e, env)
+}
+
 // UniqueProgramLocals applies UniqueLocals to the value of every top-level
 // binding of prog. Top-level names are never renamed. The program is copied
 // only when a declaration changed.
@@ -149,8 +159,9 @@ func (s *scopeEnv) lookup(name string) (string, bool) {
 	return "", false
 }
 
-// uniquifier runs in one of two modes. With free set it only records free
-// names (binders map to themselves). With taken set it renames.
+// uniquifier records free names when free is set, and renames binders that
+// collide when taken is set. With neither, it applies the starting scope alone
+// (RenameFree).
 type uniquifier struct {
 	free  map[string]bool // pass 1 output
 	taken map[string]bool // pass 2: names in use by a binder or a free reference

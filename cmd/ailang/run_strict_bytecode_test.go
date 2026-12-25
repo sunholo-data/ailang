@@ -7,9 +7,12 @@ import (
 	"testing"
 )
 
-// evaluatorOnlyMain needs more registers than a VM function has, so it runs on
-// the evaluator whatever built-ins the VM gains.
-var evaluatorOnlyMain = "export func main() -> int { let _ = (" + strings.Repeat("0, ", 259) + "0); 7 }"
+// evaluatorOnlyMark is a string literal that makes the function whose body holds
+// it run on the evaluator, in the binary that buildAilang makes
+// (compiler.RefuseFunctionsHolding).
+const evaluatorOnlyMark = "@EVALUATOR_ONLY@"
+
+const evaluatorOnlyMain = `export func main() -> int { let _ = "` + evaluatorOnlyMark + `"; 7 }`
 
 func TestCLI_RunStrictBytecodeAlone(t *testing.T) {
 	for _, tc := range []struct {

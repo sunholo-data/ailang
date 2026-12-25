@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
@@ -36,6 +37,10 @@ func (fc *funcCompiler) patchJump(jumpIdx int) {
 	offset := target - jumpIdx - 1
 	old := fc.proto.Instructions[jumpIdx]
 	op := old.Op()
+	if offset > math.MaxInt16 {
+		fc.farJump = true // compileBody turns to the wide form
+		return
+	}
 	a := old.A()
 	fc.proto.Instructions[jumpIdx] = bytecode.EncodeASBx(op, a, offset)
 }

@@ -1,12 +1,19 @@
 package runner
 
-import "strings"
+import (
+	"strconv"
+	"strings"
 
-// evalOnlyMark in a test program stands for a tuple literal with more elements
-// than a VM function has registers. A function whose body holds one always runs
-// on the evaluator, whatever built-ins the VM gains.
+	"github.com/sunholo-data/ailang/internal/bytecode/compiler"
+)
+
+// evalOnlyMark in a test program stands for a string literal that makes the
+// function whose body holds it run on the evaluator
+// (compiler.RefuseFunctionsHolding).
 const evalOnlyMark = "@EVALUATOR_ONLY@"
 
+func init() { compiler.RefuseFunctionsHolding(evalOnlyMark) }
+
 func forceEvaluator(source string) string {
-	return strings.ReplaceAll(source, evalOnlyMark, "("+strings.Repeat("0, ", 259)+"0)")
+	return strings.ReplaceAll(source, evalOnlyMark, strconv.Quote(evalOnlyMark))
 }

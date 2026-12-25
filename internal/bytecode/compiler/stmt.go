@@ -122,11 +122,7 @@ func (fc *funcCompiler) compileMatchFail(s stmt.MatchFail) error {
 	if err != nil {
 		return err
 	}
-	pos := ""
-	if s.Line > 0 {
-		pos = fmt.Sprintf("%s:%d:%d", s.File, s.Line, s.Col)
-	}
-	posIdx, err := fc.addLocalConst(bytecode.NewString(pos))
+	posIdx, err := fc.addLocalConst(matchPosition(s))
 	if err != nil {
 		return err
 	}
@@ -135,4 +131,12 @@ func (fc *funcCompiler) compileMatchFail(s stmt.MatchFail) error {
 		fc.regs.freeTemp(r)
 	}
 	return nil
+}
+
+// matchPosition is the constant a MATCH_FAIL reports: where the match is.
+func matchPosition(s stmt.MatchFail) bytecode.Value {
+	if s.Line == 0 {
+		return bytecode.NewString("")
+	}
+	return bytecode.NewString(fmt.Sprintf("%s:%d:%d", s.File, s.Line, s.Col))
 }

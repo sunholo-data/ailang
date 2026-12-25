@@ -54,24 +54,7 @@ func FlattenBlock(e core.CoreExpr, cti types.CoreTypeInfo) ([]stmt.Stmt, stmt.Ex
 			continue
 
 		case *core.LetRec:
-			// Flatten recursive bindings.
-			_, line := spanOf(c)
-			group := recGroupNames(c)
-			for _, b := range c.Bindings {
-				varType := resolveBindingType(b, cti)
-				value := lowerExpr(b.Value, cti)
-				bLine := line
-				if _, l := spanOf(b.Value); l > 0 {
-					bLine = l
-				}
-				stmts = append(stmts, stmt.VarDecl{
-					Name:     b.Name,
-					Type:     varType,
-					Value:    value,
-					Line:     bLine,
-					RecGroup: group,
-				})
-			}
+			stmts = append(stmts, lowerRecGroup(c, cti)...)
 			cur = c.Body
 			continue
 
@@ -162,7 +145,7 @@ func resolveBindingType(b core.RecBinding, cti types.CoreTypeInfo) stmt.Resolved
 // branches contain Let chains, we hoist those branches into IfStmt/SwitchStmt
 // that assign a fresh temporary; the returned expression is a reference to the
 // temporary. This ensures inner bindings are declared in the correct order and
-// not silently dropped by lowerLetExpr — see M4_LOWER_TMP_SCOPE regression.
+// not wrapped in a function by blockExpr — see M4_LOWER_TMP_SCOPE regression.
 func flattenValue(e core.CoreExpr, cti types.CoreTypeInfo) ([]stmt.Stmt, stmt.Expr) {
 	if e == nil {
 		return nil, stmt.LitUnit{}
@@ -199,21 +182,7 @@ func flattenValue(e core.CoreExpr, cti types.CoreTypeInfo) ([]stmt.Stmt, stmt.Ex
 		return stmts, tailExpr
 
 	case *core.LetRec:
-		var stmts []stmt.Stmt
-		group := recGroupNames(c)
-		for _, b := range c.Bindings {
-			varType := resolveBindingType(b, cti)
-			// LetRec binding values are typically lambdas, which lowerExpr
-			// handles fine; if they contain Let-chains, lowerLambda runs
-			// FlattenBlock internally so bindings are preserved.
-			value := lowerExpr(b.Value, cti)
-			stmts = append(stmts, stmt.VarDecl{
-				Name:     b.Name,
-				Type:     varType,
-				Value:    value,
-				RecGroup: group,
-			})
-		}
+		stmts := lowerRecGroup(c, cti)
 		tailStmts, tailExpr := flattenValue(c.Body, cti)
 		stmts = append(stmts, tailStmts...)
 		return stmts, tailExpr
@@ -267,9 +236,7 @@ func flattenValue(e core.CoreExpr, cti types.CoreTypeInfo) ([]stmt.Stmt, stmt.Ex
 		return stmts, stmt.VarRef{Name: tempName}
 
 	case *core.Match:
-		// Matches as let-values always need to be hoisted: LowerMatchExpr
-		// only accepts a trivial 2-arm lit-pattern shape and panics on
-		// anything else. We reuse LowerMatchStmt to produce the switch or
+		// We reuse LowerMatchStmt to produce the switch or
 		// if-chain, then rewrite its trailing ReturnStmts into AssignStmts
 		// so the value flows into a fresh temp instead of returning from
 		// the enclosing function.

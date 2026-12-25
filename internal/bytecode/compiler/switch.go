@@ -74,7 +74,7 @@ func (fc *funcCompiler) compileSwitch(s stmt.SwitchStmt) error {
 		for _, b := range c.Bindings {
 			if b.FieldIndex > 255 {
 				fc.locals.pop()
-				return fmt.Errorf("compiler: binding field index %d exceeds 255", b.FieldIndex)
+				return limitErrorf("binding field index %d exceeds 255", b.FieldIndex)
 			}
 			bindReg, err := fc.regs.allocPinned()
 			if err != nil {

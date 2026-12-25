@@ -24,15 +24,10 @@ import (
 // (eval.FunctionValue's EffectNetScope / EffectRandMode / EffectBudgets /
 // EffectMinBudgets, pushed in applyFunctionValue — keep this list in step.)
 //
-// A top-level function carries its modes in FuncDecl.FrameMode; the compiler
-// copies them onto the prototype and the VM pushes them on the same effect
-// context the evaluator uses (internal/vm/frame_mode.go). The function and
-// its callers stay on the VM (#2797: before, the function was an EvalOnly
-// stub, and passing it an ADT dragged every caller to the evaluator too).
-//
-// A NESTED lambda with a mode still cannot run on the VM: lowerLambda panics
-// and the enclosing top-level function becomes an EvalOnly stub, so the
-// evaluator pushes the frame. Under --strict-bytecode that fails loudly.
+// A function carries its modes in FuncDecl.FrameMode, or Lambda.FrameMode when
+// it is inside another; the compiler copies them onto the prototype and the VM
+// pushes them on the same effect context the evaluator uses
+// (internal/vm/frame_mode.go). The function and its callers stay on the VM.
 
 // frameModeOf returns the frame modes the function type t declares, or nil
 // when it declares none. Mirrors the evaluator's extractNetScope /
@@ -103,18 +98,4 @@ func budgetModes(budgets map[string]int, kind string) []string {
 // lambdaFrameMode is frameModeOf for a Core lambda's inferred type.
 func lambdaFrameMode(lam *core.Lambda, cti types.CoreTypeInfo) *stmt.FrameMode {
 	return frameModeOf(cti[lam.NodeID])
-}
-
-// frameModePanic is raised by lowerLambda when a NESTED lambda declares a
-// frame mode. The VM pushes frames only for top-level functions, so the place
-// for it is the evaluator: lowerTopLevelDeclSafe recovers the panic and turns
-// the enclosing top-level function into an EvalOnly stub with this reason.
-type frameModePanic struct{ reason string }
-
-func (p frameModePanic) String() string { return "nested lambda: " + p.reason }
-
-// nestedFrameModeReason is the EvalOnly reason for a nested lambda with
-// frame modes m.
-func nestedFrameModeReason(m *stmt.FrameMode) string {
-	return frameModeString(m) + " frame needs the evaluator (the bytecode VM pushes frames only for top-level functions)"
 }

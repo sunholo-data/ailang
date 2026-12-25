@@ -257,17 +257,7 @@ func (fc *funcCompiler) compileRecordLit(e stmt.RecordLit) (uint8, error) {
 		return 0, fmt.Errorf("compiler: empty record literal")
 	}
 
-	// Sort field names alphabetically and remember the source-order → sorted
-	// position so we know which value goes into which slot.
-	type sortedField struct {
-		name  string
-		value stmt.Expr
-	}
-	sf := make([]sortedField, n)
-	for i, f := range e.Fields {
-		sf[i] = sortedField{f.Name, f.Value}
-	}
-	sort.Slice(sf, func(i, j int) bool { return sf[i].name < sf[j].name })
+	sf := sortedFields(e.Fields)
 
 	// Allocate contiguous register block for the values, then compile each
 	// value into its target slot.
@@ -276,7 +266,7 @@ func (fc *funcCompiler) compileRecordLit(e stmt.RecordLit) (uint8, error) {
 		return 0, err
 	}
 	for i, f := range sf {
-		if err := fc.compileExprIntoSlot(f.value, base+uint8(i)); err != nil {
+		if err := fc.compileExprIntoSlot(f.Value, base+uint8(i)); err != nil {
 			return 0, err
 		}
 	}
@@ -284,7 +274,7 @@ func (fc *funcCompiler) compileRecordLit(e stmt.RecordLit) (uint8, error) {
 	// Pre-register the field-name string constants.
 	nameConstIdx := make([]uint16, n)
 	for i, f := range sf {
-		idx, err := fc.addLocalConst(bytecode.NewString(f.name))
+		idx, err := fc.addLocalConst(bytecode.NewString(f.Name))
 		if err != nil {
 			return 0, err
 		}
@@ -304,25 +294,34 @@ func (fc *funcCompiler) compileRecordLit(e stmt.RecordLit) (uint8, error) {
 	return dst, nil
 }
 
+// sortedFields returns fields in the order a record value keeps them: by name.
+func sortedFields(fields []stmt.FieldInit) []stmt.FieldInit {
+	sorted := slices.Clone(fields)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
+	return sorted
+}
+
+// fieldIndex returns the position of the field e reads, or -1 when only the
+// running program knows it.
+func (fc *funcCompiler) fieldIndex(e stmt.FieldAccess) int {
+	// Tuple field access: lower pass emits FieldAccess with names "_0", "_1",
+	// etc. when destructuring tuples. The index is read literally from the
+	// suffix — no sorting because tuples are positional.
+	if suffix, ok := strings.CutPrefix(e.Field, "_"); ok {
+		if n, err := strconv.Atoi(suffix); err == nil {
+			return n
+		}
+	}
+	return fc.lookupFieldIndex(e.Field, e.KnownFields, e.RecordType)
+}
+
 func (fc *funcCompiler) compileFieldAccess(e stmt.FieldAccess) (uint8, error) {
 	rec, err := fc.compileExpr(e.Record)
 	if err != nil {
 		return 0, err
 	}
 
-	// Tuple field access: lower pass emits FieldAccess with names "_0", "_1",
-	// etc. when destructuring tuples. The index is read literally from the
-	// suffix — no sorting because tuples are positional.
-	var idx int
-	if strings.HasPrefix(e.Field, "_") {
-		if n, perr := strconv.Atoi(e.Field[1:]); perr == nil {
-			idx = n
-		} else {
-			idx = fc.lookupFieldIndex(e.Field, e.KnownFields, e.RecordType)
-		}
-	} else {
-		idx = fc.lookupFieldIndex(e.Field, e.KnownFields, e.RecordType)
-	}
+	idx := fc.fieldIndex(e)
 	if idx < 0 {
 		// Static field index resolution failed — fall back to runtime name
 		// lookup via the _record_get builtin. This handles row-polymorphic
@@ -331,7 +330,7 @@ func (fc *funcCompiler) compileFieldAccess(e stmt.FieldAccess) (uint8, error) {
 		return fc.compileFieldAccessByName(rec, e.Field)
 	}
 	if idx > 255 {
-		return 0, fmt.Errorf("compiler: field index %d exceeds 255", idx)
+		return 0, limitErrorf("field index %d exceeds 255", idx)
 	}
 
 	if !fc.isPinned(rec) {
@@ -387,7 +386,7 @@ func (fc *funcCompiler) compileRecordUpdateByName(e stmt.RecordUpdate) (uint8, e
 		return 0, err
 	}
 	if len(e.Fields) > 255 {
-		return 0, fmt.Errorf("compiler: record update with %d fields exceeds 255", len(e.Fields))
+		return 0, limitErrorf("record update with %d fields exceeds 255", len(e.Fields))
 	}
 	block, err := fc.regs.allocContig(len(e.Fields) + 1)
 	if err != nil {
@@ -460,21 +459,37 @@ func (fc *funcCompiler) compileRecordUpdate(e stmt.RecordUpdate) (uint8, error) 
 
 // --- ADT constructor --------------------------------------------------------
 
-func (fc *funcCompiler) compileADTConstructor(e stmt.ADTConstructor) (uint8, error) {
+// constructorOf returns the number of the constructor e uses and the image's
+// index of its data type. The type names the constructor for show (#1453) and
+// the type for the evaluator bridge.
+func (fc *funcCompiler) constructorOf(e stmt.ADTConstructor) (tag, typeIdx int, err error) {
 	info, err := fc.adtInfo(e.TypeModule, e.TypeName, "constructor "+e.Tag)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	tag, ok := info.tagOrdinal[e.Tag]
 	if !ok {
-		return 0, fmt.Errorf("compiler: unknown ADT tag %s.%s", adtKey(e.TypeModule, e.TypeName), e.Tag)
+		return 0, 0, fmt.Errorf("compiler: unknown ADT tag %s.%s", adtKey(e.TypeModule, e.TypeName), e.Tag)
+	}
+	typ := info.typ
+	if typ.Module == "" && e.TypeModule != "" {
+		// Single-file mode: the declaration has no module, the constructor does.
+		typ = bytecode.NewADTType(e.TypeModule, typ.Name, typ.Ctors...)
+	}
+	return tag, fc.img.AddADTType(typ), nil
+}
+
+func (fc *funcCompiler) compileADTConstructor(e stmt.ADTConstructor) (uint8, error) {
+	tag, typeIdx, err := fc.constructorOf(e)
+	if err != nil {
+		return 0, err
 	}
 	if tag > 255 {
-		return 0, fmt.Errorf("compiler: ADT tag ordinal %d exceeds 255", tag)
+		return 0, limitErrorf("ADT tag ordinal %d exceeds 255", tag)
 	}
 	n := len(e.Args)
 	if n > 255 {
-		return 0, fmt.Errorf("compiler: ADT constructor with %d fields exceeds 255", n)
+		return 0, limitErrorf("ADT constructor with %d fields exceeds 255", n)
 	}
 
 	// MAKE_ADT layout: A=dst, B=tag, C=count, fields read from R[A+1..A+C].
@@ -489,16 +504,9 @@ func (fc *funcCompiler) compileADTConstructor(e stmt.ADTConstructor) (uint8, err
 			return 0, err
 		}
 	}
-	// The type rides in the ADT_TYPE word after MAKE_ADT: it names the
-	// constructor for show (#1453) and the type for the evaluator bridge.
-	typ := info.typ
-	if typ.Module == "" && e.TypeModule != "" {
-		// Single-file mode: the declaration has no module, the constructor does.
-		typ = bytecode.NewADTType(e.TypeModule, typ.Name, typ.Ctors...)
-	}
-	typeIdx := fc.img.AddADTType(typ)
+	// The type rides in the ADT_TYPE word after MAKE_ADT.
 	if typeIdx > 0xFFFF {
-		return 0, fmt.Errorf("compiler: more than %d data types", 0xFFFF)
+		return 0, limitErrorf("more than %d data types", 0xFFFF)
 	}
 	fc.emit(bytecode.EncodeABC(bytecode.OpMakeADT, dst, uint8(tag), uint8(n)))
 	fc.emit(bytecode.EncodeABx(bytecode.OpADTType, 0, uint16(typeIdx)))

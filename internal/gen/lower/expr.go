@@ -3,6 +3,7 @@ package lower
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
@@ -24,6 +25,9 @@ func LowerExpr(e core.CoreExpr, cti types.CoreTypeInfo) stmt.Expr {
 func lowerExpr(e core.CoreExpr, cti types.CoreTypeInfo) stmt.Expr {
 	switch e := e.(type) {
 	case *core.Var:
+		if strings.HasPrefix(e.Name, cellPrefix) {
+			return stmt.BuiltinCall{Name: stmt.CellGet, Args: []stmt.Expr{stmt.VarRef{Name: e.Name}}}
+		}
 		return stmt.VarRef{Name: e.Name}
 
 	case *core.VarGlobal:
@@ -95,18 +99,8 @@ func lowerExpr(e core.CoreExpr, cti types.CoreTypeInfo) stmt.Expr {
 	case *core.Tuple:
 		return lowerTuple(e, cti)
 
-	case *core.Let:
-		// Let as expression — wrap in an IIFE-like pattern.
-		// The block lowerer handles let-chain flattening for statement context.
-		// Here we produce the value of the body after binding.
-		return lowerLetExpr(e, cti)
-
-	case *core.LetRec:
-		return lowerLetRecExpr(e, cti)
-
-	case *core.Match:
-		// Match as expression — the match lowerer handles this.
-		return LowerMatchExpr(e, cti)
+	case *core.Let, *core.LetRec, *core.Match:
+		return blockExpr(e, cti)
 
 	case *core.DictApp:
 		return withDivPos(lowerDictApp(e, cti), e)
@@ -186,13 +180,6 @@ func ctorAsFunction(typeModule, typeName, tag string, ft *types.TFunc2) stmt.Exp
 }
 
 func lowerLambda(e *core.Lambda, cti types.CoreTypeInfo) stmt.Expr {
-	// A nested lambda with a frame mode (Rand[mode=crypto], Net[scope=public],
-	// a budget) would run as a VM closure with the mode dropped; send the
-	// enclosing top-level function to the evaluator instead (#1545). Only
-	// top-level functions carry a FrameMode the VM pushes (#2797).
-	if m := lambdaFrameMode(e, cti); m != nil {
-		panic(frameModePanic{reason: nestedFrameModeReason(m)})
-	}
 	params := make([]stmt.Param, len(e.Params))
 	for i, name := range e.Params {
 		// Try to resolve parameter types from the lambda's type info.
@@ -209,9 +196,10 @@ func lowerLambda(e *core.Lambda, cti types.CoreTypeInfo) stmt.Expr {
 	body, retExpr := FlattenBlock(e.Body, cti)
 
 	return stmt.Lambda{
-		Params: params,
-		Body:   body,
-		Return: retExpr,
+		Params:    params,
+		Body:      body,
+		Return:    retExpr,
+		FrameMode: lambdaFrameMode(e, cti),
 	}
 }
 
@@ -561,30 +549,6 @@ func resolveCollectionElemType(nodeID uint64, cti types.CoreTypeInfo) stmt.Resol
 		}
 	}
 	return stmt.InterfaceType{}
-}
-
-// lowerLetExpr handles Let as an expression (not in statement context).
-// For statement context, use FlattenBlock instead.
-func lowerLetExpr(e *core.Let, cti types.CoreTypeInfo) stmt.Expr {
-	// In expression context, we must produce a single Expr.
-	// The block lowerer handles this better, but as a fallback
-	// we lower the body which should reference the bound variable.
-	// The caller (lowerLambda, etc.) should use FlattenBlock instead.
-	return lowerExpr(e.Body, cti)
-}
-
-// lowerLetRecExpr is reached only when a LetRec sits where the lower pass
-// needs a single expression. It cannot emit the bindings there, and dropping
-// them would let the body's references to the bound names resolve to
-// whatever else carries that name, such as a top-level function (a silent
-// wrong answer, M-VM-COVERAGE G1b). Fail the lowering instead: the
-// lowerTopLevelDeclSafe recovery turns the panic into an EvalOnly stub, so
-// the function runs on the evaluator.
-func lowerLetRecExpr(e *core.LetRec, cti types.CoreTypeInfo) stmt.Expr {
-	if len(e.Bindings) == 0 {
-		return lowerExpr(e.Body, cti)
-	}
-	panic(fmt.Sprintf("local letrec %q in expression position is not lowered", e.Bindings[0].Name))
 }
 
 // lowerDictApp handles type class method dispatch.

@@ -56,9 +56,9 @@ var (
 // evaluates the result, a budget frame pops with an @min check, and a rand mode
 // pops; such frames stay nested.
 //
-// These dynamic frames are pushed ONLY here: the bytecode VM cannot push them,
-// so internal/gen/lower/frame_modes.go keeps every function declaring one off
-// the VM (#1545). A new frame kind must be added there too.
+// The bytecode VM pushes the same frames, from what
+// internal/gen/lower/frame_modes.go reads off the type. A new frame kind must
+// be added there too.
 func (e *CoreEvaluator) replaceable(fn *FunctionValue) bool {
 	if len(fn.EffectBudgets) > 0 || len(fn.EffectMinBudgets) > 0 || fn.EffectRandMode != "" || fn.EffectNetScope != "" {
 		return false

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -12,34 +13,30 @@ import (
 // tags evaluator-only used to surface only as a mid-run `vm: CALL` trap under
 // --strict-bytecode, and not at all on a non-strict --bytecode run.
 //
-// wide.ail holds two such functions — a 300-field record literal cannot be
-// built by one MAKE_RECORD (8-bit operand) — one reached from main, one not.
+// wide.ail holds two such functions (evaluatorOnlyMark), one reached from main,
+// one not.
 func strictBytecodeFixtures(t *testing.T) (wide, clean string) {
 	t.Helper()
 	dir := t.TempDir()
-	fields := make([]string, 300)
-	for i := range fields {
-		fields[i] = fmt.Sprintf("f%d: %d", i, i)
-	}
-	rec := strings.Join(fields, ", ")
+	mark := strconv.Quote(evaluatorOnlyMark)
 	wide = filepath.Join(dir, "wide.ail")
 	writeFile(t, wide, fmt.Sprintf(`module wide
 
 pure func wideRec() -> int {
-  let r = {%s};
-  r.f7
+  let _ = %s;
+  7
 }
 
 pure func unused() -> int {
-  let r = {%s};
-  r.f9
+  let _ = %s;
+  9
 }
 
 export func main() -> () ! {IO} {
   println("start");
   println(show(wideRec()))
 }
-`, rec, rec))
+`, mark, mark))
 
 	// clean.ail is the two Phase B repro classes (601-element literal,
 	// 60-arm else-if chain over a 16-field record) plus an import whose image
@@ -50,10 +47,10 @@ export func main() -> () ! {IO} {
 export pure func plus(a: int, b: int) -> int = a + b
 
 export pure func wideHelper() -> int {
-  let r = {%s};
-  r.f7
+  let _ = %s;
+  7
 }
-`, rec))
+`, mark))
 	xs, f16, init16, arms := make([]string, 601), make([]string, 16), make([]string, 16), make([]string, 60)
 	for i := range xs {
 		xs[i] = fmt.Sprintf("%d.5", i)
@@ -110,8 +107,8 @@ func TestCheckStrictBytecodeReportsBC001(t *testing.T) {
 	if unusedAt < 0 || wideAt < 0 || unusedAt > wideAt {
 		t.Errorf("BC001 must name wide.unused then wide.wideRec:\n%s", errOut)
 	}
-	if !strings.Contains(errOut, "contiguous block of 300 would exceed 256) at ") || !strings.Contains(errOut, "wide.ail:3") {
-		t.Errorf("BC001 lacks the allocator reason or file:line:\n%s", errOut)
+	if !strings.Contains(errOut, "is evaluator-only for a test) at ") || !strings.Contains(errOut, "wide.ail:3") {
+		t.Errorf("BC001 lacks the reason or file:line:\n%s", errOut)
 	}
 
 	// --json: structured code, file and line.

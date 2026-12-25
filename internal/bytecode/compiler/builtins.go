@@ -94,19 +94,16 @@ func (fc *funcCompiler) compileBuiltinCall(e stmt.BuiltinCall) (uint8, error) {
 	if op, n, ok := listForm(e); ok {
 		return fc.emitImmediate(op, e.Args[0], n, nil, "")
 	}
-	idx, isPure := builtinIndex[e.Name]
-	if !isPure && isLowerPassDictFallback(e.Name) {
-		return 0, fmt.Errorf(
-			"compiler: builtin %q is a lower-pass dict-resolution fallback, "+
-				"not a real builtin. This indicates that internal/gen/lower "+
-				"failed to resolve a typeclass method to a concrete operation. "+
-				"Add a branch to lowerDictMethod (or fix the upstream class "+
-				"resolution) instead of expecting this to trap at runtime",
-			e.Name)
+	if cell, ok := cellOps[e.Name]; ok {
+		return fc.compileCellOp(cell, e.Args)
+	}
+	op, idx, err := builtinOp(e.Name)
+	if err != nil {
+		return 0, err
 	}
 	n := len(e.Args)
 	if n > 255 {
-		return 0, fmt.Errorf("compiler: builtin %s has %d args, exceeds 255", e.Name, n)
+		return 0, limitErrorf("builtin %s has %d args, exceeds 255", e.Name, n)
 	}
 
 	// Allocate dst followed by n contiguous arg registers (matches OpMakeADT
@@ -124,35 +121,46 @@ func (fc *funcCompiler) compileBuiltinCall(e stmt.BuiltinCall) (uint8, error) {
 	if n > 0 {
 		fc.regs.freeContig(dst+1, n)
 	}
-	if isPure {
-		if idx < 256 {
-			fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCall, dst, uint8(idx), uint8(n)))
-		} else {
-			fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCallExt, dst, uint8(idx-256), uint8(n)))
-		}
-		return dst, nil
-	}
-	// Check if it's a HOF builtin (takes closure arguments).
-	if hofIdx, isHOF := hofBuiltinIndex[e.Name]; isHOF {
-		fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCallHOF, dst, hofIdx, uint8(n)))
-		return dst, nil
-	}
-	if effectIdx, ok := effectBuiltinIndex[e.Name]; ok {
-		fc.emit(bytecode.EncodeABC(bytecode.OpEffectCall, dst, effectIdx, uint8(n)))
-		return dst, nil
-	}
+	fc.emit(bytecode.EncodeABC(op, dst, idx, uint8(n)))
+	return dst, nil
+}
 
+// builtinOp returns the call instruction for a built-in and its operand B, or
+// why the VM cannot call it.
+func builtinOp(name string) (bytecode.OpCode, uint8, error) {
+	if idx, isPure := builtinIndex[name]; isPure {
+		if idx < 256 {
+			return bytecode.OpBuiltinCall, uint8(idx), nil
+		}
+		return bytecode.OpBuiltinCallExt, uint8(idx - 256), nil
+	}
+	if isLowerPassDictFallback(name) {
+		return 0, 0, fmt.Errorf(
+			"compiler: builtin %q is a lower-pass dict-resolution fallback, "+
+				"not a real builtin. This indicates that internal/gen/lower "+
+				"failed to resolve a typeclass method to a concrete operation. "+
+				"Add a branch to lowerDictMethod (or fix the upstream class "+
+				"resolution) instead of expecting this to trap at runtime",
+			name)
+	}
+	// A HOF builtin takes closure arguments.
+	if idx, ok := hofBuiltinIndex[name]; ok {
+		return bytecode.OpBuiltinCallHOF, idx, nil
+	}
+	if idx, ok := effectBuiltinIndex[name]; ok {
+		return bytecode.OpEffectCall, idx, nil
+	}
 	// A pure registry builtin that is neither native nor adapted: say so, with
 	// the reason, instead of calling it effectful (#1447).
-	if spec, ok := bytecode.PureBuiltinSpec(e.Name); ok {
-		return 0, fmt.Errorf("compiler: pure builtin %q has no VM implementation (%s)", e.Name, bytecode.AdaptReason(spec.Type()))
+	if spec, ok := bytecode.PureBuiltinSpec(name); ok {
+		return 0, 0, fmt.Errorf("compiler: pure builtin %q has no VM implementation (%s)", name, bytecode.AdaptReason(spec.Type()))
 	}
 	// Effectful / not-yet-wired builtins cannot be executed by the VM. Returning
 	// a compile error here causes the enclosing proto to be tagged EvalOnly by
 	// compiler.go Phase 2, which in turn causes the bridge to dispatch the whole
 	// function through the evaluator at call time. That is the correct behavior
 	// until M-BYTECODE-2E wires effectful builtins natively into the VM.
-	return 0, fmt.Errorf("compiler: effectful builtin %q not yet wired (Phase 2E)", e.Name)
+	return 0, 0, fmt.Errorf("compiler: effectful builtin %q not yet wired (Phase 2E)", name)
 }
 
 // listForm returns the instruction for a builtin call that list patterns lower

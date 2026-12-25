@@ -87,7 +87,8 @@ func markBridgeUnsafeCallers(img *bytecode.BytecodeImage, prog *stmt.Program, fu
 	}
 }
 
-func markEvalOnly(p *bytecode.FuncPrototype, reason string) {
+// clearCode takes away what compiling p gave it.
+func clearCode(p *bytecode.FuncPrototype) {
 	p.Instructions = nil
 	p.LineInfo = nil
 	p.DivPos = nil
@@ -95,6 +96,10 @@ func markEvalOnly(p *bytecode.FuncPrototype, reason string) {
 	p.NestedProtos = nil
 	p.NumRegs = 0
 	p.NumCaptures = 0
+}
+
+func markEvalOnly(p *bytecode.FuncPrototype, reason string) {
+	clearCode(p)
 	p.Frame = nil // the evaluator pushes the frame itself
 	p.EvalOnly = true
 	p.EvalReason = reason

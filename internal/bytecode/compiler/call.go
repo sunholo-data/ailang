@@ -3,6 +3,7 @@ package compiler
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
@@ -214,23 +215,23 @@ func (fc *funcCompiler) materializeCallee(slot uint8, kind calleeKind, name stri
 // NestedProtos table, appending if necessary. Returns the local index suitable
 // for an OpClosure Bx field.
 func (fc *funcCompiler) lookupNestedProto(imageProtoIdx int) (uint16, error) {
+	idx := fc.nestedProto(imageProtoIdx)
+	if idx > math.MaxUint16 {
+		return 0, limitErrorf("nested proto table overflow")
+	}
+	return uint16(idx), nil
+}
+
+// nestedProto is lookupNestedProto for an operand of any size.
+func (fc *funcCompiler) nestedProto(imageProtoIdx int) int {
 	if fc.edges != nil {
 		fc.edges[imageProtoIdx] = true
 	}
-	for i, idx := range fc.proto.NestedProtos {
-		if idx == imageProtoIdx {
-			if i > 0xFFFF {
-				return 0, fmt.Errorf("nested proto table overflow")
-			}
-			return uint16(i), nil
-		}
+	if i := slices.Index(fc.proto.NestedProtos, imageProtoIdx); i >= 0 {
+		return i
 	}
 	fc.proto.NestedProtos = append(fc.proto.NestedProtos, imageProtoIdx)
-	idx := len(fc.proto.NestedProtos) - 1
-	if idx > 0xFFFF {
-		return 0, fmt.Errorf("nested proto table overflow")
-	}
-	return uint16(idx), nil
+	return len(fc.proto.NestedProtos) - 1
 }
 
 // compileExprIntoSlot evaluates e and ensures the result lands in dst. If

@@ -68,25 +68,30 @@ func (fc *funcCompiler) compileExpr(e stmt.Expr) (uint8, error) {
 	case stmt.GlobalRef:
 		// A bare GlobalRef is a first-class function reference. Materialize
 		// it as a closure value in a fresh register.
-		if e.Module == "$builtin" {
-			key, err := fc.builtinFunc(e.Name)
-			if err != nil {
-				return 0, err
-			}
-			return fc.compileTopLevelRef(key)
-		}
-		key := canonicalFuncName(e.Module, e.Name)
-		if _, ok := fc.funcIdx[key]; !ok {
-			// Fall back to bare name for compatibility with programs that
-			// registered prototypes without module prefixes.
-			if _, barOk := fc.funcIdx[e.Name]; !barOk {
-				return 0, fmt.Errorf("compiler: unknown global %q", key)
-			}
-			key = e.Name
+		key, err := fc.globalKey(e)
+		if err != nil {
+			return 0, err
 		}
 		return fc.compileTopLevelRef(key)
 	}
 	return 0, fmt.Errorf("compiler: unsupported expression %T", e)
+}
+
+// globalKey returns the funcIdx key of the binding a GlobalRef names.
+func (fc *funcCompiler) globalKey(e stmt.GlobalRef) (string, error) {
+	if e.Module == "$builtin" {
+		return fc.builtinFunc(e.Name)
+	}
+	key := canonicalFuncName(e.Module, e.Name)
+	if fc.hasFunc(key) {
+		return key, nil
+	}
+	// Fall back to bare name for compatibility with programs that
+	// registered prototypes without module prefixes.
+	if fc.hasFunc(e.Name) {
+		return e.Name, nil
+	}
+	return "", fmt.Errorf("compiler: unknown global %q", key)
 }
 
 // compileExprToFresh lowers an expression and guarantees the returned register
@@ -203,23 +208,30 @@ func (fc *funcCompiler) compileVarRef(e stmt.VarRef) (uint8, error) {
 		return dst, fc.emitRecClosure(dst, idx)
 	}
 	// Fall back to a top-level function reference: materialize the closure.
-	// Try the current module first (multi-module image), then the bare
-	// name (single-module or cross-module helper registered bare).
-	if key := canonicalFuncName(fc.currentModule, e.Name); fc.hasFunc(key) {
-		return fc.compileTopLevelRef(key)
-	}
-	if fc.hasFunc(e.Name) {
-		return fc.compileTopLevelRef(e.Name)
-	}
-	// The implicit prelude (prelude.go), shadowed by everything above.
-	key, found, err := fc.preludeFunc(e.Name)
+	key, err := fc.outerKey(e.Name)
 	if err != nil {
 		return 0, err
 	}
-	if found {
-		return fc.compileTopLevelRef(key)
+	return fc.compileTopLevelRef(key)
+}
+
+// outerKey returns the funcIdx key of the top-level binding that name, which
+// is not a local, refers to.
+func (fc *funcCompiler) outerKey(name string) (string, error) {
+	// Try the current module first (multi-module image), then the bare
+	// name (single-module or cross-module helper registered bare).
+	if key := canonicalFuncName(fc.currentModule, name); fc.hasFunc(key) {
+		return key, nil
 	}
-	return 0, fmt.Errorf("compiler: unbound variable %q", e.Name)
+	if fc.hasFunc(name) {
+		return name, nil
+	}
+	// The implicit prelude (prelude.go), shadowed by everything above.
+	key, found, err := fc.preludeFunc(name)
+	if err == nil && !found {
+		err = fmt.Errorf("compiler: unbound variable %q", name)
+	}
+	return key, err
 }
 
 func (fc *funcCompiler) hasFunc(key string) bool {
@@ -344,26 +356,9 @@ func (fc *funcCompiler) compileCmp(e stmt.BinOp, dst *uint8) (uint8, error) {
 		return out, err
 	}
 	left, right := e.Left, e.Right
-	var op bytecode.OpCode
-	negate := false
-	switch e.Op {
-	case stmt.OpEq:
-		op = bytecode.OpEq
-	case stmt.OpNeq:
-		op = bytecode.OpEq
-		negate = true
-	case stmt.OpLt:
-		op = bytecode.OpLt
-	case stmt.OpLte:
-		op = bytecode.OpLe
-	case stmt.OpGt:
-		op = bytecode.OpLt
+	op, swap := cmpOpcode(e.Op)
+	if swap {
 		left, right = right, left
-	case stmt.OpGte:
-		op = bytecode.OpLe
-		left, right = right, left
-	default:
-		return 0, fmt.Errorf("compiler: not a comparison op: %v", e.Op)
 	}
 
 	lhs, err := fc.compileExpr(left)
@@ -385,10 +380,22 @@ func (fc *funcCompiler) compileCmp(e stmt.BinOp, dst *uint8) (uint8, error) {
 		return 0, err
 	}
 	fc.emit(bytecode.EncodeABC(op, out, lhs, rhs))
-	if negate {
+	if e.Op == stmt.OpNeq {
 		fc.emit(bytecode.EncodeABC(bytecode.OpNot, out, out, 0))
 	}
 	return out, nil
+}
+
+// cmpOpcode returns the instruction for comparison k, and whether its operands
+// are swapped. OpNeq is the negation of what it returns.
+func cmpOpcode(k stmt.BinOpKind) (op bytecode.OpCode, swap bool) {
+	switch k {
+	case stmt.OpLt, stmt.OpGt:
+		return bytecode.OpLt, k == stmt.OpGt
+	case stmt.OpLte, stmt.OpGte:
+		return bytecode.OpLe, k == stmt.OpGte
+	}
+	return bytecode.OpEq, false
 }
 
 // immediateForm returns the constant-operand opcode for e when its right side
@@ -470,17 +477,22 @@ func simpleBinOpcode(k stmt.BinOpKind) (bytecode.OpCode, bool) {
 	return 0, false
 }
 
-func (fc *funcCompiler) compileUnOp(e stmt.UnOp) (uint8, error) {
-	var op bytecode.OpCode
-	switch e.Op {
+func unOpcode(k stmt.UnOpKind) (bytecode.OpCode, error) {
+	switch k {
 	case stmt.OpNeg:
-		op = bytecode.OpNeg
+		return bytecode.OpNeg, nil
 	case stmt.OpNot:
-		op = bytecode.OpNot
+		return bytecode.OpNot, nil
 	case stmt.OpBitNot:
-		op = bytecode.OpBnot
-	default:
-		return 0, fmt.Errorf("compiler: unsupported UnOp %v", e.Op)
+		return bytecode.OpBnot, nil
+	}
+	return 0, fmt.Errorf("compiler: unsupported UnOp %v", k)
+}
+
+func (fc *funcCompiler) compileUnOp(e stmt.UnOp) (uint8, error) {
+	op, err := unOpcode(e.Op)
+	if err != nil {
+		return 0, err
 	}
 	src, err := fc.compileExpr(e.Operand)
 	if err != nil {

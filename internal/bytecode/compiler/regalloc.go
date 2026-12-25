@@ -12,8 +12,8 @@ import "fmt"
 //   - The high-water mark is what gets written to FuncPrototype.NumRegs.
 //
 // This is intentionally simple. Phase 2C makes no attempt to minimize register
-// pressure beyond reusing temps released in the same expression. The corpus
-// is small enough that the 256-register ceiling is not a constraint.
+// pressure beyond reusing temps released in the same expression. A function that
+// runs out of registers gets the wide form (limit.go).
 type regAlloc struct {
 	next uint16  // next register to hand out (uint16 to detect 256-reg overflow)
 	high uint16  // high-water mark
@@ -63,8 +63,8 @@ func (r *regAlloc) allocContig(n int) (uint8, error) {
 	}
 
 	// Fall back to bumping from r.next.
-	if r.next+uint16(n) > 256 {
-		return 0, fmt.Errorf("register allocator: contiguous block of %d would exceed 256", n)
+	if int(r.next)+n > 256 {
+		return 0, limitErrorf("register allocator: contiguous block of %d would exceed 256", n)
 	}
 	base := uint8(r.next)
 	r.next += uint16(n)
@@ -133,7 +133,7 @@ func (r *regAlloc) freeContig(base uint8, n int) {
 // bump advances the next pointer and returns the freshly allocated register.
 func (r *regAlloc) bump() (uint8, error) {
 	if r.next >= 256 {
-		return 0, fmt.Errorf("register allocator: function exceeds 256-register limit")
+		return 0, limitErrorf("register allocator: function exceeds 256-register limit")
 	}
 	reg := uint8(r.next)
 	r.next++

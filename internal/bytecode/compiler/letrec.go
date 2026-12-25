@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
@@ -74,20 +75,12 @@ func (fc *funcCompiler) compileStmtsWithRet(stmts []stmt.Stmt, ret stmt.Expr) (s
 			releaseAt(i)
 			continue
 		}
-		// Collect the run of VarDecls that belong to this group.
 		startIdx := i
-		group := []stmt.VarDecl{d}
-		for i+1 < len(stmts) {
-			next, ok := stmts[i+1].(stmt.VarDecl)
-			if !ok || !sameRecGroup(next.RecGroup, d.RecGroup) {
-				break
-			}
-			group = append(group, next)
-			i++
+		group, err := recGroupAt(stmts, i)
+		if err != nil {
+			return nil, err
 		}
-		if len(group) != len(d.RecGroup) {
-			return nil, fmt.Errorf("compiler: letrec group %v has %d consecutive bindings, want %d", d.RecGroup, len(group), len(d.RecGroup))
-		}
+		i += len(group) - 1
 		if err := fc.compileRecGroup(group); err != nil {
 			return nil, err
 		}
@@ -98,16 +91,22 @@ func (fc *funcCompiler) compileStmtsWithRet(stmts []stmt.Stmt, ret stmt.Expr) (s
 	return ret, nil
 }
 
-func sameRecGroup(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
+// recGroupAt returns the run of declarations that belong to the letrec group of
+// the one at index i.
+func recGroupAt(stmts []stmt.Stmt, i int) ([]stmt.VarDecl, error) {
+	names := stmts[i].(stmt.VarDecl).RecGroup
+	var group []stmt.VarDecl
+	for _, s := range stmts[i:] {
+		d, ok := s.(stmt.VarDecl)
+		if !ok || !slices.Equal(d.RecGroup, names) || len(group) == len(names) {
+			break
 		}
+		group = append(group, d)
 	}
-	return true
+	if len(group) != len(names) {
+		return nil, fmt.Errorf("compiler: letrec group %v has %d consecutive bindings, want %d", names, len(group), len(names))
+	}
+	return group, nil
 }
 
 // compileRecGroup compiles one local letrec group and binds each member name
@@ -119,30 +118,9 @@ func (fc *funcCompiler) compileRecGroup(group []stmt.VarDecl) error {
 		fc.currentLine = group[0].Line
 	}
 
-	names := make(map[string]bool, len(group))
-	lams := make([]stmt.Lambda, len(group))
-	for i, d := range group {
-		lam, ok := d.Value.(stmt.Lambda)
-		if !ok {
-			// A non-function letrec binding has no closure to rebuild. Refuse
-			// rather than guess; the enclosing function falls back cleanly.
-			return fmt.Errorf("compiler: letrec binding %q is not a lambda (%T)", d.Name, d.Value)
-		}
-		lams[i] = lam
-		names[d.Name] = true
-	}
-
-	// Union of the members' free variables, minus the group names, in a
-	// deterministic first-seen order.
-	var free []string
-	seen := map[string]bool{}
-	for _, lam := range lams {
-		for _, n := range freeVarsLambda(lam) {
-			if !names[n] && !seen[n] {
-				seen[n] = true
-				free = append(free, n)
-			}
-		}
+	lams, free, err := recGroupLambdas(group)
+	if err != nil {
+		return err
 	}
 	captures, captureSrc, captureTemps, err := fc.resolveCaptures(free)
 	if err != nil {
@@ -151,22 +129,9 @@ func (fc *funcCompiler) compileRecGroup(group []stmt.VarDecl) error {
 
 	// Register every member prototype first, so each body can rebuild any
 	// member's closure (mutual recursion).
-	members := make(map[string]int, len(group))
-	protos := make([]*bytecode.FuncPrototype, len(group))
-	for i, d := range group {
-		p := &bytecode.FuncPrototype{
-			Name:        fmt.Sprintf("%s$letrec$%s$%d", fc.proto.Name, d.Name, fc.nextNested()),
-			NumParams:   uint8(len(lams[i].Params)),
-			NumCaptures: uint8(len(captures)),
-		}
-		protos[i] = p
-		members[d.Name] = fc.img.AddPrototype(p)
-	}
-
-	for i := range group {
-		if err := fc.compileRecMember(protos[i], lams[i], captures, members); err != nil {
-			return fmt.Errorf("letrec %q: %w", group[i].Name, err)
-		}
+	members, err := fc.compileRecMembers(group, lams, captures)
+	if err != nil {
+		return err
 	}
 
 	// Materialise each member's closure in the enclosing scope. Members do
@@ -190,47 +155,60 @@ func (fc *funcCompiler) compileRecGroup(group []stmt.VarDecl) error {
 	return nil
 }
 
-// compileRecMember compiles one letrec member body into proto.
-func (fc *funcCompiler) compileRecMember(proto *bytecode.FuncPrototype, lam stmt.Lambda, captures []string, members map[string]int) error {
-	inner := fc.child(proto)
-	inner.proto.File = fc.proto.File
-	inner.recGroup = members
-	for _, p := range lam.Params {
-		r, err := inner.regs.allocPinned()
-		if err != nil {
-			return err
+// recGroupLambdas returns the function each member of a group is, and the union
+// of their free variables, minus the group names, in a deterministic first-seen
+// order.
+func recGroupLambdas(group []stmt.VarDecl) (lams []stmt.Lambda, free []string, err error) {
+	names := make(map[string]bool, len(group))
+	lams = make([]stmt.Lambda, len(group))
+	for i, d := range group {
+		lam, ok := d.Value.(stmt.Lambda)
+		if !ok {
+			// The lowering gives any other recursive value a cell (cells.go).
+			return nil, nil, fmt.Errorf("compiler: letrec binding %q is not a lambda (%T)", d.Name, d.Value)
 		}
-		inner.locals.bind(p.Name, r)
+		lams[i] = lam
+		names[d.Name] = true
 	}
-	for _, name := range captures {
-		r, err := inner.regs.allocPinned()
-		if err != nil {
-			return err
+	seen := map[string]bool{}
+	for _, lam := range lams {
+		for _, n := range freeVarsLambda(lam) {
+			if !names[n] && !seen[n] {
+				seen[n] = true
+				free = append(free, n)
+			}
 		}
-		inner.locals.bind(name, r)
-		// Rebuilding a member closure reads the capture REGISTERS, not the
-		// names: a body-local `let` may shadow a captured name.
-		inner.recCapRegs = append(inner.recCapRegs, r)
 	}
-	body, ret := inlineBodyCtorTemps(lam.Body, lam.Return)
-	ret, err := inner.compileStmtsWithRet(body, ret)
-	if err != nil {
-		return err
-	}
-	if ret != nil {
-		if err := inner.compileReturnExpr(ret); err != nil {
-			return err
+	return lams, free, nil
+}
+
+// compileRecMembers compiles the functions of a group and returns the image
+// index of each by name. The captures are the same for all.
+func (fc *funcCompiler) compileRecMembers(group []stmt.VarDecl, lams []stmt.Lambda, captures []string) (map[string]int, error) {
+	members := make(map[string]int, len(group))
+	inner := make([]*funcCompiler, len(group))
+	for i, d := range group {
+		p := &bytecode.FuncPrototype{
+			Name:  fmt.Sprintf("%s$letrec$%s$%d", fc.proto.Name, d.Name, fc.nextNested()),
+			File:  fc.proto.File,
+			Frame: frameModeOf(lams[i].FrameMode),
 		}
-	} else {
-		r, err := inner.regs.allocTemp()
-		if err != nil {
-			return err
+		// Set before any body is compiled: a body may make any member's closure.
+		packed := setSignature(p, len(lams[i].Params), len(captures))
+		if packed && fc.wide == nil {
+			return nil, limitErrorf("a closure with %d parameters and %d captures", len(lams[i].Params), len(captures))
 		}
-		inner.emit(bytecode.EncodeABC(bytecode.OpLoadNil, r, 0, 0))
-		inner.emit(bytecode.EncodeABC(bytecode.OpReturn, r, 0, 0))
+		inner[i] = fc.child(p)
+		inner[i].recGroup = members
+		inner[i].recCaptures = len(captures)
+		members[d.Name] = fc.img.AddPrototype(p)
 	}
-	proto.NumRegs = inner.regs.highWater()
-	return nil
+	for i, d := range group {
+		if err := inner[i].compileBody(lams[i].Params, captures, lams[i].Body, lams[i].Return); err != nil {
+			return nil, fmt.Errorf("letrec %q: %w", d.Name, err)
+		}
+	}
+	return members, nil
 }
 
 // recMember reports whether name refers to a member of the letrec group this
@@ -247,6 +225,9 @@ func (fc *funcCompiler) recMember(name string) (int, bool) {
 // emitRecClosure writes the closure of group member imageIdx into dst,
 // rebuilt from this frame's capture registers.
 func (fc *funcCompiler) emitRecClosure(dst uint8, imageIdx int) error {
+	if n := len(fc.recCapRegs); packsCaptures(fc.img.Prototypes[imageIdx].Arity(), n) {
+		return limitErrorf("a closure with %d captures", n)
+	}
 	nestedIdx, err := fc.lookupNestedProto(imageIdx)
 	if err != nil {
 		return err
@@ -301,7 +282,7 @@ func (fc *funcCompiler) resolveCaptures(free []string) ([]string, map[string]uin
 		}
 	}
 	if len(captures) > 255 {
-		return nil, nil, nil, fmt.Errorf("closure has %d captures, exceeds 255", len(captures))
+		return nil, nil, nil, limitErrorf("closure has %d captures, exceeds 255", len(captures))
 	}
 	return captures, src, temps, nil
 }

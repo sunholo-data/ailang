@@ -1,8 +1,6 @@
 package lower
 
 import (
-	"fmt"
-
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
 	"github.com/sunholo-data/ailang/internal/types"
@@ -28,49 +26,6 @@ func LowerMatchStmt(m *core.Match, cti types.CoreTypeInfo) stmt.Stmt {
 		return lowerConstructorMatch(m, cti)
 	}
 	return lowerIfChainMatch(m, cti)
-}
-
-// LowerMatchExpr converts a Core Match into a Statement IR expression.
-//
-// In practice this is only reachable for non-tail-position matches
-// (e.g. `1 + match x { ... }`). Tail-position matches are intercepted
-// by FlattenBlock and routed to LowerMatchStmt, which produces a
-// proper SwitchStmt or if-chain. The Phase 2C corpus does not exercise
-// non-tail-position matches.
-//
-// For the one supported shape — a 2-arm match where the first arm is a
-// LitPattern and both bodies are simple expressions — we emit an IfExpr.
-// Anything else PANICS rather than silently producing a lossy approximation
-// (the previous behavior was to return `lowerExpr(arms[0].Body)`, which
-// produced a wrong-but-running result for any match it didn't recognize).
-//
-// If you hit this panic, the right fix is usually to (a) refactor the
-// AILANG source so the match is in tail position, or (b) extend
-// FlattenBlock to bind the match's result into a temp via a hoisted
-// SwitchStmt and then reference that temp.
-func LowerMatchExpr(m *core.Match, cti types.CoreTypeInfo) stmt.Expr {
-	// Supported shape: 2-arm lit-pattern match → IfExpr.
-	if len(m.Arms) == 2 {
-		first := m.Arms[0]
-		if litPat, ok := first.Pattern.(*core.LitPattern); ok {
-			if isSimpleExpr(first.Body) && isSimpleExpr(m.Arms[1].Body) {
-				cond := lowerLitPatternCond(lowerExpr(m.Scrutinee, cti), litPat)
-				return stmt.IfExpr{
-					Cond: cond,
-					Then: lowerExpr(first.Body, cti),
-					Else: lowerExpr(m.Arms[1].Body, cti),
-				}
-			}
-		}
-	}
-
-	panic(fmt.Sprintf(
-		"lower: LowerMatchExpr called on a non-tail-position match shape "+
-			"that has no IfExpr lowering (arms=%d). The previous lossy "+
-			"fallback (returning the first arm's body) was removed by "+
-			"M-LOWER-FIX follow-up. Refactor the source to put the match "+
-			"in tail position, or extend FlattenBlock to hoist it.",
-		len(m.Arms)))
 }
 
 // switchEligible reports whether a SwitchStmt computes exactly what the

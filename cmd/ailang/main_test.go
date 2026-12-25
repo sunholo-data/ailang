@@ -383,7 +383,9 @@ func buildAilang(t *testing.T) string {
 			return
 		}
 		ailangBinPath = filepath.Join(dir, binName)
-		stdout, stderr, exitCode := testutil.RunBounded(t, projectRoot, 120*time.Second, "go", "build", "-o", ailangBinPath, "./cmd/ailang")
+		stdout, stderr, exitCode := testutil.RunBounded(t, projectRoot, 120*time.Second, "go", "build",
+			"-ldflags", "-X github.com/sunholo-data/ailang/internal/bytecode/compiler.refuseLiteral="+evaluatorOnlyMark,
+			"-o", ailangBinPath, "./cmd/ailang")
 		ailangBinOutput = stdout + stderr
 		if exitCode != 0 {
 			ailangBinErr = fmt.Errorf("go build exited with code %d", exitCode)

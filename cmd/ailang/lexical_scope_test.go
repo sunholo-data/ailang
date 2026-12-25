@@ -38,15 +38,10 @@ func TestLexicalScopeShadowing1467(t *testing.T) {
 		"ctorStillVisible":      "2",
 		"qualifiedStillVisible": "3",
 	}
-	// The strict VM cannot compile these shapes for ANY binder name (a bare
-	// variable-pattern arm: "unknown ADT \"\" in switch", see
-	// m-vm-var-pattern-default-arm; an expression-form letrec: "call to
-	// unbound name"), so they run on the evaluator only.
-	evaluatorOnly := map[string]bool{"matchBinder": true, "matchGuard": true, "letrecBinding": true}
 	for entry, w := range want {
-		modes := [][]string{{"run", "--evaluator", "--quiet", "--entry", entry, src}}
-		if !evaluatorOnly[entry] {
-			modes = append(modes, []string{"run", "--quiet", "--bytecode", "--strict-bytecode", "--entry", entry, src})
+		modes := [][]string{
+			{"run", "--evaluator", "--quiet", "--entry", entry, src},
+			{"run", "--quiet", "--strict-bytecode", "--entry", entry, src},
 		}
 		for _, mode := range modes {
 			out, stderr, code := runWithStdin(t, bin, "", mode...)

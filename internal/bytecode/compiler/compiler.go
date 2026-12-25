@@ -8,8 +8,8 @@
 //
 // The compiler is intentionally dumb: a single linear pass per function with
 // a bump-style register allocator. No SSA, no graph coloring, no liveness
-// intervals, no spilling. The corpus targeted by Phase 2C (12 golden tests)
-// is well within the 256-register limit.
+// intervals, no spilling. A function that does not fit the registers or operands
+// of an instruction is compiled again in the wide form (limit.go, wide.go).
 //
 // Milestone scope:
 //
@@ -22,7 +22,10 @@
 package compiler
 
 import (
+	"errors"
 	"fmt"
+	"math"
+	"slices"
 	"sort"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
@@ -127,12 +130,12 @@ func compile(prog *stmt.Program, root *string) (*bytecode.BytecodeImage, error) 
 		fd := &prog.FuncDecls[i]
 		canonical := canonicalFuncName(fd.Module, fd.Name)
 		proto := &bytecode.FuncPrototype{
-			Name:      canonical,
-			NumParams: uint8(len(fd.Params)),
-			File:      fd.File,
-			Line:      fd.Line,
-			Frame:     frameModeOf(fd.FrameMode),
+			Name:  canonical,
+			File:  fd.File,
+			Line:  fd.Line,
+			Frame: frameModeOf(fd.FrameMode),
 		}
+		setArity(proto, len(fd.Params))
 		idx := img.AddPrototype(proto)
 		funcIdx[canonical] = idx
 		decls[canonical] = fd
@@ -164,6 +167,10 @@ func compile(prog *stmt.Program, root *string) (*bytecode.BytecodeImage, error) 
 		// dedup-shared and harmless to leave behind as orphans.)
 		protoCheckpoint := len(img.Prototypes)
 
+		// wideFns holds the numbers of the functions in this FuncDecl that did
+		// not fit the ordinary form (limit.go). Each retry adds one.
+		wideFns := map[int]bool{}
+	retry:
 		fc := newFuncCompiler(img, proto, funcIdx)
 		fc.currentModule = fd.Module
 		fc.recordTypes = recordTypes
@@ -172,7 +179,11 @@ func compile(prog *stmt.Program, root *string) (*bytecode.BytecodeImage, error) 
 		fc.adtHasQualified = adtHasQualified
 		fc.decls = decls
 		fc.edges = map[int]bool{}
+		fc.wideFns = wideFns
 		compileErr := fc.compile(fd)
+		if compileErr == nil {
+			compileErr = refusedForTest(img, proto, img.Prototypes[protoCheckpoint:])
+		}
 
 		// After a successful compile, run per-proto structural validation on
 		// every prototype registered during this FuncDecl's compile — both
@@ -209,6 +220,12 @@ func compile(prog *stmt.Program, root *string) (*bytecode.BytecodeImage, error) 
 			// the index.
 			dropFuncIdxFrom(funcIdx, img.Prototypes[protoCheckpoint:], protoCheckpoint)
 			img.Prototypes = img.Prototypes[:protoCheckpoint]
+			var limit *limitError
+			if errors.As(compileErr, &limit) && !wideFns[limit.fn] {
+				wideFns[limit.fn] = true
+				clearCode(proto)
+				goto retry
+			}
 			// Reset any partial state on the failed prototype itself and tag
 			// it as an evaluator-only stub. Name, NumParams and File stay
 			// intact so the bridge can still resolve and call it.
@@ -331,6 +348,9 @@ type funcCompiler struct {
 	recGroup   map[string]int
 	recCapRegs []uint8
 
+	// recCaptures is the number of those captures.
+	recCaptures int
+
 	// decls maps a funcIdx key to its FuncDecl (shared by the whole
 	// image). edges collects every image prototype this top-level function
 	// references through OpClosure, nested lambdas included; it feeds the
@@ -342,6 +362,18 @@ type funcCompiler struct {
 	// their names, which error messages show: a count over the whole image
 	// would depend on which other functions were compiled first.
 	nested *int
+
+	// number is this function's own count from nested; the top-level function
+	// is 0. wideFns, shared by the whole top-level function, holds the numbers
+	// that need the wide form, and wide is the state of that form (wide.go), nil
+	// in the ordinary one. farJump is set when a jump did not fit.
+	number  int
+	wideFns map[int]bool
+	wide    *wideState
+	farJump bool
+
+	// constIdx finds a constant in proto.Constants once there are many.
+	constIdx map[int]int
 }
 
 // nextNested returns the number of the next function inside fc's.
@@ -353,6 +385,9 @@ func (fc *funcCompiler) nextNested() int {
 // child returns a compiler for a prototype nested inside fc's function (a
 // lambda or a letrec member). It shares the image-wide tables, and edges,
 // so a reference made from a nested body counts for the enclosing function.
+//
+// Its number is the last one nextNested gave out, so the prototype's name must
+// have been made first.
 func (fc *funcCompiler) child(proto *bytecode.FuncPrototype) *funcCompiler {
 	inner := newFuncCompiler(fc.img, proto, fc.funcIdx)
 	inner.recordTypes = fc.recordTypes
@@ -364,6 +399,8 @@ func (fc *funcCompiler) child(proto *bytecode.FuncPrototype) *funcCompiler {
 	inner.decls = fc.decls
 	inner.edges = fc.edges
 	inner.nested = fc.nested
+	inner.number = *fc.nested
+	inner.wideFns = fc.wideFns
 	return inner
 }
 
@@ -398,41 +435,7 @@ func (fc *funcCompiler) compile(fd *stmt.FuncDecl) error {
 	fc.proto.File = fd.File
 	fc.currentLine = fd.Line
 
-	// Parameters occupy r0..r(N-1). They are pinned for the function's lifetime.
-	for _, p := range fd.Params {
-		r, err := fc.regs.allocPinned()
-		if err != nil {
-			return err
-		}
-		fc.locals.bind(p.Name, r)
-	}
-
-	// Body statements.
-	body, ret := inlineBodyCtorTemps(fd.Body, fd.Return)
-	ret, err := fc.compileStmtsWithRet(body, ret)
-	if err != nil {
-		return err
-	}
-
-	// Trailing return expression. The Statement IR convention is that every
-	// FuncDecl has a Return expression (which may be nil only for void/Unit
-	// returning functions).
-	if ret != nil {
-		if err := fc.compileReturnExpr(ret); err != nil {
-			return err
-		}
-	} else {
-		// Implicit Unit return.
-		r, err := fc.regs.allocTemp()
-		if err != nil {
-			return err
-		}
-		fc.emit(bytecode.EncodeABC(bytecode.OpLoadNil, r, 0, 0))
-		fc.emit(bytecode.EncodeABC(bytecode.OpReturn, r, 0, 0))
-	}
-
-	fc.proto.NumRegs = fc.regs.highWater()
-	return nil
+	return fc.compileBody(fd.Params, nil, fd.Body, fd.Return)
 }
 
 // markDiv records where the next instruction, a / or %, is in the source.
@@ -459,19 +462,35 @@ func (fc *funcCompiler) emit(inst bytecode.Instruction) {
 // deduplicated against the pool index, so two LitInt(42) in one function
 // share a single local entry.
 func (fc *funcCompiler) addLocalConst(v bytecode.Value) (uint16, error) {
-	poolIdx := fc.img.AddConstant(v)
-	for i, existing := range fc.proto.Constants {
-		if existing == poolIdx {
-			if i > 0xFFFF {
-				return 0, fmt.Errorf("constant table overflow (%d entries)", i)
-			}
-			return uint16(i), nil
-		}
-	}
-	fc.proto.Constants = append(fc.proto.Constants, poolIdx)
-	idx := len(fc.proto.Constants) - 1
-	if idx > 0xFFFF {
-		return 0, fmt.Errorf("constant table overflow (%d entries)", idx)
+	idx := fc.localConst(v)
+	if idx > math.MaxUint16 {
+		return 0, limitErrorf("constant table overflow (%d entries)", idx)
 	}
 	return uint16(idx), nil
+}
+
+// localConst is addLocalConst for an operand of any size. A long table is
+// searched through an index: a function may hold a whole data set.
+func (fc *funcCompiler) localConst(v bytecode.Value) int {
+	const indexed = 64
+	poolIdx := fc.img.AddConstant(v)
+	n := len(fc.proto.Constants)
+	if n < indexed {
+		if i := slices.Index(fc.proto.Constants, poolIdx); i >= 0 {
+			return i
+		}
+	} else {
+		if fc.constIdx == nil {
+			fc.constIdx = make(map[int]int, 2*n)
+			for i, c := range fc.proto.Constants {
+				fc.constIdx[c] = i
+			}
+		}
+		if i, ok := fc.constIdx[poolIdx]; ok {
+			return i
+		}
+		fc.constIdx[poolIdx] = n
+	}
+	fc.proto.Constants = append(fc.proto.Constants, poolIdx)
+	return n
 }

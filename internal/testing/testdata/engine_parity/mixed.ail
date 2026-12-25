@@ -80,14 +80,12 @@ test "non-bool body" {
   add_one(41)
 }
 
--- One VM instruction cannot build a 300-field record, so the VM cannot run this
--- body and a VM body calls it through the harness bridge. Its signature is
--- int -> int, which the bridge carries, so the calling test body stays on the VM.
--- (Pick another construct if this one starts compiling. Nested cons patterns,
--- expression-form letrec, array literals and takeMap have each been used here.)
+-- The test makes a function that holds this literal evaluator-only, so a VM
+-- body calls it through the harness bridge. Its signature is int -> int, which
+-- the bridge carries, so the calling test body stays on the VM.
 export pure func secondOf(n: int) -> int {
-  let wide = {f0: n, f1: n, f2: n, f3: n, f4: n, f5: n, f6: n, f7: n, f8: n, f9: n, f10: n, f11: n, f12: n, f13: n, f14: n, f15: n, f16: n, f17: n, f18: n, f19: n, f20: n, f21: n, f22: n, f23: n, f24: n, f25: n, f26: n, f27: n, f28: n, f29: n, f30: n, f31: n, f32: n, f33: n, f34: n, f35: n, f36: n, f37: n, f38: n, f39: n, f40: n, f41: n, f42: n, f43: n, f44: n, f45: n, f46: n, f47: n, f48: n, f49: n, f50: n, f51: n, f52: n, f53: n, f54: n, f55: n, f56: n, f57: n, f58: n, f59: n, f60: n, f61: n, f62: n, f63: n, f64: n, f65: n, f66: n, f67: n, f68: n, f69: n, f70: n, f71: n, f72: n, f73: n, f74: n, f75: n, f76: n, f77: n, f78: n, f79: n, f80: n, f81: n, f82: n, f83: n, f84: n, f85: n, f86: n, f87: n, f88: n, f89: n, f90: n, f91: n, f92: n, f93: n, f94: n, f95: n, f96: n, f97: n, f98: n, f99: n, f100: n, f101: n, f102: n, f103: n, f104: n, f105: n, f106: n, f107: n, f108: n, f109: n, f110: n, f111: n, f112: n, f113: n, f114: n, f115: n, f116: n, f117: n, f118: n, f119: n, f120: n, f121: n, f122: n, f123: n, f124: n, f125: n, f126: n, f127: n, f128: n, f129: n, f130: n, f131: n, f132: n, f133: n, f134: n, f135: n, f136: n, f137: n, f138: n, f139: n, f140: n, f141: n, f142: n, f143: n, f144: n, f145: n, f146: n, f147: n, f148: n, f149: n, f150: n, f151: n, f152: n, f153: n, f154: n, f155: n, f156: n, f157: n, f158: n, f159: n, f160: n, f161: n, f162: n, f163: n, f164: n, f165: n, f166: n, f167: n, f168: n, f169: n, f170: n, f171: n, f172: n, f173: n, f174: n, f175: n, f176: n, f177: n, f178: n, f179: n, f180: n, f181: n, f182: n, f183: n, f184: n, f185: n, f186: n, f187: n, f188: n, f189: n, f190: n, f191: n, f192: n, f193: n, f194: n, f195: n, f196: n, f197: n, f198: n, f199: n, f200: n, f201: n, f202: n, f203: n, f204: n, f205: n, f206: n, f207: n, f208: n, f209: n, f210: n, f211: n, f212: n, f213: n, f214: n, f215: n, f216: n, f217: n, f218: n, f219: n, f220: n, f221: n, f222: n, f223: n, f224: n, f225: n, f226: n, f227: n, f228: n, f229: n, f230: n, f231: n, f232: n, f233: n, f234: n, f235: n, f236: n, f237: n, f238: n, f239: n, f240: n, f241: n, f242: n, f243: n, f244: n, f245: n, f246: n, f247: n, f248: n, f249: n, f250: n, f251: n, f252: n, f253: n, f254: n, f255: n, f256: n, f257: n, f258: n, f259: n, f260: n, f261: n, f262: n, f263: n, f264: n, f265: n, f266: n, f267: n, f268: n, f269: n, f270: n, f271: n, f272: n, f273: n, f274: n, f275: n, f276: n, f277: n, f278: n, f279: n, f280: n, f281: n, f282: n, f283: n, f284: n, f285: n, f286: n, f287: n, f288: n, f289: n, f290: n, f291: n, f292: n, f293: n, f294: n, f295: n, f296: n, f297: n, f298: n, f299: n};
-  1 + wide.f7
+  let _ = "@EVALUATOR_ONLY@";
+  1 + n
 }
 
 test "bridged helper" {

@@ -52,6 +52,7 @@ func (fc *funcCompiler) builtinFunc(name string) (string, error) {
 	}
 	fc.funcIdx[key] = fc.img.AddPrototype(proto)
 	inner := fc.child(proto)
+	inner.wideFns = nil
 	inner.edges = map[int]bool{}
 	fd := &stmt.FuncDecl{
 		Name:   key,

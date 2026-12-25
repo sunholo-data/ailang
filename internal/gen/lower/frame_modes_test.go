@@ -1,7 +1,6 @@
 package lower
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/core"
@@ -108,10 +107,8 @@ func TestFrameMode_BudgetsCarried(t *testing.T) {
 	}
 }
 
-// The VM pushes frames only for top-level functions, so for a nested lambda
-// with a declared mode the enclosing top-level function goes to the
-// evaluator.
-func TestFrameMode_NestedModedLambdaStubsEnclosing(t *testing.T) {
+// A nested lambda carries its own mode, and the enclosing function none.
+func TestFrameMode_NestedLambdaCarriesIt(t *testing.T) {
 	inner := &types.TFunc2{Params: []types.Type{types.TInt}, Return: types.TInt, EffectRow: randRow("crypto")}
 	outer := &types.TFunc2{Params: []types.Type{types.TInt}, Return: inner}
 	cti := makeCTI(map[uint64]types.Type{100: outer, 200: inner, 201: types.TInt})
@@ -132,7 +129,11 @@ func TestFrameMode_NestedModedLambdaStubsEnclosing(t *testing.T) {
 		}},
 		Meta: map[string]*core.DeclMeta{"mk": {Name: "mk", IsExport: true}},
 	}
-	if reason := lowerOne(t, prog, cti).LowerError; !strings.Contains(reason, "Rand[mode=crypto]") {
-		t.Fatalf("a function holding a Rand[mode=crypto] lambda must lower EvalOnly, LowerError=%q", reason)
+	fd := lowerOne(t, prog, cti)
+	if fd.LowerError != "" || fd.FrameMode != nil {
+		t.Fatalf("LowerError = %q, frame = %v", fd.LowerError, fd.FrameMode)
+	}
+	if m := fd.Return.(stmt.Lambda).FrameMode; m == nil || frameModeString(m) != "Rand[mode=crypto]" {
+		t.Fatalf("nested lambda's frame = %v", m)
 	}
 }

@@ -32,55 +32,16 @@ func (fc *funcCompiler) compileLambda(lam stmt.Lambda) (uint8, error) {
 		return 0, err
 	}
 
-	// 2. Build & register the inner prototype.
-	innerProto := &bytecode.FuncPrototype{
-		Name:        fmt.Sprintf("%s$lambda%d", fc.proto.Name, fc.nextNested()),
-		NumParams:   uint8(len(lam.Params)),
-		NumCaptures: uint8(len(captures)),
+	// 2. Compile the inner function.
+	if packsCaptures(len(lam.Params), len(captures)) {
+		return 0, limitErrorf("a closure with %d parameters and %d captures", len(lam.Params), len(captures))
 	}
-	innerImageIdx := fc.img.AddPrototype(innerProto)
-
-	// 3. Compile the inner body in a fresh funcCompiler.
-	inner := fc.child(innerProto)
-	// Pin parameters to r[0..NumParams-1].
-	for _, p := range lam.Params {
-		r, err := inner.regs.allocPinned()
-		if err != nil {
-			return 0, err
-		}
-		inner.locals.bind(p.Name, r)
-	}
-	// Pin captures to r[NumParams..NumParams+NumCaptures-1]. The VM writes
-	// them there on call entry.
-	for _, name := range captures {
-		r, err := inner.regs.allocPinned()
-		if err != nil {
-			return 0, err
-		}
-		inner.locals.bind(name, r)
-	}
-
-	// Lower body + return.
-	body, ret := inlineBodyCtorTemps(lam.Body, lam.Return)
-	ret, err = inner.compileStmtsWithRet(body, ret)
+	innerImageIdx, err := fc.compileLambdaProto(lam, captures)
 	if err != nil {
-		return 0, fmt.Errorf("lambda body: %w", err)
+		return 0, err
 	}
-	if ret != nil {
-		if err := inner.compileReturnExpr(ret); err != nil {
-			return 0, err
-		}
-	} else {
-		r, err := inner.regs.allocTemp()
-		if err != nil {
-			return 0, err
-		}
-		inner.emit(bytecode.EncodeABC(bytecode.OpLoadNil, r, 0, 0))
-		inner.emit(bytecode.EncodeABC(bytecode.OpReturn, r, 0, 0))
-	}
-	innerProto.NumRegs = inner.regs.highWater()
 
-	// 4. Outer-side: emit OpClosure + N pseudo-MOVEs.
+	// 3. Outer-side: emit OpClosure + N pseudo-MOVEs.
 	dst, err := fc.regs.allocTemp()
 	if err != nil {
 		return 0, err
@@ -96,6 +57,20 @@ func (fc *funcCompiler) compileLambda(lam stmt.Lambda) (uint8, error) {
 	}
 	fc.freeTemps(captureTemps)
 	return dst, nil
+}
+
+// compileLambdaProto compiles the function lam is, with the given captures, and
+// returns its image index.
+func (fc *funcCompiler) compileLambdaProto(lam stmt.Lambda, captures []string) (int, error) {
+	proto := &bytecode.FuncPrototype{
+		Name:  fmt.Sprintf("%s$lambda%d", fc.proto.Name, fc.nextNested()),
+		Frame: frameModeOf(lam.FrameMode),
+	}
+	idx := fc.img.AddPrototype(proto)
+	if err := fc.child(proto).compileBody(lam.Params, captures, lam.Body, lam.Return); err != nil {
+		return 0, fmt.Errorf("lambda body: %w", err)
+	}
+	return idx, nil
 }
 
 // --- Free variable analysis ------------------------------------------------

@@ -12,9 +12,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sunholo-data/ailang/internal/bytecode/compiler"
 	"github.com/sunholo-data/ailang/internal/lexer"
 	"github.com/sunholo-data/ailang/internal/parser"
 )
+
+// The literal in mixed.ail that makes a function evaluator-only.
+func init() { compiler.RefuseFunctionsHolding("@EVALUATOR_ONLY@") }
 
 // engineFixture copies testdata/engine_parity/<name> into a temp dir, once,
 // so that both engines run the same path (locations are part of the report).

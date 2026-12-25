@@ -47,6 +47,7 @@ func (fc *funcCompiler) preludeFunc(name string) (string, bool, error) {
 	proto := &bytecode.FuncPrototype{Name: key, NumParams: uint8(pf.Arity)}
 	fc.funcIdx[key] = fc.img.AddPrototype(proto)
 	inner := fc.child(proto)
+	inner.wideFns = nil
 	inner.edges = map[int]bool{} // its own body; nothing to check
 	fd := &stmt.FuncDecl{
 		Name:   key,
