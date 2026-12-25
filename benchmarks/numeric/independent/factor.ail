@@ -1,0 +1,96 @@
+module benchmarks/numeric/independent/factor
+
+-- Factor a batch of 31-bit integers into primes: trial division by a few small
+-- primes, then the Miller-Rabin primality test and Pollard's rho method.
+import std/list (all, foldl, length)
+import std/math (absInt, maxInt)
+
+type Summary = {numbers: int, primes: int, factors: int, largest: int, checksum: int}
+
+pure func nextRandom(seed: int) -> int = (seed * 1103515245 + 12345) % 2147483648
+
+pure func gcd(a: int, b: int) -> int = if b == 0 then a else gcd(b, a % b)
+
+pure func powMod(base: int, exponent: int, modulus: int, acc: int) -> int =
+  if exponent == 0 then acc
+  else {
+    let acc2 = if exponent % 2 == 1 then acc * base % modulus else acc
+    powMod(base * base % modulus, exponent / 2, modulus, acc2)
+  }
+
+-- Square x up to `rounds` times, looking for n - 1.
+pure func reachesMinusOne(x: int, rounds: int, n: int) -> bool =
+  if x == n - 1 then true
+  else if rounds <= 1 then false
+  else reachesMinusOne(x * x % n, rounds - 1, n)
+
+pure func passesWitness(n: int, odd: int, twos: int, witness: int) -> bool {
+  let x = powMod(witness, odd, n, 1)
+  x == 1 || reachesMinusOne(x, twos, n)
+}
+
+-- Write n - 1 as odd * 2^twos.
+pure func splitTwos(m: int, twos: int) -> (int, int) =
+  if m % 2 == 0 then splitTwos(m / 2, twos + 1) else (m, twos)
+
+-- Exact for every n below 3,215,031,751. Expects n to have no small factor.
+pure func isPrime(n: int) -> bool =
+  if n < 961 then true
+  else {
+    let (odd, twos) = splitTwos(n - 1, 0)
+    all(\w. passesWitness(n, odd, twos, w), [2, 3, 5, 7])
+  }
+
+pure func step(x: int, c: int, n: int) -> int = (x * x + c) % n
+
+-- Pollard's rho: a slow and a fast walker meet modulo a hidden factor.
+pure func rho(slow: int, fast: int, c: int, n: int) -> int {
+  let slow2 = step(slow, c, n)
+  let fast2 = step(step(fast, c, n), c, n)
+  let d = gcd(absInt(slow2 - fast2), n)
+  if d == 1 then rho(slow2, fast2, c, n)
+  else if d == n then rho(2, 2, c + 1, n)
+  else d
+}
+
+pure func splitLarge(n: int, found: [int]) -> [int] =
+  if n == 1 then found
+  else if isPrime(n) then n :: found
+  else {
+    let d = rho(2, 2, 1, n)
+    splitLarge(d, splitLarge(n / d, found))
+  }
+
+pure func removePrime(n: int, p: int, found: [int]) -> (int, [int]) =
+  if n % p == 0 then removePrime(n / p, p, p :: found) else (n, found)
+
+pure func factorize(n: int) -> [int] {
+  let smallPrimes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
+  let (rest, small) = foldl(\(m, found) p. removePrime(m, p, found), (n, []), smallPrimes)
+  splitLarge(rest, small)
+}
+
+pure func record(s: Summary, factors: [int]) -> Summary {
+  let count = length(factors)
+  {
+    numbers: s.numbers + 1,
+    primes: if count == 1 then s.primes + 1 else s.primes,
+    factors: s.factors + count,
+    largest: foldl(maxInt, s.largest, factors),
+    checksum: foldl(\acc p. (acc * 31 + p % 9973) % 1000003, s.checksum, factors)
+  }
+}
+
+pure func factorBatch(seed: int, remaining: int, s: Summary) -> Summary =
+  if remaining == 0 then s
+  else {
+    let n = nextRandom(seed)
+    factorBatch(n, remaining - 1, record(s, factorize(n + 2)))
+  }
+
+export func main() -> () ! {IO} {
+  let start = {numbers: 0, primes: 0, factors: 0, largest: 0, checksum: 0}
+  let s = factorBatch(2024, 20000, start)
+  println("${show(s.numbers)} numbers, ${show(s.primes)} prime, ${show(s.factors)} factors")
+  println("largest factor ${show(s.largest)}, checksum ${show(s.checksum)}")
+}

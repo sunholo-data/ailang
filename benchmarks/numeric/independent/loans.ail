@@ -1,0 +1,114 @@
+module benchmarks/numeric/independent/loans
+
+-- Run a bank's loan book to maturity, month by month, in whole cents.
+-- Borrowers pay a level instalment; some pay extra, some skip a payment now
+-- and then and are charged a fee. What is left at the end of the term is paid
+-- off in full. The book is summarised per risk grade.
+import std/list (filter, foldl, map, mapAccumL, range)
+import std/math (floatToInt, intToFloat, minInt, pow, round)
+
+type Grade = A | B | C deriving (Eq)
+
+type Loan = {
+  id: int,
+  grade: Grade,
+  principal: int,
+  rateBps: int,
+  months: int,
+  extra: int,
+  skipEvery: int
+}
+
+type Account = {balance: int, month: int, interest: int, fees: int, skipped: int}
+
+type Outcome = {loan: Loan, final: Account}
+
+type Totals = {loans: int, lent: int, interest: int, fees: int, months: int, skipped: int}
+
+pure func nextRandom(seed: int) -> int = (seed * 1103515245 + 12345) % 2147483648
+
+-- A number from 0 to n - 1 taken from the high bits of the seed.
+pure func pick(seed: int, n: int) -> int = seed / 65536 % n
+
+pure func makeLoan(seed: int, id: int) -> (Loan, int) {
+  let s1 = nextRandom(seed)
+  let s2 = nextRandom(s1)
+  let s3 = nextRandom(s2)
+  let s4 = nextRandom(s3)
+  let s5 = nextRandom(s4)
+  let grade = match pick(s1, 3) {
+    0 => A,
+    1 => B,
+    _ => C
+  }
+  let baseRate = match grade {
+    A => 350,
+    B => 600,
+    C => 950
+  }
+  let loan = {
+    id: id,
+    grade: grade,
+    principal: (1000 + pick(s2, 24000)) * 100,
+    rateBps: baseRate + pick(s3, 200),
+    months: 12 * (5 + pick(s4, 21)),
+    extra: if pick(s5, 4) == 0 then 2500 else 0,
+    skipEvery: if grade == C then 9 + pick(s5, 12) else 0
+  }
+  (loan, s5)
+}
+
+-- The level monthly payment that clears the loan at its term, in cents.
+pure func instalment(loan: Loan) -> int {
+  let rate = intToFloat(loan.rateBps) / 120000.0
+  let growth = pow(1.0 + rate, intToFloat(loan.months))
+  floatToInt(round(intToFloat(loan.principal) * rate * growth / (growth - 1.0)))
+}
+
+pure func skips(loan: Loan, month: int) -> bool =
+  loan.skipEvery > 0 && month < loan.months && month % loan.skipEvery == 0
+
+pure func payMonth(loan: Loan, payment: int, acc: Account) -> Account {
+  let month = acc.month + 1
+  let interest = (acc.balance * loan.rateBps + 60000) / 120000
+  let owed = acc.balance + interest
+  let due = if month >= loan.months then owed else minInt(owed, payment)
+  let charged = {acc | month: month, interest: acc.interest + interest}
+  if skips(loan, month) then
+    {charged | balance: owed + 1500, fees: acc.fees + 1500, skipped: acc.skipped + 1}
+  else {charged | balance: owed - due}
+}
+
+pure func runToEnd(loan: Loan, payment: int, acc: Account) -> Account =
+  if acc.balance == 0 then acc else runToEnd(loan, payment, payMonth(loan, payment, acc))
+
+pure func settle(loan: Loan) -> Outcome {
+  let opened = {balance: loan.principal, month: 0, interest: 0, fees: 0, skipped: 0}
+  {loan: loan, final: runToEnd(loan, instalment(loan) + loan.extra, opened)}
+}
+
+pure func addResult(t: Totals, r: Outcome) -> Totals =
+  {
+    loans: t.loans + 1,
+    lent: t.lent + r.loan.principal,
+    interest: t.interest + r.final.interest,
+    fees: t.fees + r.final.fees,
+    months: t.months + r.final.month,
+    skipped: t.skipped + r.final.skipped
+  }
+
+pure func summarise(results: [Outcome]) -> Totals =
+  foldl(addResult, {loans: 0, lent: 0, interest: 0, fees: 0, months: 0, skipped: 0}, results)
+
+func report(name: string, t: Totals) -> () ! {IO} =
+  println(
+    "${name}: ${show(t.loans)} loans, lent ${show(t.lent)}, interest ${show(t.interest)}, fees ${show(t.fees)}, months ${show(t.months)}, skipped ${show(t.skipped)}"
+  )
+
+export func main() -> () ! {IO} {
+  let (loans, _) = mapAccumL(makeLoan, 7, range(0, 16000))
+  let results = map(settle, loans)
+  report("A", summarise(filter(\r. r.loan.grade == A, results)))
+  report("B", summarise(filter(\r. r.loan.grade == B, results)))
+  report("C", summarise(filter(\r. r.loan.grade == C, results)))
+}

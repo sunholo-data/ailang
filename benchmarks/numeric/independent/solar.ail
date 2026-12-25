@@ -1,0 +1,69 @@
+module benchmarks/numeric/independent/solar
+
+-- Yearly energy falling on a south-facing solar panel, for a range of tilts.
+-- Clear-sky model: the sun's position every five minutes of the year, the beam
+-- weakened by the air it passes through, plus a share of diffuse sky light.
+import std/list (foldl, map, range)
+import std/math (PI, cos, exp, intToFloat, pow, sin)
+import std/string (formatFixed)
+
+type Site = {latitude: float, albedo: float}
+
+type Yield = {tilt: int, kwh: float}
+
+pure func radians(degrees: float) -> float = degrees * PI() / 180.0
+
+-- Angle of the sun above the equator on a day of the year (Cooper's formula).
+pure func declination(day: int) -> float =
+  radians(23.45) * sin(2.0 * PI() * intToFloat(284 + day) / 365.0)
+
+-- Direct beam in W/m2 for a given cosine of the zenith angle.
+pure func beam(cosZenith: float) -> float {
+  let airMass = 1.0 / (cosZenith + 0.05 * exp(-8.0 * cosZenith))
+  1353.0 * pow(0.7, pow(airMass, 0.678))
+}
+
+-- Watts per square metre on the panel at one moment.
+pure func power(site: Site, tilt: float, decl: float, hourAngle: float) -> float {
+  let lat = site.latitude
+  let cosHour = cos(hourAngle)
+  let cosZenith = sin(lat) * sin(decl) + cos(lat) * cos(decl) * cosHour
+  if cosZenith <= 0.0 then 0.0
+  else {
+    let cosPanel = sin(lat - tilt) * sin(decl) + cos(lat - tilt) * cos(decl) * cosHour
+    let direct = beam(cosZenith)
+    let onPanel = if cosPanel > 0.0 then direct * cosPanel else 0.0
+    let sky = 0.1 * direct * (1.0 + cos(tilt)) / 2.0
+    let ground = site.albedo * direct * cosZenith * (1.0 - cos(tilt)) / 2.0
+    onPanel + sky + ground
+  }
+}
+
+-- Add up one day in five-minute steps; the result is in watt-hours.
+pure func dayEnergy(site: Site, tilt: float, decl: float, step: int, total: float) -> float =
+  if step == 288 then total / 12.0
+  else {
+    let hourAngle = radians(intToFloat(step) * 1.25 - 180.0)
+    dayEnergy(site, tilt, decl, step + 1, total + power(site, tilt, decl, hourAngle))
+  }
+
+pure func yearEnergy(site: Site, tiltDegrees: int) -> Yield {
+  let tilt = radians(intToFloat(tiltDegrees))
+  let wattHours = foldl(
+    \total day. total + dayEnergy(site, tilt, declination(day), 0, 0.0),
+    0.0,
+    range(1, 366)
+  )
+  {tilt: tiltDegrees, kwh: wattHours / 1000.0}
+}
+
+pure func better(a: Yield, b: Yield) -> Yield = if b.kwh > a.kwh then b else a
+
+export func main() -> () ! {IO} {
+  let site = {latitude: radians(55.7), albedo: 0.2}
+  let yields = map(\i. yearEnergy(site, i * 5), range(0, 19))
+  let best = foldl(better, {tilt: 0, kwh: 0.0}, yields)
+  let total = foldl(\acc y. acc + y.kwh, 0.0, yields)
+  println("best tilt ${show(best.tilt)} degrees: ${formatFixed(best.kwh, 3)} kWh/m2")
+  println("mean over tilts: ${formatFixed(total / 19.0, 3)} kWh/m2")
+}

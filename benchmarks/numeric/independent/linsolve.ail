@@ -1,0 +1,78 @@
+module benchmarks/numeric/independent/linsolve
+
+-- Solve a dense system of linear equations A x = b by Gaussian elimination
+-- with partial pivoting, then check the answer against the original system.
+-- A row is a list of coefficients with the right-hand side as its last entry.
+import std/list (drop, foldl, headOr, lastOr, map, mapAccumL, range, zipWith)
+import std/math (absFloat, intToFloat, log)
+import std/string (formatFixed)
+
+type Row = [float]
+
+type Solution = {xs: [float], logDet: float}
+
+pure func nextRandom(seed: int) -> int = (seed * 1103515245 + 12345) % 2147483648
+
+-- One entry between -10 and 10, and the next seed.
+pure func entry(seed: int, _column: int) -> (float, int) {
+  let s = nextRandom(seed)
+  (intToFloat(s / 65536 % 20001 - 10000) / 1000.0, s)
+}
+
+pure func makeRow(n: int, seed: int) -> (Row, int) = mapAccumL(entry, seed, range(0, n + 1))
+
+pure func makeSystem(n: int, seed: int) -> [Row] {
+  let (rows, _) = mapAccumL(\s _. makeRow(n, s), seed, range(0, n))
+  rows
+}
+
+pure func leading(row: Row) -> float = headOr(row, 0.0)
+
+pure func rightSide(row: Row) -> float = lastOr(row, 0.0)
+
+pure func dot(xs: [float], ys: [float]) -> float =
+  foldl(\acc p. acc + p, 0.0, zipWith(\x y. x * y, xs, ys))
+
+-- Take the row with the largest leading coefficient out of the list.
+pure func choosePivot(best: Row, others: [Row], seen: [Row]) -> (Row, [Row]) =
+  match others {
+    [] => (best, seen),
+    row :: rest =>
+      if absFloat(leading(row)) > absFloat(leading(best)) then choosePivot(row, rest, best :: seen)
+      else choosePivot(best, rest, row :: seen)
+  }
+
+-- Subtract a multiple of the pivot row so that the leading coefficient
+-- vanishes, and drop that column.
+pure func eliminate(pivot: Row, row: Row) -> Row {
+  let factor = leading(row) / leading(pivot)
+  zipWith(\a p. a - factor * p, drop(1, row), drop(1, pivot))
+}
+
+-- Each pivot row gives one unknown once the unknowns after it are known.
+pure func solve(rows: [Row]) -> Solution =
+  match rows {
+    [] => {xs: [], logDet: 0.0},
+    first :: rest => {
+      let (pivot, others) = choosePivot(first, rest, [])
+      let later = solve(map(\row. eliminate(pivot, row), others))
+      let lead = leading(pivot)
+      let tail = drop(1, pivot)
+      -- tail is the remaining coefficients followed by the right-hand side
+      let x = (rightSide(tail) - dot(tail, later.xs)) / lead
+      {xs: x :: later.xs, logDet: later.logDet + log(absFloat(lead))}
+    }
+  }
+
+pure func largest(xs: [float]) -> float =
+  foldl(\m x. if absFloat(x) > m then absFloat(x) else m, 0.0, xs)
+
+export func main() -> () ! {IO} {
+  let system = makeSystem(360, 99)
+  let answer = solve(system)
+  let errors = map(\row. dot(row, answer.xs) - rightSide(row), system)
+  println("sum of x: ${formatFixed(foldl(\a x. a + x, 0.0, answer.xs), 6)}")
+  println("largest |x|: ${formatFixed(largest(answer.xs), 6)}")
+  println("log |det A|: ${formatFixed(answer.logDet, 6)}")
+  println("solved: ${show(largest(errors) < 0.000001)}")
+}
