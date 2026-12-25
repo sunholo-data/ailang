@@ -22,36 +22,6 @@ func goroutineID() int {
 // Suppress unused import warning
 var _ = log.Printf
 
-// getArity returns the arity (number of parameters) of a value
-//
-// Parameters:
-//   - val: The value to check (should be a FunctionValue)
-//
-// Returns:
-//   - The number of parameters the function takes
-//   - An error if the value is not a function
-func GetArity(val eval.Value) (int, error) {
-	fn, ok := val.(*eval.FunctionValue)
-	if !ok {
-		return 0, fmt.Errorf("value is not a function (got %T)", val)
-	}
-
-	return len(fn.Params), nil
-}
-
-// GetExportNames returns a sorted list of export names from a module instance
-//
-// This is a helper function for error messages.
-//
-// Parameters:
-//   - inst: The module instance
-//
-// Returns:
-//   - A slice of export names
-func GetExportNames(inst *ModuleInstance) []string {
-	return inst.ListExports()
-}
-
 // CallEntrypoint calls an exported entrypoint function from a module
 //
 // This method handles function invocation for module entrypoints, supporting
@@ -104,7 +74,8 @@ func CallEntrypointPrepared(rt *ModuleRuntime, inst *ModuleInstance, name string
 	if debugConcurrency {
 		log.Printf("[CONCURRENCY] Fork evaluator for %s.%s (goroutine %d)", inst.Path, name, goroutineID())
 	}
-	reqEval := rt.evaluator.Fork()
+	shared, builtins := rt.engine()
+	reqEval := shared.Fork()
 
 	// 4. Set up resolver for this request's module context
 	resolver := newModuleGlobalResolver(inst, rt)
@@ -113,11 +84,11 @@ func CallEntrypointPrepared(rt *ModuleRuntime, inst *ModuleInstance, name string
 	// 5. Register forked evaluator for this goroutine so builtins use it.
 	// Without this, builtins resolve EffContext from the shared evaluator,
 	// causing FnCaller to use the shared evaluator instead of the fork.
-	rt.builtins.SetGoroutineEvaluator(reqEval)
-	defer rt.builtins.ClearGoroutineEvaluator()
+	builtins.SetGoroutineEvaluator(reqEval)
+	defer builtins.ClearGoroutineEvaluator()
 	// Close the owned request before clearing its builtin callback mapping.
 	// A non-clonable host context is borrowed and must never be torn down here.
-	if _, owned := rt.evaluator.GetEffContext().(interface{ Clone() interface{} }); owned {
+	if _, owned := shared.GetEffContext().(interface{ Clone() interface{} }); owned {
 		if closer, ok := reqEval.GetEffContext().(interface{ CloseWorkers() error }); ok {
 			defer func() {
 				primaryPanic := recover()
@@ -147,8 +118,8 @@ func CallEntrypointPrepared(rt *ModuleRuntime, inst *ModuleInstance, name string
 	// Deep recursion continues on fresh goroutines (#1317); each must map to
 	// this fork too, or builtins there would call back into the shared one.
 	reqEval.SetStackHopHook(func() func() {
-		rt.builtins.SetGoroutineEvaluator(reqEval)
-		return rt.builtins.ClearGoroutineEvaluator
+		builtins.SetGoroutineEvaluator(reqEval)
+		return builtins.ClearGoroutineEvaluator
 	})
 
 	// 6. Call the function on the forked evaluator

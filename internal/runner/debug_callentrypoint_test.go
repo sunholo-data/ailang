@@ -35,15 +35,13 @@ export func main() -> int ! {Debug} {
 
 	rt := runtime.NewModuleRuntime(".")
 	if res.DictReg != nil {
-		rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+		rt.SetDictionaryRegistry(res.DictReg)
 	}
 	ctx := effects.NewEffContext(nil)
 	ctx.Grant(effects.Capability{Name: "Debug"})
 	// Intentionally do NOT attach a DebugSink.
 	ctx.Debug = effects.NewDebugContext()
-	rt.GetEvaluator().SetEffContext(ctx)
-	ctx.FnCaller = rt.GetEvaluator().CallValue
-	ctx.FnCallerN = rt.GetEvaluator().CallValueN
+	rt.SetEffContext(ctx)
 
 	for path, loaded := range res.Modules {
 		rt.PreloadModule(path, loaded)

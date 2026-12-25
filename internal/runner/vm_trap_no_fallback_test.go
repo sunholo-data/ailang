@@ -265,14 +265,12 @@ export func main() -> int ! {IO} {
 		var out bytes.Buffer
 		rt := runtime.NewModuleRuntime(".")
 		if res.DictReg != nil {
-			rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+			rt.SetDictionaryRegistry(res.DictReg)
 		}
 		ctx := effects.NewEffContext(nil)
 		ctx.Grant(effects.Capability{Name: "IO"})
 		ctx.IOWriter = &out
-		rt.GetEvaluator().SetEffContext(ctx)
-		ctx.FnCaller = rt.GetEvaluator().CallValue
-		ctx.FnCallerN = rt.GetEvaluator().CallValueN
+		rt.SetEffContext(ctx)
 
 		var runErr error
 		stderr := captureStderr(t, func() {
@@ -323,10 +321,10 @@ export pure func main() -> int = 10 / 0
 
 		rt := runtime.NewModuleRuntime(".")
 		if res.DictReg != nil {
-			rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+			rt.SetDictionaryRegistry(res.DictReg)
 		}
 		ctx := effects.NewEffContext(nil)
-		rt.GetEvaluator().SetEffContext(ctx)
+		rt.SetEffContext(ctx)
 
 		var runErr error
 		stderr := captureStderr(t, func() {
@@ -378,12 +376,12 @@ export func main() -> int ! {IO} {
 		var out bytes.Buffer
 		rt := runtime.NewModuleRuntime(".")
 		if res.DictReg != nil {
-			rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+			rt.SetDictionaryRegistry(res.DictReg)
 		}
 		ctx := effects.NewEffContext(nil)
 		ctx.Grant(effects.Capability{Name: "IO"})
 		ctx.IOWriter = &out
-		rt.GetEvaluator().SetEffContext(ctx)
+		rt.SetEffContext(ctx)
 
 		var runErr error
 		stderr := captureStderr(t, func() {
@@ -451,12 +449,12 @@ export func main() -> () ! {IO} {
 		var out bytes.Buffer
 		rt := runtime.NewModuleRuntime(".")
 		if res.DictReg != nil {
-			rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+			rt.SetDictionaryRegistry(res.DictReg)
 		}
 		ctx := effects.NewEffContext(nil)
 		ctx.Grant(effects.Capability{Name: "IO"})
 		ctx.IOWriter = &out
-		rt.GetEvaluator().SetEffContext(ctx)
+		rt.SetEffContext(ctx)
 
 		var runErr error
 		stderr := captureStderr(t, func() {

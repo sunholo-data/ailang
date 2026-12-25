@@ -48,16 +48,14 @@ func runOnceCase(t *testing.T, overrides map[string]string) {
 			var out bytes.Buffer
 			rt := runtime.NewModuleRuntime(".")
 			if res.DictReg != nil {
-				rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+				rt.SetDictionaryRegistry(res.DictReg)
 			}
 			ctx := effects.NewEffContext(nil)
 			ctx.Grant(effects.Capability{Name: "IO"})
 			ctx.Grant(effects.Capability{Name: "Debug"})
 			ctx.IOWriter = &out
 			ctx.Debug = effects.NewDebugContext()
-			rt.GetEvaluator().SetEffContext(ctx)
-			ctx.FnCaller = rt.GetEvaluator().CallValue
-			ctx.FnCallerN = rt.GetEvaluator().CallValueN
+			rt.SetEffContext(ctx)
 
 			err := ExecuteModuleEntrypoint(rt, ModuleExecParams{
 				Filename: file, Iface: res.Interface, Modules: res.Modules, Entry: "main", ArgsJSON: "null",

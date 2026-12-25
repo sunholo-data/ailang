@@ -60,7 +60,7 @@ func runXmodTraceFixture(t *testing.T, root, dir string, tier trace.Tier) (strin
 	file := filepath.Join(dir, "app.ail")
 	var out bytes.Buffer
 	rt, res := terminalFixtureRuntime(t, file, "", strings.NewReader(""), &out)
-	ctx := rt.GetEvaluator().GetEffContext().(*effects.EffContext)
+	ctx := rt.EffContext()
 	ctx.Grant(effects.Capability{Name: "FS"})
 	ctx.Grant(effects.Capability{Name: "Secret"})
 	ctx.Secret = &effects.SecretContext{Resolver: fakeSecretResolver{}}

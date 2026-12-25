@@ -167,10 +167,10 @@ behavioral dependency on the evaluator. If `embed` ever re-exports its own
 `Value` alias, `eval` should be added back to the deny-list.
 
 <!-- BEGIN GENERATED: language closure (scripts/gen_architecture_closure.sh) -->
-### Language closure (generated 2026-12-25 @ c3f77dd61)
+### Language closure (generated 2026-12-25 @ a28df1de1)
 
 What `ailang run / check / fmt / prompt / repl` link, measured with `go list -deps`
-over the language roots. **59** of the internal packages are in the closure; the
+over the language roots. **62** of the internal packages are in the closure; the
 full binary links **88**. The gate is `internal/diag/closure_test.go`; the numbers
 are banked by `make simplicity-metrics`. Regenerate this section with
 `scripts/gen_architecture_closure.sh` (CI runs it with `--check`).
@@ -178,11 +178,12 @@ are banked by `make simplicity-metrics`. Regenerate this section with
 **Language roots** (`tools/simplicity_metrics.sh` LANGUAGE_ROOTS):
 `internal/pipeline` `internal/eval` `internal/effects` `internal/builtins` `internal/format` `internal/repl` `internal/prompt` `internal/loader` `internal/link` `internal/lsp` `internal/vm` `internal/smt` 
 
-**In the closure** (59 packages):
+**In the closure** (62 packages):
 
 - `internal/ast`
 - `internal/builtins`
 - `internal/bytecode`
+- `internal/bytecode/compiler`
 - `internal/config`
 - `internal/core`
 - `internal/dtree`
@@ -191,6 +192,8 @@ are banked by `make simplicity-metrics`. Regenerate this section with
 - `internal/errors`
 - `internal/eval`
 - `internal/format`
+- `internal/gen/lower`
+- `internal/gen/stmt`
 - `internal/gitexec`
 - `internal/iface`
 - `internal/importhint`

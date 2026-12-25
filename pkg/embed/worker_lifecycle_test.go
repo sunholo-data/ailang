@@ -31,7 +31,7 @@ func TestEngineWorkerLifecycle_CloseOwnsCloneButBorrowsBase(t *testing.T) {
 	base := effects.NewEffContext(nil)
 	engine := New(t.TempDir())
 	engine.SetEffContext(base)
-	owned := engine.runtime.GetEvaluator().GetEffContext().(*effects.EffContext)
+	owned := engine.runtime.EffContext()
 	if owned == base {
 		t.Fatal("engine retained caller context instead of owning a clone")
 	}

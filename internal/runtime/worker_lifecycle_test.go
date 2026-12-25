@@ -27,7 +27,7 @@ func TestEntrypointWorkerLifecycle_ReturnAndError(t *testing.T) {
 			var closed atomic.Int32
 			ctx := &requestWorkerContext{closed: &closed}
 			rt := NewModuleRuntime(t.TempDir())
-			rt.GetEvaluator().SetEffContext(ctx)
+			rt.SetEffContext(ctx)
 			var body core.CoreExpr = &core.Lit{Kind: core.IntLit, Value: int64(3)}
 			if fail {
 				body = &core.Var{Name: "missing_for_worker_test"}
@@ -50,7 +50,7 @@ func TestEntrypointWorkerLifecycle_ReturnAndError(t *testing.T) {
 func TestEntrypointWorkerLifecycle_PreparePanicCleans(t *testing.T) {
 	var closed atomic.Int32
 	rt := NewModuleRuntime(t.TempDir())
-	rt.GetEvaluator().SetEffContext(&requestWorkerContext{closed: &closed})
+	rt.SetEffContext(&requestWorkerContext{closed: &closed})
 	inst := &ModuleInstance{Path: "worker_test", Exports: map[string]eval.Value{"run": &eval.FunctionValue{Body: &core.Lit{Kind: core.IntLit, Value: int64(3)}, Env: eval.NewEnvironment()}}}
 	func() {
 		defer func() {
@@ -69,7 +69,7 @@ func TestEntrypointWorkerLifecycle_CleanupFailureVisible(t *testing.T) {
 		t.Run(map[bool]string{false: "return", true: "primary_error"}[primaryFailure], func(t *testing.T) {
 			var closed atomic.Int32
 			rt := NewModuleRuntime(t.TempDir())
-			rt.GetEvaluator().SetEffContext(&requestWorkerContext{closed: &closed, cleanup: errors.New("worker fixture cleanup failed")})
+			rt.SetEffContext(&requestWorkerContext{closed: &closed, cleanup: errors.New("worker fixture cleanup failed")})
 			var body core.CoreExpr = &core.Lit{Kind: core.IntLit, Value: int64(3)}
 			if primaryFailure {
 				body = &core.Var{Name: "missing_primary_fixture"}
@@ -90,7 +90,7 @@ func TestEntrypointWorkerLifecycle_CallPanicAndExitPreserved(t *testing.T) {
 	for _, sentinel := range []interface{}{"call fixture panic", &eval.EvalExitCode{Code: 7}} {
 		var closed atomic.Int32
 		rt := NewModuleRuntime(t.TempDir())
-		rt.GetEvaluator().SetEffContext(&requestWorkerContext{closed: &closed})
+		rt.SetEffContext(&requestWorkerContext{closed: &closed})
 		env := eval.NewEnvironment()
 		env.Set("explode", &eval.BuiltinFunction{Name: "explode", Fn: func([]eval.Value) (eval.Value, error) { panic(sentinel) }})
 		fn := &eval.FunctionValue{Body: &core.App{Func: &core.Var{Name: "explode"}}, Env: env}

@@ -92,7 +92,7 @@ func runTraceFixture(t *testing.T, name, source string, tier trace.Tier, engine 
 
 	var out bytes.Buffer
 	rt, res := terminalFixtureRuntime(t, file, src, strings.NewReader(""), &out)
-	ctx := rt.GetEvaluator().GetEffContext().(*effects.EffContext)
+	ctx := rt.EffContext()
 	ctx.Grant(effects.Capability{Name: "FS"})
 	ctx.Grant(effects.Capability{Name: "Declassify"})
 	if setup != nil {

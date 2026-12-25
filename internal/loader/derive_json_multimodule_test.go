@@ -169,14 +169,12 @@ func runMainOnEngines(t *testing.T, entry, want string) {
 		var out bytes.Buffer
 		rt := runtime.NewModuleRuntime(".")
 		if res.DictReg != nil {
-			rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+			rt.SetDictionaryRegistry(res.DictReg)
 		}
 		ctx := effects.NewEffContext(nil)
 		ctx.Grant(effects.Capability{Name: "IO"})
 		ctx.IOWriter = &out
-		rt.GetEvaluator().SetEffContext(ctx)
-		ctx.FnCaller = rt.GetEvaluator().CallValue
-		ctx.FnCallerN = rt.GetEvaluator().CallValueN
+		rt.SetEffContext(ctx)
 		err := runner.ExecuteModuleEntrypoint(rt, runner.ModuleExecParams{
 			Filename: entry, Iface: res.Interface, Modules: res.Modules, Entry: "main", ArgsJSON: "null",
 			NoPrint: true, Quiet: true, PipelineResult: &res,

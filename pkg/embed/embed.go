@@ -464,7 +464,7 @@ func (e *Engine) SetEffContext(ctx interface{}) {
 		binder.BindWorkerScope()
 	}
 	e.applyPackageAssets(ctx)
-	e.runtime.GetEvaluator().SetEffContext(ctx)
+	e.runtime.SetEffContext(ctx)
 	e.lifecycleMu.Unlock()
 	e.mu.Unlock()
 	if previous != nil {

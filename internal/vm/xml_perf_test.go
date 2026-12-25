@@ -120,7 +120,7 @@ func compileXMLBench(tb testing.TB) (res pipeline.Result, img *bytecode.Bytecode
 
 	rt = runtime.NewModuleRuntime(root)
 	if res.DictReg != nil {
-		rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+		rt.SetDictionaryRegistry(res.DictReg)
 	}
 	if res.Modules != nil {
 		for modID, mod := range res.Modules {

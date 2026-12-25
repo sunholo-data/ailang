@@ -173,7 +173,7 @@ func loadEngines(t *testing.T, name, source string) engines {
 		t.Fatal(err)
 	}
 	if res.DictReg != nil {
-		e.rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+		e.rt.SetDictionaryRegistry(res.DictReg)
 	}
 	for id, mod := range res.Modules {
 		e.rt.PreloadModule(id, mod)

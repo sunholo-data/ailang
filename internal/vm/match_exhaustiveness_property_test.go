@@ -137,7 +137,7 @@ func runMatchModule(t *testing.T, file, src string, strict bool) (string, error)
 	}
 	rt := runtime.NewModuleRuntime(".")
 	if res.DictReg != nil {
-		rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+		rt.SetDictionaryRegistry(res.DictReg)
 	}
 	r, w, err := os.Pipe()
 	if err != nil {

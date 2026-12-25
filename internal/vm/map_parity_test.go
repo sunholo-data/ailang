@@ -21,7 +21,7 @@ func runMapModule(t *testing.T, filename, source string, strict bool) (string, e
 	}
 	rt := runtime.NewModuleRuntime(".")
 	if res.DictReg != nil {
-		rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+		rt.SetDictionaryRegistry(res.DictReg)
 	}
 	r, w, err := os.Pipe()
 	if err != nil {

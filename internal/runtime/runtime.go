@@ -29,8 +29,7 @@ import (
 // to ensure each module is evaluated exactly once.
 type ModuleRuntime struct {
 	loader       *loader.ModuleLoader       // For loading and type-checking modules
-	evaluator    *eval.CoreEvaluator        // For evaluating Core AST
-	builtins     *BuiltinRegistry           // Registry of builtin functions
+	settings     settings                   // What the run configures, and the evaluator once there is one
 	instances    map[string]*ModuleInstance // Cache: path → instance
 	basePath     string                     // Base path for resolving modules
 	visiting     map[string]bool            // Track modules being visited (for cycle detection)
@@ -41,7 +40,7 @@ type ModuleRuntime struct {
 // NewModuleRuntime creates a new module runtime
 //
 // The runtime is initialized with a base path for module resolution and
-// creates a fresh module loader and core evaluator.
+// creates a fresh module loader.
 //
 // Parameters:
 //   - basePath: The directory to use as the root for module resolution
@@ -57,16 +56,8 @@ func NewModuleRuntime(basePath string) *ModuleRuntime {
 	// Clean the base path
 	cleanPath := filepath.Clean(basePath)
 
-	// Create evaluator first
-	evaluator := eval.NewCoreEvaluator()
-
-	// Create builtins registry with evaluator reference
-	builtins := NewBuiltinRegistry(evaluator)
-
 	return &ModuleRuntime{
 		loader:    loader.NewModuleLoader(cleanPath),
-		evaluator: evaluator,
-		builtins:  builtins,
 		instances: make(map[string]*ModuleInstance),
 		basePath:  cleanPath,
 		visiting:  make(map[string]bool),
@@ -113,8 +104,14 @@ func (rt *ModuleRuntime) PreloadModule(path string, loaded *loader.LoadedModule)
 //	}
 //	main, _ := inst.GetExport("main")
 func (rt *ModuleRuntime) LoadAndEvaluate(modulePath string) (*ModuleInstance, error) {
+	return rt.load(modulePath, rt.instances, rt.evaluateModule)
+}
+
+// load loads a module after everything it imports, and calls evaluate once for
+// each. instances holds what was loaded before.
+func (rt *ModuleRuntime) load(modulePath string, instances map[string]*ModuleInstance, evaluate func(*ModuleInstance) error) (*ModuleInstance, error) {
 	// 1. Check cache (fast path)
-	if inst, ok := rt.instances[modulePath]; ok {
+	if inst, ok := instances[modulePath]; ok {
 		// Return cached instance if already evaluated
 		if inst.IsEvaluated() {
 			return inst, inst.GetEvaluationError()
@@ -190,11 +187,11 @@ func (rt *ModuleRuntime) LoadAndEvaluate(modulePath string) (*ModuleInstance, er
 
 	// 4. Create module instance
 	inst := NewModuleInstance(loaded)
-	rt.instances[modulePath] = inst
+	instances[modulePath] = inst
 
 	// 5. Recursively load and evaluate dependencies (topological sort)
 	for _, importPath := range loaded.Imports {
-		depInst, err := rt.LoadAndEvaluate(importPath)
+		depInst, err := rt.load(importPath, instances, evaluate)
 		if err != nil {
 			inst.initErr = fmt.Errorf("failed to load dependency %s: %w", importPath, err)
 			return nil, inst.initErr
@@ -204,7 +201,8 @@ func (rt *ModuleRuntime) LoadAndEvaluate(modulePath string) (*ModuleInstance, er
 
 	// 6. Evaluate this module (thread-safe via sync.Once)
 	inst.initOnce.Do(func() {
-		inst.initErr = rt.evaluateModule(inst)
+		inst.initErr = evaluate(inst)
+		inst.done = true
 	})
 
 	return inst, inst.initErr
@@ -268,26 +266,19 @@ func (rt *ModuleRuntime) fallbackCtorRefs(loaded *loader.LoadedModule) map[strin
 // internally by LoadAndEvaluate.
 func (rt *ModuleRuntime) evaluateModule(inst *ModuleInstance) error {
 	// 1. Set up global resolver for cross-module references
-	resolver := newModuleGlobalResolver(inst, rt)
-	rt.evaluator.SetGlobalResolver(resolver)
+	evaluator := rt.GetEvaluator()
+	evaluator.SetGlobalResolver(newModuleGlobalResolver(inst, rt))
 
 	// M-CAPABILITY-BUDGETS: Set CoreTypeInfo for effect budget enforcement
 	if inst.CoreTI != nil {
 		if cti, ok := inst.CoreTI.(types.CoreTypeInfo); ok {
-			rt.evaluator.SetCoreTypeInfo(cti)
+			evaluator.SetCoreTypeInfo(cti)
 		}
 	}
 
 	// 2. Iterate over top-level declarations in the Core AST
-	if inst.Core == nil {
-		return fmt.Errorf("module %s has no Core AST (loader issue)", inst.Path)
-	}
-	if len(inst.Core.Decls) == 0 {
-		// Empty module is valid only if there are no exports
-		if len(inst.Iface.Exports) > 0 {
-			return fmt.Errorf("module %s has %d exports but no Core declarations", inst.Path, len(inst.Iface.Exports))
-		}
-		return nil
+	if empty, err := checkCore(inst); empty || err != nil {
+		return err
 	}
 
 	// M-MODULE-SCOPE: Isolate each module's internal bindings in a child environment.
@@ -304,27 +295,25 @@ func (rt *ModuleRuntime) evaluateModule(inst *ModuleInstance) error {
 	// 4. Internal (non-exported) bindings stay in the child env only
 	//
 	// Builtins remain accessible via the parent chain (child → parent).
-	parentEnv := rt.evaluator.Env()
+	parentEnv := evaluator.Env()
 	moduleEnv := parentEnv.NewChildEnvironment()
-	rt.evaluator.SetEnv(moduleEnv)
-	defer rt.evaluator.SetEnv(parentEnv)
+	evaluator.SetEnv(moduleEnv)
+	defer evaluator.SetEnv(parentEnv)
 
 	// Process declarations - recursively extract nested Let bindings
 	for _, decl := range inst.Core.Decls {
-		err := rt.extractBindings(inst, decl)
-		if err != nil {
+		if err := eachBinding(inst.Path, decl, rt.evaluatorDefiner(inst)); err != nil {
 			return err
 		}
 	}
 
 	// 5. Filter Exports based on the module interface
+	if err := checkExports(inst, func(name string) bool { _, ok := inst.Bindings[name]; return ok }); err != nil {
+		return err
+	}
 	if inst.Iface != nil && inst.Iface.Exports != nil {
 		for exportName := range inst.Iface.Exports {
-			// Check if the binding exists
-			val, ok := inst.Bindings[exportName]
-			if !ok {
-				return fmt.Errorf("exported binding '%s' not found in module %s bindings", exportName, inst.Path)
-			}
+			val := inst.Bindings[exportName]
 
 			// Add to exports map
 			inst.Exports[exportName] = val
@@ -348,89 +337,88 @@ func (rt *ModuleRuntime) evaluateModule(inst *ModuleInstance) error {
 	return nil
 }
 
-// extractBindings recursively extracts Let and LetRec bindings from nested expressions
-//
-// Module elaboration produces nested Let expressions like:
+// checkCore reports a module that has nothing to define, and whether that is
+// an error.
+func checkCore(inst *ModuleInstance) (empty bool, err error) {
+	if inst.Core == nil {
+		return false, fmt.Errorf("module %s has no Core AST (loader issue)", inst.Path)
+	}
+	if len(inst.Core.Decls) > 0 {
+		return false, nil
+	}
+	// Empty module is valid only if there are no exports
+	if len(inst.Iface.Exports) > 0 {
+		return true, fmt.Errorf("module %s has %d exports but no Core declarations", inst.Path, len(inst.Iface.Exports))
+	}
+	return true, nil
+}
+
+// definer defines the bindings of a module on one engine.
+type definer struct {
+	let    func(*core.Let) error
+	letRec func(*core.LetRec) error
+}
+
+// eachBinding calls def for each Let and LetRec of a top-level declaration, in
+// order, also when they are nested:
 //
 //	let f1 = ... in (let f2 = ... in Var(...))
 //
-// This function recursively traverses the structure to extract all bindings.
-//
-// Parameters:
-//   - inst: The module instance to populate
-//   - expr: The expression to extract bindings from
-//
-// Returns:
-//   - An error if binding evaluation fails
-func (rt *ModuleRuntime) extractBindings(inst *ModuleInstance, expr core.CoreExpr) error {
-	switch e := expr.(type) {
-	case *core.LetRec:
-		// Evaluate let rec bindings
-		bindings, err := rt.evaluator.EvalLetRecBindings(e)
-		if err != nil {
-			return fmt.Errorf("failed to evaluate let rec in module %s: %w", inst.Path, err)
-		}
-
-		// Store bindings and add to evaluator environment
-		for name, val := range bindings {
-			// M-VERIFY-CONTRACTS: Attach contracts to FunctionValues
-			if fn, ok := val.(*eval.FunctionValue); ok && inst.Core != nil && inst.Core.Meta != nil {
-				if meta, ok := inst.Core.Meta[name]; ok && len(meta.Contracts) > 0 {
-					attachContracts(fn, name, meta.Contracts)
-				}
+// An error gets the name of the declaration and of the module.
+func eachBinding(module string, expr core.CoreExpr, def definer) error {
+	for expr != nil {
+		switch e := expr.(type) {
+		case *core.LetRec:
+			if err := def.letRec(e); err != nil {
+				return fmt.Errorf("failed to evaluate let rec in module %s: %w", module, err)
 			}
-			inst.Bindings[name] = val
-			// Add to environment so subsequent bindings can reference these
-			rt.evaluator.Env().Set(name, val)
+			expr = e.Body
+		case *core.Let:
+			if err := def.let(e); err != nil {
+				return fmt.Errorf("failed to evaluate let %s in module %s: %w", e.Name, module, err)
+			}
+			expr = e.Body
+		case *core.Var, *core.Lit:
+			// The result expression of a module, or a constant (used in stdlib
+			// equation-form exports). They bind nothing.
+			return nil
+		default:
+			return fmt.Errorf("unexpected module-level expression type %T in module %s", e, module)
 		}
+	}
+	return nil
+}
 
-		// Recursively process body if it exists
-		if e.Body != nil {
-			return rt.extractBindings(inst, e.Body)
-		}
-
-	case *core.Let:
-		// Evaluate let binding
-		val, err := rt.evaluator.Eval(e.Value)
-		if err != nil {
-			return fmt.Errorf("failed to evaluate let %s in module %s: %w", e.Name, inst.Path, err)
-		}
-
+// evaluatorDefiner puts the bindings of inst into inst.Bindings and into the
+// evaluator's environment, so that later ones can refer to them.
+func (rt *ModuleRuntime) evaluatorDefiner(inst *ModuleInstance) definer {
+	evaluator := rt.GetEvaluator()
+	define := func(name string, val eval.Value) {
 		// M-VERIFY-CONTRACTS: Attach contracts to FunctionValues
 		if fn, ok := val.(*eval.FunctionValue); ok && inst.Core != nil && inst.Core.Meta != nil {
-			if meta, ok := inst.Core.Meta[e.Name]; ok && len(meta.Contracts) > 0 {
-				attachContracts(fn, e.Name, meta.Contracts)
+			if meta, ok := inst.Core.Meta[name]; ok && len(meta.Contracts) > 0 {
+				attachContracts(fn, name, meta.Contracts)
 			}
 		}
-
-		inst.Bindings[e.Name] = val
-
-		// CRITICAL: Add binding to evaluator's environment so subsequent bindings can reference it
-		// This allows functions within the same module to call each other
-		rt.evaluator.Env().Set(e.Name, val)
-
-		// Recursively process body if it exists
-		if e.Body != nil {
-			return rt.extractBindings(inst, e.Body)
-		}
-
-	case *core.Var:
-		// Var at module level is typically the final "result" expression
-		// For modules, we ignore this - we only care about bindings
-		return nil
-
-	case *core.Lit:
-		// Literal at module level (used in stdlib equation-form exports)
-		// These don't create bindings, just represent constant values
-		// We ignore them during module evaluation
-		return nil
-
-	default:
-		// Other expression types are not expected at module level
-		return fmt.Errorf("unexpected module-level expression type %T in module %s", e, inst.Path)
+		inst.Bindings[name] = val
+		evaluator.Env().Set(name, val)
 	}
-
-	return nil
+	return definer{
+		let: func(e *core.Let) error {
+			val, err := evaluator.Eval(e.Value)
+			if err == nil {
+				define(e.Name, val)
+			}
+			return err
+		},
+		letRec: func(e *core.LetRec) error {
+			bindings, err := evaluator.EvalLetRecBindings(e)
+			for name, val := range bindings {
+				define(name, val)
+			}
+			return err
+		},
+	}
 }
 
 // GetInstance retrieves a module instance from the cache
@@ -443,18 +431,6 @@ func (rt *ModuleRuntime) extractBindings(inst *ModuleInstance, expr core.CoreExp
 // Returns:
 //   - The cached ModuleInstance if found
 //   - nil if not found
-//
-// # GetEvaluator returns the runtime's evaluator
-//
-// This allows external code to access the evaluator for setting
-// the effect context or other configuration.
-//
-// Returns:
-//   - The CoreEvaluator used by this runtime
-func (rt *ModuleRuntime) GetEvaluator() *eval.CoreEvaluator {
-	return rt.evaluator
-}
-
 func (rt *ModuleRuntime) GetInstance(modulePath string) *ModuleInstance {
 	return rt.instances[modulePath]
 }

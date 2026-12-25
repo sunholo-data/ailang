@@ -111,7 +111,7 @@ func newBitwiseEngines(t *testing.T) bitwiseEngines {
 	res, img := compileBitwiseModule(t)
 	rt := runtime.NewModuleRuntime(".")
 	if res.DictReg != nil {
-		rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+		rt.SetDictionaryRegistry(res.DictReg)
 	}
 	for path, mod := range res.Modules {
 		rt.PreloadModule(path, mod)

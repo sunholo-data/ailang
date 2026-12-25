@@ -154,8 +154,8 @@ func TestBatchCompilesOnce(t *testing.T) {
 	} {
 		shared := newBatchShared()
 		_, out := run(func(o *Options) { tc.set(o); o.batch = shared }, "plain", "divide", "exit3", "plain")
-		if shared.image.compiles != tc.want {
-			t.Errorf("%s: compiled %d times, want %d", tc.name, shared.image.compiles, tc.want)
+		if shared.program.compiles != tc.want {
+			t.Errorf("%s: compiled %d times, want %d", tc.name, shared.program.compiles, tc.want)
 		}
 		if refused := strings.Count(out, "evaluator-only function(s) reachable from main;"); tc.name == "--strict-bytecode" && refused != 4 {
 			t.Errorf("--strict-bytecode refused %d of 4 items:\n%s", refused, out)
@@ -164,16 +164,16 @@ func TestBatchCompilesOnce(t *testing.T) {
 }
 
 // A compile error is kept like an image: every item gets it.
-func TestImageOnceKeepsAnError(t *testing.T) {
-	once, calls := &imageOnce{}, 0
+func TestProgramOnceKeepsAnError(t *testing.T) {
+	once, calls := &programOnce{}, 0
 	for range 3 {
-		if _, err := once.get(func() (*entryImage, error) { calls++; return nil, fmt.Errorf("no") }); err == nil || calls != 1 {
+		if _, err := once.compile(func() (*entryImage, error) { calls++; return nil, fmt.Errorf("no") }); err == nil || calls != 1 {
 			t.Fatalf("err %v after %d compiles", err, calls)
 		}
 	}
-	var own *imageOnce // outside a batch
+	var own *programOnce // outside a batch
 	for range 2 {
-		_, _ = own.get(func() (*entryImage, error) { calls++; return nil, nil })
+		_, _ = own.compile(func() (*entryImage, error) { calls++; return nil, nil })
 	}
 	if calls != 3 {
 		t.Errorf("a run without a batch did not compile its own image")
@@ -192,16 +192,16 @@ func TestRunsDoNotChangeTheirImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	compiled, err := compileEntry(res, "test", "main")
+	compiled, err := compileEntry(preloaded(res), res, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
 	print := func() string {
-		all, err := json.Marshal([]any{compiled.img.Prototypes, compiled.img.Constants, compiled.img.ADTTypes, compiled.img.Globals, compiled.evalOnly})
+		all, err := json.Marshal([]any{compiled.Image.Prototypes, compiled.Image.Constants, compiled.Image.ADTTypes, compiled.Image.Globals, compiled.evalOnly})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return bytecode.Disassemble(compiled.img) + string(all)
+		return bytecode.Disassemble(compiled.Image) + string(all)
 	}
 	before := print()
 	var wg sync.WaitGroup
@@ -216,7 +216,7 @@ func TestRunsDoNotChangeTheirImage(t *testing.T) {
 				for _, c := range []string{"IO", "Env", "Rand", "Debug"} {
 					ctx.Grant(effects.NewCapability(c))
 				}
-				m := vm.NewVM(compiled.img)
+				m := vm.NewVM(compiled.Image)
 				m.Effects, m.MaxStack = ctx, 1000
 				args := make([]bytecode.Value, compiled.proto.NumParams)
 				for i := range args {

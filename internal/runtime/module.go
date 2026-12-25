@@ -37,6 +37,7 @@ type ModuleInstance struct {
 	// Evaluation State (thread-safe initialization)
 	initOnce sync.Once // Ensures single evaluation
 	initErr  error     // Evaluation error (if any)
+	done     bool      // Evaluation ended, also in a module without bindings
 }
 
 // NewModuleInstance creates a new module instance from a loaded module
@@ -151,9 +152,7 @@ func (mi *ModuleInstance) ListExports() []string {
 //   - true if evaluation completed (successfully or with error)
 //   - false if evaluation has not been attempted
 func (mi *ModuleInstance) IsEvaluated() bool {
-	// We can't directly check sync.Once state, but we can check if
-	// initErr has been set or if Bindings is populated
-	return len(mi.Bindings) > 0 || mi.initErr != nil
+	return mi.done || len(mi.Bindings) > 0 || mi.initErr != nil
 }
 
 // GetEvaluationError returns the error from evaluation, if any

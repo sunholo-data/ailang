@@ -35,17 +35,17 @@ func attachKernels(machine *vm.VM, e *entryImage, always bool, o kernel.Options)
 	}
 	machine.CompileAfter(calls, func() ([]vm.CompiledFunc, error) {
 		names := map[string]bool{}
-		for _, p := range e.img.Prototypes {
+		for _, p := range e.Image.Prototypes {
 			names[p.Name] = true
 		}
-		o.Types = e.img.ADTTypes
+		o.Types = e.Image.ADTTypes
 		o.Keep = func(name string) bool { return names[name] }
 		var err error
-		if m, err = kernel.Compile(e.prog, o); err != nil || len(m.Funcs) == 0 {
+		if m, err = kernel.Compile(e.Source, o); err != nil || len(m.Funcs) == 0 {
 			return nil, err
 		}
-		fs := make([]vm.CompiledFunc, len(e.img.Prototypes))
-		for i, p := range e.img.Prototypes {
+		fs := make([]vm.CompiledFunc, len(e.Image.Prototypes))
+		for i, p := range e.Image.Prototypes {
 			if f := m.Funcs[p.Name]; f != nil && int(p.NumParams) == f.Params() {
 				fs[i] = compiledFunc{f, always}
 			}

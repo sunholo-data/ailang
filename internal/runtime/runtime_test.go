@@ -17,8 +17,11 @@ func TestNewModuleRuntime(t *testing.T) {
 		t.Error("Expected loader to be initialized")
 	}
 
-	if rt.evaluator == nil {
-		t.Error("Expected evaluator to be initialized")
+	if rt.settings.evaluator != nil {
+		t.Error("a runtime makes its evaluator when it needs one")
+	}
+	if e := rt.GetEvaluator(); e == nil || e != rt.GetEvaluator() {
+		t.Error("GetEvaluator must return one evaluator")
 	}
 
 	if rt.instances == nil {

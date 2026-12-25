@@ -169,7 +169,7 @@ func loadFixture(b *testing.B, filename string) *benchFixture {
 	// --- Evaluator side: runtime + LoadAndEvaluate -------------------------
 	rt := runtime.NewModuleRuntime(".")
 	if res.DictReg != nil {
-		rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+		rt.SetDictionaryRegistry(res.DictReg)
 	}
 	for path, loaded := range res.Modules {
 		rt.PreloadModule(path, loaded)

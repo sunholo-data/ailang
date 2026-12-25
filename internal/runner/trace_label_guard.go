@@ -21,8 +21,8 @@ import (
 // --strict-bytecode fail loudly, rather than writing the value to the trace.
 // Untraced runs, and traced programs with no labels, are unaffected.
 func vmTraceLabelGuard(rt *runtime.ModuleRuntime, params ModuleExecParams) error {
-	ctx, ok := rt.GetEvaluator().GetEffContext().(*effects.EffContext)
-	if !ok || !ctx.HasTraceCollector() || params.PipelineResult == nil {
+	ctx := rt.EffContext()
+	if ctx == nil || !ctx.HasTraceCollector() || params.PipelineResult == nil {
 		return nil
 	}
 	if where := labelledModule(*params.PipelineResult); where != "" {

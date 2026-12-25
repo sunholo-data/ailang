@@ -6,7 +6,6 @@ import (
 	"os"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/runtime"
 	ailtrace "github.com/sunholo-data/ailang/internal/trace"
 )
@@ -63,7 +62,7 @@ func vmTraceGuard(rt *runtime.ModuleRuntime, params ModuleExecParams) error {
 	if err := vmTraceLabelGuard(rt, params); err != nil {
 		return err
 	}
-	if ctx, ok := rt.GetEvaluator().GetEffContext().(*effects.EffContext); ok && ctx.RecordsFunctionCalls() {
+	if ctx := rt.EffContext(); ctx != nil && ctx.RecordsFunctionCalls() {
 		return errors.New("the deep trace tier records every function call, and only the evaluator does that")
 	}
 	return nil
@@ -79,7 +78,7 @@ func fallbackWarning(why any) string {
 // into the file the eval harness asked for.
 func recordEngine(rt *runtime.ModuleRuntime, engine, reason string) {
 	reportEngine(engine)
-	if ctx, ok := rt.GetEvaluator().GetEffContext().(*effects.EffContext); ok && ctx.HasTraceCollector() {
+	if ctx := rt.EffContext(); ctx != nil && ctx.HasTraceCollector() {
 		ctx.Trace.SetEngine(ailtrace.Engine{Name: engine, Reason: reason})
 	}
 }

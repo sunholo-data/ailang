@@ -15,14 +15,14 @@ func newTestRuntime(t *testing.T) *ModuleRuntime {
 		t.Fatalf("Failed to get absolute path: %v", err)
 	}
 	rt := NewModuleRuntime(testPath)
-	rt.evaluator.SetExperimentalBinopShim(true)
+	rt.SetExperimentalBinopShim(true)
 	return rt
 }
 
 // helper: call an exported function with a single int argument
 func callIntFunc(t *testing.T, rt *ModuleRuntime, fn *eval.FunctionValue, arg int) int {
 	t.Helper()
-	result, err := rt.evaluator.CallFunction(fn, []eval.Value{
+	result, err := rt.GetEvaluator().CallFunction(fn, []eval.Value{
 		&eval.IntValue{Value: arg},
 	})
 	if err != nil {

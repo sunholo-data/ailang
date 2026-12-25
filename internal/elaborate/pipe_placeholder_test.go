@@ -39,7 +39,7 @@ func evalAndStrictBytecode(t *testing.T, dir, name, src string) (string, string)
 
 	// 1. Run via tree-walking evaluator
 	rt := runtime.NewModuleRuntime(dir)
-	rt.GetEvaluator().SetEffContext(effects.NewEffContext(nil))
+	rt.SetEffContext(effects.NewEffContext(nil))
 	for modID, loaded := range res.Modules {
 		rt.PreloadModule(modID, loaded)
 	}

@@ -24,7 +24,7 @@ func newDivZeroEngine(t *testing.T, contracts bool) *Engine {
 	if contracts {
 		effCtx := effects.NewEffContext(nil)
 		effCtx.Contracts = effects.NewContractContextWithMode(effects.ContractModePanic)
-		engine.runtime.GetEvaluator().SetEffContext(effCtx)
+		engine.runtime.SetEffContext(effCtx)
 	}
 	return engine
 }

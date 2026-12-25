@@ -12,6 +12,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/bytecode/compiler"
 	"github.com/sunholo-data/ailang/internal/pipeline"
+	"github.com/sunholo-data/ailang/internal/runtime"
 )
 
 // reachedCode returns the code of every prototype that root names, directly or
@@ -43,6 +44,15 @@ func reachedCode(img *bytecode.BytecodeImage, root *bytecode.FuncPrototype) map[
 	}
 	visit(root)
 	return code
+}
+
+// preloaded returns a runtime that has the modules of res.
+func preloaded(res pipeline.Result) *runtime.ModuleRuntime {
+	rt := runtime.NewModuleRuntime(".")
+	for path, m := range res.Modules {
+		rt.PreloadModule(path, m)
+	}
+	return rt
 }
 
 // Compiling from the entry function gives the code that compiling everything
@@ -78,7 +88,7 @@ func TestCompileReachableIsCompile(t *testing.T) {
 		sort.Strings(names)
 		for _, name := range names {
 			want := FindEntryProto(all, module, name)
-			got, err := compileEntry(res, "test", name)
+			got, err := compileEntry(preloaded(res), res, name)
 			if want == nil {
 				if err == nil {
 					t.Errorf("%s %s: compiled from its entry only", f, name)
@@ -90,7 +100,7 @@ func TestCompileReachableIsCompile(t *testing.T) {
 				continue
 			}
 			entries++
-			gotCode, wantCode := reachedCode(got.img, got.proto), reachedCode(all, want)
+			gotCode, wantCode := reachedCode(got.Image, got.proto), reachedCode(all, want)
 			if !reflect.DeepEqual(gotCode, wantCode) {
 				for fn := range wantCode {
 					if gotCode[fn] != wantCode[fn] {
@@ -102,7 +112,7 @@ func TestCompileReachableIsCompile(t *testing.T) {
 			if report := all.EvalOnlyReachable([]int{all.ProtoIndex(want)}); !reflect.DeepEqual(got.evalOnly, report) {
 				t.Errorf("%s %s: evaluator-only %v, want %v", f, name, got.evalOnly, report)
 			}
-			for _, p := range got.img.Prototypes {
+			for _, p := range got.Image.Prototypes {
 				if p.EvalReason == compiler.NotCompiled {
 					left++
 				}
@@ -132,15 +142,15 @@ func TestStartCompilesOnlyWhatIsReached(t *testing.T) {
 		if err != nil || len(res.Errors) > 0 {
 			t.Fatal(err, res.Errors)
 		}
-		image, err := compileEntry(res, "test", "main")
+		image, err := compileEntry(preloaded(res), res, "main")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := image.img.Validate(); err != nil {
+		if err := image.Image.Validate(); err != nil {
 			t.Fatal(err)
 		}
 		n := 0
-		for _, p := range image.img.Prototypes {
+		for _, p := range image.Image.Prototypes {
 			if len(p.Instructions) > 0 {
 				n++
 			}

@@ -24,7 +24,10 @@ import (
 // maintain mutable state, so it is safe to use concurrently.
 type moduleGlobalResolver struct {
 	current *ModuleInstance // The module being evaluated
-	runtime *ModuleRuntime  // For accessing builtins registry
+	runtime *ModuleRuntime
+	// builtins is runtime's registry, kept here because it is read for every
+	// reference.
+	builtins *BuiltinRegistry
 }
 
 // ResolveValue resolves a global reference to a runtime value
@@ -70,7 +73,7 @@ func (r *moduleGlobalResolver) ResolveValue(ref core.GlobalRef) (eval.Value, err
 
 	// Case 0b: Builtin reference
 	if ref.Module == "$builtin" || strings.HasPrefix(ref.Name, "_") {
-		if val, ok := r.runtime.builtins.Get(ref.Name); ok {
+		if val, ok := r.builtins.Get(ref.Name); ok {
 			return val, nil
 		}
 		// Fall through to try local/imported lookup
@@ -148,10 +151,8 @@ func (r *moduleGlobalResolver) ResolveValue(ref core.GlobalRef) (eval.Value, err
 // Returns:
 //   - A new moduleGlobalResolver ready to use
 func newModuleGlobalResolver(inst *ModuleInstance, rt *ModuleRuntime) eval.GlobalResolver {
-	return &moduleGlobalResolver{
-		current: inst,
-		runtime: rt,
-	}
+	_, builtins := rt.engine()
+	return &moduleGlobalResolver{current: inst, runtime: rt, builtins: builtins}
 }
 
 // resolveAdtFactory resolves $adt factory functions for ADT constructors

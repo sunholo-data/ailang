@@ -30,7 +30,7 @@ func newExitTestEngine(t *testing.T) *Engine {
 
 	effCtx := effects.NewEffContext(nil)
 	effCtx.Grant(effects.NewCapability("IO"))
-	engine.runtime.GetEvaluator().SetEffContext(effCtx)
+	engine.runtime.SetEffContext(effCtx)
 
 	return engine
 }

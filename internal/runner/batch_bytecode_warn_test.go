@@ -150,7 +150,7 @@ export func main() -> () ! {IO} = println("ok")
 				ctx := effects.NewEffContext(nil)
 				ctx.Grant(effects.Capability{Name: "IO"})
 				ctx.IOWriter = &out
-				rt.GetEvaluator().SetEffContext(ctx)
+				rt.SetEffContext(ctx)
 				err := ExecuteModuleEntrypoint(rt, ModuleExecParams{
 					Filename:       entry,
 					Iface:          res.Interface,

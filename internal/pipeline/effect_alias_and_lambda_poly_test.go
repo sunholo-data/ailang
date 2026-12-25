@@ -148,7 +148,7 @@ export func main() -> int ! {IO} {
 				rt := ailruntime.NewModuleRuntime(".")
 				effCtx := effects.NewEffContext(nil)
 				effCtx.Grant(effects.NewCapability("IO"))
-				rt.GetEvaluator().SetEffContext(effCtx)
+				rt.SetEffContext(effCtx)
 				entryMod := ""
 				for moduleID, loaded := range res.Modules {
 					rt.PreloadModule(moduleID, loaded)

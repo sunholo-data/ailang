@@ -19,6 +19,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/kernel"
 	"github.com/sunholo-data/ailang/internal/pipeline"
+	program "github.com/sunholo-data/ailang/internal/runtime"
 	"github.com/sunholo-data/ailang/internal/vm"
 )
 
@@ -47,19 +48,19 @@ func kernelProgram(tb testing.TB, name, src string) *entryImage {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return &entryImage{img: img, prog: prog}
+	return &entryImage{Code: &program.Code{Image: img, Source: prog}}
 }
 
 // kernelCall runs fn, whose body should be one call: that is where the VM enters
 // compiled code. o is nil for the plain VM.
 func kernelCall(tb testing.TB, e *entryImage, o *kernel.Options, ctx context.Context, fn string, args ...bytecode.Value) (bytecode.Value, error) {
 	tb.Helper()
-	machine := vm.NewVM(e.img)
+	machine := vm.NewVM(e.Image)
 	machine.Effects = &effects.EffContext{GoCtx: ctx}
 	if o != nil {
 		defer attachKernels(machine, e, true, *o)()
 	}
-	for _, p := range e.img.Prototypes {
+	for _, p := range e.Image.Prototypes {
 		if strings.HasSuffix(p.Name, "."+fn) && strings.HasPrefix(p.Name, "bench/") {
 			return machine.Run(p, args)
 		}
@@ -86,7 +87,7 @@ func bothEngines(tb testing.TB, e *entryImage) *engines {
 
 func (b *engines) renew() {
 	b.free()
-	b.plain, b.compiled = vm.NewVM(b.image.img), vm.NewVM(b.image.img)
+	b.plain, b.compiled = vm.NewVM(b.image.Image), vm.NewVM(b.image.Image)
 	for _, m := range []*vm.VM{b.plain, b.compiled} {
 		m.Effects = &effects.EffContext{GoCtx: context.Background()}
 	}
@@ -95,14 +96,14 @@ func (b *engines) renew() {
 
 func sameOnBoth(tb testing.TB, on *engines, fn string, args ...bytecode.Value) (failed bool) {
 	tb.Helper()
-	i := slices.IndexFunc(on.image.img.Prototypes, func(p *bytecode.FuncPrototype) bool {
+	i := slices.IndexFunc(on.image.Image.Prototypes, func(p *bytecode.FuncPrototype) bool {
 		return strings.HasPrefix(p.Name, "bench/") && strings.HasSuffix(p.Name, "."+fn)
 	})
 	if i < 0 {
 		tb.Fatalf("no function %s", fn)
 	}
-	a, errA := on.plain.Run(on.image.img.Prototypes[i], args)
-	b, errB := on.compiled.Run(on.image.img.Prototypes[i], args)
+	a, errA := on.plain.Run(on.image.Image.Prototypes[i], args)
+	b, errB := on.compiled.Run(on.image.Image.Prototypes[i], args)
 	if errA != nil || errB != nil {
 		on.renew()
 	}
@@ -117,7 +118,7 @@ func sameOnBoth(tb testing.TB, on *engines, fn string, args ...bytecode.Value) (
 
 func mustCompile(tb testing.TB, e *entryImage, fns ...string) {
 	tb.Helper()
-	why := kernel.Explain(e.prog)
+	why := kernel.Explain(e.Source)
 	for _, fn := range fns {
 		found := false
 		for name, reason := range why {
@@ -288,7 +289,7 @@ func TestKernelLists(t *testing.T) {
 	e := kernelProgram(t, "lists", src)
 	mustCompile(t, e, "order", "unused", "hidden", "longer", "some", "sum", "step", "walk", "acc", "grow", "nested", "deep",
 		"items", "graded", "partial", "dot", "unasked", "unasked2", "failing", "count", "area", "shape")
-	if why := kernel.Explain(e.prog)["bench/lists.turns"]; !strings.Contains(why, "replaces two lists") {
+	if why := kernel.Explain(e.Source)["bench/lists.turns"]; !strings.Contains(why, "replaces two lists") {
 		t.Errorf("turns: %q. Compacting one of two changing lists would overwrite the other", why)
 	}
 	on := bothEngines(t, e)
@@ -321,7 +322,7 @@ pure func tails(n: int) -> int = if n == 0 then one(n) else if A.get(make(200), 
 	mustCompile(t, e, "total", "make", "folds", "maps", "tails")
 	small := &kernel.Options{MaxPages: 2}
 	// 5,000 turns that each make and drop a list of 200 fit in 128 KB.
-	loops, err := kernel.Compile(e.prog, *small)
+	loops, err := kernel.Compile(e.Source, *small)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +340,7 @@ pure func tails(n: int) -> int = if n == 0 then one(n) else if A.get(make(200), 
 	if v, err := kernelCall(t, e, small, ctx, "go_make", bytecode.NewInt(50_000)); err != nil || v.AsArray().Len() != 50_000 {
 		t.Errorf("an array that does not fit: %v", err)
 	}
-	m, err := kernel.Compile(e.prog, *small)
+	m, err := kernel.Compile(e.Source, *small)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +420,7 @@ import std/list as L
 pure func near(a: Array[int], i: int) -> int = L.foldl(\s k. s + A.get(a, i + k), 0, L.range(0, 3))
 export pure func go_near(a: Array[int], i: int) -> int = near(a, i)
 `)
-	m, err := kernel.Compile(e.prog, kernel.Options{})
+	m, err := kernel.Compile(e.Source, kernel.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +447,7 @@ func TestKernelRandomPrograms(t *testing.T) {
 		g := &programGen{r: rand.New(rand.NewSource(int64(seed)))}
 		src := g.program()
 		e := kernelProgram(t, "random", src)
-		on, why := bothEngines(t, e), kernel.Explain(e.prog)
+		on, why := bothEngines(t, e), kernel.Explain(e.Source)
 		for i, f := range g.funcs {
 			functions++
 			if why["bench/random."+f.name] == "" {

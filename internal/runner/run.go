@@ -199,15 +199,6 @@ func Run(ctx context.Context, opts Options) (status int) {
 		fmt.Fprintf(statusOut, "  %s Virtual time enabled\n", yellow("⏰"))
 	}
 
-	// Create builtin resolver for non-module evaluation (v0.2.0 hotfix)
-	// This ensures arithmetic operators and string functions work in all files
-	evaluator := eval.NewCoreEvaluator()
-	if opts.MaxRecursionDepth > 0 {
-		evaluator.SetMaxRecursionDepth(opts.MaxRecursionDepth)
-	}
-	builtins := runtime.NewBuiltinRegistry(evaluator)
-	builtinResolver := runtime.NewBuiltinOnlyResolver(builtins)
-
 	// Determine if this is a module file by checking for "module" keyword
 	// Non-module files (v0.1.0 style) need ModeEval for proper execution
 	contentStr := string(content)
@@ -225,8 +216,15 @@ func Run(ctx context.Context, opts Options) (status int) {
 	//  - ModeCheck for module files (execution via ModuleRuntime)
 	//  - ModeEval for non-module files (evaluation in pipeline with proper resolvers)
 	mode := pipeline.ModeCheck
+	var builtinResolver eval.GlobalResolver
 	if !isModuleFile {
 		mode = pipeline.ModeEval
+		// Gives the expression its built-ins.
+		evaluator := eval.NewCoreEvaluator()
+		if opts.MaxRecursionDepth > 0 {
+			evaluator.SetMaxRecursionDepth(opts.MaxRecursionDepth)
+		}
+		builtinResolver = runtime.NewBuiltinOnlyResolver(runtime.NewBuiltinRegistry(evaluator))
 	}
 
 	// Check AILANG_RELAX_MODULES environment variable
@@ -246,7 +244,7 @@ func Run(ctx context.Context, opts Options) (status int) {
 		StrictSyntaxMode:        opts.StrictSyntax,
 		RelaxModules:            relaxModulesEffective,
 		PackageDir:              opts.PackageDir,
-		GlobalResolver:          builtinResolver,     // Provide builtin access for type checking
+		GlobalResolver:          builtinResolver,     // Provide builtin access for evaluation
 		DebugTypes:              opts.DebugTypes,     // M-DX11: Enable type inference debug output
 		DebugTypesNode:          opts.DebugTypesNode, // M-DX11: Filter to specific node ID
 		ReleaseMode:             opts.Release,        // M-DEBUG-ERASURE: Erase Debug ghost effect
@@ -662,23 +660,14 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 		return 0
 	}
 
-	rt.GetEvaluator().SetEffContext(effCtx)
-
-	// M-STREAM-BIDI: Wire function caller for stream event handlers
-	{
-		evaluator := rt.GetEvaluator()
-		effCtx.FnCaller = evaluator.CallValue
-		effCtx.FnCallerN = evaluator.CallValueN
-	}
+	rt.SetEffContext(effCtx)
 
 	// M-VERIFY-CONTRACTS: Enable binop shim for contract evaluation if needed
-	if opts.BinopShim {
-		rt.GetEvaluator().SetExperimentalBinopShim(true)
-	}
+	rt.SetExperimentalBinopShim(opts.BinopShim)
 
 	// M-DX19: Inject dictionary registry with derived type class instances
 	if result.DictReg != nil {
-		rt.GetEvaluator().SetDictionaryRegistry(result.DictReg)
+		rt.SetDictionaryRegistry(result.DictReg)
 	}
 
 	// M-TRACE-EXPORT: Record module start for replay metadata

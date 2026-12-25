@@ -27,15 +27,13 @@ func terminalFixtureRuntime(t *testing.T, filename, source string, input io.Read
 	}
 	rt := runtime.NewModuleRuntime(".")
 	if res.DictReg != nil {
-		rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+		rt.SetDictionaryRegistry(res.DictReg)
 	}
 	ctx := effects.NewEffContext(nil)
 	ctx.Grant(effects.Capability{Name: "IO"})
 	ctx.IOReader = input
 	ctx.IOWriter = output
-	rt.GetEvaluator().SetEffContext(ctx)
-	ctx.FnCaller = rt.GetEvaluator().CallValue
-	ctx.FnCallerN = rt.GetEvaluator().CallValueN
+	rt.SetEffContext(ctx)
 	return rt, res
 }
 

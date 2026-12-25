@@ -33,7 +33,7 @@ func loadViaPipeline(t *testing.T, modulePath string) (*ModuleRuntime, *ModuleIn
 
 	rt := NewModuleRuntime(root)
 	if res.DictReg != nil {
-		rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+		rt.SetDictionaryRegistry(res.DictReg)
 	}
 	for path, loaded := range res.Modules {
 		rt.PreloadModule(path, loaded)

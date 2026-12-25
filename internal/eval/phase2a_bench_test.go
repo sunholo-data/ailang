@@ -91,7 +91,7 @@ func compileModule(filename string, caps ...string) (*precompiledModule, error) 
 		if devnull != nil {
 			effCtx.IOWriter = devnull
 		}
-		rt.GetEvaluator().SetEffContext(effCtx)
+		rt.SetEffContext(effCtx)
 	}
 
 	// Preload compiled modules
