@@ -1,6 +1,6 @@
 # M-VM-SINGLE-ENGINE: one engine for users, the evaluator for tests
 
-**Status**: Planned. Phases 1 and 2 are done, and Phase 0 except for deep traces, library tests and generated programs. **Phase 3b is being worked on in an attended session since 2026-12-25; mission loops: please take other work.** Later phases are free until marked here
+**Status**: Planned. Phases 1, 2 and 3b are done, and Phase 0 except for library tests and generated programs. Later phases are free until marked here
 **Target**: v1.7.0 for the moves. The evaluator leaves the shipped binary in v1.8.0 at the earliest
 **Priority**: P1
 **Estimated**: 26 to 41 agent-days, plus about 7 for runtime contracts, which has its own document. All estimates here are guesses, not measurements

@@ -53,10 +53,20 @@ func plainWork(n: int) -> int ! {} = n + 1
 
 func useToken(s: string<secret>, n: int) -> int ! {Declassify} = n + 1
 
+let kept = classify("CANARY_FAKE_NOT_A_REAL_SECRET_42")
+
+func echo(s: string) -> string ! {} = s
+
+func fromTop(n: int) -> int ! {Declassify} = {
+  let first = echo(kept);
+  let (paired, m) = (first, n);
+  useToken(echo(paired), m)
+}
+
 func fetchAndUse(n: int) -> int ! {Declassify} = useToken(classify("CANARY_FAKE_NOT_A_REAL_SECRET_42"), n)
 
 export func main() -> () ! {IO, FS, Declassify} {
-  let warm = plainWork(fetchAndUse(40))
+  let warm = plainWork(fetchAndUse(fromTop(39)))
   let token = classify("CANARY_FAKE_NOT_A_REAL_SECRET_42")
   let body = postFormBody(token)
   let back = tokenFrom(body)
