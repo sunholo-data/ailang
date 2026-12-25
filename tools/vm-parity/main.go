@@ -7,7 +7,7 @@
 //   - the refusal when one needed capability is taken away
 //   - the refusal when the budget of one effect is one too small, with values hidden
 //   - the refusal when the recursion limit is one too small
-//   - the deep trace, once the VM records one
+//   - the deep trace, which has every function call
 //   - the first two with the saved results in tests/vm_corpus/results.json
 //
 // It also fails when a program, or one function of it, leaves the VM: such a
@@ -47,8 +47,6 @@ type Exception struct {
 	NotRun string `json:"not_run,omitempty"`
 	// Evaluator is why the whole program runs on the evaluator.
 	Evaluator string `json:"evaluator,omitempty"`
-	// TracedOnEvaluator is why it does so only while a trace is recorded.
-	TracedOnEvaluator string `json:"traced_on_evaluator,omitempty"`
 	// Crosses maps each function that runs on the evaluator to the cause.
 	Crosses map[string]string `json:"crosses,omitempty"`
 	// Differs maps a check to a known difference between the engines. --write
@@ -63,7 +61,7 @@ type Difference struct {
 }
 
 func (e Exception) empty() bool {
-	return e.Skip == "" && e.NotRun == "" && e.Evaluator == "" && e.TracedOnEvaluator == "" && len(e.Crosses) == 0 && len(e.Differs) == 0
+	return e.Skip == "" && e.NotRun == "" && e.Evaluator == "" && len(e.Crosses) == 0 && len(e.Differs) == 0
 }
 
 // program is one file and everything the gate found out about it.
@@ -74,6 +72,7 @@ type program struct {
 	found    Exception
 	result   Result
 	checks   int
+	calls    int // function events in its deep trace
 	problems []string
 }
 
@@ -125,10 +124,6 @@ func gate(bin, only string, parallel int, timeout time.Duration, write bool) err
 	defer func() { _ = os.RemoveAll(dir) }()
 
 	r := newRunner(bin, parallel, timeout)
-	deep, err := r.vmRecordsDeepTraces(files)
-	if err != nil {
-		return err
-	}
 	programs := make([]*program, len(files))
 	var wg sync.WaitGroup
 	for i, file := range files {
@@ -144,15 +139,15 @@ func gate(bin, only string, parallel int, timeout time.Duration, write bool) err
 				p.found = Exception{Skip: p.known.Skip}
 				return
 			}
-			r.compare(p, filepath.Join(dir, fmt.Sprint(i)), deep, write)
+			r.compare(p, filepath.Join(dir, fmt.Sprint(i)), write)
 		}()
 	}
 	wg.Wait()
-	return report(programs, known, saved, only, deep, write)
+	return report(programs, known, saved, only, write)
 }
 
-func report(programs []*program, known map[string]Exception, saved map[string]Result, only string, deep, write bool) error {
-	onVM, checks, failed := 0, 0, 0
+func report(programs []*program, known map[string]Exception, saved map[string]Result, only string, write bool) error {
+	onVM, checks, calls, failed := 0, 0, 0, 0
 	have := map[string]bool{}
 	exceptions, results := map[string]Exception{}, map[string]Result{}
 	for _, p := range programs {
@@ -169,6 +164,7 @@ func report(programs []*program, known map[string]Exception, saved map[string]Re
 			results[p.file] = p.result
 		}
 		checks += p.checks
+		calls += p.calls
 		if len(p.problems) > 0 {
 			failed++
 			fmt.Printf("FAIL %s\n  %s\n", p.file, strings.Join(p.problems, "\n  "))
@@ -196,9 +192,9 @@ func report(programs []*program, known map[string]Exception, saved map[string]Re
 			return err
 		}
 	}
-	fmt.Printf("vm-parity: %d programs, %d wholly on the VM, %d with a listed exception, %d more checks, %d failed\n", len(programs), onVM, len(programs)-onVM, checks, failed)
-	if !deep {
-		fmt.Println("vm-parity: deep traces were NOT compared: the VM does not record them yet (M-VM-SINGLE-ENGINE, Phase 3b)")
+	fmt.Printf("vm-parity: %d programs, %d wholly on the VM, %d with a listed exception, %d more checks, %d function events in deep traces, %d failed\n", len(programs), onVM, len(programs)-onVM, checks, calls, failed)
+	if calls == 0 && only == "" {
+		return fmt.Errorf("no deep trace has a function event, so none was compared")
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d program(s) failed. If the change is meant, run `make vm-parity-update` and explain it", failed)
@@ -229,24 +225,8 @@ func programFiles(only string) ([]string, error) {
 	return files, nil
 }
 
-const deepProbe = "tests/vm_corpus/programs/fizzbuzz_1.ail"
-
-// vmRecordsDeepTraces asks the VM for one deep trace. Today the run moves to the
-// evaluator, for every program alike, so comparing them would compare the
-// evaluator with itself. As soon as the VM records one, all are compared.
-func (r *runner) vmRecordsDeepTraces(files []string) (bool, error) {
-	got := r.run(setup{file: deepProbe, entry: "main", caps: "IO", tier: "deep", steady: true}, vm)
-	switch got.Trace.Engine {
-	case "vm":
-		return true, nil
-	case "evaluator":
-		return false, nil
-	}
-	return false, fmt.Errorf("no deep trace of %s: exit %d: %s", deepProbe, got.Exit, got.Stderr)
-}
-
 // compare runs every check of a program and records what it found in p.
-func (r *runner) compare(p *program, dir string, deep, write bool) {
+func (r *runner) compare(p *program, dir string, write bool) {
 	data, err := os.ReadFile(p.file)
 	if err != nil {
 		p.fail("", []string{err.Error()})
@@ -292,11 +272,6 @@ func (r *runner) compare(p *program, dir string, deep, write bool) {
 		p.fail("", []string{err.Error()})
 		return
 	}
-	if deep {
-		s := checks[0].setup
-		s.tier = "deep"
-		checks = append(checks, check{name: "deep trace", setup: s})
-	}
 	r.runChecks(p, checks, atOnce, write)
 }
 
@@ -317,12 +292,12 @@ func (r *runner) runChecks(p *program, checks []check, atOnce, write bool) {
 	for i, c := range checks {
 		onEval, onVM := runs[i][0], runs[i][1]
 		if c.name == exactly {
-			if onVM.Trace.Engine == "evaluator" {
-				p.found.TracedOnEvaluator = onVM.Trace.EngineReason
-			}
 			p.checkSavedTrace(savedTrace(onVM), func() Run { return r.run(c.setup, vm) }, write)
 		}
-		p.settle(c.name, judge(c, onEval, onVM, p.found))
+		if c.name == deepTrace {
+			p.calls = min(onEval.Trace.Calls, onVM.Trace.Calls)
+		}
+		p.settle(c.name, judge(c, onEval, onVM))
 	}
 	for name := range p.known.Differs {
 		if !slices.ContainsFunc(checks, func(c check) bool { return c.name == name }) {

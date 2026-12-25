@@ -29,9 +29,6 @@
   "examples/runnable/polymorphic_lambdas_phase1.ail": {
     "evaluator": "a file without a module line runs on the evaluator"
   },
-  "examples/runnable/pure_means_empty_row.ail": {
-    "traced_on_evaluator": "module examples/runnable/pure_means_empty_row passes IFC-labelled values and a trace is being recorded; the bytecode VM does not redact them from the trace (M-TRACE-LABEL-AWARE)"
-  },
   "examples/runnable/record_patterns.ail": {
     "evaluator": "a file without a module line runs on the evaluator"
   },
@@ -55,8 +52,5 @@
   },
   "examples/runnable/xml_walk_perf.ail": {
     "skip": "prints its own timings"
-  },
-  "tests/vm_corpus/effects/labelled_values.ail": {
-    "traced_on_evaluator": "module tests/vm_corpus/effects/labelled_values passes IFC-labelled values and a trace is being recorded; the bytecode VM does not redact them from the trace (M-TRACE-LABEL-AWARE)"
   }
 }

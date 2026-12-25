@@ -85,7 +85,6 @@ func departures(want, got Exception) []string {
 	}
 	one("both engines refused it before it started", want.NotRun, got.NotRun)
 	one("the whole program ran on the evaluator", want.Evaluator, got.Evaluator)
-	one("the traced program ran on the evaluator", want.TracedOnEvaluator, got.TracedOnEvaluator)
 	names := map[string]bool{}
 	for n := range want.Crosses {
 		names[n] = true

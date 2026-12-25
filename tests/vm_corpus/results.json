@@ -3561,6 +3561,22 @@
   },
   "depth": 21
  },
+ "tests/vm_corpus/effects/labelled_calls.ail": {
+  "exit": 0,
+  "stdout": [
+   "0",
+   "one line",
+   "2",
+   "5",
+   "6",
+   "7"
+  ],
+  "trace": "45749ad723cc5ae1",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 3
+ },
  "tests/vm_corpus/effects/labelled_values.ail": {
   "exit": 0,
   "stdout": [
@@ -3714,6 +3730,21 @@
   "trace": "8f161b20938ffc91",
   "uses": {
    "IO": 2
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/errors/labelled_error.ail": {
+  "exit": 1,
+  "stdout": [
+   "5"
+  ],
+  "stderr": [
+   "Error: execution failed: RT001: integer division by zero at tests/vm_corpus/errors/labelled_error.ail:5:56",
+   "<no newline at the end>"
+  ],
+  "trace": "b247e7ff6d818fda",
+  "uses": {
+   "IO": 1
   },
   "depth": 1
  },
@@ -3881,6 +3912,25 @@
    "IO": 1
   },
   "depth": 3
+ },
+ "tests/vm_corpus/programs/call_shapes.ail": {
+  "exit": 0,
+  "stdout": [
+   "5",
+   "7",
+   "false",
+   "9",
+   "16",
+   "[2, 3]",
+   "[Some(1)]",
+   "[1, 2, 3]",
+   "3"
+  ],
+  "trace": "0884fd9039ea7c1c",
+  "uses": {
+   "IO": 9
+  },
+  "depth": 2
  },
  "tests/vm_corpus/programs/cli_args_1.ail": {
   "exit": 0,

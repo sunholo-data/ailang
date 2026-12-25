@@ -28,7 +28,10 @@ type check struct {
 	refusal string // "" when the program must run to its usual end
 }
 
-const exactly = "exactly enough"
+const (
+	exactly   = "exactly enough"
+	deepTrace = "deep trace"
+)
 
 // checksFor lists the checks of a program. dir is for changed copies of it.
 //
@@ -37,7 +40,9 @@ const exactly = "exactly enough"
 // hide the values, so hidden values are compared over nearly the whole program.
 func checksFor(file, entry, src string, needs Needs, dir string) ([]check, error) {
 	full := setup{file: file, entry: entry, caps: needs.caps(""), depth: needs.Depth, tier: "standard", steady: true}
-	checks := []check{{name: exactly, setup: full}}
+	deep := full
+	deep.tier = "deep"
+	checks := []check{{name: exactly, setup: full}, {name: deepTrace, setup: deep}}
 	if needs.Depth > 1 {
 		s := full
 		s.depth--
@@ -152,9 +157,9 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// judge compares the two runs of a check. base is what the engines did in the
-// base run: a program that has no exception must stay on the VM here too.
-func judge(c check, onEval, onVM Run, base Exception) []string {
+// judge compares the two runs of a check. The program ran on the VM without a
+// trace, so it must stay there with one.
+func judge(c check, onEval, onVM Run) []string {
 	out := differences(onEval, onVM)
 	if onEval.TimedOut || onVM.TimedOut {
 		return out
@@ -175,7 +180,7 @@ func judge(c check, onEval, onVM Run, base Exception) []string {
 	if onEval.Trace.Engine != "evaluator" {
 		out = append(out, fmt.Sprintf("the evaluator's trace names engine %q", onEval.Trace.Engine))
 	}
-	if got := onVM.Trace; got.Engine != "vm" && ofModule.ReplaceAllString(got.EngineReason, "") != ofModule.ReplaceAllString(base.TracedOnEvaluator, "") {
+	if got := onVM.Trace; got.Engine != "vm" {
 		out = append(out, fmt.Sprintf("the traced run left the VM (engine %q): %s", got.Engine, got.EngineReason))
 	}
 	return out

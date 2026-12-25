@@ -1,0 +1,7 @@
+module tests/vm_corpus/errors/labelled_error
+import std/io (println)
+-- The functions that an error ends return nothing in a deep trace.
+func open(raw: string) -> string<secret> ! {} = raw
+func inner(s: string<secret>, n: int) -> int ! {} = 10 / n
+func outer(s: string<secret>, n: int) -> int ! {} = inner(s, n)
+export func main() -> () ! {IO} { println(show(outer(open("hidden"), 2))); println(show(outer(open("hidden"), 0))) }

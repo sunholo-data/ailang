@@ -33,7 +33,7 @@ func standIn(args []string, broken string) int {
 		return ""
 	}
 	onVM := slices.Contains(args, vm)
-	if !onVM && broken != "both print c" {
+	if !onVM && broken != "both print c" && broken != "no deep trace" {
 		broken = ""
 	}
 	engine, position := "evaluator", ""
@@ -47,7 +47,7 @@ func standIn(args []string, broken string) int {
 	if _, after, ok := strings.Cut(string(src), "IO @limit="); ok {
 		_, _ = fmt.Sscanf(after, "%d", &budget)
 	}
-	if (tier == "deep" || broken == "leaves the VM when traced" && tier != "") && broken != "deep trace" {
+	if broken == "leaves the VM when traced" && tier != "" || broken == "leaves the VM for a deep trace" && tier == "deep" {
 		engine = "evaluator"
 	}
 	show := func(s string) string {
@@ -71,8 +71,12 @@ func standIn(args []string, broken string) int {
 	}
 
 	event("module_start", `,"module":{"name":"p"}`)
-	if broken == "deep trace" && tier == "deep" {
-		event("function_enter", `,"function":{"name":"wrong"}`)
+	if tier == "deep" && broken != "no deep trace" {
+		name := "right"
+		if broken == "deep trace" {
+			name = "wrong"
+		}
+		event("function_enter", fmt.Sprintf(`,"function":{"name":%q}`, name))
 	}
 	if (depth == "1") != (broken == "recursion limit" && depth != "") {
 		return end("RT_REC_003: max recursion depth " + depth + " exceeded")
@@ -130,7 +134,7 @@ func inCorpus(t *testing.T) {
 	t.Helper()
 	t.Chdir(t.TempDir())
 	for name, text := range map[string]string{
-		"examples/runnable/p.ail": program1, deepProbe: program1, exceptionsFile: "{}",
+		"examples/runnable/p.ail": program1, "tests/vm_corpus/programs/q.ail": program1, exceptionsFile: "{}",
 	} {
 		if err := os.MkdirAll(filepath.Dir(name), 0o750); err != nil {
 			t.Fatal(err)
@@ -160,7 +164,8 @@ func TestEachComparisonCanFail(t *testing.T) {
 		{"ignores the budget", []string{"IO budget one too small: exit code: evaluator 1, VM 0"}},
 		{"charges twice", []string{"IO budget one too small: output differs", "IO budget one too small: error text"}},
 		{"recursion limit", []string{"exactly enough: exit code: evaluator 0, VM 1", "one call less deep: exit code: evaluator 1, VM 0"}},
-		{"leaves the VM when traced", []string{"the traced program ran on the evaluator: because"}},
+		{"leaves the VM when traced", []string{`exactly enough: the traced run left the VM (engine "evaluator"): because`}},
+		{"leaves the VM for a deep trace", []string{`deep trace: the traced run left the VM (engine "evaluator"): because`}},
 		{"deep trace", []string{"deep trace: output differs"}},
 		{"both print c", []string{"saved result: output, line 2", "saved trace"}},
 	} {
@@ -174,10 +179,15 @@ func TestEachComparisonCanFail(t *testing.T) {
 					t.Errorf("no %q in:\n%s", w, out)
 				}
 			}
-			if notCompared := strings.Contains(out, "deep traces were NOT compared"); notCompared == (tc.broken == "deep trace") {
-				t.Errorf("wrong note about deep traces:\n%s", out)
-			}
 		})
+	}
+}
+
+// Two engines that both stopped recording calls would still agree.
+func TestDeepTracesMustHaveCalls(t *testing.T) {
+	inCorpus(t)
+	if out, err := gateOn(t, "no deep trace", false); err == nil || !strings.Contains(err.Error(), "no deep trace has a function event") {
+		t.Errorf("error %v\n%s", err, out)
 	}
 }
 
@@ -225,7 +235,7 @@ func TestARefusalMustHappen(t *testing.T) {
 	r := Run{Trace: Trace{Engine: "evaluator"}}
 	v := r
 	v.Trace.Engine = "vm"
-	got := judge(check{refusal: refusedCap}, r, v, Exception{})
+	got := judge(check{refusal: refusedCap}, r, v)
 	if len(got) != 1 || !strings.Contains(got[0], "tests nothing") {
 		t.Errorf("got %q", got)
 	}

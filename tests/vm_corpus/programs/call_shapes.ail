@@ -1,0 +1,25 @@
+module tests/vm_corpus/programs/call_shapes
+import std/io (println)
+import std/list (map, sortBy)
+import std/option (Option, Some, None)
+-- One of each kind of call, for the function events of a deep trace.
+func add(a: int, b: int) -> int ! {} = a + b
+func curried(a: int) -> (int -> int) ! {} = \b. add(a, b)
+func twice(f: int -> int, n: int) -> int ! {} = f(f(n))
+func even(n: int) -> bool ! {} = if n == 0 then true else odd(n - 1)
+func odd(n: int) -> bool ! {} = if n == 0 then false else even(n - 1)
+func nothing() -> int ! {} = 9
+export func main() -> () ! {IO} {
+  let add2 = curried(2);
+  println(show(twice(add2, 1)));
+  println(show(curried(3)(4)));
+  println(show(even(5)));
+  println(show(nothing()));
+  let r = { run: \n. add(n, n) };
+  let run = r.run;
+  println(show(run(8)));
+  println(show(map(curried(1), [1, 2])));
+  println(show(map(Some, [1])));
+  println(show(sortBy(\a b. add(a, 0 - b), [3, 1, 2])));
+  println(show((\x y. add(x, y))(1, 2)))
+}

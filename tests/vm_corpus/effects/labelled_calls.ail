@@ -1,0 +1,30 @@
+module tests/vm_corpus/effects/labelled_calls
+import std/io (println)
+import std/list (map, foldl, forEachE)
+-- No trace shows a labelled value, whichever kind of call it goes through. A
+-- call after one that hides something must show its values again.
+func open(raw: string) -> string<secret> ! {} = raw
+func keep(s: string) -> string ! {} = s
+func close(s: string<secret>, n: int) -> int ! {} = n
+func show_(n: int) -> int ! {} = n
+func spin(n: int, s: string<secret>) -> int ! {} = if n == 0 then close(s, n) else spin(n - 1, s)
+func start(n: int) -> int ! {} = spin(n, open("hidden"))
+func limited(s: string<secret>) -> int ! {IO @limit=1} { println("one line"); close(s, 2) }
+func startLimited(n: int) -> int ! {IO} = limited(open("hidden"))
+func two(a: string) -> (int -> string) ! {} = \n. keep(a)
+export func main() -> () ! {IO} {
+  let t = open("hidden");
+  println(show(start(3)));
+  println(show(show_(startLimited(4))));
+  let f = \u. keep(t);
+  let a = f(0);
+  let b = map(\s. keep(s), [t, t]);
+  let c = foldl(\acc x. keep("${acc}${x}"), "", b);
+  let p = two(t);
+  let d = p(1);
+  let e = two(t)(2);
+  letrec go = \n. if n == 0 then keep(t) else go(n - 1);
+  let g = go(2);
+  forEachE(\n. println(show(show_(n))), [5, 6]);
+  println(show(show_(close(t, 7))))
+}

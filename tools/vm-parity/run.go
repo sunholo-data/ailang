@@ -32,8 +32,9 @@ type setup struct {
 	depth       int    // --max-recursion-depth; 0 is the default
 	tier        string // trace tier; "" records no trace
 	hideValues  bool   // AILANG_TRACE_VALUES=off
-	// steady replaces the clock and the random source, so that a trace can be
-	// compared with another run and with a saved result.
+	// steady seeds the random source, so that a trace can be compared with
+	// another run and with a saved result. The clock stays real, whatever
+	// --virtual-time says; readTrace takes its values out.
 	steady bool
 }
 

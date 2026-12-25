@@ -14,6 +14,8 @@ type Trace struct {
 	Engine, EngineReason string
 	// Uses counts the effect operations by effect.
 	Uses map[string]int
+	// Calls counts the functions that started.
+	Calls int
 }
 
 // Ids are numbered in order of first use, not removed: the shape of the span
@@ -52,7 +54,13 @@ func readTrace(jsonl string) Trace {
 			name, _ := e["effect_name"].(string)
 			t.Uses[name]++
 		}
+		if event["event"] == "function_enter" {
+			t.Calls++
+		}
 		normalise(event, ids)
+		if f := asMap(event["function"]); f["name"] == "std/clock.now" && f["result"] != nil {
+			f["result"] = "time"
+		}
 		if e := asMap(event["effect"]); e["op_name"] == "shutdownWorkers" {
 			args, _ := e["args"].([]any)
 			for i := range args {
