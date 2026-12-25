@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -78,6 +79,8 @@ func (r *runner) run(s setup, engine string) Run {
 	if s.hideValues {
 		cmd.Env = append(append([]string{}, r.env...), "AILANG_TRACE_VALUES=off")
 	}
+	// Go answers SIGQUIT with the stack of every goroutine: what it hung on.
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGQUIT) }
 	cmd.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

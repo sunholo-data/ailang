@@ -109,7 +109,14 @@ func departures(want, got Exception) []string {
 func differences(onEval, onVM Run) []string {
 	var out []string
 	if onEval.TimedOut || onVM.TimedOut {
-		return []string{fmt.Sprintf("timed out (evaluator: %v, VM: %v), so nothing was compared", onEval.TimedOut, onVM.TimedOut)}
+		why := []string{fmt.Sprintf("timed out (evaluator: %v, VM: %v), so nothing was compared", onEval.TimedOut, onVM.TimedOut)}
+		for _, r := range []Run{onEval, onVM} {
+			if r.TimedOut {
+				_, stacks, _ := strings.Cut(r.Stderr, "SIGQUIT")
+				why = append(why, "it was here:\n"+stacks[:min(len(stacks), 8_000)])
+			}
+		}
+		return why
 	}
 	if onEval.Exit != onVM.Exit {
 		out = append(out, fmt.Sprintf("exit code: evaluator %d, VM %d", onEval.Exit, onVM.Exit))
