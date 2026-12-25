@@ -15,6 +15,11 @@ import (
 // file:line. Before this opcode a match that fell off its last arm yielded
 // Unit and the program failed later somewhere unrelated — or exited 0.
 func (vm *VM) matchFail(frame *Frame, inst bytecode.Instruction) *VMError {
+	return vm.matchFailAt(frame, inst, int(inst.Bx()))
+}
+
+// matchFailAt is matchFail with the constant of the position given apart.
+func (vm *VM) matchFailAt(frame *Frame, inst bytecode.Instruction, posConst int) *VMError {
 	mf := &ailerrors.MatchFailureError{}
 	scrut := frame.Regs[inst.A()]
 	switch scrut.Tag {
@@ -26,7 +31,7 @@ func (vm *VM) matchFail(frame *Frame, inst bytecode.Instruction) *VMError {
 		mf.Shape = strings.ToLower(scrut.Tag.String())
 	}
 	e := vm.errAt(frame, "", inst)
-	if pos, ok := frame.Proto.LookupConstant(int(inst.Bx()), vm.Image); ok && pos.Tag == bytecode.TagString && pos.AsString() != "" {
+	if pos, ok := frame.Proto.LookupConstant(posConst, vm.Image); ok && pos.Tag == bytecode.TagString && pos.AsString() != "" {
 		mf.Pos = pos.AsString()
 	} else if e.File != "" && e.Line > 0 {
 		mf.Pos = e.File + ":" + strconv.Itoa(e.Line)

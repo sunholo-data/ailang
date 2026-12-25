@@ -426,9 +426,10 @@ func (ADTConstructor) expr() {}
 
 // Lambda is an anonymous function.
 type Lambda struct {
-	Params []Param
-	Body   []Stmt
-	Return Expr
+	Params    []Param
+	Body      []Stmt
+	Return    Expr
+	FrameMode *FrameMode // as FuncDecl.FrameMode
 }
 
 func (Lambda) expr() {}
@@ -457,6 +458,14 @@ type BuiltinCall struct {
 }
 
 func (BuiltinCall) expr() {}
+
+// Names a BuiltinCall uses for the cell of a recursive value that is not a
+// function literal (lower/rec_value.go). No program can write them.
+const (
+	CellNew = "$cell_new" // () -> an empty cell
+	CellGet = "$cell_get" // cell -> its value; RT_REC_001 while it is empty
+	CellSet = "$cell_set" // cell, value -> value, now in the cell
+)
 
 // ADTTagEq reports whether Value — an ADT value — carries the variant Tag.
 // It is the expression form of one SwitchStmt case test, emitted by the

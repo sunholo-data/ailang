@@ -261,7 +261,7 @@ func (vm *VM) callOut(closure *bytecode.ClosureObj, args []bytecode.Value) (resu
 		result, err = vm.CallEvaluator(p.fn, args)
 		return result, true, err
 	case *bytecode.FuncPrototype:
-		if !p.EvalOnly || len(args) != int(p.NumParams) {
+		if !p.EvalOnly || len(args) != p.Arity() {
 			return bytecode.Value{}, false, nil
 		}
 		if vm.Interop == nil {
@@ -347,7 +347,7 @@ func (vm *VM) hostArgs(closure bytecode.Value, args []eval.Value) ([]bytecode.Va
 		}
 	}
 	if p, ok := closure.AsClosure().Proto.(*bytecode.FuncPrototype); ok {
-		argv = unitArgs(argv, int(p.NumParams))
+		argv = unitArgs(argv, p.Arity())
 	}
 	return argv, nil
 }

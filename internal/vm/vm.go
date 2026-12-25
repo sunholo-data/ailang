@@ -767,19 +767,15 @@ loop:
 			frame.Regs[inst.A()] = result
 			frame.IP++
 
-		case bytecode.OpBuiltinTrap:
-			name := "<unknown>"
-			if v, ok := frame.Proto.LookupConstant(int(inst.Bx()), vm.Image); ok && v.Tag == bytecode.TagString {
-				name = v.AsString()
-			}
-			return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("BUILTIN_TRAP: %s not yet wired (Phase 2E)", name), inst)
-		case bytecode.OpEffectTrap:
-			return bytecode.Value{}, vm.errAt(frame, "EFFECT_TRAP not implemented in Phase 2B", inst)
 		case bytecode.OpMatchFail:
 			return bytecode.Value{}, vm.matchFail(frame, inst)
 
-		default:
-			return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("unknown opcode %d", op), inst)
+		default: // the wide form, and opcodes that cannot run (vm_wide.go)
+			next, err := vm.runWide(frame, inst)
+			if err != nil {
+				return bytecode.Value{}, err
+			}
+			frame = next
 		}
 	}
 

@@ -20,11 +20,23 @@ import (
 // failed. overApply gives the VM the evaluator's rule. Calling with FEWER
 // arguments than declared is an error on both engines and stays one.
 
-// overApply calls closure, which declares fewer parameters than len(args):
-// the first NumParams arguments go to closure, the rest to its result.
+// overApply calls closure when len(args) is more than NumParams. The first
+// Arity arguments go to closure, the rest, if any, to its result. A function
+// with WideParams has NumParams 0, so every call of it from Go comes here.
 func (vm *VM) overApply(closure bytecode.Value, args []bytecode.Value) (bytecode.Value, error) {
 	proto := closure.AsClosure().Proto.(*bytecode.FuncPrototype) // checked by the callers
-	n := int(proto.NumParams)
+	n := proto.Arity()
+	if n > len(args) {
+		return bytecode.Value{}, fmt.Errorf("CallClosure: %s expects %d args, got %d",
+			core.DisplayFuncName(proto.Name), n, len(args))
+	}
+	if n == len(args) {
+		if proto.EvalOnly {
+			result, _, err := vm.callOut(closure.AsClosure(), args)
+			return vm.settle(result, err)
+		}
+		return vm.CallClosure(bytecode.NewClosure(proto, bindWide(closure.AsClosure(), args)), nil)
+	}
 	head, err := vm.CallClosure(closure, args[:n])
 	if err != nil {
 		return bytecode.Value{}, err

@@ -35,7 +35,11 @@ type topValue struct {
 // result: the initialiser has no effects and VM values never change, so a
 // second run could only repeat the work. A failed run keeps nothing.
 func (vm *VM) loadValue(frame *Frame, inst bytecode.Instruction) error {
-	idx := int(inst.Bx())
+	return vm.loadNested(frame, inst, int(inst.Bx()))
+}
+
+// loadNested is loadValue with the index into NestedProtos given apart.
+func (vm *VM) loadNested(frame *Frame, inst bytecode.Instruction, idx int) error {
 	if idx >= len(frame.Proto.NestedProtos) {
 		return vm.errAt(frame, fmt.Sprintf("nested proto index %d out of range", idx), inst)
 	}
