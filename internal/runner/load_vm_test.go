@@ -161,6 +161,7 @@ func TestLoadErrorsMatchTheEvaluator(t *testing.T) {
 		{name: "function named too early in a lambda", body: "let a = [\\x. f(x)]\nfunc f(n: int) -> int = match a { g :: _ => n, [] => 0 }\n" + main, want: "ran\n"},
 		{name: "functions defined before the value", body: "func a(n: int) -> int = if n > 5 then z else b(n)\nfunc b(n: int) -> int = if n > 7 then a(n) else n\nlet z = b(2)\n" + main, want: "ran\n"},
 		{name: "value that needs itself", body: "func a(n: int) -> int = if n > 5 then z else b(n)\nfunc b(n: int) -> int = if n > 9 then a(n) else if n > 7 then z else n\nlet z = b(8)\n" + main, want: "RT_REC_001"},
+		{name: "function between two values", body: "let a = [\\x. z + x]\nfunc f(n: int) -> int = match a { g :: _ => n, [] => 0 }\nlet z = f(2)\n" + main, want: "RT_REC_002"},
 		{name: "deepest", body: deep(499) + main, want: "ran\n"},
 		{name: "too deep", body: deep(500) + main, want: "let d in module main: RT_REC_003: max recursion depth 500 exceeded"},
 		{name: "too deep with a call around it", body: strings.Replace(deep(500), "= deep(500)", "= 1 + deep(500)", 1) + main, want: "RT_REC_003"},

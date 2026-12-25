@@ -377,7 +377,8 @@ func TestTraceAfterAnUntracedRun(t *testing.T) {
 	file := writeTraced(t, `func use(s: string) -> int ! {} = 1
 func outer(n: int) -> int ! {} = use(token())
 func call(f: int -> int, n: int) -> int ! {} = f(n)
-func start(n: int) -> int ! {} = call(outer, n)`, `println(show(start(1)))`)
+let holds = [outer]
+func start(n: int) -> int ! {} = call(outer, n) + length(map(\f. f(n), holds))`, `println(show(start(1)))`)
 	src, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -406,7 +407,7 @@ func start(n: int) -> int ! {} = call(outer, n)`, `println(show(start(1)))`)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(string(raw), traceLabelCanary[:12]) || strings.Contains(string(raw), `"use"`) != (tier == trace.TierDeep) {
+		if strings.Contains(string(raw), traceLabelCanary[:12]) || strings.Count(string(raw), `"function_enter"`) != map[trace.Tier]int{trace.TierDeep: 11}[tier] {
 			t.Errorf("%s: %s", tier, raw)
 		}
 	}
