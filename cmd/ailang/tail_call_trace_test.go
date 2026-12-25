@@ -17,8 +17,8 @@ var updateTailGoldens = flag.Bool("update-tailcall-goldens", false, "rewrite tes
 // trace's function events exactly as nested evaluation produced them — same
 // names, args, results, depths and span parentage, in the same order. The
 // goldens were captured from the evaluator BEFORE tail calls were eliminated,
-// so this compares against real pre-change output. Timestamps, durations and
-// trace ids vary per run and are dropped; span ids are renumbered by first
+// so this compares both engines against real pre-change output. Timestamps, durations,
+// trace ids and the engine's name are dropped; span ids are renumbered by first
 // appearance. Failure paths are covered in internal/eval (a failed run emits no
 // trace events at the CLI, so they are not observable here).
 func TestTailCallTraceMatchesNestedEvaluation(t *testing.T) {
@@ -31,10 +31,14 @@ func TestTailCallTraceMatchesNestedEvaluation(t *testing.T) {
 		{"loop", "3", nil},
 		{"mutual_io", "3", []string{"--caps", "IO"}},
 	}
-	for _, c := range cases {
-		t.Run(c.file, func(t *testing.T) {
+	for i, c := range append(cases, cases...) {
+		engine := "--strict-bytecode"
+		if i < len(cases) {
+			engine = "--evaluator"
+		}
+		t.Run(c.file+engine, func(t *testing.T) {
 			src := filepath.Join("cmd", "ailang", "testdata", "tailcall", c.file+".ail")
-			args := append([]string{"run", "--quiet", "--emit-trace", "jsonl", "--trace-tier", "deep"}, c.extra...)
+			args := append([]string{"run", engine, "--quiet", "--emit-trace", "jsonl", "--trace-tier", "deep"}, c.extra...)
 			args = append(args, "--entry", "main", "--args-json", c.n, src)
 			stdout, stderr, code := runAilangBin(t, bin, args...)
 			got := normalizeTrace(t, stdout) + fmt.Sprintf("exit=%d\nerror=%s\n", code, firstErrorLine(stderr))
@@ -92,6 +96,8 @@ func normalizeTrace(t *testing.T, stdout string) string {
 		for _, k := range []string{"function", "module", "effect"} {
 			if m, ok := ev[k].(map[string]any); ok {
 				delete(m, "duration_ns")
+				delete(m, "engine")
+				delete(m, "engine_reason")
 			}
 		}
 		keys := make([]string, 0, len(ev))
