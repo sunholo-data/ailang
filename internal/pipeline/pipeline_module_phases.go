@@ -513,16 +513,15 @@ func (st *modulePipelineState) evaluateAndAssemble() error {
 	}
 	st.result.RootModuleKey = rootKey
 
-	coreEval := eval.NewCoreEvaluator()
-	coreEval.SetGlobalResolver(st.resolver)
-	if rootUnit != nil && rootUnit.CoreTI != nil {
-		coreEval.SetCoreTypeInfo(rootUnit.CoreTI)
-	}
-	if st.cfg.ExperimentalBinopShim && !st.cfg.RequireLowering && !st.cfg.FailOnShim {
-		coreEval.SetExperimentalBinopShim(true)
-	}
-
 	if st.cfg.Mode == ModeEval {
+		coreEval := eval.NewCoreEvaluator()
+		coreEval.SetGlobalResolver(st.resolver)
+		if rootUnit != nil && rootUnit.CoreTI != nil {
+			coreEval.SetCoreTypeInfo(rootUnit.CoreTI)
+		}
+		if st.cfg.ExperimentalBinopShim && !st.cfg.RequireLowering && !st.cfg.FailOnShim {
+			coreEval.SetExperimentalBinopShim(true)
+		}
 		if len(rootUnit.Core.Decls) > 0 {
 			value, err := coreEval.Eval(rootUnit.Core.Decls[0])
 			if err != nil {
