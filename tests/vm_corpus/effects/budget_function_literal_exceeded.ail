@@ -1,0 +1,7 @@
+module tests/vm_corpus/effects/budget_function_literal_exceeded
+import std/io (println)
+-- A function literal's own budget holds wherever the literal is, main included.
+export func main() -> () ! {IO} {
+  let f = func(n: int) -> () ! {IO @limit=1} { println("a"); println(show(n)) };
+  f(1)
+}

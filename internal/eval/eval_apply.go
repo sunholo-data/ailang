@@ -79,8 +79,8 @@ func (e *CoreEvaluator) replaceable(fn *FunctionValue) bool {
 // error still emits the exit; a frame whose requires/ensures fails, or whose
 // body is not Core, emits none.
 func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name string, first frameContract) (result Value, err error) {
-	baseEnv, baseResolver := e.env, e.resolver
-	defer func() { e.env, e.resolver = baseEnv, baseResolver }()
+	baseEnv, baseResolver, baseModule := e.env, e.resolver, e.module
+	defer func() { e.env, e.resolver, e.module = baseEnv, baseResolver, baseModule }()
 
 	if first.countDepth {
 		e.recursionDepth++
@@ -146,6 +146,9 @@ func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name
 		}
 
 		e.env = newEnv
+		if fn.module != nil {
+			e.module = fn.module
+		}
 		// Wrap the CURRENT chain, as the nested call does today, so each frame
 		// sees today's resolver chain; resolverCovers stops growth once a
 		// module's resolver is present.

@@ -81,8 +81,6 @@ func (e *CoreEvaluator) evalCoreApp(app *core.App, tail bool) (retVal Value, err
 
 			newEnv := fn.Env.newChildWithParams(fn.Params, firstArgs)
 
-			oldEnv := e.env
-			e.env = newEnv
 			// M-DX-XPKG-RESOLVE: fallback resolver for curry body
 			// M-PERF6-PHASE4 M2a: skip re-wrap if chain already covers fn.Resolver
 			var oldResolver GlobalResolver
@@ -94,16 +92,7 @@ func (e *CoreEvaluator) evalCoreApp(app *core.App, tail bool) (retVal Value, err
 				}
 			}
 			var intermediate Value
-			if coreBody, ok := fn.Body.(core.CoreExpr); ok {
-				intermediate, err = e.evalCore(coreBody)
-			} else {
-				e.env = oldEnv
-				if oldResolver != nil {
-					e.resolver = oldResolver
-				}
-				return nil, fmt.Errorf("function body is not Core AST")
-			}
-			e.env = oldEnv
+			intermediate, err = e.evalBody(fn, newEnv)
 			if oldResolver != nil {
 				e.resolver = oldResolver
 			}
@@ -580,17 +569,7 @@ func (e *CoreEvaluator) applyFunction(fn *FunctionValue, args []Value) (Value, e
 
 		newEnv := fn.Env.newChildWithParams(fn.Params, firstArgs)
 
-		oldEnv := e.env
-		e.env = newEnv
-		var intermediate Value
-		var err error
-		if coreBody, ok := fn.Body.(core.CoreExpr); ok {
-			intermediate, err = e.evalCore(coreBody)
-		} else {
-			e.env = oldEnv
-			return nil, fmt.Errorf("function body is not Core AST")
-		}
-		e.env = oldEnv
+		intermediate, err := e.evalBody(fn, newEnv)
 		if err != nil {
 			return nil, err
 		}
@@ -603,20 +582,22 @@ func (e *CoreEvaluator) applyFunction(fn *FunctionValue, args []Value) (Value, e
 	}
 
 	// Exact match — evaluate directly
-	newEnv := fn.Env.newChildWithParams(fn.Params, args)
+	return e.evalBody(fn, fn.Env.newChildWithParams(fn.Params, args))
+}
 
-	oldEnv := e.env
-	e.env = newEnv
-	var result Value
-	var err error
-	if coreBody, ok := fn.Body.(core.CoreExpr); ok {
-		result, err = e.evalCore(coreBody)
-	} else {
-		e.env = oldEnv
+// evalBody evaluates fn's body in env, as part of fn's module.
+func (e *CoreEvaluator) evalBody(fn *FunctionValue, env *Environment) (Value, error) {
+	body, ok := fn.Body.(core.CoreExpr)
+	if !ok {
 		return nil, fmt.Errorf("function body is not Core AST")
 	}
-	e.env = oldEnv
-	return result, err
+	oldEnv, oldModule := e.env, e.module
+	defer func() { e.env, e.module = oldEnv, oldModule }()
+	e.env = env
+	if fn.module != nil {
+		e.module = fn.module
+	}
+	return e.evalCore(body)
 }
 
 // M-TRACE-EXPORT: Used to label function enter/exit trace events.

@@ -267,15 +267,17 @@ func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*Funct
 		Body:     lam.Body,
 		Env:      env,
 		Resolver: e.resolver, // M-DX-XPKG-RESOLVE: capture defining module's resolver
+		module:   e.module,
 		Typed:    false,
 	}
 
 	// M-CAPABILITY-BUDGETS: Extract effect budgets from type info if available.
 	// Cache extracted metadata per non-zero lambda NodeID to avoid re-allocating
 	// budget maps on repeated closure creation inside loops.
-	if e.coreTypeInfo != nil {
+	if e.module != nil {
+		key := literalKey{e.module, lam.NodeID}
 		if lam.NodeID != 0 {
-			if meta, cached := e.closureMetaCache[lam.NodeID]; cached {
+			if meta, cached := e.closureMetaCache[key]; cached {
 				fn.EffectBudgets = meta.budgets
 				fn.EffectMinBudgets = meta.minBudgets
 				fn.EffectRandMode = meta.randMode
@@ -283,7 +285,7 @@ func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*Funct
 				return fn, nil
 			}
 		}
-		if t, ok := e.coreTypeInfo[lam.NodeID]; ok {
+		if t, ok := e.module.info[lam.NodeID]; ok {
 			meta := closureMeta{
 				budgets:    extractEffectBudgets(t),
 				minBudgets: extractEffectMinBudgets(t), // M-DX25 M4
@@ -292,9 +294,9 @@ func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*Funct
 			}
 			if lam.NodeID != 0 {
 				if e.closureMetaCache == nil {
-					e.closureMetaCache = make(map[uint64]closureMeta)
+					e.closureMetaCache = make(map[literalKey]closureMeta)
 				}
-				e.closureMetaCache[lam.NodeID] = meta
+				e.closureMetaCache[key] = meta
 			}
 			fn.EffectBudgets = meta.budgets
 			fn.EffectMinBudgets = meta.minBudgets

@@ -457,6 +457,7 @@ type FunctionValue struct {
 	Body             interface{} // Can be ast.Expr, core.CoreExpr, or typedast.TypedNode
 	Env              *Environment
 	Resolver         GlobalResolver  // M-DX-XPKG-RESOLVE: resolver from defining module (for cross-package calls)
+	module           *moduleTypes    // Type info of the defining module, for the function literals in Body
 	Typed            bool            // Whether Body is typed
 	EffectBudgets    map[string]int  // Budget max limits per effect (from @limit annotation)
 	EffectMinBudgets map[string]int  // Budget min limits per effect (from @min annotation, M-DX25 M4)

@@ -128,6 +128,17 @@ type TraceRecorder interface {
 	RecordFunctionExit(name string, result string)
 }
 
+// moduleTypes holds a module's type information. Its functions keep the pointer:
+// node ids are only unique within a module, and a function literal is evaluated
+// long after its module was loaded, on a fork of the evaluator that loaded it.
+type moduleTypes struct{ info types.CoreTypeInfo }
+
+// literalKey names a function literal among all modules.
+type literalKey struct {
+	module *moduleTypes
+	node   uint64
+}
+
 type closureMeta struct {
 	budgets    map[string]int
 	minBudgets map[string]int
@@ -139,18 +150,18 @@ type closureMeta struct {
 type CoreEvaluator struct {
 	env                   *Environment
 	registry              *types.DictionaryRegistry
-	resolver              GlobalResolver         // Resolver for global references
-	experimentalBinopShim bool                   // Feature flag for operator shim
-	effContext            interface{}            // Effect context (interface{} avoids import cycle with effects package)
-	recursionDepth        int                    // Current recursion depth (for stack overflow detection)
-	maxRecursionDepth     int                    // Maximum allowed recursion depth (default: 10,000)
-	evalDepth             int                    // Current Go-level evalCore nesting (#1317)
-	segmentBase           int                    // evalDepth at which the current goroutine's segment began
-	stackHopHook          StackHopHook           // Runs on each continuation goroutine (see SetStackHopHook)
-	coreTypeInfo          types.CoreTypeInfo     // Type info for looking up effect budgets on closures
-	closureMetaCache      map[uint64]closureMeta // Cached effect metadata per lambda NodeID
-	declLetRec            *core.LetRec           // the top-level declaration Eval/EvalCoreProgram is evaluating, if a LetRec (see evalCoreLetRec)
-	dictCache             dictRefCache           // class dictionaries already built from registry (see evalDictRef)
+	resolver              GlobalResolver             // Resolver for global references
+	experimentalBinopShim bool                       // Feature flag for operator shim
+	effContext            interface{}                // Effect context (interface{} avoids import cycle with effects package)
+	recursionDepth        int                        // Current recursion depth (for stack overflow detection)
+	maxRecursionDepth     int                        // Maximum allowed recursion depth (default: 10,000)
+	evalDepth             int                        // Current Go-level evalCore nesting (#1317)
+	segmentBase           int                        // evalDepth at which the current goroutine's segment began
+	stackHopHook          StackHopHook               // Runs on each continuation goroutine (see SetStackHopHook)
+	module                *moduleTypes               // of the function that runs, for looking up effect budgets on closures
+	closureMetaCache      map[literalKey]closureMeta // Cached effect metadata per lambda
+	declLetRec            *core.LetRec               // the top-level declaration Eval/EvalCoreProgram is evaluating, if a LetRec (see evalCoreLetRec)
+	dictCache             dictRefCache               // class dictionaries already built from registry (see evalDictRef)
 }
 
 // Env returns the current environment (for module evaluation)
@@ -206,7 +217,7 @@ func (e *CoreEvaluator) Fork() *CoreEvaluator {
 		maxRecursionDepth:     e.maxRecursionDepth,
 		// resolver: nil        — set by CallEntrypoint per request
 		// recursionDepth: 0    — fresh per request
-		// coreTypeInfo: zero   — set during evaluation
+		// module: nil          — comes with the function that is applied
 	}
 	// After `forked` exists, so prelude builtins gate on THIS fork's effContext
 	// (assigned just below) rather than the parent's.
@@ -285,7 +296,7 @@ func (e *CoreEvaluator) GetEffContext() interface{} {
 // When set, the evaluator will extract effect budgets from function types
 // and populate EffectBudgets on FunctionValues during closure creation.
 func (e *CoreEvaluator) SetCoreTypeInfo(cti types.CoreTypeInfo) {
-	e.coreTypeInfo = cti
+	e.module = &moduleTypes{cti}
 	e.closureMetaCache = nil
 }
 

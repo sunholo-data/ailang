@@ -3436,6 +3436,22 @@
   },
   "depth": 3
  },
+ "tests/vm_corpus/effects/budget_function_literal_exceeded.ail": {
+  "exit": 1,
+  "stdout": [
+   "a"
+  ],
+  "stderr": [
+   "Error: execution failed: effect 'IO' budget exhausted: semantic limit=1, used=1 (physical: 1)",
+   "Hint: Increase the budget with @limit=N or refactor to use fewer IO operations",
+   "<no newline at the end>"
+  ],
+  "trace": "4245700e9a33463f",
+  "uses": {
+   "IO": 0
+  },
+  "depth": 1
+ },
  "tests/vm_corpus/effects/budget_in_callback.ail": {
   "exit": 1,
   "stdout": [
