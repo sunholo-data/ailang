@@ -151,13 +151,12 @@ func TestRTREC003AdvisesTailCalls(t *testing.T) {
 	}
 }
 
-// TestRTREC003WarnsListAccumulatorsAreQuadratic (#1501): the message once told users
-// to carry partial results in an accumulator and use foldl, which for a LIST
-// accumulator is the O(n^2) consing loop. It must point list builders at the
-// one-pass helpers instead.
-func TestRTREC003WarnsListAccumulatorsAreQuadratic(t *testing.T) {
+// TestRTREC003SaysHowToBuildAList (#1501): the message once told users to carry
+// partial results in an accumulator and no more, which with ++ is an O(n^2)
+// loop. It must point list builders at the one-pass helpers and at ::.
+func TestRTREC003SaysHowToBuildAList(t *testing.T) {
 	msg := (&RecursionLimitError{Limit: 10}).Error()
-	for _, want := range []string{"mapAccumL", "O(n^2)"} {
+	for _, want := range []string{"mapAccumL", "O(n^2)", "with ::", "++"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("RT_REC_003 should mention %q: %q", want, msg)
 		}

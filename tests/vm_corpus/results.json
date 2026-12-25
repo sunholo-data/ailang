@@ -3699,7 +3699,7 @@
    "start"
   ],
   "stderr": [
-   "<2 lines in all, sha256 76e4c3467998571c>"
+   "<2 lines in all, sha256 ef1647dbfb3310e3>"
   ],
   "trace": "0d2f539ecf3fa104",
   "uses": {
@@ -3763,7 +3763,7 @@
    "start"
   ],
   "stderr": [
-   "<2 lines in all, sha256 76e4c3467998571c>"
+   "<2 lines in all, sha256 ef1647dbfb3310e3>"
   ],
   "trace": "d85c1323ac5b547d",
   "uses": {

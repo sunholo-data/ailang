@@ -1,13 +1,12 @@
 -- std/list - Linked list operations
 --
 -- Functional list operations: map, filter, fold, etc.
--- Lists are immutable and backed by a flat array: indexing is O(1), and BOTH
--- `x :: xs` and `xs ++ ys` copy the whole list. So ANY shape that grows a list
--- one element at a time is O(n^2) in time: hand-written recursion,
--- prepend-then-reverse, and a foldl whose step conses onto a list accumulator.
--- foldl is O(n) only if the step is O(1); a step that conses onto (or
--- concatenates to) a list accumulator is O(n) per element, making the fold O(n^2).
--- Build lists in one pass instead:
+-- Lists are immutable and backed by a flat array: indexing is O(1).
+-- `x :: xs` is O(1) on average, because it shares xs. So consing onto an
+-- accumulator and reversing it at the end is O(n). (Under --evaluator, `::` copies.)
+-- `xs ++ ys` copies both lists: growing a list by one element with ++ in a loop
+-- is O(n^2).
+-- Or build lists in one pass:
 --   map / filter / flatMap / zip / take   one element (or none) per input
 --   mapAccumL                             one output per input, plus running state
 --   foldl with a non-list accumulator     sums, counts, records, maps: always fine
@@ -59,8 +58,8 @@ export pure func map[a, b](f: a -> b, xs: [a]) -> [b] = _list_map(f, xs)
 
 export pure func filter[a](p: a -> bool, xs: [a]) -> [a] = _list_filter(p, xs)
 
--- Left fold. O(n) only if the step is O(1): a step that conses onto (or concatenates to)
--- a list accumulator is O(n) per element, making the fold O(n^2). Use mapAccumL to build a list.
+-- Left fold. O(n) if the step is O(1). A step may cons onto a list accumulator; one that
+-- concatenates to it with ++ copies it for each element, making the fold O(n^2).
 export pure func foldl[a, b](f: (b, a) -> b, acc: b, xs: [a]) -> b = _list_foldl(f, acc, xs)
 
 -- Right fold: foldr(f, acc, [x0, x1]) = f(x0, f(x1, acc)). Iterative builtin (right to
