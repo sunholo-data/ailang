@@ -1,0 +1,5609 @@
+{
+ "examples/runnable/adt_list_fields.ail": {
+  "exit": 0,
+  "stdout": [
+   "Star system: Sol",
+   "Planet count: 2",
+   "Galaxy: Milky Way",
+   "System count: 2",
+   "Data: Temps",
+   "Value count: 3",
+   "All ADT list field examples passed!"
+  ],
+  "trace": "1396aaf353adaa84",
+  "uses": {
+   "IO": 7
+  },
+  "depth": 1
+ },
+ "examples/runnable/adt_option.ail": {
+  "exit": 0,
+  "stdout": [
+   "42"
+  ]
+ },
+ "examples/runnable/adt_simple.ail": {
+  "exit": 0,
+  "stdout": [
+   "42"
+  ]
+ },
+ "examples/runnable/adt_tree.ail": {
+  "exit": 0,
+  "stdout": [
+   "Tree sum: 15",
+   "Node count: 5"
+  ],
+  "trace": "d927b0c40e25ea62",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ },
+ "examples/runnable/ai_caching.ail": {
+  "exit": 0,
+  "stdout": [
+   "Haiku: {\"kind\":\"Wait\"}",
+   "Step telemetry: in=0 cache_read=0 cache_create=0",
+   "(cache_read>0 means provider served some input from cache; cache_create>0 means it just wrote a new cache entry. Both 0 means caching is not engaged — likely OpenAI/Gemini/Ollama or first turn against Anthropic.)"
+  ],
+  "trace": "35e38c6dd585eddb",
+  "uses": {
+   "AI": 1,
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "examples/runnable/ai_call.ail": {
+  "exit": 1,
+  "stdout": [
+   "AILANG + OpenAI GPT-4o-mini Demo",
+   "=================================",
+   "",
+   "NOTE: Replace <YOUR_API_KEY> below with your actual OpenAI API key",
+   "Get your key at: https://platform.openai.com/api-keys",
+   "",
+   "Calling OpenAI API..."
+  ],
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Net (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Net' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Net,Process,Rand,SharedIndex,SharedMem,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "b8787bb64b7676ff",
+  "uses": {
+   "IO": 7
+  },
+  "depth": 2
+ },
+ "examples/runnable/ai_call_json_simple_result.ail": {
+  "exit": 0,
+  "stdout": [
+   "extracted JSON: {\"kind\":\"Wait\"}"
+  ],
+  "trace": "2227c71c8c9445b4",
+  "uses": {
+   "AI": 1,
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/ai_call_result.ail": {
+  "exit": 0,
+  "stdout": [
+   "AI response: {\"kind\":\"Wait\"}"
+  ],
+  "trace": "b2088b4c2ef23078",
+  "uses": {
+   "AI": 1,
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/ai_call_speech.ail": {
+  "exit": 0,
+  "stdout": [
+   "speech: 12000 bytes of PCM, 250 ms at 24000 Hz, 12044-byte WAV"
+  ],
+  "trace": "3f470785a3ccac2b",
+  "uses": {
+   "AI": 1,
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/ai_call_stream.ail": {
+  "exit": 1,
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Net, Stream (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Net' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Net,Process,Rand,SharedIndex,SharedMem,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "16a89dc745d5a3c6",
+  "uses": {
+   "AI": 0
+  },
+  "depth": 1
+ },
+ "examples/runnable/ai_effect.ail": {
+  "exit": 0,
+  "stdout": [
+   "Asking AI: What is the capital of France?",
+   "AI says: {\"kind\":\"Wait\"}"
+  ],
+  "trace": "e2ca2f503f4db210",
+  "uses": {
+   "AI": 1,
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/ai_file_slicing.ail": {
+  "exit": 0,
+  "stdout": [
+   "PDF slice ok: tokens in=15 out=5 text={\"kind\":\"Wait\"}",
+   "Sheet step ok: tokens in=0 out=0",
+   "Validation rejected as expected: code=SchemaValidation"
+  ],
+  "trace": "b6013db68572f37d",
+  "uses": {
+   "AI": 3,
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "examples/runnable/ai_image_generation.ail": {
+  "exit": 0,
+  "stdout": [
+   "AILANG AI Image Generation Demo",
+   "===============================",
+   "",
+   "1. Generating image and saving to file...",
+   "   Saved to: /tmp/ailang_demo_image.png",
+   "",
+   "2. Generating image as base64...",
+   "   Got base64 JSON response",
+   "",
+   "3. Generating a variation of image 1 (reference image + per-call model)...",
+   "   Saved to: /tmp/ailang_demo_variation.png",
+   "",
+   "Done!",
+   "/tmp/ailang_demo_image.png"
+  ],
+  "trace": "ae6338685e7d4c3f",
+  "uses": {
+   "AI": 3,
+   "FS": 1,
+   "IO": 13
+  },
+  "depth": 1
+ },
+ "examples/runnable/ai_offline_cli.ail": {
+  "exit": 0,
+  "stdout": [
+   "{\"kind\":\"Wait\"}"
+  ],
+  "trace": "a5560a7b14e1978b",
+  "uses": {
+   "AI": 1,
+   "Env": 1,
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/ai_stream_openai.ail": {
+  "exit": 1,
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Net, Stream (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Net' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Net,Process,Rand,SharedIndex,SharedMem,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "2fb498cdd73cfb5f",
+  "uses": {
+   "AI": 0
+  },
+  "depth": 1
+ },
+ "examples/runnable/ai_streaming.ail": {
+  "exit": 0,
+  "stdout": [
+   "Streaming response:",
+   "{\"kind\":\"Wait\"}",
+   "---",
+   "Finish reason: stop",
+   "Tokens: in=0 out=0",
+   "Cache: read=0 create=0"
+  ],
+  "trace": "07d5a9778cdc49a0",
+  "uses": {
+   "AI": 1,
+   "IO": 7
+  },
+  "depth": 1
+ },
+ "examples/runnable/ai_streaming_effect_rows.ail": {
+  "exit": 0,
+  "stdout": [
+   "pure callbacks accepted"
+  ],
+  "trace": "5cfab9d9d1194a95",
+  "uses": {
+   "AI": 2,
+   "IO": 1
+  },
+  "depth": 2
+ },
+ "examples/runnable/ai_tool_loop.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== runTools succeeded: 2 messages in transcript ===",
+   "Final assistant text:",
+   "{\"kind\":\"Wait\"}"
+  ],
+  "trace": "8bb491142825ecf9",
+  "uses": {
+   "AI": 1,
+   "IO": 3
+  },
+  "depth": 2
+ },
+ "examples/runnable/ai_vision_input.ail": {
+  "exit": 0,
+  "stdout": [
+   "vision JSON: {\"kind\":\"Wait\"}"
+  ],
+  "trace": "e698918f89742168",
+  "uses": {
+   "AI": 1,
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/arithmetic.ail": {
+  "exit": 0,
+  "stdout": [
+   "x = 11",
+   "y = 2",
+   "z = 13"
+  ],
+  "trace": "b222d04151a4b384",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "examples/runnable/array_adt.ail": {
+  "exit": 0,
+  "stdout": [
+   "Array in ADT works!"
+  ],
+  "trace": "2ec839456e737455",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/array_basic.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Array Basics (0-based indexing) ===Length: 5numbers[0] (first): 10numbers[2] (third): 30numbers[4] (last):  50=== Safe Access with getOpt ===getOpt(numbers, 0):  Some(10)getOpt(numbers, 99): NonegetOpt(numbers, -1): None=== Immutable Update (O(n) copy) ===Original[2]: 30Modified[2]: 999=== Conversions (O(n)) ===As list: [10, 20, 30, 40, 50]=== Array.make ===Zeros length: 5",
+   "<no newline at the end>"
+  ],
+  "trace": "f80cb2ba298ba007",
+  "uses": {
+   "IO": 20
+  },
+  "depth": 1
+ },
+ "examples/runnable/array_float_kernels.ail": {
+  "exit": 0,
+  "stdout": [
+   "prediction: 2.9999999999999996",
+   "histogram: #[1.0, 0.0, 2.0, 5.0], argmax = 3",
+   "updated: #[1.5, 0.0, 2.5]",
+   "json: #[0.5, 1.5, 2.5]",
+   "f64: #[1.0, 2.0, 0.5]",
+   "bad json: error: decodeFloatArray: expected a number at offset 4"
+  ],
+  "trace": "d912f61b8f7327c4",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 2
+ },
+ "examples/runnable/array_grid.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== 2D Grid Example ===Grid size: 5x3=== Cell Values ===Top-left (0,0): 1Middle (2,1): 5Bottom-right (4,2): 9Empty cell (1,1): 0=== Grid Layout ===Row 0: 1 0 0 0 0 Row 1: 0 0 5 0 0 Row 2: 0 0 0 0 9 ",
+   "<no newline at the end>"
+  ],
+  "trace": "25508902794799b5",
+  "uses": {
+   "IO": 13
+  },
+  "depth": 7
+ },
+ "examples/runnable/audio_checked.ail": {
+  "exit": 0,
+  "stdout": [
+   "true",
+   "true",
+   "4"
+  ],
+  "trace": "97ffa0db64badf84",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 5
+ },
+ "examples/runnable/batch_processing.ail": {
+  "exit": 0,
+  "stdout": [
+   "No input file provided"
+  ],
+  "trace": "d3b7bc3a92e7c4e0",
+  "uses": {
+   "Env": 1,
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/bitwise.ail": {
+  "exit": 0,
+  "stdout": [
+   "AND:  12 & 10  = 8",
+   "XOR:  12 ^ 10  = 6",
+   "SHL:  1 << 4   = 16",
+   "SHR:  16 >> 2  = 4",
+   "NOT:  ~0       = -1",
+   "(255 & 15) ^ 3 = 12",
+   "XOR encrypt: 163 -> decrypt: 42",
+   "low nibble of 255:  15",
+   "high nibble of 255: 15",
+   "ALL TESTS PASSED"
+  ],
+  "trace": "289bcd1c53e86bda",
+  "uses": {
+   "IO": 10
+  },
+  "depth": 1
+ },
+ "examples/runnable/block_demo.ail": {
+  "exit": 0,
+  "stdout": [
+   "38",
+   "42",
+   "30"
+  ],
+  "trace": "f14ca098ef841fbf",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "examples/runnable/block_recursion.ail": {
+  "exit": 0,
+  "stdout": [
+   "5",
+   "4",
+   "3",
+   "2",
+   "1",
+   "Done!"
+  ],
+  "trace": "63182f34f810fa40",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 1
+ },
+ "examples/runnable/bounded_take_flatmap.ail": {
+  "exit": 0,
+  "stdout": [
+   "unfused flatMap: [1, 1, 2, 2]",
+   "fused takeFlatMap: [1, 1, 2, 2]",
+   "unfused map: [[1, 11], [2, 12], [3, 13]]",
+   "fused takeMap: [[1, 11], [2, 12], [3, 13]]"
+  ],
+  "trace": "7428f2f786130832",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 1
+ },
+ "examples/runnable/bug_float_comparison.ail": {
+  "exit": 0,
+  "stdout": [
+   "true"
+  ],
+  "trace": "a336e372570c2b90",
+  "depth": 1
+ },
+ "examples/runnable/bulk_build_cost_model.ail": {
+  "exit": 0,
+  "stdout": [
+   "true",
+   "true",
+   "21",
+   "1",
+   "[1, 3, 6] 6"
+  ],
+  "trace": "50cdded9ca15c3d1",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 2
+ },
+ "examples/runnable/bytes_base64url.ail": {
+  "exit": 0,
+  "stdout": [
+   "standard : YStiL2M/",
+   "URL-safe : YStiL2M_",
+   "padded   : SGVsbG8=",
+   "unpadded : SGVsbG8",
+   "roundtrip: Subject: Café — ünïcode",
+   "mismatch : <not valid base64url>"
+  ],
+  "trace": "5d0576343b2bb3c7",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 2
+ },
+ "examples/runnable/chess_perft.ail": {
+  "exit": 0,
+  "stdout": [
+   "Ok(8902)"
+  ],
+  "trace": "5aa717cd307c3715",
+  "depth": 75
+ },
+ "examples/runnable/claude_haiku_call.ail": {
+  "exit": 1,
+  "stdout": [
+   "===========================================",
+   "AILANG + Claude Haiku API Example",
+   "===========================================",
+   "",
+   "This example demonstrates:",
+   "  • HTTP POST with custom headers",
+   "  • JSON encoding for API requests",
+   "  • Result-based error handling",
+   "  • Real AI API integration",
+   "",
+   "Prompt: Write a haiku about functional programming",
+   "",
+   "Calling Claude Haiku API..."
+  ],
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Net (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Net' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Net,Process,Rand,SharedIndex,SharedMem,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "510cd56e11bc8e00",
+  "uses": {
+   "IO": 13
+  },
+  "depth": 2
+ },
+ "examples/runnable/cli_args_demo.ail": {
+  "exit": 0,
+  "stdout": [
+   "Usage: ailang run --caps IO,Env examples/runnable/cli_args_demo.ail <name> [<name> ...]",
+   "No arguments provided!"
+  ],
+  "trace": "e5e22158a0ed3186",
+  "uses": {
+   "Env": 1,
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/closures.ail": {
+  "exit": 0,
+  "stdout": [
+   "Closure: 15"
+  ],
+  "trace": "79207daaba1d7e61",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/complex_types.ail": {
+  "exit": 1,
+  "stderr": [
+   "Error: module examples/runnable/complex_types exports no functions, so there is no entrypoint 'main' to run; add 'export func main() ...', or use 'ailang check' to type-check a library module",
+   "<no newline at the end>"
+  ]
+ },
+ "examples/runnable/cons_expression.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Cons (::) Expression Examples ===",
+   "",
+   "prepend(1, [2, 3]) = [1, 2, 3]",
+   "buildList() = [1, 2, 3]",
+   "maybeAdd(5, [1, 2]) = [5, 1, 2]",
+   "maybeAdd(-1, [1, 2]) = [1, 2]",
+   "duplicate_head([1, 2, 3]) = [1, 1, 2, 3]",
+   "greet(\"Alice\") = [\"Hello\", \"Alice\"]"
+  ],
+  "trace": "ad23d99a055d18c4",
+  "uses": {
+   "IO": 8
+  },
+  "depth": 1
+ },
+ "examples/runnable/conway_grid.ail": {
+  "exit": 0,
+  "stdout": [
+   "Conway's Game of Life - Blinker Pattern",
+   "",
+   "========================================",
+   "",
+   "",
+   "Generation 0:",
+   "",
+   ".....",
+   "..#..",
+   "..#..",
+   "..#..",
+   ".....",
+   "",
+   "Generation 1:",
+   "",
+   ".....",
+   ".....",
+   ".###.",
+   ".....",
+   ".....",
+   "",
+   "Generation 2 (back to original):",
+   "",
+   ".....",
+   "..#..",
+   "..#..",
+   "..#..",
+   ".....",
+   ""
+  ],
+  "trace": "3910539bb8d609e2",
+  "uses": {
+   "IO": 8
+  },
+  "depth": 7
+ },
+ "examples/runnable/crypto_hashing.ail": {
+  "exit": 0,
+  "stdout": [
+   "sha256('hello') = 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+   "API key hash = 31a21ee8261767cd0454cfdd75ccee93e52617371501dad738d8e153f90db169",
+   "HMAC signature = 8505b96af96cab24455e85116bcb0367500e60f60cc4a8073586f66fea026cd6",
+   "Key valid = true",
+   "Wrong key valid = false"
+  ],
+  "trace": "a6141da937aabd05",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 1
+ },
+ "examples/runnable/cycle_detection_visited_set.ail": {
+  "exit": 0,
+  "stdout": [
+   "moves before a repeated state: 8"
+  ],
+  "trace": "193010636e6cbfe8",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 2
+ },
+ "examples/runnable/debug_effect.ail": {
+  "exit": 0,
+  "stdout": [
+   "Debug Effect Demo",
+   "=================",
+   "Hero health: 85",
+   "Demo complete!"
+  ],
+  "stderr": [
+   "Starting game tick",
+   "Damaging entity 1 by 25",
+   "Healing entity 1 by 10",
+   "Processing entities",
+   "Processing: Hero",
+   "Damaging entity 1 by 10",
+   "Processing entities",
+   "Processing: Goblin",
+   "Damaging entity 2 by 10",
+   "Processing entities",
+   "Game tick complete",
+   "<no newline at the end>"
+  ],
+  "trace": "e241c9b2b8350c10",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 3
+ },
+ "examples/runnable/debug_types_demo.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Debug Types Demo ===",
+   "add_ints: 3",
+   "add_floats: 4.0",
+   "compare_nums: true",
+   "check_equal: false",
+   "int_result: 42",
+   "str_result: test",
+   "apply_twice(double)(3): 12"
+  ],
+  "trace": "b6d44185c3002a8e",
+  "uses": {
+   "IO": 8
+  },
+  "depth": 2
+ },
+ "examples/runnable/decide_jev.ail": {
+  "exit": 0,
+  "stdout": [
+   "ERROR: OPENROUTER_API_KEY not set"
+  ],
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Net (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "<no newline at the end>"
+  ],
+  "trace": "aa23d01d8cf672fc",
+  "uses": {
+   "Env": 1,
+   "IO": 1
+  },
+  "depth": 2
+ },
+ "examples/runnable/demo_ai_api.ail": {
+  "exit": 1,
+  "stdout": [
+   "Calling httpbin.org API for testing..."
+  ],
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Net (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Net' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Net,Process,Rand,SharedIndex,SharedMem,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "8d7faca63d6dcd2d",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 2
+ },
+ "examples/runnable/deprecated_annotation.ail": {
+  "exit": 0,
+  "stdout": [
+   "clampTo(15, 0, 10) = 10",
+   "clamp_to(-3, 0, 10) = 0",
+   "clampOld(0, 10, 7) = 7",
+   "clampFloat(2.5, 0.0, 1.0) = 1.0"
+  ],
+  "trace": "33701d19f7ef26d5",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 1
+ },
+ "examples/runnable/derive_json.ail": {
+  "exit": 0,
+  "stdout": [
+   "encoded config: {\"host\":\"0.0.0.0\",\"port\":8080}",
+   "decoded valid=true eq=true",
+   "cmd1: {\"tag\":\"Ping\"}",
+   "cmd2: {\"tag\":\"Scale\",\"fields\":[4]}",
+   "cmd3: {\"tag\":\"Deploy\",\"service\":\"billing\",\"region\":\"eu-west-1\"}"
+  ],
+  "trace": "2d79f9f57750beda",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 1
+ },
+ "examples/runnable/destructuring.ail": {
+  "exit": 0,
+  "stdout": [
+   "tuple let: apples x 5",
+   "record let: Ada (36) from London",
+   "lambda tuple map: [\"a=10\", \"b=20\", \"c=30\"]",
+   "lambda tuple foldl: 60",
+   "lambda record map: [\"Ada\", \"Grace\"]",
+   "lambda record foldl: 121"
+  ],
+  "trace": "b40bbb47131914de",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 1
+ },
+ "examples/runnable/difference_array_accumulate.ail": {
+  "exit": 0,
+  "stdout": [
+   "coverage: [1, 1, 2, 1, 2, 1, 0]",
+   "histogram a/b/c: #[3, 2, 1]",
+   "max per bucket: #[\"abcd\", \"x\"]"
+  ],
+  "trace": "63b2fcc0d1dee7e1",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 2
+ },
+ "examples/runnable/directory_listing.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== listDir ===",
+   "<8 lines in all, sha256 1ea7dc3c73c98eca>"
+  ],
+  "trace": "c2d78926cc0f14d9",
+  "uses": {
+   "FS": 1,
+   "IO": 8
+  },
+  "depth": 1
+ },
+ "examples/runnable/directory_ops.ail": {
+  "exit": 0,
+  "stdout": [
+   "Created: /tmp/ailang_dir_test/a/b/c",
+   "isDir(base): true",
+   "isFile(base): false",
+   "isFile(hello.txt): true",
+   "isDir(hello.txt): false",
+   "exists(base): true",
+   "exists(nope): false",
+   "Removed hello.txt, exists: false"
+  ],
+  "trace": "3fd32917f493b50a",
+  "uses": {
+   "FS": 10,
+   "IO": 8
+  },
+  "depth": 1
+ },
+ "examples/runnable/effect_latent_function_values.ail": {
+  "exit": 0,
+  "stdout": [
+   "HOF: IO declared",
+   "field: IO declared"
+  ],
+  "trace": "97547a87c68af44a",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/effect_latent_nested_callbacks.ail": {
+  "exit": 0,
+  "stdout": [
+   "logged 1",
+   "logged 2",
+   "logged 3",
+   "total 6",
+   "item a",
+   "item b",
+   "mapped [true, true]"
+  ],
+  "trace": "83b1fa91a9c10f31",
+  "uses": {
+   "IO": 7
+  },
+  "depth": 4
+ },
+ "examples/runnable/effect_row_var_noisy_twice.ail": {
+  "exit": 0,
+  "stdout": [
+   "callback",
+   "callback"
+  ],
+  "trace": "72f17b0fe6029ee1",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ },
+ "examples/runnable/effect_row_var_pure_caller.ail": {
+  "exit": 0,
+  "stdout": [
+   "42"
+  ],
+  "trace": "b49bcb77c8523268",
+  "depth": 1
+ },
+ "examples/runnable/effectful_list.ail": {
+  "exit": 0,
+  "stdout": [
+   "flatMap: [1, 10, 2, 20, 3, 30]",
+   "--- mapE ---",
+   "  mapping 1",
+   "  mapping 2",
+   "  mapping 3",
+   "mapE result: [2, 4, 6]",
+   "--- filterE ---",
+   "  checking 1",
+   "  checking 2",
+   "  checking 3",
+   "  checking 4",
+   "filterE result: [2, 4]",
+   "--- foldlE ---",
+   "  acc=0 + 10",
+   "  acc=10 + 20",
+   "  acc=30 + 30",
+   "foldlE result: 60",
+   "--- flatMapE ---",
+   "  expanding 1",
+   "  expanding 2",
+   "flatMapE result: [1, 101, 2, 102]",
+   "--- forEachE ---",
+   "  item: a",
+   "  item: b",
+   "  item: c",
+   "forEachE done"
+  ],
+  "trace": "df9f8a9a7c9388f9",
+  "uses": {
+   "IO": 26
+  },
+  "depth": 5
+ },
+ "examples/runnable/effectful_list_t1_mapE_basic.ail": {
+  "exit": 0,
+  "stdout": [
+   "  map 10",
+   "  map 20",
+   "  map 30",
+   "T1 mapE: [20, 40, 60]"
+  ],
+  "trace": "9b0ab9687398118b",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 5
+ },
+ "examples/runnable/effectful_list_t2_filterE_bool.ail": {
+  "exit": 0,
+  "stdout": [
+   "  check 1",
+   "  check 2",
+   "  check 3",
+   "  check 4",
+   "  check 5",
+   "T2 filterE: [3, 4, 5]"
+  ],
+  "trace": "331a9b29fe661261",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 6
+ },
+ "examples/runnable/effectful_list_t3_foldlE_acc.ail": {
+  "exit": 0,
+  "stdout": [
+   "  acc=",
+   "  acc=1 ",
+   "  acc=1 2 ",
+   "T3 foldlE: [1 2 3 ]"
+  ],
+  "trace": "0bd6c0f4bb56ec89",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 3
+ },
+ "examples/runnable/effectful_list_t4_flatMapE_expand.ail": {
+  "exit": 0,
+  "stdout": [
+   "  expand 2",
+   "  expand 3",
+   "  expand 4",
+   "T4 flatMapE: [2, 4, 3, 9, 4, 16]"
+  ],
+  "trace": "a31996b4ed43160e",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 4
+ },
+ "examples/runnable/effectful_list_t5_forEachE_unit.ail": {
+  "exit": 0,
+  "stdout": [
+   "T5 forEachE order:",
+   "  10",
+   "  20",
+   "  30",
+   "T5 done"
+  ],
+  "trace": "58a69cc4bba760ba",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 2
+ },
+ "examples/runnable/effectful_list_t6_pure_flatMap.ail": {
+  "exit": 0,
+  "stdout": [
+   "T6 flatMap: [1, 10, 2, 20, 3, 30]",
+   "T6 nested: [101, 201, 102, 202]"
+  ],
+  "trace": "abc419f71b0061aa",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/effectful_list_t7_chain_combinators.ail": {
+  "exit": 0,
+  "stdout": [
+   "  double 1",
+   "  double 2",
+   "  double 3",
+   "  double 4",
+   "  double 5",
+   "T7 doubled: [2, 4, 6, 8, 10]",
+   "  filter 2",
+   "  filter 4",
+   "  filter 6",
+   "  filter 8",
+   "  filter 10",
+   "T7 filtered: [6, 8, 10]",
+   "  fold 0+6",
+   "  fold 6+8",
+   "  fold 14+10",
+   "T7 total: 24"
+  ],
+  "trace": "e6ae85355b841b6c",
+  "uses": {
+   "IO": 16
+  },
+  "depth": 6
+ },
+ "examples/runnable/effectful_list_t8_string_list.ail": {
+  "exit": 0,
+  "stdout": [
+   "  tag hello",
+   "  tag world",
+   "  tag hi",
+   "  tag ailang",
+   "  tag ok",
+   "T8 tagged: [\">>hello\", \">>world\", \">>hi\", \">>ailang\", \">>ok\"]",
+   "  len hello",
+   "  len world",
+   "  len hi",
+   "  len ailang",
+   "  len ok",
+   "T8 long: [\"hello\", \"world\", \"ailang\"]",
+   "T8 forEach:",
+   "  -> hello",
+   "  -> world",
+   "  -> ailang"
+  ],
+  "trace": "e94d4c593febab76",
+  "uses": {
+   "IO": 16
+  },
+  "depth": 6
+ },
+ "examples/runnable/effects_basic.ail": {
+  "exit": 0,
+  "stdout": [
+   "hello effects"
+  ],
+  "trace": "c24ab92dc5227056",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/effects_fs_io.ail": {
+  "exit": 0,
+  "stdout": [
+   "Wrote: Hello from AILANG!",
+   "File exists: true",
+   "Read back: Hello from AILANG!"
+  ],
+  "trace": "c2bb3eadb8e21567",
+  "uses": {
+   "FS": 3,
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "examples/runnable/effects_pure.ail": {
+  "exit": 1,
+  "stderr": [
+   "Error: module examples/runnable/effects_pure has a top-level expression `(first + second)`, which is not an entrypoint for 'ailang run' (expected 'main'); wrap it in 'export func main() -> ... { ... }', or remove the 'module' header to run it as a script",
+   "<no newline at the end>"
+  ]
+ },
+ "examples/runnable/error_propagation.ail": {
+  "exit": 0,
+  "stdout": [
+   "Ok(api.ailang.dev:443 (retries=3))",
+   "Err(expected positive integer, got 0)",
+   "Err(expected host:port, got 'malformed')",
+   "Some(100)",
+   "None"
+  ],
+  "trace": "430a875003b62acb",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 3
+ },
+ "examples/runnable/exit_code.ail": {
+  "exit": 42,
+  "stdout": [
+   "Exiting with code 42"
+  ],
+  "trace": "e654c505854d7a1f",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/explicit_empty_callback_contracts.ail": {
+  "exit": 0,
+  "stdout": [
+   "42"
+  ],
+  "trace": "e9ab2fa1c78281bf",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 2
+ },
+ "examples/runnable/factorial.ail": {
+  "exit": 0,
+  "stdout": [
+   "Factorial with inline tests",
+   "Use `ailang test examples/factorial.ail` to run tests",
+   "",
+   "factorial(0) = 1",
+   "factorial(5) = 120",
+   "factorial(10) = 3628800"
+  ],
+  "trace": "2b23e5680813fb21",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 10
+ },
+ "examples/runnable/float_int_literals.ail": {
+  "exit": 0,
+  "stdout": [
+   "isNonNeg(2.5) = true",
+   "double(1.5) = 3.0",
+   "zero() = 0.0",
+   "around(2.5) = [1.0, 2.5, 3.0]",
+   "histogram = #[3.0, 0.0, 5.0]",
+   "bmi(2.0) = 17.5",
+   "average(10.0) = 2.5"
+  ],
+  "trace": "2611084a6bf9ccda",
+  "uses": {
+   "IO": 7
+  },
+  "depth": 2
+ },
+ "examples/runnable/fnv1a.ail": {
+  "exit": 0,
+  "stdout": [
+   "FNV-1a of 'hello': -6615550055289275125",
+   "FNV-1a of 'world': 5717881983045765875",
+   "Determinism: true",
+   "No collision: true",
+   "XOR self-inverse: 0",
+   "Hash bucket: 11",
+   "ALL TESTS PASSED"
+  ],
+  "trace": "184b772c92a5acb5",
+  "uses": {
+   "IO": 7
+  },
+  "depth": 2
+ },
+ "examples/runnable/fs_bytes_roundtrip.ail": {
+  "exit": 0,
+  "stdout": [
+   "write: Ok",
+   "readFileRaw: 6 bytes [0, 255, 254, 128, 97, 10]",
+   "readFileBase64: base64 text \"AP/+gGEK\"",
+   "missing parent: Err",
+   "missing file: Err"
+  ],
+  "trace": "42349befe70467b5",
+  "uses": {
+   "FS": 6,
+   "IO": 5
+  },
+  "depth": 2
+ },
+ "examples/runnable/fs_walk_glob.ail": {
+  "exit": 0,
+  "stdout": [
+   "walk: 5 files",
+   "  /tmp/ailang_walk_glob/README.md",
+   "  /tmp/ailang_walk_glob/src/main.ail",
+   "  /tmp/ailang_walk_glob/src/nested/deep.ail",
+   "  /tmp/ailang_walk_glob/src/notes.txt",
+   "  /tmp/ailang_walk_glob/src/util.ail",
+   "walkWithSuffix .ail: 3 files",
+   "  /tmp/ailang_walk_glob/src/main.ail",
+   "  /tmp/ailang_walk_glob/src/nested/deep.ail",
+   "  /tmp/ailang_walk_glob/src/util.ail",
+   "walkWithSuffix .md: 1 file"
+  ],
+  "trace": "e57980e79131a3dc",
+  "uses": {
+   "FS": 58,
+   "IO": 11
+  },
+  "depth": 8
+ },
+ "examples/runnable/func_expressions.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Anonymous Function Expressions (v0.3.5) ===",
+   "10",
+   "10",
+   "42",
+   "12",
+   "Hello, AILANG!",
+   "15",
+   "16"
+  ],
+  "trace": "b768dd809211afdb",
+  "uses": {
+   "IO": 8
+  },
+  "depth": 1
+ },
+ "examples/runnable/game_npc_dialogue.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== NPC Dialogue Generation Demo ===",
+   "",
+   "[At the Forge]",
+   "Player: Can you forge me an enchanted sword?",
+   "Grimnar: {\"kind\":\"Wait\"}",
+   "",
+   "[At the Tavern]",
+   "Player: What do you know about the dragon?",
+   "Mira: {\"kind\":\"Wait\"}",
+   "",
+   "[At the Town Gates]",
+   "Player: I need to enter the restricted district.",
+   "Captain Aldric: {\"kind\":\"Wait\"}"
+  ],
+  "trace": "48d9fb57d6dad281",
+  "uses": {
+   "AI": 3,
+   "IO": 13
+  },
+  "depth": 2
+ },
+ "examples/runnable/guards_basic.ail": {
+  "exit": 0,
+  "stdout": [
+   "positive"
+  ]
+ },
+ "examples/runnable/guards_module.ail": {
+  "exit": 0,
+  "stdout": [
+   "positive",
+   "the answer",
+   "negative",
+   "y bigger"
+  ],
+  "trace": "d4ccec1a5349de65",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 1
+ },
+ "examples/runnable/hello.ail": {
+  "exit": 0,
+  "stdout": [
+   "Hello, AILANG!",
+   "<no newline at the end>"
+  ],
+  "trace": "bf514a0b494ea01a",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/html_parser.ail": {
+  "exit": 0,
+  "stdout": [
+   "root tag: html",
+   "paragraphs: 2",
+   "href: https://example.com",
+   "checked: yes (boolean attr present)",
+   "0"
+  ],
+  "trace": "289aab95b5cfea05",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 1
+ },
+ "examples/runnable/http_put_bytes.ail": {
+  "exit": 1,
+  "stdout": [
+   "Uploading 4 raw bytes..."
+  ],
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Net (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Net' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Net,Process,Rand,SharedIndex,SharedMem,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "96401e03d9140cb5",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/http_simple.ail": {
+  "exit": 1,
+  "stdout": [
+   "Fetching: https://httpbin.org/get"
+  ],
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Net (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Net' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Net,Process,Rand,SharedIndex,SharedMem,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "12719b43459ec921",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 2
+ },
+ "examples/runnable/if_else_chain.ail": {
+  "exit": 0,
+  "stdout": [
+   "9"
+  ],
+  "trace": "42cc12111ae8eb9e",
+  "depth": 1
+ },
+ "examples/runnable/imported_adt_types.ail": {
+  "exit": 0,
+  "stdout": [
+   "[{id: 1, moveCounter: 0, patrolIndex: 0, pattern: PatternPatrol([East, South, West, North]), pos: {x: 1, y: 1}}, {id: 2, moveCounter: 30, patrolIndex: 0, pattern: PatternRandomWalk(30), pos: {x: 2, y: 2}}, {id: 3, moveCounter: 0, patrolIndex: 0, pattern: PatternStatic, pos: {x: 5, y: 5}}]"
+  ],
+  "trace": "72236b03d2bd195d",
+  "depth": 1
+ },
+ "examples/runnable/imports.ail": {
+  "exit": 0,
+  "stdout": [
+   "Multiple imports: OK"
+  ],
+  "trace": "5f43a6c0e5e7da72",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/imports_basic.ail": {
+  "exit": 0,
+  "stdout": [
+   "Import test passed"
+  ],
+  "trace": "e86cbd7c33894e52",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/json_array_extraction.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Permissive Array Extraction (filterStrings/filterNumbers) ===",
+   "filterStrings(mixed) = [apple, banana, cherry]",
+   "filterNumbers(mixed) = [42]",
+   "",
+   "=== Strict Array Extraction (allStrings/allNumbers) ===",
+   "allStrings(mixed) = None (mixed types!)",
+   "allStrings(onlyStrings) = Some([red, green, blue])",
+   "allNumbers(onlyNumbers) = Some([1, 2, 3])",
+   "",
+   "=== Convenience Wrappers (getStringArrayOrEmpty, etc.) ===",
+   "getStringArrayOrEmpty(obj, \"tags\") = [ai, lang, functional]",
+   "getStringArrayOrEmpty(obj, \"categories\") = [] (empty for missing)",
+   "getStringArray(obj, \"tags\") = Some([ai, lang, functional])",
+   "",
+   "<17 lines in all, sha256 65e283f9a6ddbdc8>"
+  ],
+  "trace": "c9d83ce3c150d953",
+  "uses": {
+   "IO": 17
+  },
+  "depth": 4
+ },
+ "examples/runnable/json_basic_decode.ail": {
+  "exit": 0,
+  "stdout": [
+   "0"
+  ],
+  "trace": "c53af386b95bdfce",
+  "depth": 1
+ },
+ "examples/runnable/json_bool_encoding.ail": {
+  "exit": 0,
+  "stdout": [
+   "encode(jb(true))            = true",
+   "asBool(jb(true))           = Some(true)",
+   "encode(js(\"true\"))         = \"true\"",
+   "asBool(js(\"true\"))         = None",
+   "asBoolLoose(js(\"true\"))    = Some(true)",
+   "asBoolLoose(js(\"false\"))   = Some(false)",
+   "asBoolLoose(jb(false))     = Some(false)",
+   "asBoolLoose(js(\"maybe\"))   = None",
+   "encodeFlag(true)           = {\"enabled\":true}"
+  ],
+  "trace": "c179a825f6732668",
+  "uses": {
+   "IO": 9
+  },
+  "depth": 2
+ },
+ "examples/runnable/json_helpers.ail": {
+  "exit": 0,
+  "stdout": [
+   "Alice (age 30, score 95.5)"
+  ],
+  "trace": "f49051bf8fab6bfc",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 5
+ },
+ "examples/runnable/json_jint.ail": {
+  "exit": 0,
+  "stdout": [
+   "{\"count\":42,\"id\":1234567890123456789}",
+   "{\"id\":1234567890123456789,\"price\":1187.5,\"qty\":3}",
+   "Some(1234567890123456789)",
+   "None",
+   "Some(3.0)",
+   "integer 7",
+   "float 7.0"
+  ],
+  "trace": "a9da0b050470c1e6",
+  "uses": {
+   "IO": 7
+  },
+  "depth": 3
+ },
+ "examples/runnable/json_parsing.ail": {
+  "exit": 0,
+  "stdout": [
+   "Parsed JSON successfully!",
+   "Name: AILANG",
+   "Version: 0.6"
+  ],
+  "trace": "3202b02fc122f448",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 3
+ },
+ "examples/runnable/jwt_decode.ail": {
+  "exit": 0,
+  "stdout": [
+   "JWT decoded successfully!",
+   "Subject: Some(\"1234567890\")",
+   "Name: Some(\"Test User\")",
+   "Expired at 1700000000: false",
+   "Issuer matches: true",
+   "Audience matches: true"
+  ],
+  "trace": "e40fa2046a6c22f2",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 4
+ },
+ "examples/runnable/lambdas.ail": {
+  "exit": 0,
+  "stdout": [
+   "Lambda composition: 12"
+  ],
+  "trace": "a2c7383b9a3a13ba",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 2
+ },
+ "examples/runnable/lambdas_advanced.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Advanced Lambda Patterns ===",
+   "Flip function (reverse arguments):",
+   "  sub(10)(3) = 7",
+   "  flip(sub)(10)(3) = -7",
+   "",
+   "Church numerals:",
+   "  churchToInt(zero) = 0",
+   "  churchToInt(one) = 1",
+   "  churchToInt(two) = 2",
+   "  churchToInt(three) = 3",
+   "",
+   "Continuation-passing style:",
+   "  addCPS(3)(4)(id) = 7",
+   "",
+   "K combinator (returns first arg):",
+   "  K(42)(99) = 42",
+   "",
+   "S combinator:",
+   "  S(+)(double)(5) = 15"
+  ],
+  "trace": "a4192d871697e43c",
+  "uses": {
+   "IO": 19
+  },
+  "depth": 2
+ },
+ "examples/runnable/lambdas_closures.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Closures ===",
+   "Basic closure (x = 10):",
+   "  addX(5) = 15",
+   "  addX(20) = 30",
+   "",
+   "Closure factory (makeAdder):",
+   "  add5(3) = 8",
+   "  add100(3) = 103",
+   "",
+   "Multiple variables captured (a=2, b=3):",
+   "  compute(5) = 13",
+   "  compute(10) = 23",
+   "",
+   "Nested closures (makeMultiplier):",
+   "  double(7) = 14",
+   "  triple(7) = 21"
+  ],
+  "trace": "c9be7169a2e4ecef",
+  "uses": {
+   "IO": 16
+  },
+  "depth": 1
+ },
+ "examples/runnable/lambdas_curried.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Curried Functions ===",
+   "Curried add:",
+   "  add(3)(4) = 7",
+   "  add(10)(5) = 15",
+   "",
+   "Partial application (add10 = add(10)):",
+   "  add10(5) = 15",
+   "  add10(20) = 30",
+   "",
+   "Three-parameter curried function:",
+   "  multiply3(2)(3)(4) = 24",
+   "",
+   "Partial application chain:",
+   "  times2(3)(4) = 24",
+   "  times2times3(4) = 24",
+   "",
+   "Curried subtraction (order matters):",
+   "  sub(10)(3) = 7",
+   "  sub10(3) = 7"
+  ],
+  "trace": "25e19caa6e8ae3ce",
+  "uses": {
+   "IO": 19
+  },
+  "depth": 1
+ },
+ "examples/runnable/lambdas_higher_order.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Higher-Order Functions ===",
+   "Function composition:",
+   "  doubleThenAddOne(5) = 11",
+   "  (first double, then add one)",
+   "",
+   "Apply function to both values:",
+   "  applyToBoth(square)(3)(4) = [9, 16]",
+   "",
+   "Function returning function:",
+   "  adder(5)(3) = 8",
+   "  multiplier(5)(3) = 15",
+   "",
+   "Applying function twice:",
+   "  twice(increment)(5) = 7",
+   "  quadruple(5) = 20"
+  ],
+  "trace": "7cae37525691be58",
+  "uses": {
+   "IO": 15
+  },
+  "depth": 2
+ },
+ "examples/runnable/letrec_local_shadow.ail": {
+  "exit": 0,
+  "stdout": [
+   "sumTo(4) = 10",
+   "countUp(1000000) = 3000000",
+   "walkAll = [100, 101, 103]",
+   "nestedRec(4) = 10"
+  ],
+  "trace": "196de670d4a0a7af",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 5
+ },
+ "examples/runnable/letrec_recursion.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Letrec Recursive Lambdas ===",
+   "factorial(5) = 120",
+   "Fibonacci(10) = 55",
+   "sumTo(10) = 55",
+   "countdown(7) = 0"
+  ],
+  "trace": "ffe5be7c23f62ec7",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 10
+ },
+ "examples/runnable/list_combinators.ail": {
+  "exit": 0,
+  "stdout": [
+   "all even: true",
+   "enumerate: [(0, \"a\"), (1, \"b\"), (2, \"c\")]",
+   "filterMap: [10, 20, 30]",
+   "partition evens=[2, 4, 6] odds=[1, 3, 5]",
+   "span prefix=[1, 2, 3] rest=[4, 1, 2]",
+   "chunk: [[1, 2], [3, 4], [5]]",
+   "groupBy mod 2: [(0, [2, 4]), (1, [1, 3, 5])]",
+   "map filtered: [(\"a\", 22), (\"c\", 6), (\"d\", 8)]",
+   "find > 4: Some(5)",
+   "result getOrElse: good=42 fallback=-1"
+  ],
+  "trace": "b551377a848efe74",
+  "uses": {
+   "IO": 10
+  },
+  "depth": 2
+ },
+ "examples/runnable/list_extremes.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Testing maximumInt/minimumInt ===",
+   "maximumInt([3, 1, 4, 1, 5]) = Some(5)",
+   "minimumInt([3, 1, 4, 1, 5]) = Some(1)",
+   "maximumInt([]) = None",
+   "minimumInt([]) = None",
+   "maximumInt([42]) = Some(42)",
+   "maximumInt([-5, -2, -8]) = Some(-2)",
+   "minimumInt([-5, -2, -8]) = Some(-8)",
+   "",
+   "=== Testing maximumFloat/minimumFloat ===",
+   "maximumFloat([1.5, 2.5, 0.5]) = Some(2.5)",
+   "minimumFloat([1.5, 2.5, 0.5]) = Some(0.5)",
+   "",
+   "=== Testing maximumString/minimumString ===",
+   "maximumString([\"apple\", \"cherry\", \"banana\"]) = Some(\"cherry\")",
+   "minimumString([\"apple\", \"cherry\", \"banana\"]) = Some(\"apple\")",
+   "",
+   "All tests passed!"
+  ],
+  "trace": "fc96807ccf0d8a4a",
+  "uses": {
+   "IO": 15
+  },
+  "depth": 2
+ },
+ "examples/runnable/list_helpers.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== nth function ===",
+   "nth(nums, 0) = 10",
+   "nth(nums, 2) = 30",
+   "nth(nums, 10) = None (out of bounds)",
+   "nth(nums, -1) = None (negative index)",
+   "",
+   "=== last function ===",
+   "last(nums) = 50",
+   "last([]) = None (empty list)",
+   "",
+   "=== any function ===",
+   "any(isEven, nums) = true",
+   "any(isNegative, nums) = false",
+   "any(>45, nums) = true",
+   "",
+   "=== findIndex function ===",
+   "findIndex(>25, nums) = 2",
+   "findIndex(>100, nums) = None (not found)"
+  ],
+  "trace": "64f467908e245450",
+  "uses": {
+   "IO": 18
+  },
+  "depth": 1
+ },
+ "examples/runnable/list_pattern_cons.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== List Pattern Matching with :: (cons) ===",
+   "",
+   "sum([1, 2, 3, 4, 5]) = 15",
+   "length([1, 2, 3, 4, 5]) = 5",
+   "",
+   "describe([]) = empty list",
+   "describe([42]) = singleton: 42",
+   "describe([1, 2]) = pair: 1, 2",
+   "describe([1, 2, 3]) = list starting with 1",
+   "",
+   "secondElement([1, 2, 3]) = 2",
+   "secondElement([1]) = 0",
+   "",
+   "firstKey([(\"a\", 1), ...]) = a",
+   "firstValue([(\"a\", 1), ...]) = 1"
+  ],
+  "trace": "7713c17b906570b2",
+  "uses": {
+   "IO": 15
+  },
+  "depth": 6
+ },
+ "examples/runnable/list_pattern_records.ail": {
+  "exit": 0,
+  "stdout": [
+   "222"
+  ],
+  "trace": "c8da942a0cd6edd0",
+  "depth": 1
+ },
+ "examples/runnable/list_patterns.ail": {
+  "exit": 0,
+  "stdout": [
+   "LEN=3",
+   "HEAD=10",
+   "LAST=30",
+   "NTH(1)=20",
+   "ANY(>15)=true",
+   "TLEN=2"
+  ],
+  "trace": "d06e38f7189eb432",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 1
+ },
+ "examples/runnable/list_safe_indexing.ail": {
+  "exit": 0,
+  "stdout": [
+   "nthOr(xs, 1)   = 20",
+   "nthOr(xs, 9)   = 0",
+   "nthOr(xs, -1)  = 0",
+   "headOr(xs)     = 10",
+   "headOr([])     = 0",
+   "lastOr(xs)     = 30"
+  ],
+  "trace": "9f60ce78b265796c",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 2
+ },
+ "examples/runnable/list_sum.ail": {
+  "exit": 0,
+  "stdout": [
+   "(15, 5)"
+  ]
+ },
+ "examples/runnable/local_letrec_loop.ail": {
+  "exit": 0,
+  "stdout": [
+   "multiples of 3 up to 1000000: 166666833333",
+   "1..1000000: 500000 odd numbers, sum 250000000000"
+  ],
+  "trace": "c66d11dc92016449",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/mapAccumL_running_total.ail": {
+  "exit": 0,
+  "stdout": [
+   "3,4,8,9,14,23,25,31",
+   "3,4,5,9,6"
+  ],
+  "trace": "27feb2639dcc1d3a",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "examples/runnable/map_basic.ail": {
+  "exit": 0,
+  "stdout": [
+   "red = #FF0000",
+   "has green? true",
+   "map size: 3",
+   "after insert, size: 4",
+   "after remove red, size: 3"
+  ],
+  "trace": "33ec04674278adf8",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 1
+ },
+ "examples/runnable/map_from_list_with.ail": {
+  "exit": 0,
+  "stdout": [
+   "counts: [(\"and\", 2), (\"bird\", 1), (\"cat\", 1), (\"dog\", 1), (\"the\", 3)]",
+   "by length: [(3, [\"the\", \"cat\", \"and\", \"the\", \"dog\", \"and\", \"the\"]), (4, [\"bird\"])]",
+   "best score: [(\"ann\", 9), (\"bo\", 5)]"
+  ],
+  "trace": "8e31acbe1264d2d9",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 3
+ },
+ "examples/runnable/map_strict_parity.ail": {
+  "exit": 0,
+  "stdout": [
+   "true"
+  ],
+  "trace": "8ad5261c6a37b50d",
+  "depth": 1
+ },
+ "examples/runnable/map_tuple_record_keys.ail": {
+  "exit": 0,
+  "stdout": [
+   "tuple key (1, 1): Some(2)",
+   "missing (5, 5): false",
+   "keys: [(0, 0), (0, 1), (1, 1)]",
+   "record key: Some(\"lead\")",
+   "ADT keys: [(Blue, 3), (Green, 2), (Red, 1)]"
+  ],
+  "trace": "a521003c09301373",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 1
+ },
+ "examples/runnable/match_arm_block.ail": {
+  "exit": 0,
+  "stdout": [
+   "3"
+  ],
+  "trace": "9095d7e5f2a40abe",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/match_arm_block_io.ail": {
+  "exit": 0,
+  "stdout": [
+   "Before",
+   "Done"
+  ],
+  "trace": "342aaea3cd1c3978",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/match_exhaustiveness.ail": {
+  "exit": 0,
+  "stdout": [
+   "Green many negative",
+   "18"
+  ],
+  "trace": "c7940d4695c7fd48",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/match_in_block.ail": {
+  "exit": 0,
+  "stdout": [
+   "5"
+  ],
+  "trace": "7425ffd5b1ae4ba1",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/math_trig.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Mathematical Constants ===",
+   "PI = 3.141592653589793",
+   "E  = 2.718281828459045",
+   "",
+   "=== Trigonometric Functions ===",
+   "sin(PI/4) = 0.7071067811865475",
+   "cos(PI/4) = 0.7071067811865476",
+   "tan(PI/4) = 1.0",
+   "",
+   "=== Point on Circle ===",
+   "x = 10*cos(PI/4) = 7.0710678118654755",
+   "y = 10*sin(PI/4) = 7.071067811865475",
+   "",
+   "=== Distance Calculation ===",
+   "distance(0,0,3,4) = 5.0",
+   "",
+   "=== Angle Calculation ===",
+   "atan2(1,1) = 0.7853981633974483 radians",
+   "",
+   "=== Powers and Logarithms ===",
+   "pow(2,10) = 1024.0",
+   "sqrt(2) = 1.4142135623730951",
+   "exp(1) = 2.718281828459045",
+   "log(e) = 1.0",
+   "",
+   "=== Rounding Functions ===",
+   "floor(3.7) = 3.0",
+   "ceil(3.2) = 4.0",
+   "round(3.5) = 4.0",
+   "",
+   "=== Absolute Value ===",
+   "<34 lines in all, sha256 a7255bca15d7141e>"
+  ],
+  "trace": "7fe4150d7ba6446b",
+  "uses": {
+   "IO": 34
+  },
+  "depth": 1
+ },
+ "examples/runnable/mcp_tools.ail": {
+  "exit": 1,
+  "stderr": [
+   "Error: type error in examples/runnable/mcp_tools (secureParse): type unification failed at [equality at examples/runnable/mcp_tools.ail:25:13]: cannot unify Option[string] with string",
+   "<no newline at the end>"
+  ]
+ },
+ "examples/runnable/micro_block_if.ail": {
+  "exit": 0,
+  "stdout": [
+   "true branch",
+   "1"
+  ],
+  "trace": "50afd9bac836f557",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/micro_block_seq.ail": {
+  "exit": 0,
+  "stdout": [
+   "first",
+   "second",
+   "42"
+  ],
+  "trace": "0e0c8c18cc4e77b6",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/micro_io_echo.ail": {
+  "exit": 0,
+  "stdout": [
+   "Hello from AILANG!"
+  ],
+  "trace": "c4a5bd90f13189b2",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/micro_option_map.ail": {
+  "exit": 0,
+  "stdout": [
+   "42"
+  ],
+  "trace": "767dbdffe2945bcf",
+  "depth": 2
+ },
+ "examples/runnable/micro_record_person.ail": {
+  "exit": 0,
+  "stdout": [
+   "Alice",
+   "Bob"
+  ],
+  "trace": "4d6f8261b3477d92",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/module_let_helpers.ail": {
+  "exit": 0,
+  "stdout": [
+   "25"
+  ],
+  "trace": "9a90c39f855f8cb6",
+  "depth": 2
+ },
+ "examples/runnable/nested_match_minimal.ail": {
+  "exit": 0,
+  "stdout": [
+   "7"
+  ],
+  "trace": "6646f7da22618329",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/nested_match_simple.ail": {
+  "exit": 0,
+  "stdout": [
+   "Simple nested: 6",
+   "State threading: 25"
+  ],
+  "trace": "aa49dd74cea0dd99",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/nested_patterns.ail": {
+  "exit": 0,
+  "stdout": [
+   "secondOr [1,2,3] = 2",
+   "binding x",
+   "descending 5,2",
+   "pair 1,2",
+   "word hello",
+   "other",
+   "end",
+   "firstSome = 4"
+  ],
+  "trace": "5373b589fbdad61f",
+  "uses": {
+   "IO": 8
+  },
+  "depth": 1
+ },
+ "examples/runnable/net_scope_public.ail": {
+  "exit": 1,
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Net (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Net' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Net,Process,Rand,SharedIndex,SharedMem,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "9e9b4bbc8712f4d6",
+  "depth": 3
+ },
+ "examples/runnable/no_loops_filter_map.ail": {
+  "exit": 0,
+  "stdout": [
+   "([2, 4, 6, 8, 10, 12, 14, 16, 18, 20], [2, 4, 6, 8, 10], 220)"
+  ],
+  "trace": "f41ca3bd780e273a",
+  "depth": 1
+ },
+ "examples/runnable/no_loops_fold.ail": {
+  "exit": 0,
+  "stdout": [
+   "(55, 3628800, 5)"
+  ],
+  "trace": "f71a7aa0435cb01a",
+  "depth": 1
+ },
+ "examples/runnable/no_loops_recursion.ail": {
+  "exit": 0,
+  "stdout": [
+   "(55, [0, 1, 2, 3, 4], [2])"
+  ],
+  "trace": "64a02bc678d10a6f",
+  "depth": 11
+ },
+ "examples/runnable/option_demo.ail": {
+  "exit": 0,
+  "stdout": [
+   "183"
+  ],
+  "trace": "b1db98862fe97cf2",
+  "depth": 2
+ },
+ "examples/runnable/parser_block_trailing_record.ail": {
+  "exit": 0,
+  "stdout": [
+   "then-branch effect",
+   "0"
+  ],
+  "trace": "17642c37ea098e86",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/pattern_sugar.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== S-CONS Pattern Sugar Examples (v0.4.3) ===",
+   "",
+   "head([1,2,3,4,5]) = 1",
+   "tail([1,2,3,4,5]) = [2, 3, 4, 5]",
+   "",
+   "sumFirstTwo([1,2,3,4,5]) = 3",
+   "sumThree([1,2,3,4,5]) = 6",
+   "",
+   "describe([]) = empty",
+   "describe([42]) = singleton: 42",
+   "describe([1,2]) = pair: 1, 2",
+   "describe([1,2,3,4,5]) = many: starts with 1, 2",
+   "",
+   "sum([1,2,3,4,5]) = 15",
+   "length([1,2,3,4,5]) = 5",
+   "",
+   "firstPair([(\"a\",1),...]) = (\"a\", 1)",
+   "",
+   "✓ All examples complete!"
+  ],
+  "trace": "a880f32557c9e31a",
+  "uses": {
+   "IO": 19
+  },
+  "depth": 6
+ },
+ "examples/runnable/patterns.ail": {
+  "exit": 0,
+  "stdout": [
+   "3"
+  ]
+ },
+ "examples/runnable/pipe_operator.ail": {
+  "exit": 0,
+  "stdout": [
+   "5 |> double |> addOne = 11",
+   "positive doubled sum = 16",
+   "5 |> makeAdder(1) = 6",
+   "placeholder pipeline sum = 16"
+  ],
+  "trace": "42fcf0cf6932b8ce",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 1
+ },
+ "examples/runnable/poly_adt_result_type.ail": {
+  "exit": 0,
+  "stdout": [
+   "Testing polymorphic ADT Result type:",
+   "",
+   "getOk() returned: Ok",
+   "getErr() returned: Err(something went wrong)",
+   "divide(10, 2) returned: Ok",
+   "divide(10, 0) returned: Err(division by zero)"
+  ],
+  "trace": "d2e07b078026f68e",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 1
+ },
+ "examples/runnable/polymorphic_adt.ail": {
+  "exit": 0,
+  "stdout": [
+   "Parse '42': Ok(42)",
+   "Parse 'not a number': Err(Invalid integer: not a number)",
+   "Double valid: Ok(84)",
+   "Chain valid: Ok(420)",
+   "Invalid or default: -1",
+   "Option to Result: Ok(100)",
+   "Either Left: left, Right: right"
+  ],
+  "trace": "cb3343a83191c28d",
+  "depth": 2
+ },
+ "examples/runnable/polymorphic_comparison_simple.ail": {
+  "exit": 0,
+  "stdout": [
+   "{float: 3.14, int: 42, string: \"world\"}"
+  ]
+ },
+ "examples/runnable/polymorphic_lambdas_phase1.ail": {
+  "exit": 0,
+  "stdout": [
+   "{arithmetic_broken: \"See comments for Phase 2 status\", comparison_works: {floats: {max: 3.14, min: 2.71}, ints: {max: 42, min: 17}, strings: {max: \"world\", min: \"hello\"}}}"
+  ]
+ },
+ "examples/runnable/process_cancel.ail": {
+  "exit": 0,
+  "stdout": [
+   "true"
+  ],
+  "trace": "68e576916fa99acb",
+  "uses": {
+   "IO": 1,
+   "Process": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/process_demo.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Echo test ===",
+   "stdout: hello from AILANG",
+   "",
+   "=== Non-zero exit ===",
+   "exitCode: 1",
+   "=== NotFound test ===",
+   "not found: nonexistent_cmd_xyz",
+   "=== Stderr test ===",
+   "stderr: stderr_msg",
+   "",
+   "Done!"
+  ],
+  "trace": "37ceba96a6e23832",
+  "uses": {
+   "IO": 9,
+   "Process": 4
+  },
+  "depth": 1
+ },
+ "examples/runnable/process_policy_cancel.ail": {
+  "exit": 0,
+  "stdout": [
+   "Usage: process_policy_cancel ABSOLUTE_RUNTIME ABSOLUTE_FIXTURE_FOLDER"
+  ],
+  "trace": "c614c9f394a66ca5",
+  "uses": {
+   "Env": 1,
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/process_policy_worker.ail": {
+  "exit": 0,
+  "stdout": [
+   "policy worker started",
+   "policy worker completed"
+  ],
+  "trace": "f13a4a02edb2a2b0",
+  "uses": {
+   "Clock": 1,
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/process_spawn_result.ail": {
+  "exit": 0,
+  "stdout": [
+   "started",
+   "worker unavailable; using fallback",
+   "after"
+  ],
+  "trace": "e9bfdc5bfb432dad",
+  "uses": {
+   "IO": 3,
+   "Process": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/process_stdin_write.ail": {
+  "exit": 0,
+  "stdout": [
+   "wrote line 1",
+   "wrote line 2",
+   "wrote line 3"
+  ],
+  "trace": "cda6c248f57f4c8a",
+  "uses": {
+   "IO": 3,
+   "Process": 5
+  },
+  "depth": 1
+ },
+ "examples/runnable/process_subcmd_allowlist.ail": {
+  "exit": 0,
+  "stdout": [
+   "allowed: hello world",
+   "",
+   "ran: no --process-allowlist in effect",
+   "ran: no --process-allowlist in effect"
+  ],
+  "trace": "a8999b34ad52e572",
+  "uses": {
+   "IO": 3,
+   "Process": 3
+  },
+  "depth": 1
+ },
+ "examples/runnable/property_differential_testing.ail": {
+  "exit": 0,
+  "stdout": [
+   "maxSlice = 6"
+  ],
+  "trace": "f513da03f002e12d",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 2
+ },
+ "examples/runnable/pure_means_empty_row.ail": {
+  "exit": 0,
+  "stdout": [
+   "double: 42",
+   "clamp: 100",
+   "[redacted]"
+  ],
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Declassify (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "<no newline at the end>"
+  ],
+  "trace": "d5616affb3c7d305",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "examples/runnable/record_in_match.ail": {
+  "exit": 0,
+  "stdout": [
+   "Color: Red, Hex: #FF0000",
+   "Location: Home",
+   "Processing green...",
+   "Result: GREEN"
+  ],
+  "trace": "182ee0582495f0c8",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 2
+ },
+ "examples/runnable/record_patterns.ail": {
+  "exit": 0,
+  "stdout": [
+   "Alice"
+  ]
+ },
+ "examples/runnable/record_update.ail": {
+  "exit": 0,
+  "stdout": [
+   "8180"
+  ],
+  "trace": "27c4df10ca125e2c",
+  "depth": 1
+ },
+ "examples/runnable/record_width_subtyping.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Record Width Subtyping Demo ===",
+   "",
+   "Exact record: Alice",
+   "Open record (| r): Bob",
+   "Open record with extras: Charlie",
+   "Full name: John Doe",
+   "Email: test@example.com",
+   "Formatted: Eve (age 28)",
+   "User ID: 1",
+   "Product ID: 100",
+   "Host: localhost",
+   "",
+   "All examples passed!"
+  ],
+  "trace": "8393b153e7327f57",
+  "uses": {
+   "IO": 13
+  },
+  "depth": 1
+ },
+ "examples/runnable/records.ail": {
+  "exit": 0,
+  "stdout": [
+   "{age: 30, name: \"Alice\"}"
+  ]
+ },
+ "examples/runnable/recursion_factorial.ail": {
+  "exit": 0,
+  "stdout": [
+   "factorial(5) = 120",
+   "factorialTail(10, 1) = 3628800"
+  ],
+  "trace": "f541b7418acf1405",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 5
+ },
+ "examples/runnable/recursion_fibonacci.ail": {
+  "exit": 0,
+  "stdout": [
+   "fib(10) = 55",
+   "fibTail(10, 0, 1) = 55"
+  ],
+  "trace": "856ace4f08865c43",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 10
+ },
+ "examples/runnable/recursion_match.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== Recursion with Match Expressions ===",
+   "count(10) = 10",
+   "count(100) = 100",
+   "sum(10) = 55",
+   "sum(100) = 5050",
+   "factorial(5) = 120",
+   "factorial(10) = 3628800",
+   "fib(10) = 55",
+   "fib(15) = 610"
+  ],
+  "trace": "63e8a04d2eb9515e",
+  "uses": {
+   "IO": 9
+  },
+  "depth": 101
+ },
+ "examples/runnable/recursion_mutual.ail": {
+  "exit": 0,
+  "stdout": [
+   "isEven(42) = true",
+   "isOdd(42) = false",
+   "isEven(17) = false",
+   "isOdd(17) = true"
+  ],
+  "trace": "6d523c8914573bd1",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 1
+ },
+ "examples/runnable/recursion_quicksort.ail": {
+  "exit": 0,
+  "stdout": [
+   "Quicksort: [1, 1, 2, 3, 4, 5, 6, 9]",
+   "sortBy:    [1, 1, 2, 3, 4, 5, 6, 9]"
+  ],
+  "trace": "5a0b426f57881d1f",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 5
+ },
+ "examples/runnable/regex_basics.ail": {
+  "exit": 0,
+  "stdout": [
+   "true",
+   "false",
+   "[\"a=1\", \"bb=22\"]",
+   "[\"key=42\", \"key\", \"42\"]",
+   "1:a 2:b",
+   "[\"x \", \" y\"]"
+  ],
+  "trace": "d33a0646d285ccdd",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 1
+ },
+ "examples/runnable/reserved_keyword_names.ail": {
+  "exit": 0,
+  "stdout": [
+   "10"
+  ],
+  "trace": "b3eb5f826ec6f5b8",
+  "depth": 1
+ },
+ "examples/runnable/serve_api_a2a_message.ail": {
+  "exit": 0,
+  "stdout": [
+   "HELLO AGENT (11 characters)"
+  ],
+  "trace": "2e39d61e14df3a02",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 2
+ },
+ "examples/runnable/serve_api_mcp_app.ail": {
+  "exit": 0,
+  "stdout": [
+   "Picker shown. Ask the user to choose a file in it.",
+   "received a.docx: 8 base64 chars"
+  ],
+  "trace": "a51114b95ed99a8e",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "examples/runnable/serve_api_mcp_file.ail": {
+  "exit": 0,
+  "stdout": [
+   "AGM.pdf (application/pdf) at https://files.example/1",
+   "no file"
+  ],
+  "trace": "e9aba90b687e1f13",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/serve_api_mcp_header_auth.ail": {
+  "exit": 0,
+  "stdout": [
+   "authenticated as dp_... | authenticated as dp_... | AUTH_REQUIRED: send Authorization: Bearer <key> or X-API-Key"
+  ],
+  "trace": "5af6b7a45f491bc9",
+  "depth": 5
+ },
+ "examples/runnable/serve_api_mcp_hints.ail": {
+  "exit": 0,
+  "stdout": [
+   "5",
+   "ready",
+   "logged"
+  ],
+  "trace": "aaac3a2c78482bba",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 2
+ },
+ "examples/runnable/serve_api_mcp_identity.ail": {
+  "exit": 0,
+  "stdout": [
+   "signed in as alice via https://client.example/metadata.json",
+   "true"
+  ],
+  "trace": "d8f5fa3b8685bb0d",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "examples/runnable/serve_api_mcp_oauth.ail": {
+  "exit": 0,
+  "stdout": [
+   "docx, pptx, xlsx, pdf",
+   "true"
+  ],
+  "trace": "93ad3d776581e64c",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "examples/runnable/serve_api_named_params.ail": {
+  "exit": 0,
+  "stdout": [
+   "Good day, World. | Results for: AILANG"
+  ],
+  "trace": "f508f7bce6f8d52c",
+  "depth": 2
+ },
+ "examples/runnable/serve_api_response_headers.ail": {
+  "exit": 0,
+  "stdout": [
+   "ok"
+  ],
+  "trace": "50e4d642df5afec5",
+  "depth": 1
+ },
+ "examples/runnable/serve_api_typed_args.ail": {
+  "exit": 0,
+  "stdout": [
+   "42"
+  ],
+  "trace": "3f444e59e53819c3",
+  "depth": 1
+ },
+ "examples/runnable/serve_api_webhook.ail": {
+  "exit": 0,
+  "stdout": [
+   "received webhook with signature: abc123 body length: 17"
+  ],
+  "trace": "26b0f2322145cb8e",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 4
+ },
+ "examples/runnable/set_operations.ail": {
+  "exit": 0,
+  "stdout": [
+   "contains([1,2,3], 3) = true",
+   "contains([1,2,3], 4) = false",
+   "dedup([1,2,1,3,2]) = [1, 2, 3]",
+   "intersect([1,2,3], [2,3,4]) = [2, 3]",
+   "union([1,2], [2,3]) = [1, 2, 3]",
+   "difference([1,2,3], [2]) = [1, 3]"
+  ],
+  "trace": "91331022ff75b256",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 1
+ },
+ "examples/runnable/show_total.ail": {
+  "exit": 0,
+  "stdout": [
+   "top-level strings stay bare",
+   "[\"a\", \"b, c\"]",
+   "Some(\"x\")",
+   "{name: \"Ann \\\"A\\\"\", tags: [\"\", \"x\"]}",
+   "interpolated: [\"a\", \"b, c\"]",
+   "joined explicitly: a | b, c",
+   "Node(Node(Node(Node(Leaf, 1, Leaf), 2, Leaf), 3, Leaf), 4, Leaf)",
+   "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]",
+   "[0, 1, 2, 3, 4, 5, 6…(+4870 chars)"
+  ],
+  "trace": "766ecf7cf533eebb",
+  "uses": {
+   "IO": 9
+  },
+  "depth": 5
+ },
+ "examples/runnable/simple.ail": {
+  "exit": 0,
+  "stdout": [
+   "10"
+  ]
+ },
+ "examples/runnable/simple_func_match.ail": {
+  "exit": 0,
+  "stdout": [
+   "hi",
+   "done"
+  ],
+  "trace": "0e2c304667b754d1",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/split_argument_order.ail": {
+  "exit": 0,
+  "stdout": [
+   "correct  split(name, \"/\") -> 3 parts",
+   "reversed split(\"/\", name) -> 1 part(s)"
+  ],
+  "trace": "816fcbf8f46387b6",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/split_map_join.ail": {
+  "exit": 0,
+  "stdout": [
+   "ALICE,BOB,CAROL",
+   "ALICEBOBCAROL"
+  ],
+  "trace": "2d81ea2da31ed26e",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/splitmix64.ail": {
+  "exit": 0,
+  "stdout": [
+   "seed 0, 1st:  -2152535657050944081",
+   "seed 0, 2nd:  7960286522194355700",
+   "seed 42, 1st: -4767286540954276203",
+   "-1 >> 1                    = -1",
+   "shiftRightLogical(-1, 1)   = 9223372036854775807",
+   "0x8000000000000000         = -9223372036854775808",
+   "0xffffffffffffffff         = -1",
+   "ALL TESTS PASSED"
+  ],
+  "trace": "024a2b7a9cc94302",
+  "uses": {
+   "IO": 8
+  },
+  "depth": 2
+ },
+ "examples/runnable/std_audio_brief.ail": {
+  "exit": 0,
+  "stdout": [
+   "pcm bytes: 48000",
+   "wav bytes: 48044",
+   "duration: 1000 ms",
+   "ogg magic: OggS",
+   "ogg smaller than wav: true",
+   "rejected: audio.encode: rate 44100 Hz is not supported (want 8000, 12000, 16000, 24000 or 48000; resample first)"
+  ],
+  "trace": "62709e72ff76f61d",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 401
+ },
+ "examples/runnable/std_deflate_pdf_objstm.ail": {
+  "exit": 0,
+  "stdout": [
+   "== decoded PDF /ObjStm contents ==",
+   "<< /Type /Annot /Subtype /Highlight /Contents (Important paragraph) /Rect [72 720 540 740] >>",
+   "<< /Type /Annot /Subtype /Text /Contents (Reviewer comment: needs citation) /Rect [120 600 140 620] >>",
+   "<< /Type /Annot /Subtype /Underline /Contents (key argument) /Rect [200 540 380 555] >>"
+  ],
+  "trace": "f2c95f8c5bb15d49",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "examples/runnable/stdlib_demo.ail": {
+  "exit": 0,
+  "stdout": [
+   "Result: HELLO"
+  ],
+  "trace": "1316e21141772074",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/stdlib_demo_simple.ail": {
+  "exit": 0,
+  "stdout": [
+   "Hello from AILANG stdlib!"
+  ],
+  "trace": "bab31ab352ea2d17",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/stdlib_embedding.ail": {
+  "exit": 0,
+  "stdout": [
+   "cosine scores: [0.9999999999999998, 0.0, 0.9999999999999998]",
+   "best match: cat (score 0.9999999999999998)",
+   "magnitude([3,4]): 5.0",
+   "normalize([3,4]): [0.6, 0.8]"
+  ],
+  "trace": "a7f4a87b049e1cdd",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 4
+ },
+ "examples/runnable/stdlib_game.ail": {
+  "exit": 0,
+  "stdout": [
+   "frame_count at start: 0",
+   "position after 60 frames @ dt=0.016: 95.99999999999991"
+  ],
+  "trace": "56d36e8f84d6a208",
+  "uses": {
+   "Clock": 1,
+   "IO": 2
+  },
+  "depth": 61
+ },
+ "examples/runnable/stdlib_gzip.ail": {
+  "exit": 0,
+  "stdout": [
+   "original bytes: 55",
+   "round-trip lossless: true"
+  ],
+  "trace": "345bab54e13623b7",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "examples/runnable/stdlib_sharedindex.ail": {
+  "exit": 0,
+  "stdout": [
+   "namespaces: [\"docs\"]",
+   "entry count: 3",
+   "query hits: 3"
+  ],
+  "trace": "59b72fec0996b2c4",
+  "uses": {
+   "IO": 3,
+   "SharedIndex": 6
+  },
+  "depth": 1
+ },
+ "examples/runnable/stdlib_simhash.ail": {
+  "exit": 0,
+  "stdout": [
+   "edit vs base: somewhat similar",
+   "other vs base: different",
+   "dist(base, edit) = 4",
+   "dist(base, other) = 35"
+  ],
+  "trace": "73705719944e00af",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 2
+ },
+ "examples/runnable/stdlib_smoke.ail": {
+  "exit": 0,
+  "stdout": [
+   "  -> exercised search",
+   "OK: tool search dispatched without crash",
+   "  -> exercised fetch",
+   "OK: tool fetch dispatched without crash",
+   "  -> exercised summarize",
+   "OK: tool summarize dispatched without crash",
+   "  -> exercised healthcheck",
+   "OK: tool healthcheck dispatched without crash",
+   "OK: demo_package smoke complete"
+  ],
+  "trace": "28623af00dc81d0c",
+  "uses": {
+   "IO": 9
+  },
+  "depth": 2
+ },
+ "examples/runnable/stream_multi_source.ail": {
+  "exit": 1,
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Stream (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Stream' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Process,Rand,SharedIndex,SharedMem,Stream,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "8f06c7508da6f270",
+  "depth": 1
+ },
+ "examples/runnable/stream_process_cancel.ail": {
+  "exit": 1,
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Stream (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Stream' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Process,Rand,SharedIndex,SharedMem,Stream,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "a1f21cf3b7eafe57",
+  "depth": 1
+ },
+ "examples/runnable/stream_sse.ail": {
+  "exit": 1,
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Stream (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Stream' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Process,Rand,SharedIndex,SharedMem,Stream,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "67726af863674fa2",
+  "depth": 1
+ },
+ "examples/runnable/stream_websocket.ail": {
+  "exit": 1,
+  "stderr": [
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Stream (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Stream' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Process,Rand,SharedIndex,SharedMem,Stream,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "3840299cd23900c9",
+  "depth": 1
+ },
+ "examples/runnable/string_chars.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== chars() Examples ===",
+   "",
+   "Basic usage:",
+   "  chars(\"hello\") = [\"h\", \"e\", \"l\", \"l\", \"o\"]",
+   "  chars(\"abc\") = [\"a\", \"b\", \"c\"]",
+   "",
+   "Unicode handling:",
+   "  chars(\"cafe\") = [\"c\", \"a\", \"f\", \"e\"]",
+   "  charCount(\"hello\") = 5",
+   "",
+   "Character processing:",
+   "  countVowels(\"hello\") = 2",
+   "  countVowels(\"aeiou\") = 5",
+   "",
+   "Palindrome check:",
+   "  isPalindrome(\"racecar\") = true",
+   "  isPalindrome(\"hello\") = false",
+   "",
+   "First/last character:",
+   "  firstChar(\"hello\") = h",
+   "  lastChar(\"hello\") = o",
+   "  firstChar(\"\") = "
+  ],
+  "trace": "7a5d90f1e9f0f90b",
+  "uses": {
+   "IO": 22
+  },
+  "depth": 2
+ },
+ "examples/runnable/string_contains.ail": {
+  "exit": 0,
+  "stdout": [
+   "Text: Hello, AILANG world!",
+   "Contains 'AILANG': true",
+   "Contains 'Python': false",
+   "Index of 'world': 14",
+   "Index of 'missing': -1"
+  ],
+  "trace": "2e97f59998bc519c",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 2
+ },
+ "examples/runnable/string_format_fixed.ail": {
+  "exit": 0,
+  "stdout": [
+   "42.00",
+   "0.12",
+   "0.10000000000000000555",
+   "false"
+  ],
+  "trace": "5407bb6dd0d10bae",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 1
+ },
+ "examples/runnable/string_fs_scripting.ail": {
+  "exit": 0,
+  "stdout": [
+   "roundtrip match: true",
+   "direct readLines count: [\"one\", \"two\"]",
+   "missing isErr: true",
+   "indexOf colon: Some(2)",
+   "crlf lines: [\"x\", \"y\"]",
+   "unlines empty: "
+  ],
+  "trace": "a78baf262dfe2ca7",
+  "uses": {
+   "FS": 6,
+   "IO": 6
+  },
+  "depth": 3
+ },
+ "examples/runnable/string_interp_nested.ail": {
+  "exit": 0,
+  "stdout": [
+   "The number 42 is positive.",
+   "Point: 42.",
+   "Square: 1764.",
+   "=== Report ===",
+   "Value: 42",
+   "---"
+  ],
+  "trace": "9cbc4aed89a44a58",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 1
+ },
+ "examples/runnable/string_interpolation.ail": {
+  "exit": 0,
+  "stdout": [
+   "Hello, Alice!",
+   "Alice is 30 years old (approx. 3.14 decades).",
+   "Next year Alice will be 31.",
+   "(this line has no interpolation)",
+   "Use ${var} syntax to interpolate values."
+  ],
+  "trace": "c393a521e401784d",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 1
+ },
+ "examples/runnable/string_parsing.ail": {
+  "exit": 0,
+  "stdout": [
+   "=== String Parsing Examples (M-DX10) ===",
+   "",
+   "Integer parsing:",
+   "✓ stringToInt(\"42\") = Some(42)",
+   "✓ stringToInt(\"abc\") = None (expected)",
+   "",
+   "Float parsing:",
+   "✓ stringToFloat(\"3.14\") = Some(3.14)",
+   "✓ stringToFloat(\"not-a-number\") = None (expected)",
+   "",
+   "Option helpers:",
+   "✓ getOrElse with default: 99",
+   "",
+   "Validation:",
+   "✓ Valid age: 25",
+   "✓ Negative age rejected (expected)"
+  ],
+  "trace": "cfa9889d6262fa9a",
+  "uses": {
+   "IO": 16
+  },
+  "depth": 3
+ },
+ "examples/runnable/string_repeat.ail": {
+  "exit": 0,
+  "stdout": [
+   "Testing repeat:",
+   "xxx",
+   "abab",
+   "Edge cases:",
+   "",
+   "x",
+   "",
+   "",
+   "+--------------------+",
+   "All tests passed!"
+  ],
+  "trace": "675d21ed355e75f6",
+  "uses": {
+   "IO": 10
+  },
+  "depth": 1
+ },
+ "examples/runnable/string_split.ail": {
+  "exit": 0,
+  "stdout": [
+   "CSV fields:",
+   "Alice",
+   "30",
+   "Engineer",
+   "Lines:",
+   "line1",
+   "line2",
+   "line3",
+   "Characters:",
+   "h",
+   "e",
+   "l",
+   "l",
+   "o"
+  ],
+  "trace": "9037bef77c652c30",
+  "uses": {
+   "IO": 14
+  },
+  "depth": 1
+ },
+ "examples/runnable/structured_ai_basic.ail": {
+  "exit": 0,
+  "stdout": [
+   "Raw AI response: {\"kind\":\"Wait\"}",
+   "JSON string: {\"kind\":\"Wait\"}",
+   "Parsed valid JSON!"
+  ],
+  "trace": "1027346acdb50d1e",
+  "uses": {
+   "AI": 2,
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "examples/runnable/structured_ai_schema.ail": {
+  "exit": 0,
+  "stdout": [
+   "Schema-enforced JSON: {\"kind\":\"Wait\"}",
+   "Valid JSON received from provider"
+  ],
+  "trace": "b61f71a789828c5c",
+  "uses": {
+   "AI": 1,
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/syntax_ai_forgiving.ail": {
+  "exit": 0,
+  "stdout": [
+   "small",
+   "big",
+   "big"
+  ],
+  "trace": "8dd97a061b4e82f5",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "examples/runnable/tail_recursion_loop.ail": {
+  "exit": 0,
+  "stdout": [
+   "sum 1..100000 = 5000050000",
+   "isEven(50001) = false"
+  ],
+  "trace": "4b149fdd269c7440",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/tar_gzip_reader.ail": {
+  "exit": 0,
+  "stdout": [
+   "== readFromGzip(paper.tar.gz, main.tex) ==",
+   "read failed: cannot open: open /tmp/tar_smoke/paper.tar.gz: no such file or directory",
+   "",
+   "== extractAll(evil.tar) — expect rejection ==",
+   "tarbomb blocked: cannot open: open /tmp/tar_smoke/evil.tar: no such file or directory",
+   "0"
+  ],
+  "trace": "572c33bcbb0ac94e",
+  "uses": {
+   "FS": 2,
+   "IO": 5
+  },
+  "depth": 1
+ },
+ "examples/runnable/terminal_info.ail": {
+  "exit": 0,
+  "stdout": [
+   "{input_tty: false, output_tty: false, raw_supported: false, size: None}"
+  ],
+  "trace": "f5c3725d7e090e40",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/terminal_keys.ail": {
+  "exit": 0,
+  "stdout": [
+   "NotTTY(\"configured input is not a terminal\")"
+  ],
+  "trace": "58d73c0e8816061f",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/terminal_line_input.ail": {
+  "exit": 0,
+  "stdout": [
+   "EOF"
+  ],
+  "trace": "7235cf641219f43f",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/test_cli_io.ail": {
+  "exit": 0,
+  "stdout": [
+   "Hello from AILANG!"
+  ],
+  "trace": "4decd14e32a2bcb8",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/test_fizzbuzz.ail": {
+  "exit": 0,
+  "stdout": [
+   "1",
+   "Fizz",
+   "Buzz",
+   "FizzBuzz"
+  ],
+  "trace": "c278efcab5b58df8",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 1
+ },
+ "examples/runnable/test_guard_bool.ail": {
+  "exit": 0,
+  "stdout": [
+   "matched with guard"
+  ]
+ },
+ "examples/runnable/test_import_func.ail": {
+  "exit": 0,
+  "stdout": [
+   "42"
+  ],
+  "trace": "c4560d064f08dbc5",
+  "depth": 1
+ },
+ "examples/runnable/test_io_builtins.ail": {
+  "exit": 0,
+  "stdout": [
+   "Hello from AILANG with builtins!"
+  ],
+  "trace": "b36244098feecd93",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/test_module_minimal.ail": {
+  "exit": 0,
+  "stdout": [
+   "hello"
+  ],
+  "trace": "2c0c44e012b2ff62",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/type_classes.ail": {
+  "exit": 0,
+  "stdout": [
+   "Type classes: Int=15 Float=6.0"
+  ],
+  "trace": "04625d9e7085931c",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/type_inference.ail": {
+  "exit": 0,
+  "stdout": [
+   "Type inference: 42"
+  ],
+  "trace": "cbfdac12d2c90bc8",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/type_inference_regression.ail": {
+  "exit": 0,
+  "stdout": [
+   "[{moveCounter: 0, patrolIndex: 0, pattern: PatternPatrol([East, South, West, North]), pos: {x: 0, y: 0}}, {moveCounter: 30, patrolIndex: 0, pattern: PatternRandomWalk(30), pos: {x: 5, y: 5}}, {moveCounter: 0, patrolIndex: 0, pattern: PatternStatic, pos: {x: 10, y: 10}}]"
+  ],
+  "trace": "28a069d0ce29ab48",
+  "depth": 1
+ },
+ "examples/runnable/typeclasses.ail": {
+  "exit": 0,
+  "stdout": [
+   "7"
+  ]
+ },
+ "examples/runnable/url_encode.ail": {
+  "exit": 0,
+  "stdout": [
+   "urlEncode:     a%2Fb%3Dc%2Bd%26e%20f",
+   "urlEncodeForm: client_id=linkedin_id&client_secret=secret%2Fwith%2Bunsafe%3Dchars&code=ABC%3D123%2Fxyz&grant_type=authorization_code&redirect_uri=https%3A%2F%2Fexample.com%2Fcb"
+  ],
+  "trace": "3f50498ce60dd77b",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/v1_dx_showcase.ail": {
+  "exit": 0,
+  "stdout": [
+   "addBounded(2, 3) = 5",
+   "positive doubled = [2, 6, 8]",
+   "good: ok [1, 2, 3]",
+   "bad: error not an int: x"
+  ],
+  "trace": "5aecf37e7ac543b9",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 3
+ },
+ "examples/runnable/values_basic.ail": {
+  "exit": 0,
+  "stdout": [
+   "Welcome to AILANG v0.6"
+  ],
+  "trace": "1b7acb7c0503846f",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/visited_set_bfs.ail": {
+  "exit": 0,
+  "stdout": [
+   "shortest path (0,0) -> (4,6): 10",
+   "goal is a wall: -1"
+  ],
+  "trace": "b385b56d0d950486",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ },
+ "examples/runnable/vm_strict_pure_builtins.ail": {
+  "exit": 0,
+  "stdout": [
+   "[(5, \"a\"), (4, \"b\")] true abab aGk= 6"
+  ],
+  "trace": "bb859e8b234f0ffd",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 3
+ },
+ "examples/runnable/web_search.ail": {
+  "exit": 1,
+  "stderr": [
+   "WARNING MOD010 (relaxed): module 'web_search' does not match canonical path 'examples/runnable/web_search'",
+   "  Running under --relax-modules; mismatch ignored. For strict checking, omit --relax-modules flag.",
+   "Note: entrypoint \"main\" declares effects --caps does not grant: Net (granted AI, Clock, Env, FS, IO, Process, Rand, SharedIndex, SharedMem, Trace); the first use of one fails at runtime",
+   "Error: execution failed: effect 'Net' requires capability, but none provided",
+   "Hint: Run with --caps AI,Clock,Env,FS,IO,Net,Process,Rand,SharedIndex,SharedMem,Trace",
+   "<no newline at the end>"
+  ],
+  "trace": "e753019788102727",
+  "depth": 1
+ },
+ "examples/runnable/xml_build.ail": {
+  "exit": 0,
+  "stdout": [
+   "<root><!-- Generated by AILANG --><greeting lang=\"en\">Hello, World!</greeting><items><item id=\"1\">First</item><item id=\"2\">Second</item></items></root>"
+  ],
+  "trace": "913c5057722ed86d",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/xml_escape.ail": {
+  "exit": 0,
+  "stdout": [
+   "&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt;",
+   "x=1&amp;y=2",
+   "Hello, world!"
+  ],
+  "trace": "2352b94667bdd440",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "examples/runnable/xml_fold.ail": {
+  "exit": 0,
+  "stdout": [
+   "Book count: 3",
+   "Titles: [\"AILANG Guide\", \"Functional Design\", \"AI Patterns\"]",
+   "0"
+  ],
+  "trace": "bd8fc15e02906065",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "examples/runnable/xml_lenient.ail": {
+  "exit": 0,
+  "stdout": [
+   "strict: rejected (as expected)",
+   "lenient: Apex Consulting & Partners",
+   "sanitized: R&amp;D a=1&amp;b=2 &amp; &#123;"
+  ],
+  "trace": "76ffde5c64302617",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 2
+ },
+ "examples/runnable/xml_parser.ail": {
+  "exit": 0,
+  "stdout": [
+   "Found books:",
+   "AILANG Guide",
+   "catalog",
+   "0"
+  ],
+  "trace": "59388621cf3f02fe",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "examples/runnable/xml_space_preserve.ail": {
+  "exit": 0,
+  "stdout": [
+   "docx: plain bold italic",
+   "pretty: xy",
+   "bare:   ",
+   "inherited:  ",
+   "overridden: ",
+   "getAttr: Some(\"preserve\") children=1",
+   "serialize: <r><t xml:space=\"preserve\"> </t></r>"
+  ],
+  "trace": "fe881cd2fc1bc778",
+  "uses": {
+   "IO": 7
+  },
+  "depth": 3
+ },
+ "examples/runnable/xml_zip_roundtrip.ail": {
+  "exit": 0,
+  "stdout": [
+   "Serialized: <catalog><book id=\"1\"><title>AILANG Guide</title></book><book id=\"2\"><title>FP</title></book></catalog>",
+   "With decl: <?xml version=\"1.0\" encoding=\"UTF-8\"?><catalog><book id=\"1\"><title>AILANG Guide</title></book><book id=\"2\"><title>FP</title></book></catalog>",
+   "Roundtrip match: true",
+   "ZIP created",
+   "Entries: [\"catalog.xml\", \"README.txt\"]",
+   "Content matches: true"
+  ],
+  "trace": "1c7d116e6882ed73",
+  "uses": {
+   "FS": 3,
+   "IO": 6
+  },
+  "depth": 1
+ },
+ "examples/runnable/yaml_config.ail": {
+  "exit": 0,
+  "stdout": [
+   "title: Fysik A",
+   "year: 2026"
+  ],
+  "trace": "9f3dd7142f609349",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ },
+ "examples/runnable/yaml_roundtrip.ail": {
+  "exit": 0,
+  "stdout": [
+   "\"title\": \"Fysik A\"",
+   "\"year\": 2027"
+  ],
+  "trace": "3c0af63220e804b1",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 2
+ },
+ "examples/runnable/zip_build_in_memory.ail": {
+  "exit": 0,
+  "stdout": [
+   "docx bytes: 323",
+   "mixed bytes: 315",
+   "empty bytes: 22",
+   "traversal: entry 0: path traversal rejected: ../escape.txt"
+  ],
+  "trace": "4e61441f92e900f3",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 2
+ },
+ "examples/runnable/zip_reader.ail": {
+  "exit": 0,
+  "stdout": [
+   "cannot open ZIP: open test.docx: no such file or directory",
+   "1"
+  ],
+  "trace": "de99388de5df6e83",
+  "uses": {
+   "FS": 1,
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "examples/runnable/zip_xml_fold.ail": {
+  "exit": 0,
+  "stdout": [
+   "Shared strings: [\"Hello\", \"World\", \"AILANG\"]",
+   "Count: 3",
+   "0"
+  ],
+  "trace": "0a4942ceceafdc3b",
+  "uses": {
+   "FS": 2,
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/effects/budget_in_callback.ail": {
+  "exit": 1,
+  "stdout": [
+   "x1",
+   "x2",
+   "x3",
+   "12",
+   "x1",
+   "x2",
+   "x3"
+  ],
+  "stderr": [
+   "Error: execution failed: effect 'IO' budget exhausted: semantic limit=3, used=3 (physical: 3)",
+   "Hint: Increase the budget with @limit=N or refactor to use fewer IO operations",
+   "<no newline at the end>"
+  ],
+  "trace": "8b3988b048fdedd5",
+  "uses": {
+   "IO": 0
+  },
+  "depth": 6
+ },
+ "tests/vm_corpus/effects/budget_minimum.ail": {
+  "exit": 1,
+  "stdout": [
+   "a",
+   "b",
+   "only one"
+  ],
+  "stderr": [
+   "Error: execution failed: effect 'IO' budget underrun: min=2, actual=1",
+   "Hint: Ensure the function actually performs at least 2 IO operation(s)",
+   "<no newline at the end>"
+  ],
+  "trace": "161c1abcaa719faa",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/effects/budget_nested.ail": {
+  "exit": 0,
+  "stdout": [
+   "2",
+   "1",
+   "go",
+   "go",
+   "between",
+   "1",
+   "go",
+   "go"
+  ],
+  "trace": "180fa54c8e77d6ce",
+  "uses": {
+   "IO": 8
+  },
+  "depth": 4
+ },
+ "tests/vm_corpus/effects/budget_tail_call.ail": {
+  "exit": 1,
+  "stdout": [
+   "4",
+   "3",
+   "2",
+   "1",
+   "end",
+   "5",
+   "4",
+   "3",
+   "2",
+   "1"
+  ],
+  "stderr": [
+   "Error: execution failed: effect 'IO' budget exhausted: semantic limit=5, used=5 (physical: 5)",
+   "Hint: Increase the budget with @limit=N or refactor to use fewer IO operations",
+   "<no newline at the end>"
+  ],
+  "trace": "f1f06755cc0459a8",
+  "uses": {
+   "IO": 0
+  },
+  "depth": 6
+ },
+ "tests/vm_corpus/effects/depth_mixed.ail": {
+  "exit": 0,
+  "stdout": [
+   "true",
+   "820",
+   "30"
+  ],
+  "trace": "63856346722c6084",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 41
+ },
+ "tests/vm_corpus/effects/depth_wrappers.ail": {
+  "exit": 0,
+  "stdout": [
+   "3.5",
+   "bottom",
+   "20"
+  ],
+  "trace": "76f7e994ef124062",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 21
+ },
+ "tests/vm_corpus/effects/labelled_values.ail": {
+  "exit": 0,
+  "stdout": [
+   "6"
+  ],
+  "trace": "02c2e85f93952c22",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/effects/several_effects.ail": {
+  "exit": 0,
+  "stdout": [
+   "start",
+   "true",
+   "default",
+   "text",
+   "false",
+   "true"
+  ],
+  "trace": "e90692b67af90e37",
+  "uses": {
+   "Clock": 3,
+   "Env": 1,
+   "FS": 4,
+   "IO": 6,
+   "Rand": 2
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/effects/shared_memory.ail": {
+  "exit": 0,
+  "stdout": [
+   "true",
+   "false"
+  ],
+  "trace": "9b8a202f93ede66c",
+  "uses": {
+   "IO": 2,
+   "SharedMem": 4
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/errors/array_in_callback.ail": {
+  "exit": 1,
+  "stderr": [
+   "Error: execution failed: _list_map: callback error at index 2: array_get: index 5 out of bounds (array length: 2)",
+   "<no newline at the end>"
+  ],
+  "trace": "b1b127ba49cc84c9",
+  "depth": 1
+ },
+ "tests/vm_corpus/errors/array_out_of_bounds.ail": {
+  "exit": 1,
+  "stdout": [
+   "3"
+  ],
+  "stderr": [
+   "Error: execution failed: array_get: index 3 out of bounds (array length: 3)",
+   "<no newline at the end>"
+  ],
+  "trace": "04ff933486c86440",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/errors/bad_shift.ail": {
+  "exit": 1,
+  "stdout": [
+   "2"
+  ],
+  "stderr": [
+   "Error: execution failed: [RT_SHIFT] negative shift amount",
+   "<no newline at the end>"
+  ],
+  "trace": "0460eef2ecaef731",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/errors/budget_exceeded.ail": {
+  "exit": 1,
+  "stdout": [
+   "hello"
+  ],
+  "stderr": [
+   "Error: execution failed: effect 'IO' budget exhausted: semantic limit=1, used=1 (physical: 1)",
+   "Hint: Increase the budget with @limit=N or refactor to use fewer IO operations",
+   "<no newline at the end>"
+  ],
+  "trace": "6dcc4043455e1f1d",
+  "uses": {
+   "IO": 0
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/errors/division_by_zero.ail": {
+  "exit": 1,
+  "stdout": [
+   "start"
+  ],
+  "stderr": [
+   "Error: execution failed: RT001: integer division by zero at tests/vm_corpus/errors/division_by_zero.ail:3:39",
+   "<no newline at the end>"
+  ],
+  "trace": "f9d25e7e4051bebb",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/errors/division_in_comparator.ail": {
+  "exit": 1,
+  "stderr": [
+   "Error: execution failed: _list_sortBy: comparator error: RT001: integer division by zero at tests/vm_corpus/errors/division_in_comparator.ail:4:63",
+   "<no newline at the end>"
+  ],
+  "trace": "0c2b82bada8c3f40",
+  "depth": 1
+ },
+ "tests/vm_corpus/errors/division_in_map.ail": {
+  "exit": 1,
+  "stderr": [
+   "Error: execution failed: _list_map: callback error at index 2: RT001: integer division by zero at tests/vm_corpus/errors/division_in_map.ail:4:59",
+   "<no newline at the end>"
+  ],
+  "trace": "fedaa7856b3e273e",
+  "depth": 1
+ },
+ "tests/vm_corpus/errors/endless_recursion.ail": {
+  "exit": 1,
+  "stdout": [
+   "start"
+  ],
+  "stderr": [
+   "<2 lines in all, sha256 76e4c3467998571c>"
+  ],
+  "trace": "0d2f539ecf3fa104",
+  "uses": {
+   "IO": 1
+  }
+ },
+ "tests/vm_corpus/errors/exit_code.ail": {
+  "exit": 3,
+  "stdout": [
+   "leaving"
+  ],
+  "trace": "8f161b20938ffc91",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/errors/missing_file.ail": {
+  "exit": 1,
+  "stdout": [
+   "start"
+  ],
+  "stderr": [
+   "Error: execution failed: readFile: open tests/vm_corpus/no_such_file: no such file or directory",
+   "<no newline at the end>"
+  ],
+  "trace": "0274e6d842a86569",
+  "uses": {
+   "FS": 1,
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/errors/modulo_by_zero.ail": {
+  "exit": 1,
+  "stdout": [
+   "1"
+  ],
+  "stderr": [
+   "Error: execution failed: RT001: integer modulo by zero at tests/vm_corpus/errors/modulo_by_zero.ail:3:53",
+   "<no newline at the end>"
+  ],
+  "trace": "ad39fa49485c3d7b",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/errors/modulo_in_fold.ail": {
+  "exit": 1,
+  "stderr": [
+   "Error: execution failed: _list_foldl: callback error at index 1: RT001: integer modulo by zero at tests/vm_corpus/errors/modulo_in_fold.ail:4:66",
+   "<no newline at the end>"
+  ],
+  "trace": "bb4ce50b6b2d0d96",
+  "depth": 1
+ },
+ "tests/vm_corpus/errors/recursion_in_callback.ail": {
+  "exit": 1,
+  "stdout": [
+   "start"
+  ],
+  "stderr": [
+   "<2 lines in all, sha256 76e4c3467998571c>"
+  ],
+  "trace": "d85c1323ac5b547d",
+  "uses": {
+   "IO": 1
+  }
+ },
+ "tests/vm_corpus/programs/adt_option_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "Result: 5.0",
+   "Error: Division by zero"
+  ],
+  "trace": "15517373e20753b5",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/balanced_parens_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "true",
+   "false",
+   "false",
+   "true"
+  ],
+  "trace": "34f942a524e7e481",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/balanced_parens_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "true",
+   "false",
+   "false",
+   "true"
+  ],
+  "trace": "b6af0fac918cd91c",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/balanced_parens_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "true",
+   "false",
+   "false",
+   "true"
+  ],
+  "trace": "48c905fe2eb3fa26",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/balanced_parens_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "true",
+   "false",
+   "false",
+   "true"
+  ],
+  "trace": "05700e6d2ceb1bc2",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/binary_tree_sum_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "31"
+  ],
+  "trace": "8850d331d282ad73",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/binary_tree_sum_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "31"
+  ],
+  "trace": "bc854ae96a2f4855",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/binary_tree_sum_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "31"
+  ],
+  "trace": "b78a56ebf6f9bb2a",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/binary_tree_sum_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "31"
+  ],
+  "trace": "261e927fcd5bd7ff",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/cli_args_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "AILANG v0.3.21 ready"
+  ],
+  "trace": "dc86bc082ba91741",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/cli_args_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "HELLO, AILANG!"
+  ],
+  "trace": "0da5631b58487119",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/contract_matrix_determinant_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "-14",
+   "-306",
+   "1",
+   "true",
+   "true"
+  ],
+  "trace": "a91da23bd685bb60",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/contract_matrix_determinant_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "-14",
+   "-306",
+   "1",
+   "true",
+   "true"
+  ],
+  "trace": "4531b4334549999e",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/contract_matrix_determinant_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "-14",
+   "-306",
+   "1",
+   "true",
+   "true"
+  ],
+  "trace": "23f3971cd1e47c7e",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/contract_matrix_determinant_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "-14",
+   "-306",
+   "1",
+   "true",
+   "true"
+  ],
+  "trace": "14d38f08c9b41049",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/contract_rle_roundtrip_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "3a2b1c",
+   "1x1y1z",
+   "aaabbc",
+   "xyz",
+   "true",
+   "true"
+  ],
+  "trace": "85c4eaa33545a1eb",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 5
+ },
+ "tests/vm_corpus/programs/contract_rle_roundtrip_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "3a2b1c",
+   "1x1y1z",
+   "aaabbc",
+   "xyz",
+   "true",
+   "1q"
+  ],
+  "trace": "195f4aeca12d51b4",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 7
+ },
+ "tests/vm_corpus/programs/contract_rle_roundtrip_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "3a2b1c",
+   "1x1y1z",
+   "aaabbc",
+   "xyz",
+   "hello",
+   "1q"
+  ],
+  "trace": "dce18369fa6e18a0",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 6
+ },
+ "tests/vm_corpus/programs/contract_rle_roundtrip_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "3a2b1c",
+   "1x1y1z",
+   "aaabbc",
+   "xyz",
+   "true",
+   "1q"
+  ],
+  "trace": "bb89bceefbb994c2",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 7
+ },
+ "tests/vm_corpus/programs/contract_sorted_merge_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "[1,2,3,4,5]",
+   "[3]",
+   "5",
+   "true",
+   "true",
+   "true"
+  ],
+  "trace": "bf73ba273a357f28",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 7
+ },
+ "tests/vm_corpus/programs/contract_sorted_merge_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "{1, 2, 3, 4, 5}",
+   "{3}",
+   "5",
+   "true",
+   "true",
+   "true"
+  ],
+  "trace": "86e5797d632fd369",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 7
+ },
+ "tests/vm_corpus/programs/contract_sorted_merge_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "[1, 2, 3, 4, 5]",
+   "[3]",
+   "5",
+   "true",
+   "true",
+   "true"
+  ],
+  "trace": "d84cad1a509c1d1b",
+  "uses": {
+   "IO": 6
+  },
+  "depth": 7
+ },
+ "tests/vm_corpus/programs/deterministic_list_transform_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "2, 4, 6, 8, 10"
+  ],
+  "trace": "7c0c502a3bdcd6c7",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/deterministic_list_transform_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "2, 4, 6, 8, 10"
+  ],
+  "trace": "21125672fc080617",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 6
+ },
+ "tests/vm_corpus/programs/exhaustive_pattern_matching_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "Waiting to start",
+   "Currently working",
+   "All done"
+  ],
+  "trace": "0ab6c73e943d2173",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/exhaustive_pattern_matching_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "Waiting to start",
+   "Currently working",
+   "All done"
+  ],
+  "trace": "de43211db821fe68",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/exhaustive_pattern_matching_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "Waiting to start",
+   "Currently working",
+   "All done"
+  ],
+  "trace": "720830664d467e7e",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/exhaustive_pattern_matching_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "Waiting to start",
+   "Currently working",
+   "All done"
+  ],
+  "trace": "8eaab76ed1daf39e",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/fizzbuzz_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "1",
+   "2",
+   "Fizz",
+   "4",
+   "Buzz",
+   "Fizz",
+   "7",
+   "8",
+   "Fizz",
+   "Buzz",
+   "11",
+   "Fizz",
+   "13",
+   "14",
+   "FizzBuzz",
+   "16",
+   "17",
+   "Fizz",
+   "19",
+   "Buzz",
+   "Fizz",
+   "22",
+   "23",
+   "Fizz",
+   "Buzz",
+   "26",
+   "Fizz",
+   "28",
+   "29",
+   "FizzBuzz",
+   "31",
+   "32",
+   "Fizz",
+   "34",
+   "Buzz",
+   "Fizz",
+   "37",
+   "38",
+   "Fizz",
+   "Buzz",
+   "41",
+   "Fizz",
+   "43",
+   "44",
+   "FizzBuzz",
+   "46",
+   "47",
+   "Fizz",
+   "49",
+   "Buzz",
+   "Fizz",
+   "52",
+   "53",
+   "Fizz",
+   "Buzz",
+   "56",
+   "Fizz",
+   "58",
+   "59",
+   "FizzBuzz",
+   "61",
+   "62",
+   "Fizz",
+   "64",
+   "Buzz",
+   "Fizz",
+   "67",
+   "68",
+   "Fizz",
+   "Buzz",
+   "71",
+   "Fizz",
+   "73",
+   "74",
+   "FizzBuzz",
+   "76",
+   "77",
+   "Fizz",
+   "79",
+   "Buzz",
+   "Fizz",
+   "82",
+   "83",
+   "Fizz",
+   "Buzz",
+   "86",
+   "Fizz",
+   "88",
+   "89",
+   "FizzBuzz",
+   "91",
+   "92",
+   "Fizz",
+   "94",
+   "Buzz",
+   "Fizz",
+   "97",
+   "98",
+   "Fizz",
+   "Buzz"
+  ],
+  "trace": "fd0adc6967bdde3e",
+  "uses": {
+   "IO": 100
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/fizzbuzz_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "1",
+   "2",
+   "Fizz",
+   "4",
+   "Buzz",
+   "Fizz",
+   "7",
+   "8",
+   "Fizz",
+   "Buzz",
+   "11",
+   "Fizz",
+   "13",
+   "14",
+   "FizzBuzz",
+   "16",
+   "17",
+   "Fizz",
+   "19",
+   "Buzz",
+   "Fizz",
+   "22",
+   "23",
+   "Fizz",
+   "Buzz",
+   "26",
+   "Fizz",
+   "28",
+   "29",
+   "FizzBuzz",
+   "31",
+   "32",
+   "Fizz",
+   "34",
+   "Buzz",
+   "Fizz",
+   "37",
+   "38",
+   "Fizz",
+   "Buzz",
+   "41",
+   "Fizz",
+   "43",
+   "44",
+   "FizzBuzz",
+   "46",
+   "47",
+   "Fizz",
+   "49",
+   "Buzz",
+   "Fizz",
+   "52",
+   "53",
+   "Fizz",
+   "Buzz",
+   "56",
+   "Fizz",
+   "58",
+   "59",
+   "FizzBuzz",
+   "61",
+   "62",
+   "Fizz",
+   "64",
+   "Buzz",
+   "Fizz",
+   "67",
+   "68",
+   "Fizz",
+   "Buzz",
+   "71",
+   "Fizz",
+   "73",
+   "74",
+   "FizzBuzz",
+   "76",
+   "77",
+   "Fizz",
+   "79",
+   "Buzz",
+   "Fizz",
+   "82",
+   "83",
+   "Fizz",
+   "Buzz",
+   "86",
+   "Fizz",
+   "88",
+   "89",
+   "FizzBuzz",
+   "91",
+   "92",
+   "Fizz",
+   "94",
+   "Buzz",
+   "Fizz",
+   "97",
+   "98",
+   "Fizz",
+   "Buzz"
+  ],
+  "trace": "152c6b497cf360a3",
+  "uses": {
+   "IO": 100
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/fizzbuzz_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "1",
+   "2",
+   "Fizz",
+   "4",
+   "Buzz",
+   "Fizz",
+   "7",
+   "8",
+   "Fizz",
+   "Buzz",
+   "11",
+   "Fizz",
+   "13",
+   "14",
+   "FizzBuzz",
+   "16",
+   "17",
+   "Fizz",
+   "19",
+   "Buzz",
+   "Fizz",
+   "22",
+   "23",
+   "Fizz",
+   "Buzz",
+   "26",
+   "Fizz",
+   "28",
+   "29",
+   "FizzBuzz",
+   "31",
+   "32",
+   "Fizz",
+   "34",
+   "Buzz",
+   "Fizz",
+   "37",
+   "38",
+   "Fizz",
+   "Buzz",
+   "41",
+   "Fizz",
+   "43",
+   "44",
+   "FizzBuzz",
+   "46",
+   "47",
+   "Fizz",
+   "49",
+   "Buzz",
+   "Fizz",
+   "52",
+   "53",
+   "Fizz",
+   "Buzz",
+   "56",
+   "Fizz",
+   "58",
+   "59",
+   "FizzBuzz",
+   "61",
+   "62",
+   "Fizz",
+   "64",
+   "Buzz",
+   "Fizz",
+   "67",
+   "68",
+   "Fizz",
+   "Buzz",
+   "71",
+   "Fizz",
+   "73",
+   "74",
+   "FizzBuzz",
+   "76",
+   "77",
+   "Fizz",
+   "79",
+   "Buzz",
+   "Fizz",
+   "82",
+   "83",
+   "Fizz",
+   "Buzz",
+   "86",
+   "Fizz",
+   "88",
+   "89",
+   "FizzBuzz",
+   "91",
+   "92",
+   "Fizz",
+   "94",
+   "Buzz",
+   "Fizz",
+   "97",
+   "98",
+   "Fizz",
+   "Buzz"
+  ],
+  "trace": "157fb652f42c1978",
+  "uses": {
+   "IO": 100
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/fizzbuzz_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "1",
+   "2",
+   "Fizz",
+   "4",
+   "Buzz",
+   "Fizz",
+   "7",
+   "8",
+   "Fizz",
+   "Buzz",
+   "11",
+   "Fizz",
+   "13",
+   "14",
+   "FizzBuzz",
+   "16",
+   "17",
+   "Fizz",
+   "19",
+   "Buzz",
+   "Fizz",
+   "22",
+   "23",
+   "Fizz",
+   "Buzz",
+   "26",
+   "Fizz",
+   "28",
+   "29",
+   "FizzBuzz",
+   "31",
+   "32",
+   "Fizz",
+   "34",
+   "Buzz",
+   "Fizz",
+   "37",
+   "38",
+   "Fizz",
+   "Buzz",
+   "41",
+   "Fizz",
+   "43",
+   "44",
+   "FizzBuzz",
+   "46",
+   "47",
+   "Fizz",
+   "49",
+   "Buzz",
+   "Fizz",
+   "52",
+   "53",
+   "Fizz",
+   "Buzz",
+   "56",
+   "Fizz",
+   "58",
+   "59",
+   "FizzBuzz",
+   "61",
+   "62",
+   "Fizz",
+   "64",
+   "Buzz",
+   "Fizz",
+   "67",
+   "68",
+   "Fizz",
+   "Buzz",
+   "71",
+   "Fizz",
+   "73",
+   "74",
+   "FizzBuzz",
+   "76",
+   "77",
+   "Fizz",
+   "79",
+   "Buzz",
+   "Fizz",
+   "82",
+   "83",
+   "Fizz",
+   "Buzz",
+   "86",
+   "Fizz",
+   "88",
+   "89",
+   "FizzBuzz",
+   "91",
+   "92",
+   "Fizz",
+   "94",
+   "Buzz",
+   "Fizz",
+   "97",
+   "98",
+   "Fizz",
+   "Buzz"
+  ],
+  "trace": "931c1b4d21b1ab71",
+  "uses": {
+   "IO": 100
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/float_eq_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "true"
+  ],
+  "trace": "2860c5e7bf50b429",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/float_eq_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "true"
+  ],
+  "trace": "20cbd66a8b0df75b",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/float_eq_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "true"
+  ],
+  "trace": "25fa7c94ab540d99",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/float_eq_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "true"
+  ],
+  "trace": "e933831359cc6a0d",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/fold_reduce_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "Sum: 30",
+   "Product: 3840",
+   "Max: 11"
+  ],
+  "trace": "e8db2512ae7be2c4",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/fold_reduce_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "Sum: 30",
+   "Product: 3840",
+   "Max: 11"
+  ],
+  "trace": "eda71d649b745892",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/fold_reduce_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "Sum: 30",
+   "Product: 3840",
+   "Max: 11"
+  ],
+  "trace": "020889b542f0f5fd",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/fold_reduce_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "Sum: 30",
+   "Product: 3840",
+   "Max: 11"
+  ],
+  "trace": "efe2922e7418f49a",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/gcd_lcm_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "6",
+   "144"
+  ],
+  "trace": "5cecc49ed38ec1a2",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/gcd_lcm_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "6",
+   "144"
+  ],
+  "trace": "73675be4cffa53b7",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/gcd_lcm_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "6",
+   "144"
+  ],
+  "trace": "57e8b3ed7e5862f4",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/gcd_lcm_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "6",
+   "144"
+  ],
+  "trace": "21feb767d18cee1c",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/inline_tests_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "49"
+  ],
+  "trace": "b1b5c40ef08efd73",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/inline_tests_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "64"
+  ],
+  "trace": "e3de480204bcf147",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/inline_tests_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "49"
+  ],
+  "trace": "e4bec35ed23d4361",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/inline_tests_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "64"
+  ],
+  "trace": "664481b08d0dde73",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/json_encode_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "{\"name\":\"Alice\",\"age\":30,\"active\":true,\"hobbies\":[\"reading\",\"coding\",\"hiking\"],\"address\":{\"city\":\"Seattle\",\"zip\":98101}}"
+  ],
+  "trace": "acfec21cf468f646",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/json_encode_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "{\"name\":\"Alice\",\"age\":30,\"active\":true,\"hobbies\":[\"reading\",\"coding\",\"hiking\"],\"address\":{\"city\":\"Seattle\",\"zip\":98101}}"
+  ],
+  "trace": "02a57bacb933a554",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/json_encode_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "{\"name\":\"Gadget\",\"price\":149,\"inStock\":true,\"tags\":[\"electronics\",\"sale\",\"featured\"],\"dimensions\":{\"width\":10,\"height\":5,\"depth\":3}}"
+  ],
+  "trace": "034a0e4a0f9cf9c7",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/json_encode_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "{\"name\":\"Gadget\",\"price\":149,\"inStock\":true,\"tags\":[\"electronics\",\"sale\",\"featured\"],\"dimensions\":{\"width\":10,\"height\":5,\"depth\":3}}"
+  ],
+  "trace": "99b05975f27bf86a",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/json_parse_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "Laptop",
+   "Monitor"
+  ],
+  "trace": "60825e9b2fc42d10",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 4
+ },
+ "tests/vm_corpus/programs/json_parse_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "Laptop",
+   "Monitor"
+  ],
+  "trace": "b97d56ce0bf9abe4",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/json_parse_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "Laptop",
+   "Monitor"
+  ],
+  "trace": "97fb48f6e437e334",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/json_parse_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "Laptop",
+   "Monitor"
+  ],
+  "trace": "48823ea7d35b44f3",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 7
+ },
+ "tests/vm_corpus/programs/json_transform_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "apple: 7.5",
+   "orange: 16.0"
+  ],
+  "trace": "2e81de8553c51fb9",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/json_transform_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "apple: 7.5",
+   "orange: 16.0"
+  ],
+  "trace": "d5979c23c6e6b608",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 7
+ },
+ "tests/vm_corpus/programs/json_transform_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "apple: 7.5",
+   "orange: 16.0"
+  ],
+  "trace": "9848e34d27f98674",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 4
+ },
+ "tests/vm_corpus/programs/json_transform_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "apple: 7.5",
+   "orange: 16.0"
+  ],
+  "trace": "67985de3f23c126b",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 6
+ },
+ "tests/vm_corpus/programs/lambda_calc_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "TVar(\"1\")"
+  ],
+  "trace": "1b31ab3b34e1fd8b",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 4
+ },
+ "tests/vm_corpus/programs/list_comprehension_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "Sum of squares of evens: 220"
+  ],
+  "trace": "386cbccda97d8c84",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 6
+ },
+ "tests/vm_corpus/programs/list_comprehension_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "Sum of squares of evens: 220"
+  ],
+  "trace": "20ac149512435a83",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 6
+ },
+ "tests/vm_corpus/programs/list_comprehension_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "Sum of squares of evens: 220"
+  ],
+  "trace": "f7e7c210aa9902b8",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/list_comprehension_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "Sum of squares of evens: 220"
+  ],
+  "trace": "cbebe35ff5d77ea5",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 6
+ },
+ "tests/vm_corpus/programs/mini_interpreter_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "40"
+  ],
+  "trace": "182b2ada2fd9884e",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/mini_interpreter_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "40"
+  ],
+  "trace": "f4dfb415455d6ec2",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/mini_interpreter_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "40"
+  ],
+  "trace": "267db519b141ac7f",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/mini_interpreter_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "40"
+  ],
+  "trace": "79c11538b362d6b3",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/numeric_modulo_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "2"
+  ],
+  "trace": "8a8589eb4a8c3ab3",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/numeric_modulo_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "2"
+  ],
+  "trace": "0dbaac1db5b30ac6",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/numeric_modulo_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "2"
+  ],
+  "trace": "12165c25f9a704a6",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/numeric_modulo_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "2"
+  ],
+  "trace": "fc57d50de7fc226a",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/pattern_matching_complex_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "Sum: 18",
+   "Max: 7"
+  ],
+  "trace": "a92a4509b943deba",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/pattern_matching_complex_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "Sum: 18",
+   "Max: 7"
+  ],
+  "trace": "784c8147b8658b45",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/pattern_matching_complex_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "Sum: 18",
+   "Max: 7"
+  ],
+  "trace": "35155ee0dc52f920",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/pattern_matching_complex_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "Sum: 18",
+   "Max: 7"
+  ],
+  "trace": "d5cdec9a980bedb3",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/polymorphic_ord_defaulting_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "9",
+   "8",
+   "7",
+   "plum",
+   "pear",
+   "kiwi",
+   "2",
+   "2",
+   "42"
+  ],
+  "trace": "b55424b2485b30fa",
+  "uses": {
+   "IO": 9
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/print_missing_effect_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "Hello!",
+   "<no newline at the end>"
+  ],
+  "trace": "52dcf90e3a10a716",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/recursion_factorial_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "3628800"
+  ],
+  "trace": "d73f67c1ac1878a7",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 10
+ },
+ "tests/vm_corpus/programs/recursion_factorial_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "3628800"
+  ],
+  "trace": "bfbff8165972d1ea",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 10
+ },
+ "tests/vm_corpus/programs/recursion_factorial_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "3628800"
+  ],
+  "trace": "110f8cd0639cef96",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 10
+ },
+ "tests/vm_corpus/programs/recursion_factorial_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "3628800"
+  ],
+  "trace": "41bdc6e5789a644f",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 10
+ },
+ "tests/vm_corpus/programs/recursion_fibonacci_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "6765"
+  ],
+  "trace": "0a577d7f32e71b91",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 20
+ },
+ "tests/vm_corpus/programs/recursion_fibonacci_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "6765"
+  ],
+  "trace": "5ad136fad389f2bd",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 20
+ },
+ "tests/vm_corpus/programs/recursion_fibonacci_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "6765"
+  ],
+  "trace": "ba9b5ca575eb9ca2",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 20
+ },
+ "tests/vm_corpus/programs/recursion_fibonacci_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "6765"
+  ],
+  "trace": "aec689e6c48e781b",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 20
+ },
+ "tests/vm_corpus/programs/red_black_tree_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "[3, 7, 8, 10, 11, 18, 22, 26]"
+  ],
+  "trace": "18724b1934d93bd4",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 6
+ },
+ "tests/vm_corpus/programs/red_black_tree_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "[3, 7, 8, 10, 11, 18, 22, 26]"
+  ],
+  "trace": "6f08ecbdc646a901",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 6
+ },
+ "tests/vm_corpus/programs/red_black_tree_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "[3, 7, 8, 10, 11, 18, 22, 26]"
+  ],
+  "trace": "8fe6c5817eac0da4",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 6
+ },
+ "tests/vm_corpus/programs/red_black_tree_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "[3, 7, 8, 10, 11, 18, 22, 26]"
+  ],
+  "trace": "1d94cb7249e8ca8f",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 5
+ },
+ "tests/vm_corpus/programs/referential_transparency_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "All results equal: true"
+  ],
+  "trace": "20ac3c2d92abf990",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/referential_transparency_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "All results equal: true"
+  ],
+  "trace": "f2f952716d78b1f0",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/referential_transparency_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "All results equal: true"
+  ],
+  "trace": "ebf360f5395c856b",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/referential_transparency_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "All results equal: true"
+  ],
+  "trace": "7479248168818ae8",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/simple_print_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "Hello, World!",
+   "<no newline at the end>"
+  ],
+  "trace": "e06a920f5583ca11",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/simple_print_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "Hello, World!",
+   "<no newline at the end>"
+  ],
+  "trace": "d6c1771061783871",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/simple_print_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "Hello, World!",
+   "<no newline at the end>"
+  ],
+  "trace": "e4323bbc1995eca9",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/state_machine_elevator_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "MOVING 1 -> 5",
+   "MOVING 1 -> 5",
+   "MOVING 1 -> 5",
+   "DOOR_OPEN @ floor 5 (3sec)",
+   "DOOR_OPEN @ floor 5 (2sec)",
+   "DOOR_OPEN @ floor 5 (1sec)",
+   "IDLE @ floor 5",
+   "IDLE @ floor 5",
+   "MOVING 5 -> 1"
+  ],
+  "trace": "8e6c8a5eb28d3cba",
+  "uses": {
+   "IO": 9
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/state_machine_elevator_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "MOVING 1 -> 5",
+   "MOVING 1 -> 5",
+   "MOVING 1 -> 5",
+   "DOOR_OPEN @ floor 5 (3sec)",
+   "DOOR_OPEN @ floor 5 (2sec)",
+   "DOOR_OPEN @ floor 5 (1sec)",
+   "IDLE @ floor 5",
+   "IDLE @ floor 5",
+   "MOVING 5 -> 1"
+  ],
+  "trace": "fcce2dc9e7663f67",
+  "uses": {
+   "IO": 9
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/state_machine_elevator_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "MOVING 1 -> 5",
+   "MOVING 1 -> 5",
+   "MOVING 1 -> 5",
+   "DOOR_OPEN @ floor 5 (3sec)",
+   "DOOR_OPEN @ floor 5 (2sec)",
+   "DOOR_OPEN @ floor 5 (1sec)",
+   "IDLE @ floor 5",
+   "IDLE @ floor 5",
+   "MOVING 5 -> 1"
+  ],
+  "trace": "56dc87cda5ba5ccc",
+  "uses": {
+   "IO": 9
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/state_machine_elevator_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "MOVING 1 -> 5",
+   "MOVING 1 -> 5",
+   "MOVING 1 -> 5",
+   "DOOR_OPEN @ floor 5 (3sec)",
+   "DOOR_OPEN @ floor 5 (2sec)",
+   "DOOR_OPEN @ floor 5 (1sec)",
+   "IDLE @ floor 5",
+   "IDLE @ floor 5",
+   "MOVING 5 -> 1"
+  ],
+  "trace": "a02f82512b9136f8",
+  "uses": {
+   "IO": 9
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/state_machine_vending_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "ok: CREDIT(50)",
+   "err: insufficient_funds",
+   "ok: CREDIT(150)",
+   "ok: DISPENSING(25)",
+   "err: busy",
+   "ok: IDLE",
+   "err: no_credit",
+   "ok: CREDIT(100)",
+   "ok: DISPENSING(25)",
+   "ok: IDLE"
+  ],
+  "trace": "01f3c89d9eecea46",
+  "uses": {
+   "IO": 10
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/state_machine_vending_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "ok: CREDIT(50)",
+   "err: insufficient_funds",
+   "ok: CREDIT(150)",
+   "ok: DISPENSING(25)",
+   "err: busy",
+   "ok: IDLE",
+   "err: no_credit",
+   "ok: CREDIT(100)",
+   "ok: DISPENSING(25)",
+   "ok: IDLE"
+  ],
+  "trace": "2ec8dd89f8bd82a8",
+  "uses": {
+   "IO": 10
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/state_machine_vending_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "ok: CREDIT(50)",
+   "err: insufficient_funds",
+   "ok: CREDIT(150)",
+   "ok: DISPENSING(25)",
+   "err: busy",
+   "ok: IDLE",
+   "err: no_credit",
+   "ok: CREDIT(100)",
+   "ok: DISPENSING(25)",
+   "ok: IDLE"
+  ],
+  "trace": "8c7ce25e84af5c10",
+  "uses": {
+   "IO": 10
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/state_machine_vending_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "ok: CREDIT(50)",
+   "err: insufficient_funds",
+   "ok: CREDIT(150)",
+   "ok: DISPENSING(25)",
+   "err: busy",
+   "ok: IDLE",
+   "err: no_credit",
+   "ok: CREDIT(100)",
+   "ok: DISPENSING(25)",
+   "ok: IDLE"
+  ],
+  "trace": "742e842dd5b8f8bc",
+  "uses": {
+   "IO": 10
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/symbolic_diff_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "((x + x) + 3)"
+  ],
+  "trace": "5006fdc6c839ce0b",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 5
+ },
+ "tests/vm_corpus/programs/symbolic_diff_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "((x + x) + 3)"
+  ],
+  "trace": "e46000cdeef1e11f",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 5
+ },
+ "tests/vm_corpus/programs/symbolic_diff_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "((x + x) + 3)"
+  ],
+  "trace": "65deb6f69428ea70",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 5
+ },
+ "tests/vm_corpus/programs/symbolic_diff_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "((x + x) + 3)"
+  ],
+  "trace": "eb2ce7d9817395ba",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 5
+ },
+ "tests/vm_corpus/programs/targeted_repair_test_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "4"
+  ],
+  "trace": "167ffad07787b53e",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/targeted_repair_test_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "4"
+  ],
+  "trace": "8d4dd735662b92f2",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/targeted_repair_test_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "4"
+  ],
+  "trace": "56232e525177ab2d",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/type_unify_1.ail": {
+  "exit": 0,
+  "stdout": [
+   "a = TBool",
+   "b = TInt"
+  ],
+  "trace": "2dd170f4fc4f0e17",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/type_unify_2.ail": {
+  "exit": 0,
+  "stdout": [
+   "a = TBool",
+   "b = TInt"
+  ],
+  "trace": "9fb73c54d69c3f7b",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ },
+ "tests/vm_corpus/programs/type_unify_3.ail": {
+  "exit": 0,
+  "stdout": [
+   "a = TBool",
+   "b = TInt"
+  ],
+  "trace": "d5dbc8498776c210",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/programs/type_unify_4.ail": {
+  "exit": 0,
+  "stdout": [
+   "a = TBool",
+   "b = TInt"
+  ],
+  "trace": "4bcd5a06d9b0f1e3",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 3
+ }
+}

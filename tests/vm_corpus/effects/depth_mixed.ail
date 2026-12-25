@@ -1,0 +1,13 @@
+module tests/vm_corpus/effects/depth_mixed
+import std/io (println)
+import std/list (map)
+-- Calls that count and calls that do not: tail calls, mutual recursion, callbacks.
+func even(n: int) -> bool = if n == 0 then true else odd(n - 1)
+func odd(n: int) -> bool = if n == 0 then false else even(n - 1)
+func sum(n: int) -> int = if n == 0 then 0 else n + sum(n - 1)
+func inCallback(n: int) -> int = if n == 0 then 0 else match map(\x. inCallback(x), [n - 1]) { [y] => y + 1, _ => 0 }
+export func main() -> () ! {IO} {
+  println(show(even(5000)));
+  println(show(sum(40)));
+  println(show(inCallback(30)))
+}

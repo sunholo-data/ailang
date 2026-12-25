@@ -1,0 +1,22 @@
+module tests/vm_corpus/effects/several_effects
+import std/io (println)
+import std/clock (now, sleep)
+import std/env (getEnvOr)
+import std/fs (writeFile, readFile, removeFile, fileExists)
+import std/rand (randInt, randSeed)
+-- One program with five effects, so that each can be taken away in turn.
+export func main() -> () ! {IO, Clock, Env, FS, Rand} {
+  println("start");
+  let before = now();
+  sleep(5);
+  println(show(now() - before >= 0));
+  println(getEnvOr("VM_PARITY_NOT_SET", "default"));
+  let path = "vm_parity_several_effects.tmp";
+  writeFile(path, "text");
+  println(readFile(path));
+  removeFile(path);
+  println(show(fileExists(path)));
+  randSeed(3);
+  let n = randInt(1, 6);
+  println(show(n >= 1 && n <= 6))
+}

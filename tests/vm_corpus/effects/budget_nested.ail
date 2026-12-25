@@ -1,0 +1,8 @@
+module tests/vm_corpus/effects/budget_nested
+import std/io (println)
+-- Budgets of nested calls: each call has its own, and charges every caller's.
+func line(s: string) -> () ! {IO @limit=1} = println(s)
+func countdown(n: int) -> () ! {IO} =
+  if n == 0 then println("go") else { line(show(n)); countdown(n - 1) }
+func block(n: int) -> () ! {IO @limit=4} { countdown(n); countdown(0) }
+export func main() -> () ! {IO} { block(2); line("between"); block(1) }

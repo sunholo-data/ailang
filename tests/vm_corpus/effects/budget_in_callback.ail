@@ -1,0 +1,7 @@
+module tests/vm_corpus/effects/budget_in_callback
+import std/io (println)
+import std/list (mapE, foldl)
+-- The budget of the caller is charged for effects in a callback.
+func noisy(x: int) -> int ! {IO} { println("x${show(x)}"); x * 2 }
+func total(xs: [int]) -> int ! {IO @limit=3} = foldl(\a b. a + b, 0, mapE(noisy, xs))
+export func main() -> () ! {IO} { println(show(total([1, 2, 3]))); println(show(total([1, 2, 3, 4]))) }

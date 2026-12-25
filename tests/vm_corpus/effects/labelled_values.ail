@@ -1,0 +1,6 @@
+module tests/vm_corpus/effects/labelled_values
+import std/io (println)
+-- A traced call that passes a labelled value must not show it.
+func size(s: string<secret>) -> int ! {} = 6
+func open(raw: string) -> string<secret> ! {} = raw
+export func main() -> () ! {IO} { println(show(size(open("hidden")))) }

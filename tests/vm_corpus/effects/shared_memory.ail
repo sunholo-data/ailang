@@ -1,0 +1,10 @@
+module tests/vm_corpus/effects/shared_memory
+import std/io (println)
+import std/bytes (fromString)
+import std/sharedmem (put, has_key, delete)
+export func main() -> () ! {IO, SharedMem} {
+  put("k", fromString("v"));
+  println(show(has_key("k")));
+  delete("k");
+  println(show(has_key("k")))
+}

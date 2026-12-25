@@ -1,0 +1,6 @@
+module tests/vm_corpus/effects/budget_minimum
+import std/io (println)
+-- @min is checked when a call returns normally.
+func audit(n: int) -> () ! {IO @min=2} =
+  if n > 1 then { println("a"); println("b") } else println("only one")
+export func main() -> () ! {IO} { audit(2); audit(1); println("never printed") }

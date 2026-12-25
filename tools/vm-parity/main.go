@@ -1,6 +1,14 @@
 // Command vm-parity runs every example and every program in tests/vm_corpus on
 // both engines, the evaluator and the bytecode VM, and fails when they differ
-// in output, exit code or error text (M-VM-DEFAULT, Phase 1).
+// (M-VM-DEFAULT, Phase 1; M-VM-SINGLE-ENGINE, Phase 0). For each program it compares:
+//
+//   - output, exit code and error text, with almost everything granted
+//   - the trace, with exactly the capabilities and the recursion depth it needs
+//   - the refusal when one needed capability is taken away
+//   - the refusal when the budget of one effect is one too small, with values hidden
+//   - the refusal when the recursion limit is one too small
+//   - the deep trace, once the VM records one
+//   - the first two with the saved results in tests/vm_corpus/results.json
 //
 // It also fails when a program, or one function of it, leaves the VM: such a
 // run would compare the evaluator with itself. Programs known to do that are
@@ -12,19 +20,16 @@
 // are taken out of the environment.
 //
 //	go run ./tools/vm-parity --bin bin/ailang            # the gate
-//	go run ./tools/vm-parity --bin bin/ailang --write    # rewrite the exceptions; review the diff
+//	go run ./tools/vm-parity --bin bin/ailang --write    # rewrite both files; review the diff
 package main
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
+	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -42,25 +47,50 @@ type Exception struct {
 	NotRun string `json:"not_run,omitempty"`
 	// Evaluator is why the whole program runs on the evaluator.
 	Evaluator string `json:"evaluator,omitempty"`
+	// TracedOnEvaluator is why it does so only while a trace is recorded.
+	TracedOnEvaluator string `json:"traced_on_evaluator,omitempty"`
 	// Crosses maps each function that runs on the evaluator to the cause.
 	Crosses map[string]string `json:"crosses,omitempty"`
+	// Differs maps a check to a known difference between the engines. --write
+	// never adds one: a person has to write down why.
+	Differs map[string]Difference `json:"differs,omitempty"`
+}
+
+// Difference is a known difference. Any other one still fails the gate.
+type Difference struct {
+	Why  string `json:"why"`
+	What string `json:"what"`
 }
 
 func (e Exception) empty() bool {
-	return e.Skip == "" && e.NotRun == "" && e.Evaluator == "" && len(e.Crosses) == 0
+	return e.Skip == "" && e.NotRun == "" && e.Evaluator == "" && e.TracedOnEvaluator == "" && len(e.Crosses) == 0 && len(e.Differs) == 0
 }
 
-// Run is one program on one engine.
-type Run struct {
-	Exit           int
-	Stdout, Stderr string
-	TimedOut       bool
+// program is one file and everything the gate found out about it.
+type program struct {
+	file     string
+	known    Exception
+	saved    *Result
+	found    Exception
+	result   Result
+	checks   int
+	stray    bool // the evaluator did not record a println
+	problems []string
+}
+
+func (p *program) fail(check string, problems []string) {
+	for _, s := range problems {
+		if check != "" {
+			s = check + ": " + s
+		}
+		p.problems = append(p.problems, s)
+	}
 }
 
 func main() {
 	bin := flag.String("bin", "bin/ailang", "ailang binary to test")
-	write := flag.Bool("write", false, "rewrite "+exceptionsFile+" from this run")
-	parallel := flag.Int("parallel", 6, "programs at once")
+	write := flag.Bool("write", false, "rewrite "+exceptionsFile+" and "+resultsFile+" from this run")
+	parallel := flag.Int("parallel", min(max(6, runtime.NumCPU()), 12), "runs at once")
 	timeout := flag.Duration("timeout", 60*time.Second, "limit for one run")
 	only := flag.String("only", "", "only programs whose path contains this text")
 	flag.Parse()
@@ -71,84 +101,117 @@ func main() {
 }
 
 func gate(bin, only string, parallel int, timeout time.Duration, write bool) error {
+	if write && only != "" {
+		return fmt.Errorf("--write needs every program; drop --only")
+	}
 	bin, err := filepath.Abs(bin)
 	if err != nil {
 		return err
 	}
-	known := map[string]Exception{}
-	data, err := os.ReadFile(exceptionsFile)
-	if err != nil && !write {
+	known, saved := map[string]Exception{}, map[string]Result{}
+	if err := readJSON(exceptionsFile, &known); err != nil {
 		return err
 	}
-	if err == nil {
-		if err := json.Unmarshal(data, &known); err != nil {
-			return fmt.Errorf("%s: %w", exceptionsFile, err)
-		}
+	if err := readJSON(resultsFile, &saved); err != nil && !(write && os.IsNotExist(err)) {
+		return err
 	}
-	files, err := programs(only)
+	files, err := programFiles(only)
 	if err != nil {
 		return err
 	}
+	dir, err := os.MkdirTemp("", "vm-parity-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
 
-	found := make([]Exception, len(files))
-	problems := make([][]string, len(files))
+	r := newRunner(bin, parallel, timeout)
+	deep, err := r.vmRecordsDeepTraces(files)
+	if err != nil {
+		return err
+	}
+	programs := make([]*program, len(files))
 	var wg sync.WaitGroup
-	slots := make(chan struct{}, parallel)
 	for i, file := range files {
+		p := &program{file: file, known: known[file]}
+		if res, ok := saved[file]; ok {
+			p.saved = &res
+		}
+		programs[i] = p
 		wg.Add(1)
-		slots <- struct{}{}
 		go func() {
-			defer func() { <-slots; wg.Done() }()
-			if skip := known[file].Skip; skip != "" {
-				found[i] = Exception{Skip: skip}
+			defer wg.Done()
+			if p.known.Skip != "" {
+				p.found = Exception{Skip: p.known.Skip}
 				return
 			}
-			found[i], problems[i] = compareFile(bin, file, timeout)
+			r.compare(p, filepath.Join(dir, fmt.Sprint(i)), deep, write)
 		}()
 	}
 	wg.Wait()
+	return report(programs, known, saved, only, deep, write)
+}
 
-	onVM, failed := 0, 0
-	for i, file := range files {
+func report(programs []*program, known map[string]Exception, saved map[string]Result, only string, deep, write bool) error {
+	onVM, checks, failed := 0, 0, 0
+	have := map[string]bool{}
+	exceptions, results := map[string]Exception{}, map[string]Result{}
+	for _, p := range programs {
+		have[p.file] = true
 		if !write {
-			problems[i] = append(problems[i], departures(known[file], found[i])...)
+			p.fail("", departures(p.known, p.found))
 		}
-		if found[i].empty() {
+		if p.found.empty() {
 			onVM++
+		} else {
+			exceptions[p.file] = p.found
 		}
-		if len(problems[i]) > 0 {
+		if p.found.Skip == "" {
+			results[p.file] = p.result
+		}
+		checks += p.checks
+		if len(p.problems) > 0 {
 			failed++
-			fmt.Printf("FAIL %s\n  %s\n", file, strings.Join(problems[i], "\n  "))
+			fmt.Printf("FAIL %s\n  %s\n", p.file, strings.Join(p.problems, "\n  "))
 		}
 	}
-	if only == "" {
-		have := map[string]bool{}
-		for _, f := range files {
-			have[f] = true
-		}
+	if only == "" && !write {
 		for f := range known {
-			if !have[f] && !write {
+			if !have[f] && f != everyProgram {
 				failed++
 				fmt.Printf("FAIL %s\n  listed in %s but there is no such program\n", f, exceptionsFile)
 			}
 		}
-	}
-	if write {
-		if only != "" {
-			return fmt.Errorf("--write needs every program; drop --only")
+		for f := range saved {
+			if !have[f] {
+				failed++
+				fmt.Printf("FAIL %s\n  saved in %s but there is no such program\n", f, resultsFile)
+			}
 		}
-		if err := writeExceptions(files, found); err != nil {
+	}
+	if shared, ok := known[everyProgram]; ok {
+		exceptions[everyProgram] = shared
+	}
+	failed += sharedDifference(programs, known, only)
+	if write {
+		if err := writeJSON(exceptionsFile, "  ", exceptions); err != nil {
+			return err
+		}
+		if err := writeJSON(resultsFile, " ", results); err != nil {
 			return err
 		}
 	}
-	fmt.Printf("vm-parity: %d programs, %d wholly on the VM, %d with a listed exception, %d failed\n", len(files), onVM, len(files)-onVM, failed)
+	fmt.Printf("vm-parity: %d programs, %d wholly on the VM, %d with a listed exception, %d more checks, %d failed\n", len(programs), onVM, len(programs)-onVM, checks, failed)
+	if !deep {
+		fmt.Println("vm-parity: deep traces were NOT compared: the VM does not record them yet (M-VM-SINGLE-ENGINE, Phase 3b)")
+	}
 	if failed > 0 {
-		return fmt.Errorf("%d program(s) failed. If a program had to leave the VM, run `make vm-parity-update` and explain it in the change", failed)
+		return fmt.Errorf("%d program(s) failed. If the change is meant, run `make vm-parity-update` and explain it", failed)
 	}
 	return nil
 }
 
-func programs(only string) ([]string, error) {
+func programFiles(only string) ([]string, error) {
 	var files []string
 	for _, pattern := range []string{"examples/runnable/*.ail", "tests/vm_corpus/*/*.ail"} {
 		m, err := filepath.Glob(pattern)
@@ -171,220 +234,132 @@ func programs(only string) ([]string, error) {
 	return files, nil
 }
 
-func writeExceptions(files []string, found []Exception) error {
-	out := map[string]Exception{}
-	for i, f := range files {
-		if !found[i].empty() {
-			out[f] = found[i]
-		}
+const deepProbe = "tests/vm_corpus/programs/fizzbuzz_1.ail"
+
+// vmRecordsDeepTraces asks the VM for one deep trace. Today the run moves to the
+// evaluator, for every program alike, so comparing them would compare the
+// evaluator with itself. As soon as the VM records one, all are compared.
+func (r *runner) vmRecordsDeepTraces(files []string) (bool, error) {
+	got := r.run(setup{file: deepProbe, entry: "main", caps: "IO", tier: "deep", steady: true}, vm)
+	switch got.Trace.Engine {
+	case "vm":
+		return true, nil
+	case "evaluator":
+		return false, nil
 	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(out); err != nil {
-		return err
-	}
-	return os.WriteFile(exceptionsFile, buf.Bytes(), 0o644) // #nosec G306 -- a tracked source file
+	return false, fmt.Errorf("no deep trace of %s: exit %d: %s", deepProbe, got.Exit, got.Stderr)
 }
 
-// compareFile runs file on both engines. It returns how the VM run departed
-// from "wholly on the VM" and every difference between the two.
-func compareFile(bin, file string, timeout time.Duration) (Exception, []string) {
-	src, err := os.ReadFile(file) // #nosec G304 -- a repository file from programs()
+// compare runs every check of a program and records what it found in p.
+func (r *runner) compare(p *program, dir string, deep, write bool) {
+	data, err := os.ReadFile(p.file)
 	if err != nil {
-		return Exception{}, []string{err.Error()}
+		p.fail("", []string{err.Error()})
+		return
 	}
-	entry := entryOf(string(src))
-	onEval := runOn(bin, file, entry, "--evaluator", timeout)
-	onVM := runOn(bin, file, entry, "--bytecode", timeout)
-	return observe(onVM.Stderr, entry), differences(onEval, onVM)
+	src := string(data)
+	entry := entryOf(src)
+	base := setup{file: p.file, entry: entry, caps: grantedCaps}
+	atOnce := leavesNothingBehind(declared(src, entry))
+	onEval, onVM := r.both(base, atOnce)
+	p.found = observe(onVM.Stderr, entry)
+	p.found.Differs = p.known.Differs
+	p.fail("", differences(onEval, onVM))
+	p.result = outcome(onEval)
+	if write {
+		if again := r.run(base, evaluator); len(p.result.unlike(outcome(again))) > 0 {
+			p.result.Stdout, p.result.Stderr, p.result.Varies = nil, nil, "the output changes from run to run"
+		}
+	}
+	started := p.found.NotRun == "" && p.found.Evaluator == ""
+	if started && write {
+		if p.result.Needs, err = r.measure(p.file, entry, src, dir); err != nil {
+			p.fail("", []string{err.Error()})
+		}
+	} else if p.saved != nil {
+		p.result.Needs, p.result.Varies, p.result.Trace = p.saved.Needs, p.saved.Varies, p.saved.Trace
+	}
+	if !write {
+		if p.saved == nil {
+			p.fail("", []string{"no saved result; run `make vm-parity-update` and review the diff"})
+			return
+		}
+		p.fail("saved result", p.saved.unlike(p.result))
+	}
+	if !started {
+		return
+	}
+	checks, err := checksFor(p.file, entry, src, p.result.Needs, dir)
+	if err != nil {
+		p.fail("", []string{err.Error()})
+		return
+	}
+	if deep {
+		s := checks[0].setup
+		s.tier = "deep"
+		checks = append(checks, check{name: "deep trace", setup: s})
+	}
+	r.runChecks(p, checks, atOnce, write)
 }
 
-var (
-	entryLine  = regexp.MustCompile(`(?m)^export func (\w+)\(\)`)
-	crossLine  = regexp.MustCompile(`^    (\S+)(?: at \S+)?: (.+)$`)
-	moreLine   = regexp.MustCompile(`^    \.\.\. and (\d+) more$`)
-	fellBack   = regexp.MustCompile(`bytecode path unavailable \((.*)\); falling back to evaluator`)
-	sourceLine = regexp.MustCompile(`(\.ail):\d+(:\d+)?`)
-	vmPosition = regexp.MustCompile(`^ \(in \S+ at (\S+:\d+|line \d+)\)$|^ \(in \S+\)$`)
-	// CACHE_INVALID comes from runs that share a compile cache, not from the program.
-	statusLines = regexp.MustCompile(`^(→ |✓ Running |vm: \S+ stopped at ip |CACHE_INVALID )`)
-)
-
-func entryOf(src string) string {
-	if strings.Contains(src, "export func main(") {
-		return "main"
-	}
-	if m := entryLine.FindStringSubmatch(src); m != nil {
-		return m[1]
-	}
-	return "main"
-}
-
-// observe reads from the VM run's own messages which engine ran what.
-func observe(stderr, entry string) Exception {
-	if m := fellBack.FindStringSubmatch(stderr); m != nil {
-		return Exception{Evaluator: sourceLine.ReplaceAllString(m[1], "$1")}
-	}
-	if !strings.Contains(stderr, " via bytecode VM") {
-		return Exception{NotRun: firstError(stderr)}
-	}
-	var e Exception
-	for _, line := range strings.Split(stderr, "\n") {
-		name, why := "", ""
-		if m := moreLine.FindStringSubmatch(line); m != nil {
-			name, why = "...", m[1]+" more"
-		} else if m := crossLine.FindStringSubmatch(line); m != nil {
-			name, why = m[1], sourceLine.ReplaceAllString(m[2], "$1")
-		} else {
+func (r *runner) runChecks(p *program, checks []check, atOnce, write bool) {
+	p.checks = len(checks)
+	runs := make([][2]Run, len(checks))
+	var wg sync.WaitGroup
+	for i, c := range checks {
+		one := func() { runs[i][0], runs[i][1] = r.both(c.setup, atOnce) }
+		if !atOnce {
+			one()
 			continue
 		}
-		if name == entry || strings.HasSuffix(name, "."+entry) {
-			return Exception{Evaluator: why}
-		}
-		if e.Crosses == nil {
-			e.Crosses = map[string]string{}
-		}
-		e.Crosses[name] = why
+		wg.Add(1)
+		go func() { defer wg.Done(); one() }()
 	}
-	return e
+	wg.Wait()
+	for i, c := range checks {
+		onEval, onVM := runs[i][0], runs[i][1]
+		if c.name == exactly {
+			if onVM.Trace.Engine == "evaluator" {
+				p.found.TracedOnEvaluator = onVM.Trace.EngineReason
+			}
+			// The VM's trace: see asIfRecorded for what the evaluator leaves out.
+			p.checkSavedTrace(savedTrace(onVM), func() Run { return r.run(c.setup, vm) }, write)
+		}
+		p.stray = p.stray || strayOutput(onEval, onVM)
+		p.settle(c.name, judge(c, onEval, onVM, p.found))
+	}
+	for name := range p.known.Differs {
+		if !slices.ContainsFunc(checks, func(c check) bool { return c.name == name }) {
+			p.fail(name, []string{"a difference is listed, but there is no such check"})
+		}
+	}
 }
 
-func firstError(stderr string) string {
-	for _, line := range strings.Split(stderr, "\n") {
-		if strings.Contains(line, "rror") || strings.Contains(line, "requires capability") {
-			return sourceLine.ReplaceAllString(strings.TrimSpace(line), "$1")
-		}
+// checkSavedTrace compares the trace with the saved one, or saves it.
+func (p *program) checkSavedTrace(now string, again func() Run, write bool) {
+	switch {
+	case write && now == savedTrace(again()):
+		p.result.Trace = now
+	case write || p.saved.Trace == "":
+	case p.saved.Trace != now:
+		p.fail("saved trace", []string{fmt.Sprintf("saved %s, now %s", p.saved.Trace, now)})
 	}
-	return "it never started and gave no error"
 }
 
-// departures compares what a program did with what the list allows.
-func departures(want, got Exception) []string {
-	var out []string
-	one := func(what, want, got string) {
-		switch {
-		case want == got:
-		case want == "":
-			out = append(out, fmt.Sprintf("%s: %s", what, got))
-		case got == "":
-			out = append(out, fmt.Sprintf("no longer true, remove it from the list: %s: %s", what, want))
-		default:
-			out = append(out, fmt.Sprintf("%s changed\n    listed: %s\n    now:    %s", what, want, got))
-		}
+// settle fails the check, unless exactly this difference is listed.
+func (p *program) settle(name string, problems []string) {
+	listed, ok := p.known.Differs[name]
+	if !ok {
+		p.fail(name, problems)
+		return
 	}
-	one("both engines refused it before it started", want.NotRun, got.NotRun)
-	one("the whole program ran on the evaluator", want.Evaluator, got.Evaluator)
-	names := map[string]bool{}
-	for n := range want.Crosses {
-		names[n] = true
+	got := portable(strings.Join(problems, "\n"))
+	switch {
+	case listed.Why == "":
+		p.fail(name, []string{"the listed difference does not say why"})
+	case got == "":
+		p.fail(name, []string{"the engines agree now; remove the listed difference"})
+	case got != listed.What:
+		p.fail(name, []string{fmt.Sprintf("another difference than the listed one\n    listed: %s\n    now:    %s", listed.What, got)})
 	}
-	for n := range got.Crosses {
-		names[n] = true
-	}
-	sorted := make([]string, 0, len(names))
-	for n := range names {
-		sorted = append(sorted, n)
-	}
-	sort.Strings(sorted)
-	for _, n := range sorted {
-		one(n+" ran on the evaluator", want.Crosses[n], got.Crosses[n])
-	}
-	return out
-}
-
-// differences lists how the VM run differs from the evaluator's. The VM may add
-// a position to the end of an error line; anything else is a difference.
-func differences(onEval, onVM Run) []string {
-	var out []string
-	if onEval.TimedOut || onVM.TimedOut {
-		return []string{fmt.Sprintf("timed out (evaluator: %v, VM: %v), so nothing was compared", onEval.TimedOut, onVM.TimedOut)}
-	}
-	if onEval.Exit != onVM.Exit {
-		out = append(out, fmt.Sprintf("exit code: evaluator %d, VM %d", onEval.Exit, onVM.Exit))
-	}
-	if onEval.Stdout != onVM.Stdout {
-		out = append(out, "output differs at "+firstDifference(onEval.Stdout, onVM.Stdout))
-	}
-	e, v := programLines(onEval.Stderr), programLines(onVM.Stderr)
-	for i := 0; i < len(e) || i < len(v); i++ {
-		a, b := lineAt(e, i), lineAt(v, i)
-		if a == b || strings.HasPrefix(b, a) && a != "" && vmPosition.MatchString(b[len(a):]) {
-			continue
-		}
-		out = append(out, fmt.Sprintf("error text\n    evaluator: %s\n    VM:        %s", a, b))
-		break
-	}
-	return out
-}
-
-// programLines drops the status lines `run --verbose` prints about the engine.
-func programLines(stderr string) []string {
-	var out []string
-	warning := false
-	for _, line := range strings.Split(stderr, "\n") {
-		if strings.Contains(line, "evaluator-only function(s) reachable from") {
-			warning = true
-			continue
-		}
-		if warning && (crossLine.MatchString(line) || moreLine.MatchString(line)) {
-			continue
-		}
-		warning = false
-		if line == "" || statusLines.MatchString(line) || fellBack.MatchString(line) {
-			continue
-		}
-		out = append(out, line)
-	}
-	return out
-}
-
-func lineAt(lines []string, i int) string {
-	if i < len(lines) {
-		return lines[i]
-	}
-	return ""
-}
-
-func firstDifference(a, b string) string {
-	x, y := strings.Split(a, "\n"), strings.Split(b, "\n")
-	for i := 0; i < len(x) || i < len(y); i++ {
-		if lineAt(x, i) != lineAt(y, i) || i >= len(x) || i >= len(y) {
-			return fmt.Sprintf("line %d\n    evaluator: %.200s\n    VM:        %.200s", i+1, lineAt(x, i), lineAt(y, i))
-		}
-	}
-	return "no line"
-}
-
-// grantedCaps leaves out Net and Stream on purpose. AI is answered by --ai-stub,
-// which makes no request.
-const grantedCaps = "AI,IO,FS,Clock,Rand,Env,Debug,Process,SharedMem,SharedIndex,Trace"
-
-func runOn(bin, file, entry, engine string, timeout time.Duration) Run {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	// #nosec G204 -- the binary under test and repository files
-	cmd := exec.CommandContext(ctx, bin, "run", engine, "--verbose", "--relax-modules", "--ai-stub", "--caps", grantedCaps, "--entry", entry, file)
-	cmd.Env = withoutCredentials(os.Environ())
-	cmd.WaitDelay = 5 * time.Second
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
-	if cmd.ProcessState == nil { // it never started
-		return Run{Exit: -1, Stderr: fmt.Sprint(err)}
-	}
-	return Run{Stdout: stdout.String(), Stderr: stderr.String(), TimedOut: ctx.Err() != nil, Exit: cmd.ProcessState.ExitCode()}
-}
-
-// withoutCredentials drops API keys and tokens, so that no program can spend money.
-func withoutCredentials(env []string) []string {
-	kept := make([]string, 0, len(env))
-	for _, kv := range env {
-		name, _, _ := strings.Cut(kv, "=")
-		if !strings.Contains(name, "API_KEY") && !strings.Contains(name, "TOKEN") {
-			kept = append(kept, kv)
-		}
-	}
-	return kept
 }

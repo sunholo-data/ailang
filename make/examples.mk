@@ -28,13 +28,13 @@ verify-examples: build ## Verify examples in examples/runnable/ (CI gate — fai
 		echo "✅ verify-examples: all examples pass and manifest is in sync"
 
 .PHONY: vm-parity vm-parity-compiled vm-parity-update
-vm-parity: build ## Both engines give the same output, exit code and error text on every example and tests/vm_corpus (~30s)
+vm-parity: build ## Both engines agree on output, errors, refusals, budgets, recursion limits and traces, and match tests/vm_corpus/results.json (~40s)
 	@go run ./tools/vm-parity --bin bin/ailang
 
 vm-parity-compiled: build ## vm-parity with every function that can be machine code compiled before its first call
 	@AILANG_COMPILE=always go run ./tools/vm-parity --bin bin/ailang
 
-vm-parity-update: build ## Rewrite tests/vm_corpus/exceptions.json after a program had to leave the VM; review the diff
+vm-parity-update: build ## Rewrite tests/vm_corpus/exceptions.json and results.json after a meant change or a new program (~2min); review the diff
 	@go run ./tools/vm-parity --bin bin/ailang --write
 
 # Gate self-test: guard the CALL-SITE, not just the helper (env-forward lesson).

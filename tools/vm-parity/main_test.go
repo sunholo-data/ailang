@@ -78,7 +78,8 @@ func TestNoNetworkAndNoKeys(t *testing.T) {
 			t.Errorf("the gate grants %s", c)
 		}
 	}
-	got := withoutCredentials([]string{"PATH=/bin", "SOME_API_KEY=x", "GITHUB_TOKEN=y"})
+	got := withoutCredentials([]string{"PATH=/bin", "SOME_API_KEY=x", "GITHUB_TOKEN=y",
+		"AILANG_STORAGE_MESSAGING=gcp", "AILANG_MESSAGES_PROJECT=p", "AILANG_TRACE_VALUES=off", "OTEL_EXPORTER_OTLP_ENDPOINT=z"})
 	if len(got) != 1 || got[0] != "PATH=/bin" {
 		t.Errorf("environment passed on: %q", got)
 	}

@@ -1,0 +1,6 @@
+module tests/vm_corpus/effects/budget_tail_call
+import std/io (println)
+-- A function with a budget calls itself last. The caller's frame must stay.
+func steps(n: int) -> () ! {IO @limit=5} =
+  if n == 0 then println("end") else { println(show(n)); steps(n - 1) }
+export func main() -> () ! {IO} { steps(4); steps(5) }

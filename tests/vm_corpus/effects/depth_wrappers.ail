@@ -1,0 +1,11 @@
+module tests/vm_corpus/effects/depth_wrappers
+import std/math (intToFloat)
+-- println without an import, and a builtin used as a value, take no level of
+-- the recursion limit.
+func apply(f: int -> float, n: int) -> float = f(n)
+func down(n: int) -> int ! {IO} =
+  if n == 0 then { println("bottom"); 0 } else 1 + down(n - 1)
+export func main() -> () ! {IO} {
+  println(show(apply(intToFloat, 3) + 0.5));
+  println(show(down(20)))
+}
