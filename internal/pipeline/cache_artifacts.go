@@ -92,7 +92,7 @@ type cacheArtifactIO struct {
 	removeAll  func(string) error
 	stat       func(string) (fs.FileInfo, error)
 	touch      func(string, time.Time) error
-	readDir    func(string) ([]fs.DirEntry, error)
+	readNames  func(string) ([]string, error)
 }
 
 func productionCacheArtifactIO(cs *CacheStore) cacheArtifactIO {
@@ -155,13 +155,14 @@ func productionCacheArtifactIO(cs *CacheStore) cacheArtifactIO {
 		removeAll: func(path string) error { return root.RemoveAll(rel(path)) },
 		stat:      func(path string) (fs.FileInfo, error) { return root.Lstat(rel(path)) },
 		touch:     func(path string, t time.Time) error { return root.Chtimes(rel(path), t, t) },
-		readDir: func(path string) ([]fs.DirEntry, error) {
+		// The names alone: in an os.Root, ReadDir looks at every file as well.
+		readNames: func(path string) ([]string, error) {
 			f, err := root.Open(rel(path))
 			if err != nil {
 				return nil, err
 			}
-			entries, err := f.ReadDir(-1)
-			return entries, errors.Join(err, f.Close())
+			names, err := f.Readdirnames(-1)
+			return names, errors.Join(err, f.Close())
 		},
 	}
 }

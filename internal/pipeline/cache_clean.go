@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"hash/fnv"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -10,18 +11,26 @@ import (
 // Removing old entries (M-STARTUP-TIME phase 2a). Every rebuilt compiler and
 // every edited module leaves an entry that nothing asks for again, so the cache
 // is bounded: a run that wrote something, and finds that cleanEvery bytes were
-// written (by any run) or a day has passed since the last cleaning, removes the
-// entries unused for cacheMaxAge and then the least recently used ones until
-// cacheTarget is left. A cache is therefore at most cacheMax + cleanEvery, plus
-// what runs under way have written.
+// written (by any run) or cleanInterval has passed since the last cleaning,
+// removes the entries unused for cacheMaxAge and then the least recently used
+// ones until cacheTarget is left.
+//
+// It does so for one of cacheParts parts of the cache, each in its turn, and
+// with that share of the limits. To look at a whole cache takes seconds, or a
+// minute on a busy disk, and one unlucky run would have to wait for it. A cache
+// is at most about cacheMax + cacheParts*cleanEvery, plus what runs under way
+// have written.
 const (
+	cacheParts = 64
+	allParts   = -1
+
 	cacheMax    int64 = 512 << 20
 	cacheTarget int64 = 384 << 20
-	cleanEvery  int64 = 64 << 20
+	cleanEvery  int64 = 1 << 20
 	cacheMaxAge       = 14 * 24 * time.Hour
 
-	// cleanInterval is how long an unbounded age may go unchecked.
-	cleanInterval = 24 * time.Hour
+	// cleanInterval is how long to wait at most between two parts.
+	cleanInterval = 24 * time.Hour / cacheParts
 	// touchAfter spares a write per module and run: "last used" is exact to it.
 	touchAfter = 24 * time.Hour
 	// abandonedAfter: a temporary directory this old has no writer any more.
@@ -31,7 +40,8 @@ const (
 	// Appending is atomic, so runs need no lock to add to it.
 	grownName       = ".grown"
 	grownUnit int64 = 4 << 10
-	// cleanedName's modification time is the last cleaning.
+	// cleanedName's modification time is the last cleaning, and its size how
+	// many there were, which says whose turn it is.
 	cleanedName = ".cleaned"
 )
 
@@ -62,8 +72,8 @@ func (cs *CacheStore) finishRun() {
 	}
 	// Restart the count first, so that runs ending now do not clean as well.
 	_ = cs.artifactIO.removeAll(grown)
-	cs.markCleaned()
-	cs.clean(cacheMax, cacheTarget)
+	part := cs.markCleaned() % cacheParts
+	cs.clean(int(part), cacheMax/cacheParts, cacheTarget/cacheParts)
 }
 
 func (cs *CacheStore) cleaningDue(grown string) bool {
@@ -71,17 +81,29 @@ func (cs *CacheStore) cleaningDue(grown string) bool {
 		return true
 	}
 	info, err := cs.artifactIO.stat(filepath.Join(cs.compileDir, cleanedName))
-	if err != nil { // a new cache: the first day starts now
+	if err != nil { // a new cache: the first interval starts now
 		cs.markCleaned()
 		return false
 	}
 	return time.Since(info.ModTime()) > cleanInterval
 }
 
-func (cs *CacheStore) markCleaned() {
+// markCleaned notes a cleaning and returns how many there have been.
+func (cs *CacheStore) markCleaned() int64 {
 	cleaned := filepath.Join(cs.compileDir, cleanedName)
-	_ = cs.artifactIO.appendFile(cleaned, nil, cs.fileMode)
-	_ = cs.artifactIO.touch(cleaned, time.Now())
+	_ = cs.artifactIO.appendFile(cleaned, []byte{0}, cs.fileMode)
+	info, err := cs.artifactIO.stat(cleaned)
+	if err != nil {
+		return 0
+	}
+	return info.Size()
+}
+
+// partOf is the part of the cache that a directory name belongs to.
+func partOf(name string) int {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(name))
+	return int(h.Sum32() % cacheParts)
 }
 
 // cacheEntryInfo is one entry as cleaning and `compile-stats` see it.
@@ -93,22 +115,22 @@ type cacheEntryInfo struct {
 	stale bool // a temporary directory or a half-written entry nobody finishes
 }
 
-// listEntries walks every cache format's directory. What disappears during the
-// walk is left out.
-func (cs *CacheStore) listEntries() []cacheEntryInfo {
+// listEntries walks a part of every cache format's directory, or allParts. What
+// disappears during the walk is left out, and so is a file: it has no names.
+func (cs *CacheStore) listEntries(part int) []cacheEntryInfo {
 	var out []cacheEntryInfo
-	formats, _ := cs.artifactIO.readDir(cs.compileDir)
+	formats, _ := cs.artifactIO.readNames(cs.compileDir)
 	for _, format := range formats {
-		if !format.IsDir() || !formatDirName.MatchString(format.Name()) {
+		if !formatDirName.MatchString(format) {
 			continue
 		}
-		formatDir := filepath.Join(cs.compileDir, format.Name())
-		entries, _ := cs.artifactIO.readDir(formatDir)
+		formatDir := filepath.Join(cs.compileDir, format)
+		entries, _ := cs.artifactIO.readNames(formatDir)
 		for _, entry := range entries {
-			if !entry.IsDir() {
+			if part != allParts && part != partOf(entry) {
 				continue
 			}
-			if info, ok := cs.entryInfo(filepath.Join(formatDir, entry.Name())); ok {
+			if info, ok := cs.entryInfo(filepath.Join(formatDir, entry)); ok {
 				out = append(out, info)
 			}
 		}
@@ -118,18 +140,18 @@ func (cs *CacheStore) listEntries() []cacheEntryInfo {
 
 func (cs *CacheStore) entryInfo(dir string) (cacheEntryInfo, bool) {
 	info := cacheEntryInfo{dir: dir, key: filepath.Base(dir)}
-	files, err := cs.artifactIO.readDir(dir)
+	files, err := cs.artifactIO.readNames(dir)
 	if err != nil {
 		return info, false
 	}
 	stamped := false
 	for _, file := range files {
-		fi, err := cs.artifactIO.stat(filepath.Join(dir, file.Name()))
+		fi, err := cs.artifactIO.stat(filepath.Join(dir, file))
 		if err != nil {
 			continue
 		}
 		info.bytes += diskSize(fi.Size())
-		if file.Name() == artifactStampName {
+		if file == artifactStampName {
 			stamped, info.used = true, fi.ModTime()
 		}
 	}
@@ -143,14 +165,15 @@ func (cs *CacheStore) entryInfo(dir string) (cacheEntryInfo, bool) {
 	return info, true
 }
 
-// clean removes abandoned temporary directories, entries unused for
-// cacheMaxAge, and, when more than max bytes are left, the least recently used
-// entries down to target. Entries this run used stay whatever their size.
-func (cs *CacheStore) clean(max, target int64) {
+// clean removes, from one part of the cache or allParts, abandoned temporary
+// directories, entries unused for cacheMaxAge, and, when more than max bytes are
+// left, the least recently used entries down to target. Entries this run used
+// stay whatever their size.
+func (cs *CacheStore) clean(part int, max, target int64) {
 	now := time.Now()
 	var live []cacheEntryInfo
 	var total int64
-	for _, entry := range cs.listEntries() {
+	for _, entry := range cs.listEntries(part) {
 		switch {
 		case entry.stale:
 			if now.Sub(entry.used) > abandonedAfter {

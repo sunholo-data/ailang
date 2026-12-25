@@ -138,7 +138,7 @@ func TestCacheArtifacts_PartialWrite(t *testing.T) {
 				if got, err := cs.LoadArtifacts(moduleID, keyA); err != nil || cachedLiteral(t, got) != 42 {
 					t.Fatalf("a failed publication disturbed another entry: got=%v err=%v", got, err)
 				}
-				if left := len(cs.listEntries()); left != 1 {
+				if left := len(cs.listEntries(allParts)); left != 1 {
 					t.Fatalf("a failed publication left %d directories, want entry A alone", left)
 				}
 			})

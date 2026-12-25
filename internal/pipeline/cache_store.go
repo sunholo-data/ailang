@@ -203,12 +203,11 @@ var formatDirName = regexp.MustCompile(`^v[0-9]+$`)
 // AILANG versions left directly under an AILANG_CACHE_DIR (modules/ and
 // manifest.json). Other files stay.
 func (cs *CacheStore) Clear() error {
-	names, err := cs.artifactIO.readDir(cs.compileDir)
+	names, err := cs.artifactIO.readNames(cs.compileDir)
 	if err != nil {
 		return fmt.Errorf("remove compilation cache artifacts: %w", err)
 	}
-	for _, entry := range names {
-		name := entry.Name()
+	for _, name := range names {
 		if !formatDirName.MatchString(name) && name != "modules" && name != "manifest.json" && name != grownName && name != cleanedName {
 			continue
 		}
@@ -229,7 +228,7 @@ type CacheStats struct {
 // Stats counts the entries of every cache format.
 func (cs *CacheStore) Stats() CacheStats {
 	stats := CacheStats{Dir: cs.compileDir}
-	for _, entry := range cs.listEntries() {
+	for _, entry := range cs.listEntries(allParts) {
 		stats.Entries++
 		stats.Bytes += entry.bytes
 	}

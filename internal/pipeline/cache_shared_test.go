@@ -503,7 +503,7 @@ func TestSharedCache_ConcurrentCompilesAndRemovals(t *testing.T) {
 				t.Errorf("open: %v", err)
 				return
 			}
-			cs.clean(0, 0) // everything is too much
+			cs.clean(allParts, 0, 0) // everything is too much
 			cs.Close()
 		}
 	}()
@@ -540,7 +540,7 @@ func TestSharedCache_EntryReplacedDuringARead(t *testing.T) {
 		if filepath.Base(path) == artifactCoreTIName && !replaced {
 			replaced = true
 			other := laterRun(t, cs)
-			other.clean(0, 0)
+			other.clean(allParts, 0, 0)
 			mustStoreArtifacts(t, other, "main", "key", testCachedModule("main", 1))
 		}
 		return open(path)
