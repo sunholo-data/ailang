@@ -152,6 +152,12 @@ const (
 	// never executed on its own.
 	OpADTType // (ABx)
 
+	// The wide form, for functions too large for the operands above (wide.go).
+	OpWide      // operation B on R[A] and C, with operands in the words after it
+	OpWideArg   // operand word of WIDE: 24 bits. Never executed on its own.
+	OpSlotLoad  // R[A] = slot Bx                                          (ABx)
+	OpSlotStore // slot Bx = R[A]                                          (ABx)
+
 	// Sentinel — bound the opcode space for tests and disassemblers.
 	opCount
 )
@@ -288,6 +294,14 @@ func (op OpCode) String() string {
 		return "LIST_GET"
 	case OpListTail:
 		return "LIST_TAIL"
+	case OpWide:
+		return "WIDE"
+	case OpWideArg:
+		return "WIDE_ARG"
+	case OpSlotLoad:
+		return "SLOT_LOAD"
+	case OpSlotStore:
+		return "SLOT_STORE"
 	}
 	return fmt.Sprintf("UNKNOWN(%d)", uint8(op))
 }

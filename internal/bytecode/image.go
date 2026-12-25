@@ -24,6 +24,10 @@ type FuncPrototype struct {
 	// [0, NumParams). The remaining registers are locals.
 	NumParams uint8
 
+	// WideParams is the number of parameters when there are too many for a call
+	// instruction, else 0. See Arity (wide.go).
+	WideParams int
+
 	// IsVariadic indicates the last parameter consumes a list of remaining
 	// arguments. Phase 2B does not require this; included so the type doesn't
 	// need a breaking change in 2C.
@@ -569,6 +573,8 @@ func (img *BytecodeImage) validateInstruction(p *FuncPrototype, protoIdx, ip int
 			return fmt.Errorf("bytecode: %s: match position constant is %s, not String", loc(), pos.Tag)
 		}
 		return nil
+	case OpWide, OpWideArg, OpSlotLoad, OpSlotStore:
+		return img.validateWide(p, ip, inst)
 	case OpBuiltinCall, OpBuiltinCallExt, OpBuiltinTrap, OpEffectTrap:
 		// Builtin/effect indices live in a runtime-side table; we can't
 		// validate them statically beyond bounds-checking the dest register.

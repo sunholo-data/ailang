@@ -80,7 +80,7 @@ func DisassembleFunc(p *FuncPrototype, img *BytecodeImage) string {
 
 func writePrototype(b *strings.Builder, p *FuncPrototype, img *BytecodeImage) {
 	fmt.Fprintf(b, "  params=%d  regs=%d  captures=%d  insns=%d\n",
-		p.NumParams, p.NumRegs, p.NumCaptures, len(p.Instructions))
+		p.Arity(), p.NumRegs, p.NumCaptures, len(p.Instructions))
 	if len(p.NestedProtos) > 0 {
 		fmt.Fprintf(b, "  nested protos: %v\n", p.NestedProtos)
 	}
@@ -225,6 +225,9 @@ func formatInstruction(inst Instruction, ip int, p *FuncPrototype, img *Bytecode
 
 	case OpUpdateRecord:
 		return fmt.Sprintf("UPDATE_RECORD r%d, base=r%d, count=%d", inst.A(), inst.B(), inst.C())
+
+	case OpWide, OpWideArg, OpSlotLoad, OpSlotStore:
+		return formatWide(inst, ip, p)
 
 	case OpReturn, OpLoadNil:
 		return fmt.Sprintf("%-12s r%d", op, inst.A())
