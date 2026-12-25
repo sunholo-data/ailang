@@ -46,7 +46,7 @@ wazero added about 5 MB to a small binary, on top of a 67 MB `ailang`.
 
 ## Phase 0 result (2026-12-25)
 
-A throwaway compiler from Statement IR to WebAssembly (about 1,100 lines, wazero v1.12.0, M4 Max), with
+A throwaway compiler from Statement IR to WebAssembly (about 1,300 lines, wazero v1.12.0, M4 Max), with
 the checks for division, shifts, array bounds, recursion depth, memory and a stop flag switched on.
 
 **Speed of the benchmark workloads**, best of three runs:
