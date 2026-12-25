@@ -134,9 +134,10 @@ type Program struct {
 	// Interfaces are those of the entry module and of all it imports, by the
 	// path that the program uses for them.
 	Interfaces map[string]*iface.Iface
-	// Effects reports that loading called an operation that checks a capability.
-	// That can only be Debug, which any function may use without declaring it. A
-	// host that runs the program again must then load it again, for the output.
+	// Effects reports that loading called an operation that checks a capability,
+	// or that a trace recorded its function calls. The operation can only be Debug,
+	// which any function may use without declaring it. A host that runs the program
+	// again must then load it again, for the output or the trace.
 	Effects bool
 
 	loaded *vm.Program
@@ -189,7 +190,7 @@ func (rt *ModuleRuntime) LoadProgram(code *Code, prepare func(*vm.VM) (func(), e
 			return nil, fmt.Errorf("the value of %s: %w", name, ErrNotCompiled)
 		}
 	}
-	l.program.Effects = machine.Effects.EffectAttempts() != before
+	l.program.Effects = machine.Effects.EffectAttempts() != before || machine.Effects.RecordsFunctionCalls()
 	l.program.loaded = l.vm.Program()
 	return l.program, nil
 }

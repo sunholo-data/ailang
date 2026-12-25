@@ -45,7 +45,7 @@ export func main() -> () ! {IO, FS, Secret} {
 // runXmodTraceFixture writes the two-module fixture into dir (both modules
 // resolve relative to it) and runs app.main with a collector at tier. The
 // compile cache is in dir/cache, so a second call in the same dir is warm.
-func runXmodTraceFixture(t *testing.T, root, dir string, tier trace.Tier) (string, []trace.TraceEvent) {
+func runXmodTraceFixture(t *testing.T, root, dir string, tier trace.Tier, engine string) (string, []trace.TraceEvent) {
 	t.Helper()
 	t.Setenv("AILANG_STDLIB_PATH", filepath.Join(root, "std"))
 	t.Setenv("AILANG_CACHE_DIR", filepath.Join(dir, "cache"))
@@ -69,6 +69,7 @@ func runXmodTraceFixture(t *testing.T, root, dir string, tier trace.Tier) (strin
 	if err := ExecuteModuleEntrypoint(rt, ModuleExecParams{
 		Filename: file, Iface: res.Interface, Modules: res.Modules, Entry: "main", ArgsJSON: "null",
 		NoPrint: true, Quiet: true, PipelineResult: &res,
+		BytecodeMode: engine == "strict", StrictBytecode: engine == "strict",
 	}); err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -81,36 +82,34 @@ func TestTraceRedactsSecretReturnedByAnotherUserModule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tier := range []trace.Tier{trace.TierStandard, trace.TierDeep} {
-		t.Run(tier.String(), func(t *testing.T) {
-			dir := t.TempDir()
-			for _, run := range []string{"cold", "warm"} {
-				if run == "warm" {
-					// The cached caller is served without re-running the IFC
-					// check, so its TraceRedact stamps must come from the cache.
-					stamps, _ := filepath.Glob(filepath.Join(dir, "cache", "compile", "v*", "*", "artifacts.json"))
-					if len(stamps) == 0 {
-						t.Fatal("warm run has no compile cache to serve from")
-					}
-				}
-				written, events := runXmodTraceFixture(t, root, dir, tier)
-				// Controls: the program still sees the value (redaction is
-				// trace-only; main also prints its 6-character prefix), and
-				// the trace has the effect surface.
-				if written != traceLabelCanary {
-					t.Fatalf("%s: program wrote %q, want the resolved value itself", run, written)
-				}
-				raw, err := json.Marshal(events)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !strings.Contains(string(raw), `"writeFile"`) {
-					t.Fatalf("%s: control: no writeFile effect in the %s trace:\n%s", run, tier, raw)
-				}
-				if n := strings.Count(string(raw), traceLabelCanary); n > 0 {
-					t.Fatalf("%s: %d verbatim copies of a secret returned by another user module in the %s trace:\n%s", run, n, tier, raw)
+	eachTracedRun(t, func(t *testing.T, tier trace.Tier, engine string) {
+		dir := t.TempDir()
+		for _, run := range []string{"cold", "warm"} {
+			if run == "warm" {
+				// The cached caller is served without re-running the IFC
+				// check, so its TraceRedact stamps must come from the cache.
+				stamps, _ := filepath.Glob(filepath.Join(dir, "cache", "compile", "v*", "*", "artifacts.json"))
+				if len(stamps) == 0 {
+					t.Fatal("warm run has no compile cache to serve from")
 				}
 			}
-		})
-	}
+			written, events := runXmodTraceFixture(t, root, dir, tier, engine)
+			// Controls: the program still sees the value (redaction is
+			// trace-only; main also prints its 6-character prefix), and
+			// the trace has the effect surface.
+			if written != traceLabelCanary {
+				t.Fatalf("%s: program wrote %q, want the resolved value itself", run, written)
+			}
+			raw, err := json.Marshal(events)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(raw), `"writeFile"`) {
+				t.Fatalf("%s: control: no writeFile effect in the %s trace:\n%s", run, tier, raw)
+			}
+			if n := strings.Count(string(raw), traceLabelCanary); n > 0 {
+				t.Fatalf("%s: %d verbatim copies of a secret returned by another user module in the %s trace:\n%s", run, n, tier, raw)
+			}
+		}
+	})
 }

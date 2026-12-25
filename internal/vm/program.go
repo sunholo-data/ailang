@@ -22,12 +22,13 @@ import (
 type Program struct {
 	image  *bytecode.BytecodeImage
 	values []topValue // by image prototype
+	level  traceLevel // of the code in values
 }
 
 // NewVM returns a VM that runs p with the values it was loaded with.
 func (p *Program) NewVM() *VM {
 	m := NewVM(p.image)
-	m.topValues, m.load = p.values, &loaded
+	m.topValues, m.load, m.trace.valuesLevel = p.values, &loaded, p.level
 	return m
 }
 
@@ -120,7 +121,9 @@ func functionsAfterAValue(group []Binding) int {
 
 // Program returns the loaded program. The Loader and its VM are not to be used
 // after it.
-func (l *Loader) Program() *Program { return &Program{l.vm.Image, l.vm.topValues} }
+func (l *Loader) Program() *Program {
+	return &Program{l.vm.Image, l.vm.topValues, l.vm.trace.valuesLevel}
+}
 
 // Has reports whether the value of prototype i has been computed.
 func (l *Loader) Has(i int) bool { return l.vm.topValues[i].ready }
@@ -135,6 +138,9 @@ func (l *Loader) notReady(i int) error {
 
 // waits reports whether prototype i is a function that is not defined yet.
 func (l *Loader) waits(i int) bool { return l != nil && l.waiting != nil && l.waiting[i] }
+
+// isWaiting reports whether some functions are not defined yet.
+func (l *Loader) isWaiting() bool { return l != nil && l.waiting != nil }
 
 // undefined answers for the stubs of functions that are not defined yet.
 type undefined struct{}

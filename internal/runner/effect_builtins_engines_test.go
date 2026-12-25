@@ -323,7 +323,7 @@ func TestEffectBuiltinsMatchOnBothEngines(t *testing.T) {
 			if (r.code > 0) != p.fails || !p.fails && r.out == "" {
 				t.Errorf("fails=%v, but got %+v", p.fails, r)
 			}
-			r = same("the trace", func(o *Options) { o.Entry, o.Caps, o.EmitTrace = "main", caps, "jsonl" })
+			r = same("the trace", func(o *Options) { o.Entry, o.Caps, o.EmitTrace, o.TraceTier = "main", caps, "jsonl", "deep" })
 			if !strings.Contains(r.out, "module_end") {
 				t.Errorf("no trace: %+v", r)
 			}

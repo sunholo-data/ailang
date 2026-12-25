@@ -1,7 +1,6 @@
 package runner
 
 import (
-	"errors"
 	"fmt"
 	"os"
 
@@ -13,9 +12,9 @@ import (
 // Which engine runs a program (M-VM-DEFAULT).
 //
 // The choice has two halves. SelectEngine reads the flags, before the program
-// is compiled. vmTraceGuard and the bytecode compiler then say whether this
-// program can use the VM. Both are settled before the entry function is
-// called: a program never moves to another engine after it has had effects.
+// is compiled. The bytecode compiler then says whether this program can use the
+// VM. Both are settled before the entry function is called: a program never moves
+// to another engine after it has had effects. A trace does not change the choice.
 
 // defaultToVM makes the VM the engine of a plain `ailang run` (M-VM-DEFAULT,
 // Phase 3). Setting it to false undoes the switch. Only tests change it.
@@ -53,19 +52,6 @@ func SelectEngine(opts Options, preferVM bool) EngineChoice {
 		return EngineChoice{Engine: EngineEvaluator, Reason: "--verify-contracts runs on the evaluator (#2616)"}
 	}
 	return EngineChoice{Engine: EngineVM, Reason: "default", Auto: true}
-}
-
-// vmTraceGuard refuses the VM for a trace it would record incompletely: one
-// with privacy labels (vmTraceLabelGuard) or one that asks for function calls,
-// which only the evaluator records.
-func vmTraceGuard(rt *runtime.ModuleRuntime, params ModuleExecParams) error {
-	if err := vmTraceLabelGuard(rt, params); err != nil {
-		return err
-	}
-	if ctx := rt.EffContext(); ctx != nil && ctx.RecordsFunctionCalls() {
-		return errors.New("the deep trace tier records every function call, and only the evaluator does that")
-	}
-	return nil
 }
 
 // fallbackWarning is the one line for a whole program that asked for the VM

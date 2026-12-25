@@ -55,7 +55,9 @@ func (vm *VM) loadNested(frame *Frame, inst bytecode.Instruction, idx int) error
 		if vm.load != nil {
 			return vm.errWrap(frame, "", vm.load.notReady(imageIdx), inst)
 		}
+		vm.trace.muted++
 		value, err := vm.CallClosure(vm.zeroCapClosure(imageIdx, vm.Image.Prototypes[imageIdx]), nil)
+		vm.trace.muted--
 		if err != nil {
 			return err
 		}

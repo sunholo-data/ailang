@@ -154,12 +154,13 @@ export func main() -> () ! {IO, Secret, AI} {
 			t.Errorf("%v differs\ngot  %+v\nwant %+v", args, got, want)
 		}
 	}
-	for _, args := range [][]string{{"--verbose"}, {"--bytecode"}, {"--evaluator", "--trace-tier", "deep"}, {"--trace-tier", "deep"}} {
-		if r := run(append(args, "--emit-trace", "jsonl")...); r.exitCode != 1 || !strings.Contains(r.stdout, `"op_name":"stepWithStream"`) || !strings.Contains(r.stdout, `"engine":"evaluator"`) {
-			t.Errorf("%v: want the evaluator's trace: %+v", args, r)
+	for _, args := range [][]string{{"--verbose"}, {"--bytecode"}, {"--strict-bytecode"}, {"--evaluator", "--trace-tier", "deep"}, {"--trace-tier", "deep"}} {
+		engine := `"engine":"vm"`
+		if args[0] == "--evaluator" {
+			engine = `"engine":"evaluator"`
 		}
-	}
-	if r := run("--strict-bytecode", "--emit-trace", "jsonl"); r.exitCode != 1 || !strings.Contains(r.stderr, "M-TRACE-LABEL-AWARE") || strings.Contains(r.stdout+r.stderr, "length") {
-		t.Errorf("--strict-bytecode must refuse a trace of a secret: %+v", r)
+		if r := run(append(args, "--emit-trace", "jsonl")...); r.exitCode != 1 || !strings.Contains(r.stdout, `"op_name":"stepWithStream"`) || !strings.Contains(r.stdout, engine) {
+			t.Errorf("%v: want a trace with %s: %+v", args, engine, r)
+		}
 	}
 }

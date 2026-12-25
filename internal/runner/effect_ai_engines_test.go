@@ -118,6 +118,9 @@ pure func code[a](r: Result[a, { code: string, message: string, retryable: bool 
   Ok(_) => "ok", Err(e) => if e.code == "ContextLength" then "shorten: ${e.message}" else if e.retryable then "retry ${e.code}" else "give up: ${e.code} ${e.message}" }
 `
 
+// httpTimedOut finds Go's text for a timeout, which depends on what notices it first.
+var httpTimedOut = regexp.MustCompile(`(/never\\+": )[^\\]*`)
+
 type hostProgram struct {
 	name    string
 	uses    []string
@@ -217,6 +220,7 @@ func runHost(t *testing.T, source string, opts Options) hostRun {
 	for _, s := range []*string{&r.out, &r.errOut} {
 		*s = hideDir(*s, filepath.Dir(opts.Filename))
 		*s = localPort.ReplaceAllString(traceNoise.ReplaceAllString(*s, ""), "HOST")
+		*s = httpTimedOut.ReplaceAllString(*s, "${1}TIMEOUT")
 	}
 	// Only an error message may say where the VM stopped, not output or trace.
 	r.errOut = vmErrorPlace.ReplaceAllString(r.errOut, "")
@@ -269,7 +273,7 @@ func TestAIAndHTTPBuiltinsMatchOnBothEngines(t *testing.T) {
 				t.Error("the provider received nothing")
 			}
 			r = same("the trace or budget report", func(o *Options) {
-				o.Entry, o.Caps, o.EmitTrace, o.BudgetReport = "main", "IO,"+p.effects, "jsonl", "json"
+				o.Entry, o.Caps, o.EmitTrace, o.TraceTier, o.BudgetReport = "main", "IO,"+p.effects, "jsonl", "deep", "json"
 			})
 			if !strings.Contains(r.out, "module_end") || p.effects == "AI" && p.code == 0 && !strings.Contains(r.out, `"cost_usd":"0.0123"`) {
 				t.Errorf("no complete trace: %+v", r)

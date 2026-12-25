@@ -19,6 +19,10 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 			Func: proto.Name,
 		}
 	}
+	proto, err := vm.startTrace(proto)
+	if err != nil {
+		return bytecode.Value{}, err
+	}
 	frame := vm.acquireFrame(proto, 0, nil)
 	copy(frame.Regs, args)
 	base := len(vm.Stack)
@@ -26,6 +30,7 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 	vm.ended = false
 	vm.Stack = append(vm.Stack, frame)
 	defer func() {
+		vm.endTrace()
 		clear(vm.Stack)
 		vm.Stack, vm.callbacks, vm.ended = vm.Stack[:0], 0, true
 		vm.running.Store(false)

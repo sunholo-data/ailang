@@ -319,7 +319,7 @@ func (vm *VM) finishTail(frame *Frame, result bytecode.Value, inst bytecode.Inst
 	if next := vm.pending; next != nil {
 		c := next.closure.AsClosure()
 		p, ok := c.Proto.(*bytecode.FuncPrototype)
-		if ok && !p.EvalOnly && int(p.NumParams) == len(next.args) && frame.modes == nil {
+		if ok && !p.EvalOnly && int(p.NumParams) == len(next.args) && (frame.modes == nil || frame.modes == traceOnly) {
 			vm.pending = nil
 			frame.resetWith(p, next.args, c.Captures)
 			if p.Frame != nil {

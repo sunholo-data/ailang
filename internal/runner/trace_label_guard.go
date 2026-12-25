@@ -1,35 +1,11 @@
 package runner
 
 import (
-	"fmt"
-
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/pipeline"
-	"github.com/sunholo-data/ailang/internal/runtime"
 	ailtrace "github.com/sunholo-data/ailang/internal/trace"
 )
-
-// vmTraceLabelGuard refuses the bytecode VM for a traced run of a program
-// with labelled values (M-TRACE-LABEL-AWARE).
-//
-// The evaluator redacts the trace for the dynamic extent of every call the
-// static IFC pass marked (core.App.TraceRedact). The bytecode compiler does
-// not carry that mark, so on the VM those calls' effect arguments — a secret
-// written to a file, sent in a request body — would be recorded verbatim.
-// Refusing here makes --bytecode fall back to the evaluator, and makes
-// --strict-bytecode fail loudly, rather than writing the value to the trace.
-// Untraced runs, and traced programs with no labels, are unaffected.
-func vmTraceLabelGuard(rt *runtime.ModuleRuntime, params ModuleExecParams) error {
-	ctx := rt.EffContext()
-	if ctx == nil || !ctx.HasTraceCollector() || params.PipelineResult == nil {
-		return nil
-	}
-	if where := labelledModule(*params.PipelineResult); where != "" {
-		return fmt.Errorf("%s passes IFC-labelled values and a trace is being recorded; the bytecode VM does not redact them from the trace (M-TRACE-LABEL-AWARE)", where)
-	}
-	return nil
-}
 
 // labelledModule names a module that passes labelled values, or returns "".
 func labelledModule(res pipeline.Result) string {

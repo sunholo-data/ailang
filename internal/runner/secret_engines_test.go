@@ -155,8 +155,7 @@ func TestSecretsMatchOnBothEngines(t *testing.T) {
 	}
 }
 
-// Only the evaluator can hide a labelled value from a trace, so a traced run
-// uses it (vmTraceLabelGuard), and --strict-bytecode refuses before any effect.
+// Both engines hide a labelled value from a trace, and record the same events.
 func TestSecretsStayOutOfTraces(t *testing.T) {
 	noProviderKeys(t)
 	for _, entry := range []string{"reads", "direct", "sends", "asks", "dividesInMap"} {
@@ -169,12 +168,10 @@ func TestSecretsStayOutOfTraces(t *testing.T) {
 			if !strings.Contains(want.out, "module_end") {
 				t.Errorf("%s: no trace: %+v", entry, want)
 			}
-			if got := run(Options{}); got != want {
-				t.Errorf("%s, %s trace: the default run differs\ngot  %+v\nwant %+v", entry, tier, got, want)
-			}
 			got := run(Options{BytecodeMode: true, StrictBytecode: true})
-			if got.code != 1 || got.reads != 0 || !strings.Contains(got.errOut, "M-TRACE-LABEL-AWARE") {
-				t.Errorf("%s, %s trace: --strict-bytecode must refuse before it reads the secret: %+v", entry, tier, got)
+			got.errOut = vmErrorPlace.ReplaceAllString(got.errOut, "")
+			if got != want {
+				t.Errorf("%s, %s trace: the VM differs\ngot  %+v\nwant %+v", entry, tier, got, want)
 			}
 		}
 	}

@@ -22,13 +22,18 @@ func loadRun(t *testing.T, files map[string]string) func(set func(*Options)) str
 		set(&opts)
 		code, errOut := 0, ""
 		out := captureStdout(t, func() { errOut = captureStderr(t, func() { code = Run(t.Context(), opts) }) })
-		return fmt.Sprintf("%s--stderr--\n%sexit %d", out, errOut, code)
+		return fmt.Sprintf("%s--stderr--\n%sexit %d", traceNoise.ReplaceAllString(out, ""), errOut, code)
 	}
 }
 
 func theEvaluator(o *Options) { o.Evaluator = true }
 func theDefault(*Options)     {}
 func strictly(o *Options)     { o.BytecodeMode, o.StrictBytecode = true, true }
+
+// deepTrace is engine with a deep trace in the output.
+func deepTrace(engine func(*Options)) func(*Options) {
+	return func(o *Options) { engine(o); o.EmitTrace, o.TraceTier = "jsonl", "deep" }
+}
 
 const valuesInTwoModules = `module main
 import std/io (println)
@@ -187,6 +192,9 @@ func TestLoadErrorsMatchTheEvaluator(t *testing.T) {
 						t.Errorf("%s, AILANG_COMPILE=%s: %s\nwant %s", name, compile, got, want)
 					}
 				}
+			}
+			if got, want := with(deepTrace(strictly)), with(deepTrace(theEvaluator)); got != want {
+				t.Errorf("deep trace: %.3000s\nwant %.3000s", got, want)
 			}
 		})
 	}

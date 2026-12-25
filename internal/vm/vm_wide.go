@@ -17,7 +17,8 @@ import (
 // WideFrame alone and never copied, so only this frame sees the array change.
 func slotsOf(frame *Frame) []bytecode.Value { return frame.Regs[0].AsTuple() }
 
-// runWide runs one wide-form instruction and returns the frame to go on with.
+// runWide runs one wide-form instruction and returns the frame to go on with, or
+// nil after the entry function returned (a traced tail call only).
 // It also answers for every opcode the dispatch loop does not know.
 func (vm *VM) runWide(frame *Frame, inst bytecode.Instruction) (*Frame, error) {
 	regs := frame.Regs
@@ -31,6 +32,8 @@ func (vm *VM) runWide(frame *Frame, inst bytecode.Instruction) (*Frame, error) {
 		frame.IP++
 		return frame, nil
 	case bytecode.OpWide:
+	case bytecode.OpTracedCall:
+		return vm.runTraced(frame, inst)
 	default:
 		return nil, vm.errAt(frame, fmt.Sprintf("opcode %s cannot run", op), inst)
 	}

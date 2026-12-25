@@ -39,6 +39,7 @@ type VM struct {
 	// interopState is what calls to and from the evaluator need (interop.go).
 	interopState
 	compiledState
+	trace traceState
 
 	// framePool is the free list of frames popped by RETURN, reused by every
 	// frame push (acquireFrame/releaseFrame in frame.go, #1501).
@@ -776,7 +777,9 @@ loop:
 			if err != nil {
 				return bytecode.Value{}, err
 			}
-			frame = next
+			if frame = next; frame == nil { // a traced tail call out of the entry frame
+				return vm.trace.result, nil
+			}
 		}
 	}
 

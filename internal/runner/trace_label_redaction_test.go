@@ -70,7 +70,7 @@ export func main() -> () ! {IO, FS, Declassify} {
 
 // runTraceLabelFixture runs the fixture with a collector at tier and returns
 // what the program wrote to its output file, and the recorded events.
-// engine is "eval", "bytecode" or "strict".
+// engine is "eval" or "strict", which is the VM alone.
 func runTraceLabelFixture(t *testing.T, tier trace.Tier, engine string) (string, []trace.TraceEvent, error) {
 	t.Helper()
 	return runTraceFixture(t, "trace_label", traceLabelSource, tier, engine, nil)
@@ -104,85 +104,63 @@ func runTraceFixture(t *testing.T, name, source string, tier trace.Tier, engine 
 	err = ExecuteModuleEntrypoint(rt, ModuleExecParams{
 		Filename: file, Iface: res.Interface, Modules: res.Modules, Entry: "main", ArgsJSON: "null",
 		NoPrint: true, Quiet: true, PipelineResult: &res,
-		BytecodeMode: engine != "eval", StrictBytecode: engine == "strict",
+		BytecodeMode: engine == "strict", StrictBytecode: engine == "strict",
 	})
 	written, _ := os.ReadFile(filepath.Join(dir, "out.txt"))
 	return string(written), collector.Events(), err
 }
 
+// eachTracedRun runs f for the evaluator and the VM at both tiers.
+func eachTracedRun(t *testing.T, f func(t *testing.T, tier trace.Tier, engine string)) {
+	for _, engine := range []string{"eval", "strict"} {
+		for _, tier := range []trace.Tier{trace.TierStandard, trace.TierDeep} {
+			t.Run(engine+"/"+tier.String(), func(t *testing.T) { f(t, tier, engine) })
+		}
+	}
+}
+
 func TestTraceNeverCarriesALabelledValue(t *testing.T) {
-	for _, tier := range []trace.Tier{trace.TierStandard, trace.TierDeep} {
-		t.Run(tier.String(), func(t *testing.T) {
-			written, events, err := runTraceLabelFixture(t, tier, "eval")
-			if err != nil {
-				t.Fatalf("run: %v", err)
-			}
-			// The program itself is unchanged: redaction applies to the trace only.
-			if written != traceLabelCanary {
-				t.Fatalf("program wrote %q, want the value itself", written)
-			}
-			raw, err := json.Marshal(events)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if n := strings.Count(string(raw), traceLabelCanary); n > 0 {
-				t.Fatalf("%d verbatim copies of a <secret> value in the %s trace:\n%s", n, tier, raw)
-			}
-			// Firing controls: the trace must still have structure, and a call
-			// that carries no label must still record its values — or the
-			// absence above proves nothing.
-			var sawWrite, sawPlain bool
-			for _, ev := range events {
-				if ev.Effect != nil && ev.Effect.OpName == "writeFile" {
-					sawWrite = true
-					if len(ev.Effect.Args) != 2 || !strings.HasPrefix(ev.Effect.Args[1], "<redacted:secret>") {
-						t.Errorf("writeFile effect args = %q, want arity kept and the content redacted", ev.Effect.Args)
-					}
-				}
-				if ev.Function != nil && ev.Function.Name == "plainWork" && ev.Event == trace.EventFunctionEnter {
-					sawPlain = true
-					if len(ev.Function.Args) != 1 || ev.Function.Args[0] != "41" {
-						t.Errorf("plainWork(41) recorded args %q; an unlabelled call must keep its values", ev.Function.Args)
-					}
+	eachTracedRun(t, func(t *testing.T, tier trace.Tier, engine string) {
+		written, events, err := runTraceLabelFixture(t, tier, engine)
+		if err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		// The program itself is unchanged: redaction applies to the trace only.
+		if written != traceLabelCanary {
+			t.Fatalf("program wrote %q, want the value itself", written)
+		}
+		raw, err := json.Marshal(events)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(string(raw), traceLabelCanary); n > 0 {
+			t.Fatalf("%d verbatim copies of a <secret> value in the %s trace:\n%s", n, tier, raw)
+		}
+		// Firing controls: the trace must still have structure, and a call
+		// that carries no label must still record its values — or the
+		// absence above proves nothing.
+		var sawWrite, sawPlain bool
+		for _, ev := range events {
+			if ev.Effect != nil && ev.Effect.OpName == "writeFile" {
+				sawWrite = true
+				if len(ev.Effect.Args) != 2 || !strings.HasPrefix(ev.Effect.Args[1], "<redacted:secret>") {
+					t.Errorf("writeFile effect args = %q, want arity kept and the content redacted", ev.Effect.Args)
 				}
 			}
-			if !sawWrite {
-				t.Errorf("no writeFile effect event at %s; the effect surface was not exercised", tier)
+			if ev.Function != nil && ev.Function.Name == "plainWork" && ev.Event == trace.EventFunctionEnter {
+				sawPlain = true
+				if len(ev.Function.Args) != 1 || ev.Function.Args[0] != "41" {
+					t.Errorf("plainWork(41) recorded args %q; an unlabelled call must keep its values", ev.Function.Args)
+				}
 			}
-			if tier == trace.TierDeep && !sawPlain {
-				t.Error("no plainWork function event at deep; the function surface was not exercised")
-			}
-		})
-	}
-}
-
-// The bytecode VM does not carry trace-redaction sites, so a traced run of a
-// program with labelled values must not run on it (--bytecode falls back to
-// the evaluator; --strict-bytecode fails, see vmTraceLabelGuard).
-func TestTraceLabelRedactionCoversBytecodeMode(t *testing.T) {
-	for _, tier := range []trace.Tier{trace.TierStandard, trace.TierDeep} {
-		t.Run(tier.String(), func(t *testing.T) {
-			written, events, err := runTraceLabelFixture(t, tier, "bytecode")
-			if err != nil {
-				t.Fatalf("run: %v", err)
-			}
-			if written != traceLabelCanary {
-				t.Fatalf("program wrote %q, want the value itself", written)
-			}
-			raw, _ := json.Marshal(events)
-			if n := strings.Count(string(raw), traceLabelCanary); n > 0 {
-				t.Fatalf("%d verbatim copies of a <secret> value in the --bytecode %s trace:\n%s", n, tier, raw)
-			}
-		})
-	}
-}
-
-func TestTraceLabelRedactionStrictBytecodeFailsLoudly(t *testing.T) {
-	_, events, err := runTraceLabelFixture(t, trace.TierStandard, "strict")
-	if err == nil || !strings.Contains(err.Error(), "M-TRACE-LABEL-AWARE") {
-		raw, _ := json.Marshal(events)
-		t.Fatalf("--strict-bytecode on a traced labelled program: err = %v, want the M-TRACE-LABEL-AWARE refusal; trace:\n%s", err, raw)
-	}
+		}
+		if !sawWrite {
+			t.Errorf("no writeFile effect event at %s; the effect surface was not exercised", tier)
+		}
+		if tier == trace.TierDeep && !sawPlain {
+			t.Error("no plainWork function event at deep; the function surface was not exercised")
+		}
+	})
 }
 
 // fakeSecretResolver stands in for 1Password; it returns the fake canary.
@@ -210,25 +188,23 @@ export func main() -> () ! {IO, FS, Secret} {
 `
 
 func TestStdSecretValueNeverReachesTheTrace(t *testing.T) {
-	for _, tier := range []trace.Tier{trace.TierStandard, trace.TierDeep} {
-		t.Run(tier.String(), func(t *testing.T) {
-			written, events, err := runTraceFixture(t, "secret_trace", secretTraceSource, tier, "eval", func(ctx *effects.EffContext) {
-				ctx.Grant(effects.Capability{Name: "Secret"})
-				ctx.Secret = &effects.SecretContext{Resolver: fakeSecretResolver{}}
-			})
-			if err != nil {
-				t.Fatalf("run: %v", err)
-			}
-			if written != traceLabelCanary {
-				t.Fatalf("program wrote %q, want the resolved value itself", written)
-			}
-			raw, _ := json.Marshal(events)
-			if n := strings.Count(string(raw), traceLabelCanary); n > 0 {
-				t.Fatalf("%d verbatim copies of a secret() value in the %s trace:\n%s", n, tier, raw)
-			}
-			if !strings.Contains(string(raw), `"writeFile"`) {
-				t.Fatalf("control: no writeFile effect in the %s trace, so the effect surface was not exercised:\n%s", tier, raw)
-			}
+	eachTracedRun(t, func(t *testing.T, tier trace.Tier, engine string) {
+		written, events, err := runTraceFixture(t, "secret_trace", secretTraceSource, tier, engine, func(ctx *effects.EffContext) {
+			ctx.Grant(effects.Capability{Name: "Secret"})
+			ctx.Secret = &effects.SecretContext{Resolver: fakeSecretResolver{}}
 		})
-	}
+		if err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		if written != traceLabelCanary {
+			t.Fatalf("program wrote %q, want the resolved value itself", written)
+		}
+		raw, _ := json.Marshal(events)
+		if n := strings.Count(string(raw), traceLabelCanary); n > 0 {
+			t.Fatalf("%d verbatim copies of a secret() value in the %s trace:\n%s", n, tier, raw)
+		}
+		if !strings.Contains(string(raw), `"writeFile"`) {
+			t.Fatalf("control: no writeFile effect in the %s trace, so the effect surface was not exercised:\n%s", tier, raw)
+		}
+	})
 }

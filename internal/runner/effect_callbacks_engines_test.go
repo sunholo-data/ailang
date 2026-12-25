@@ -186,7 +186,7 @@ func TestHandlersEndAlikeOnBothEngines(t *testing.T) {
 					source = strings.ReplaceAll(source, moved, forceEvaluator("let _ = "+evalOnlyMark+";"))
 				}
 				source = strings.NewReplacer("there();", "", "here();", "").Replace(source)
-				engine.Entry, engine.Caps, engine.EmitTrace, engine.MaxRecursionDepth = tc.entry, "IO,Msg,Cog,FS", trace, 1000
+				engine.Entry, engine.Caps, engine.EmitTrace, engine.TraceTier, engine.MaxRecursionDepth = tc.entry, "IO,Msg,Cog,FS", trace, "deep", 1000
 				return effectProgram{}.runSource(t, engine, source)
 			}
 			vm, evaluator, both := Options{BytecodeMode: true, StrictBytecode: true}, Options{Evaluator: true}, Options{}

@@ -110,9 +110,6 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, params ModuleExecParams) (bool,
 	if params.PipelineResult == nil {
 		return false, fmt.Errorf("internal: bytecodeMode set but pipelineResult is nil")
 	}
-	if err := vmTraceGuard(rt, params); err != nil {
-		return false, err
-	}
 	// An error in the choice of the entry function is reported after the errors of
 	// the top-level values, as it always was.
 	entry, entryErr := resolveEntry(params, params.PipelineResult.Artifacts.Core)

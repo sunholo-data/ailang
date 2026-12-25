@@ -66,6 +66,8 @@ func (vm *VM) directCallee(frame *Frame, inst bytecode.Instruction) (*bytecode.F
 // returnValue pops frame and hands v to its caller, as RETURN does. It returns
 // the caller, or nil when frame was the entry frame.
 func (vm *VM) returnValue(frame *Frame, v bytecode.Value) *Frame {
+	vm.recordExits(frame, &v)
+	vm.release(frame)
 	vm.Stack = vm.Stack[:len(vm.Stack)-1]
 	caller := frame.Caller
 	if caller != nil {

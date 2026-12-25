@@ -300,7 +300,7 @@ func TestStreamsMatchOnBothEngines(t *testing.T) {
 				t.Errorf("exit %d, stderr %q, transcript %q, output\n%s\nwant exit %d, stderr with %q, transcript %q, output\n%s",
 					r.code, r.errOut, r.transcript, r.out, c.code, c.errOut, c.transcript, c.out)
 			}
-			r = same("the trace", func(o *Options) { o.EmitTrace = "jsonl" })
+			r = same("the trace", func(o *Options) { o.EmitTrace, o.TraceTier = "jsonl", "deep" })
 			if !strings.Contains(r.out, "module_end") || !strings.Contains(r.out, `"effect_name":"Stream"`) && c.entry != "noSources" {
 				t.Errorf("no Stream call in the trace: %+v", r)
 			}

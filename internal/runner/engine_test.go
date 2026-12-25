@@ -141,7 +141,7 @@ func TestEngineOfProgram(t *testing.T) {
 		{name: "--verbose names it", entry: "crosses", caps: "IO", verbose: true, engine: "vm", reason: "default; 1 function(s)", stderr: "engines.first"},
 		{name: "the entry cannot run on the VM, quietly", entry: "evalOnlyEntry", caps: "IO", engine: "evaluator"},
 		{name: "--verbose names the entry", entry: "evalOnlyEntry", caps: "IO", verbose: true, engine: "evaluator", stderr: "evalOnlyEntry"},
-		{name: "deep trace", entry: "plain", caps: "IO", tier: "deep", engine: "evaluator", reason: "deep trace tier"},
+		{name: "deep trace", entry: "plain", caps: "IO", tier: "deep", engine: "vm", reason: "default"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			report := filepath.Join(t.TempDir(), "engine")

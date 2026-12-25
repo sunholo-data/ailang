@@ -52,6 +52,9 @@ func (vm *VM) leaveFrameModes(f *Frame, bodyErr error) error {
 		return bodyErr
 	}
 	f.modes = nil
+	if m == traceOnly {
+		return bodyErr
+	}
 	vm.Effects.PopNetScope(m.NetScope)
 	vm.Effects.PopRandMode(m.RandMode)
 	if m.HasBudgets() {
@@ -61,20 +64,31 @@ func (vm *VM) leaveFrameModes(f *Frame, bodyErr error) error {
 }
 
 // unwindFrameModes pops, innermost first, the frames still pushed by the
-// frames an error abandons: vm.Stack[base:].
+// frames an error abandons: vm.Stack[base:]. The functions that a trace shows
+// return nothing then, and after a panic they do not return.
 func (vm *VM) unwindFrameModes(base int, err error) {
 	for i := len(vm.Stack) - 1; i >= base; i-- {
-		vm.leaveFrameModes(vm.Stack[i], err)
+		if f := vm.Stack[i]; f.modes != nil {
+			if err != errAbandoned {
+				vm.recordExits(f, nil)
+			}
+			_ = vm.leaveFrameModes(f, err) // err itself, or it goes on in its place
+			vm.release(f)
+		}
 	}
 }
 
-// returnFrameModes is leaveFrameModes on RETURN: a @min violation becomes
-// the error the frame returns with.
+// returnFrameModes is leaveFrameModes on RETURN, with the trace's events before
+// it and the end of its label scopes after it (trace.go), as on the evaluator. A
+// @min violation becomes the error the frame returns with.
 func (vm *VM) returnFrameModes(f *Frame, inst bytecode.Instruction) error {
 	if f.modes == nil {
 		return nil
 	}
-	if err := vm.leaveFrameModes(f, nil); err != nil {
+	vm.recordExits(f, &f.Regs[inst.A()])
+	err := vm.leaveFrameModes(f, nil)
+	vm.release(f)
+	if err != nil {
 		return vm.errWrap(f, "", err, inst)
 	}
 	return nil
