@@ -141,6 +141,11 @@ func Call(ctx *EffContext, effectName, opName string, args []eval.Value) (eval.V
 	return result, err
 }
 
+// CallEffect is Call, for internal/eval, which cannot import this package.
+func (ctx *EffContext) CallEffect(effectName, opName string, args []eval.Value) (eval.Value, error) {
+	return Call(ctx, effectName, opName, args)
+}
+
 // RegisterOp registers an effect operation
 //
 // This function is used by effect implementation files (io.go, fs.go) to

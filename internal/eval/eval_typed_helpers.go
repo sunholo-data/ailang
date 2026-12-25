@@ -170,6 +170,13 @@ func requireCap(e *CoreEvaluator, name string) error {
 	return r.RequireCap(name)
 }
 
+// effectCaller performs an effect operation: capability, budget, writer and trace
+// event. effects.EffContext implements it. The prelude println goes through it, so
+// that it is the same operation as the println of std/io (M-VM-SINGLE-ENGINE).
+type effectCaller interface {
+	CallEffect(effect, op string, args []Value) (Value, error)
+}
+
 // registerBuiltins registers builtin functions.
 //
 // e may be nil for evaluators with no effect context; see requireCap.
@@ -179,7 +186,12 @@ func registerBuiltins(env *Environment, e *CoreEvaluator) {
 	env.Set("println", &BuiltinFunction{
 		Name: "println",
 		Fn: func(args []Value) (Value, error) {
-			// Gate on IO exactly as the std/io import path does.
+			if e != nil && len(args) == 1 {
+				if c, ok := e.effContext.(effectCaller); ok {
+					return c.CallEffect("IO", "println", []Value{&StringValue{Value: args[0].String()}})
+				}
+			}
+			// No effect system here (REPL, unit tests).
 			if err := requireCap(e, "IO"); err != nil {
 				return nil, err
 			}

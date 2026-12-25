@@ -155,12 +155,6 @@ func sortedKeys[V any](m map[string]V) []string {
 // judge compares the two runs of a check. base is what the engines did in the
 // base run: a program that has no exception must stay on the VM here too.
 func judge(c check, onEval, onVM Run, base Exception) []string {
-	if strayOutput(onEval, onVM) {
-		var err error
-		if onEval, err = asIfRecorded(onEval, onVM); err != nil {
-			return []string{err.Error()}
-		}
-	}
 	out := differences(onEval, onVM)
 	if onEval.TimedOut || onVM.TimedOut {
 		return out

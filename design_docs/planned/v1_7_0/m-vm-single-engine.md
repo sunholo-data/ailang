@@ -224,7 +224,8 @@ Estimates are agent-days. Every phase ships alone, and every phase ends with the
       *Status 2026-12-25:* `make vm-parity` compares all of it for the examples and `tests/vm_corpus`, except deep
       traces and traces of labelled values. The VM refuses those until Phase 3b. The gate asks the VM for one deep
       trace on each run, and compares all of them as soon as it gets one. Still open: the standard library tests
-      and generated programs. Known difference: the evaluator does not record `println` without an import.
+      and generated programs. It found that the evaluator did not record `println` without an
+      import; fixed the same day.
 - [ ] **Phase 1: compiler refusals (2 to 4).** Can start now, next to M-VM-FULL-COVERAGE.
       *Exit:* no refusal reason is left except those that `check` reports as errors (TST-ONEENG-03).
 - [ ] **Phase 2: loading on the VM (3 to 5).** The loaded program, shared top-level values, the effect

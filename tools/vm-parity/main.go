@@ -74,7 +74,6 @@ type program struct {
 	found    Exception
 	result   Result
 	checks   int
-	stray    bool // the evaluator did not record a println
 	problems []string
 }
 
@@ -177,7 +176,7 @@ func report(programs []*program, known map[string]Exception, saved map[string]Re
 	}
 	if only == "" && !write {
 		for f := range known {
-			if !have[f] && f != everyProgram {
+			if !have[f] {
 				failed++
 				fmt.Printf("FAIL %s\n  listed in %s but there is no such program\n", f, exceptionsFile)
 			}
@@ -189,10 +188,6 @@ func report(programs []*program, known map[string]Exception, saved map[string]Re
 			}
 		}
 	}
-	if shared, ok := known[everyProgram]; ok {
-		exceptions[everyProgram] = shared
-	}
-	failed += sharedDifference(programs, known, only)
 	if write {
 		if err := writeJSON(exceptionsFile, "  ", exceptions); err != nil {
 			return err
@@ -325,10 +320,8 @@ func (r *runner) runChecks(p *program, checks []check, atOnce, write bool) {
 			if onVM.Trace.Engine == "evaluator" {
 				p.found.TracedOnEvaluator = onVM.Trace.EngineReason
 			}
-			// The VM's trace: see asIfRecorded for what the evaluator leaves out.
 			p.checkSavedTrace(savedTrace(onVM), func() Run { return r.run(c.setup, vm) }, write)
 		}
-		p.stray = p.stray || strayOutput(onEval, onVM)
 		p.settle(c.name, judge(c, onEval, onVM, p.found))
 	}
 	for name := range p.known.Differs {

@@ -1,12 +1,4 @@
 {
-  "*": {
-    "differs": {
-      "println without an import, in a trace": {
-        "why": "The evaluator's built-in println (registerBuiltins in internal/eval/eval_typed_helpers.go) writes to stdout itself. The call is missing from the trace and its text lands between the JSONL events. The VM records it. The evaluator is wrong here; the gate checks that the text and the number of calls match.",
-        "what": "every println without `import std/io (println)`"
-      }
-    }
-  },
   "examples/runnable/adt_option.ail": {
     "evaluator": "a file without a module line runs on the evaluator"
   },
