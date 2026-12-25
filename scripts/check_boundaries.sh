@@ -68,7 +68,7 @@ TOOLING_TOP_DIRS=(scripts tools tests examples std)
 SHARED_PKGS=(
   astedit bestof bytecode check cihygiene clikit config dashboard_transforms
   diag display docsearch dtree embedprefix errors format fsyncdir gen gitexec
-  gitutil httpjson importhint linked loader lsp manifest mathx mcp_client
+  gitutil httpjson importhint kernel linked loader lsp manifest mathx mcp_client
   mcpcheck microrag pcoll pkg planning platform proctree projecteval prompt
   quickfix repl replay repo runlife runner schema secrets sid smt stateaudit
   stdlib stdlibhistory stdlibindex stdlibroot strutil telemetry test testing

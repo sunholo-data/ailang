@@ -44,36 +44,50 @@ func disasmCommand() {
 	}
 
 	filename := fs.Arg(0)
-	img, err := compileBytecodeFromFile(filename, *relaxModulesFlag)
+	img, compiled, err := compileBytecodeFromFile(filename, *relaxModulesFlag)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}
 
 	fmt.Print(bytecode.Disassemble(img))
+
+	fmt.Println("\nMachine code (AILANG_COMPILE=on):")
+	for _, p := range img.Prototypes {
+		if why, ok := compiled[p.Name]; ok && why == "" {
+			fmt.Printf("  %s: yes\n", p.Name)
+		} else if ok {
+			fmt.Printf("  %s: no, %s\n", p.Name, why)
+		}
+	}
 }
 
 // compileBytecodeFromFile is the shared "AILANG source → BytecodeImage"
-// helper used by `disasm`. It mirrors tests/golden/bytecode/golden_test.go::
+// helper used by `disasm`, and why each function cannot be machine code. It mirrors tests/golden/bytecode/golden_test.go::
 // tryCompileAILFile so the CLI and the parity gate stay in lockstep.
-func compileBytecodeFromFile(filename string, relaxModules bool) (*bytecode.BytecodeImage, error) {
+func compileBytecodeFromFile(filename string, relaxModules bool) (*bytecode.BytecodeImage, map[string]string, error) {
 	data, err := os.ReadFile(filename)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", filename, err)
+		return nil, nil, fmt.Errorf("read %s: %w", filename, err)
 	}
 	res, err := pipeline.Run(pipeline.Config{
 		Mode:         pipeline.ModeCheck,
 		RelaxModules: relaxModules,
 	}, pipeline.Source{Filename: filename, Code: string(data)})
 	if err != nil {
-		return nil, fmt.Errorf("pipeline: %w", err)
+		return nil, nil, fmt.Errorf("pipeline: %w", err)
 	}
 	if len(res.Errors) > 0 {
 		var msgs []string
 		for _, e := range res.Errors {
 			msgs = append(msgs, fmt.Sprintf("%v", e))
 		}
-		return nil, fmt.Errorf("pipeline errors:\n  %s", strings.Join(msgs, "\n  "))
+		return nil, nil, fmt.Errorf("pipeline errors:\n  %s", strings.Join(msgs, "\n  "))
 	}
-	return runner.CompileBytecodeFromResult(res, "disasm")
+	compiled, err := runner.ExplainCompiled(res)
+	if err != nil {
+		return nil, nil, err
+	}
+	img, err := runner.CompileBytecodeFromResult(res, "disasm")
+	return img, compiled, err
 }

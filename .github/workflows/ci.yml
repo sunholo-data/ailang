@@ -709,6 +709,9 @@ jobs:
     - name: Evaluator and bytecode VM agree (M-VM-DEFAULT)
       run: make vm-parity
 
+    - name: So does machine code (M-WASM-NUMERIC-KERNELS)
+      run: make vm-parity-compiled
+
     - name: Verify example determinism (traces)
       id: verify-traces
       if: always()  # still print the trace signal even when the gate above is red

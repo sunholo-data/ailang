@@ -5,6 +5,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/bytecode/compiler"
+	"github.com/sunholo-data/ailang/internal/gen/stmt"
 	"github.com/sunholo-data/ailang/internal/pipeline"
 )
 
@@ -16,6 +17,8 @@ type entryImage struct {
 	proto *bytecode.FuncPrototype // the entry function
 	// evalOnly lists the evaluator-only functions the entry can reach.
 	evalOnly []bytecode.EvalOnlyEntry
+	// prog is what img was made from, for compiling hot functions further.
+	prog *stmt.Program
 }
 
 // compileEntry compiles what entry reaches in res. A panic in the lower pass or
@@ -43,7 +46,7 @@ func compileEntry(res pipeline.Result, pkgName, entry string) (compiled *entryIm
 	if proto == nil {
 		return nil, fmt.Errorf("entry function %q not found in bytecode image", entry)
 	}
-	return &entryImage{img, proto, img.EvalOnlyReachable([]int{img.ProtoIndex(proto)})}, nil
+	return &entryImage{img, proto, img.EvalOnlyReachable([]int{img.ProtoIndex(proto)}), prog}, nil
 }
 
 // batchShared is what the items of one --batch run share. They all run the same

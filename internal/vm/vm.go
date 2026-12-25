@@ -38,6 +38,7 @@ type VM struct {
 
 	// interopState is what calls to and from the evaluator need (interop.go).
 	interopState
+	compiledState
 
 	// framePool is the free list of frames popped by RETURN, reused by every
 	// frame push (acquireFrame/releaseFrame in frame.go, #1501).
@@ -52,8 +53,9 @@ type VM struct {
 // the caller should call img.Validate() upfront for hand-assembled images.
 func NewVM(img *bytecode.BytecodeImage) *VM {
 	return &VM{
-		Image:    img,
-		MaxStack: DefaultMaxStack,
+		Image:         img,
+		MaxStack:      DefaultMaxStack,
+		compiledState: compiledState{compileAt: never},
 	}
 }
 
@@ -527,14 +529,14 @@ loop:
 			if err != nil {
 				return bytecode.Value{}, err
 			}
-			if calleeProto.EvalOnly {
-				result, err := vm.callForeign(frame, &bytecode.ClosureObj{Proto: calleeProto}, inst)
-				if err != nil {
+			if calleeProto.EvalOnly || vm.calls > vm.compileAt {
+				if result, done, err := vm.callElsewhere(frame, calleeProto, inst, false); err != nil {
 					return bytecode.Value{}, err
+				} else if done {
+					frame.Regs[inst.A()] = result
+					frame.IP++
+					continue
 				}
-				frame.Regs[inst.A()] = result
-				frame.IP++
-				continue
 			}
 			if vm.stackFull() {
 				return bytecode.Value{}, vm.recursionLimit()
@@ -557,15 +559,15 @@ loop:
 			if err != nil {
 				return bytecode.Value{}, err
 			}
-			if calleeProto.EvalOnly {
-				result, err := vm.callForeign(frame, &bytecode.ClosureObj{Proto: calleeProto}, inst)
-				if err != nil {
+			if calleeProto.EvalOnly || vm.calls > vm.compileAt {
+				if result, done, err := vm.callElsewhere(frame, calleeProto, inst, true); err != nil {
 					return bytecode.Value{}, err
+				} else if done {
+					if frame, result, err = vm.finishTail(frame, result, inst); frame == nil {
+						return result, err
+					}
+					continue
 				}
-				if frame, result, err = vm.finishTail(frame, result, inst); frame == nil {
-					return result, err
-				}
-				continue
 			}
 			if frame.modes != nil {
 				return bytecode.Value{}, vm.errAt(frame, "TAIL_CALL from a frame holding a pushed "+frame.modes.String()+" frame (compiler bug)", inst)

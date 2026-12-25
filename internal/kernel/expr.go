@@ -1,0 +1,323 @@
+package kernel
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/sunholo-data/ailang/internal/gen/stmt"
+)
+
+// expr leaves the value of e on the stack and returns its type.
+func (c *gen) expr(e stmt.Expr) *typ {
+	switch e := e.(type) {
+	case stmt.LitInt:
+		c.i64c(e.Value)
+		return tInt
+	case stmt.LitFloat:
+		c.f64c(e.Value)
+		return tFloat
+	case stmt.LitBool:
+		if e.Value {
+			c.i32c(1)
+		} else {
+			c.i32c(0)
+		}
+		return tBool
+	case stmt.VarRef:
+		l := c.lookup(e.Name)
+		if l.seq != nil {
+			return c.build(l.seq, kList)
+		}
+		c.load(l)
+		return l.t
+	case stmt.BinOp:
+		return c.binop(e.Op, e.Left, e.Right)
+	case stmt.UnOp:
+		return c.unop(e)
+	case stmt.IfExpr:
+		c.want(e.Cond, tBool)
+		c.open(opIf, blockVoid)
+		out := c.kept(c.expr(e.Then))
+		c.op(opElse)
+		c.want(e.Else, out.t)
+		c.store(out)
+		c.end()
+		c.load(out)
+		return out.t
+	case stmt.Call:
+		return c.call(c.callee(e.Func), e.Args)
+	case stmt.BuiltinCall:
+		return c.builtin(e.Name, e.Args)
+	case stmt.FieldAccess:
+		l := c.value(e.Record).field(e.Field)
+		c.load(l)
+		return l.t
+	case stmt.RecordLit:
+		return c.record(nil, e.Fields)
+	case stmt.RecordUpdate:
+		base := c.value(e.Base)
+		if base.t.k != kRec {
+			refuse("an update of %s", base.t)
+		}
+		return c.record(&base, e.Fields)
+	case stmt.TupleLit:
+		var elems []*typ
+		for _, x := range e.Elems {
+			elems = append(elems, c.expr(x))
+		}
+		return must(c.ts.tuple(elems))
+	case stmt.ListLit:
+		return c.listLit(e.Elems)
+	}
+	refuse("%s", strings.TrimPrefix(fmt.Sprintf("%T", e), "stmt."))
+	return nil
+}
+
+// value puts e in a local, or finds the one it is in.
+func (c *gen) value(e stmt.Expr) local {
+	if v, ok := e.(stmt.VarRef); ok {
+		if l := c.lookup(v.Name); l.seq == nil {
+			return l
+		}
+	}
+	return c.kept(c.expr(e))
+}
+
+// record makes a record of base's fields, if there is a base, and fields. The
+// fields are computed in the order they are written, and stored by name.
+func (c *gen) record(base *local, fields []stmt.FieldInit) *typ {
+	at := map[string]local{}
+	if base != nil {
+		for _, n := range base.t.names {
+			at[n] = base.field(n)
+		}
+	}
+	for _, f := range fields {
+		at[f.Name] = c.value(f.Value)
+	}
+	types := map[string]*typ{}
+	for n, l := range at {
+		types[n] = l.t
+	}
+	t := must(c.ts.record(types))
+	if base != nil {
+		c.same(base.t, t)
+	}
+	for _, n := range t.names {
+		c.load(at[n])
+	}
+	return t
+}
+
+func (c *gen) unop(e stmt.UnOp) *typ {
+	switch e.Op {
+	case stmt.OpNot:
+		c.want(e.Operand, tBool)
+		c.op(opI32Eqz)
+		return tBool
+	case stmt.OpBitNot:
+		c.want(e.Operand, tInt)
+		c.i64c(-1)
+		c.op(opI64Xor)
+		return tInt
+	case stmt.OpNeg:
+		t := c.expr(e.Operand)
+		switch t {
+		case tInt:
+			c.i64c(-1)
+			c.op(opI64Mul)
+		case tFloat:
+			c.op(opF64Neg)
+		default:
+			refuse("minus %s", t)
+		}
+		return t
+	}
+	refuse("a unary operator")
+	return nil
+}
+
+var (
+	intOps = map[stmt.BinOpKind]byte{
+		stmt.OpAdd: opI64Add, stmt.OpSub: opI64Sub, stmt.OpMul: opI64Mul,
+		stmt.OpBitAnd: opI64And, stmt.OpBitOr: 0x84, stmt.OpBitXor: opI64Xor,
+	}
+	intCompares = map[stmt.BinOpKind]byte{
+		stmt.OpEq: opI64Eq, stmt.OpNeq: 0x52, stmt.OpLt: opI64LtS, stmt.OpGt: opI64GtS, stmt.OpLte: 0x57, stmt.OpGte: opI64GeS,
+	}
+	floatOps      = map[stmt.BinOpKind]byte{stmt.OpAdd: 0xa0, stmt.OpSub: 0xa1, stmt.OpMul: 0xa2, stmt.OpDiv: 0xa3}
+	floatCompares = map[stmt.BinOpKind]byte{
+		stmt.OpEq: 0x61, stmt.OpNeq: 0x62, stmt.OpLt: opF64Lt, stmt.OpGt: 0x64, stmt.OpLte: 0x65, stmt.OpGte: opF64Ge,
+	}
+	boolCompares = map[stmt.BinOpKind]byte{stmt.OpEq: opI32Eq, stmt.OpNeq: opI32Ne}
+	shifts       = map[stmt.BinOpKind]byte{stmt.OpShl: opI64Shl, stmt.OpShr: opI64ShrS, stmt.OpUshr: opI64ShrU}
+)
+
+func (c *gen) binop(op stmt.BinOpKind, left, right stmt.Expr) *typ {
+	if op == stmt.OpAnd || op == stmt.OpOr {
+		c.want(left, tBool)
+		c.open(opIf, i32)
+		if op == stmt.OpOr {
+			c.i32c(1)
+		} else {
+			c.want(right, tBool)
+		}
+		c.op(opElse)
+		if op == stmt.OpOr {
+			c.want(right, tBool)
+		} else {
+			c.i32c(0)
+		}
+		c.end()
+		return tBool
+	}
+	t := c.expr(left)
+	var ops, compares map[stmt.BinOpKind]byte
+	switch t {
+	case tInt:
+		ops, compares = intOps, intCompares
+	case tFloat:
+		ops, compares = floatOps, floatCompares
+	case tBool:
+		compares = boolCompares
+	default:
+		refuse("an operator on %s", t)
+	}
+	if o, ok := compares[op]; ok {
+		c.want(right, t)
+		c.op(o)
+		return tBool
+	}
+	if o, ok := ops[op]; ok {
+		c.want(right, t)
+		c.op(o)
+		return t
+	}
+	c.same(tInt, t)
+	switch op {
+	case stmt.OpDiv, stmt.OpMod:
+		c.divide(op, right)
+	case stmt.OpShl, stmt.OpShr, stmt.OpUshr:
+		c.shift(op, right)
+	default:
+		refuse("an operator on ints")
+	}
+	return tInt
+}
+
+// divide finishes left / right or left % right, with left on the stack.
+func (c *gen) divide(op stmt.BinOpKind, right stmt.Expr) {
+	wasm := byte(opI64DivS)
+	if op == stmt.OpMod {
+		wasm = opI64RemS
+	}
+	if safeDivisor(right) {
+		c.want(right, tInt)
+		c.op(wasm)
+		return
+	}
+	l, r := c.local(i64), c.local(i64)
+	c.set(l)
+	c.want(right, tInt)
+	c.tee(r)
+	c.op(opI64Eqz)
+	c.fail(trapFault)
+	if op == stmt.OpMod { // MinInt64 % -1 is 0 in both
+		c.get(l)
+		c.get(r)
+		c.op(wasm)
+		return
+	}
+	// MinInt64 / -1 traps in WebAssembly and wraps in AILANG, as 0 - x does.
+	c.get(r)
+	c.i64c(-1)
+	c.op(opI64Eq)
+	c.open(opIf, i64)
+	c.i64c(0)
+	c.get(l)
+	c.op(opI64Sub, opElse)
+	c.get(l)
+	c.get(r)
+	c.op(wasm)
+	c.end()
+}
+
+func safeDivisor(e stmt.Expr) bool {
+	k, ok := e.(stmt.LitInt)
+	return ok && k.Value != 0 && k.Value != -1
+}
+
+func safeShift(e stmt.Expr) bool {
+	k, ok := e.(stmt.LitInt)
+	return ok && k.Value >= 0 && k.Value < 64
+}
+
+// shift finishes a shift with the left side on the stack. WebAssembly uses only
+// the low 6 bits of the amount; AILANG shifts everything out.
+func (c *gen) shift(op stmt.BinOpKind, right stmt.Expr) {
+	if safeShift(right) {
+		c.want(right, tInt)
+		c.op(shifts[op])
+		return
+	}
+	l, r := c.local(i64), c.local(i64)
+	c.set(l)
+	c.want(right, tInt)
+	c.tee(r)
+	c.i64c(0)
+	c.op(opI64LtS)
+	c.fail(trapFault)
+	c.get(r)
+	c.i64c(63)
+	c.op(opI64GtS)
+	c.open(opIf, i64)
+	if op == stmt.OpShr {
+		c.get(l)
+		c.i64c(63)
+		c.op(opI64ShrS)
+	} else {
+		c.i64c(0)
+	}
+	c.op(opElse)
+	c.get(l)
+	c.get(r)
+	c.op(shifts[op])
+	c.end()
+}
+
+// call writes a call that is not a self tail call.
+func (c *gen) call(name string, args []stmt.Expr) *typ {
+	if t := c.library(name, args); t != nil {
+		return t
+	}
+	g, ok := c.all[name]
+	if !ok {
+		refuse("calls %s", name)
+	}
+	c.arity(g, args)
+	for i, a := range args {
+		c.want(a, g.params[i])
+	}
+	c.f.calls[name] = true
+	if name == c.f.name {
+		c.f.loops = true
+	}
+	if g.res.seqs > 0 {
+		c.grew++ // the result
+	}
+	c.gget(gDepth)
+	c.gget(gLimit)
+	c.op(opI32GtS)
+	c.fail(trapLimit)
+	c.gget(gDepth)
+	c.i32c(1)
+	c.op(opI32Add)
+	c.gset(gDepth)
+	c.op(opCall)
+	c.u(len(hostFuncs) + g.idx)
+	c.gget(gDepth)
+	c.i32c(1)
+	c.op(opI32Sub)
+	c.gset(gDepth)
+	return g.res
+}

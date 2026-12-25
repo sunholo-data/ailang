@@ -288,6 +288,11 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, inst *runtime.ModuleInstance, p
 		return true, nil
 	}
 
+	done, err := compileHot(machine, compiled)
+	if err != nil {
+		return false, err
+	}
+	defer done()
 	result, err := machine.Run(proto, bcArgs)
 	if err != nil {
 		// PARITY-B4 (#506): once the entry has started, an error is the

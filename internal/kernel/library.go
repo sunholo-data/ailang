@@ -1,0 +1,206 @@
+package kernel
+
+import (
+	"context"
+	"math"
+	"strings"
+
+	"github.com/sunholo-data/ailang/internal/gen/stmt"
+)
+
+// intrinsic lists the library functions written in place. They are not compiled
+// from their AILANG source, which is polymorphic.
+var intrinsic = map[string]bool{
+	"std/array.get": true, "std/array.length": true, "std/array.fromList": true, "std/array.toList": true,
+	"std/list.length": true, "std/list.range": true, "std/list.map": true, "std/list.zip": true,
+	"std/list.foldl": true, "std/list.mapAccumL": true,
+}
+
+// builtinNames gives the library function a builtin is the body of.
+var builtinNames = map[string]string{
+	"_array_get": "std/array.get", "_array_length": "std/array.length",
+	"_array_from_list": "std/array.fromList", "_array_to_list": "std/array.toList",
+	"_len": "std/list.length", "_list_length": "std/list.length", "_list_range": "std/list.range",
+	"_list_map": "std/list.map", "_list_zip": "std/list.zip", "_list_foldl": "std/list.foldl",
+	"_list_mapAccumL": "std/list.mapAccumL", "_list_get": "std/array.get",
+	"_math_abs_Int": "std/math.absInt", "_math_abs_Float": "std/math.absFloat", "_math_sqrt": "std/math.sqrt",
+	"_math_floor": "std/math.floor", "_math_ceil": "std/math.ceil", "_math_round": "std/math.round",
+	"_int_to_float": "std/math.intToFloat", "_float_to_int": "std/math.floatToInt",
+}
+
+var bitwise = map[string]stmt.BinOpKind{
+	"bitwiseAnd_Int": stmt.OpBitAnd, "bitwiseOr_Int": stmt.OpBitOr, "bitwiseXor_Int": stmt.OpBitXor,
+	"shiftLeft_Int": stmt.OpShl, "shiftRight_Int": stmt.OpShr, "shiftRightLogical_Int": stmt.OpUshr,
+}
+
+// hostFunc is a Go function that compiled code may call. This list is all that
+// compiled code can reach outside its own memory.
+type hostFunc struct {
+	name            string
+	params, results []byte
+	call            func(ctx context.Context, stack []uint64)
+}
+
+// hostFuncs holds the maths whose last bit depends on the implementation, so
+// that the result is the VM's.
+var hostFuncs = append([]hostFunc{
+	{"poll", nil, []byte{i32}, func(ctx context.Context, stack []uint64) {
+		stack[0] = 0
+		if ctx.Err() != nil {
+			stack[0] = 1
+		}
+	}},
+	// What Go makes of a float outside int64 depends on the CPU, and so does the VM.
+	{"toInt", []byte{f64}, []byte{i64}, func(_ context.Context, stack []uint64) {
+		stack[0] = uint64(int64(math.Float64frombits(stack[0])))
+	}},
+}, unary(map[string]func(float64) float64{
+	"round": math.Round, "exp": math.Exp, "log": math.Log, "log10": math.Log10, "tanh": math.Tanh,
+	"sin": math.Sin, "cos": math.Cos, "tan": math.Tan, "atan": math.Atan,
+})...)
+
+func unary(fs map[string]func(float64) float64) []hostFunc {
+	names := map[string]bool{}
+	for n := range fs {
+		names[n] = true
+	}
+	var out []hostFunc
+	for _, n := range sortedKeys(names) {
+		f := fs[n]
+		out = append(out, hostFunc{n, []byte{f64}, []byte{f64}, func(_ context.Context, stack []uint64) {
+			stack[0] = math.Float64bits(f(math.Float64frombits(stack[0])))
+		}})
+	}
+	return out
+}
+
+// inPlace holds the maths that is one instruction and exact.
+var inPlace = map[string]struct {
+	from, to *typ
+	op       byte
+}{
+	"sqrt": {tFloat, tFloat, 0x9f}, "floor": {tFloat, tFloat, 0x9c}, "ceil": {tFloat, tFloat, 0x9b},
+	"absFloat": {tFloat, tFloat, 0x99}, "intToFloat": {tInt, tFloat, 0xb9},
+}
+
+// isMaths reports whether name is a std/math function known here. None fails.
+func isMaths(name string) bool {
+	n, ok := strings.CutPrefix(name, "std/math.")
+	if !ok {
+		return false
+	}
+	if _, ok := inPlace[n]; ok {
+		return true
+	}
+	switch n {
+	case "PI", "E", "absInt", "floatToInt":
+		return true
+	case "poll", "toInt":
+		return false
+	}
+	for _, h := range hostFuncs {
+		if h.name == n {
+			return true
+		}
+	}
+	return false
+}
+
+// library writes a call of a library function, or returns nil for another one.
+func (c *gen) library(name string, args []stmt.Expr) *typ {
+	if q := c.listForm(name, args); q != nil {
+		return c.build(q, kList)
+	}
+	if want, ok := map[string]int{
+		"std/array.get": 2, "std/array.length": 1, "std/list.length": 1, "std/array.fromList": 1,
+		"std/array.toList": 1, "std/list.foldl": 3, "std/list.mapAccumL": 3,
+	}[name]; ok && len(args) != want {
+		refuse("%s with %d arguments", name, len(args))
+	}
+	switch name {
+	case "std/array.get":
+		return c.index(args[0], args[1])
+	case "std/array.length", "std/list.length":
+		c.get(c.sequence(args[0]).i + 1)
+		c.op(opI64ExtendU)
+		return tInt
+	case "std/array.fromList":
+		return c.build(c.seq(args[0]), kArray)
+	case "std/array.toList":
+		return c.build(c.seq(args[0]), kList)
+	case "std/list.foldl":
+		return c.fold(args[0], args[1], args[2])
+	case "std/list.mapAccumL":
+		return c.mapAccum(args[0], args[1], args[2])
+	}
+	if isMaths(name) {
+		return c.maths(strings.TrimPrefix(name, "std/math."), args)
+	}
+	return nil
+}
+
+func (c *gen) builtin(name string, args []stmt.Expr) *typ {
+	if name == "_list_tail" && len(args) == 2 {
+		return c.tail(args[0], args[1])
+	}
+	if name == "_not_Bool" && len(args) == 1 {
+		return c.unop(stmt.UnOp{Op: stmt.OpNot, Operand: args[0]})
+	}
+	if op, ok := bitwise[name]; ok && len(args) == 2 {
+		return c.binop(op, args[0], args[1])
+	}
+	if lib := builtinNames[name]; lib != "" {
+		if t := c.library(lib, args); t != nil {
+			return t
+		}
+	}
+	refuse("calls %s", name)
+	return nil
+}
+
+func (c *gen) maths(name string, args []stmt.Expr) *typ {
+	if name == "PI" || name == "E" {
+		c.f64c(map[string]float64{"PI": math.Pi, "E": math.E}[name])
+		return tFloat
+	}
+	if len(args) != 1 {
+		refuse("std/math.%s with %d arguments", name, len(args))
+	}
+	if o, ok := inPlace[name]; ok {
+		c.want(args[0], o.from)
+		c.op(o.op)
+		return o.to
+	}
+	switch name {
+	case "absInt":
+		c.want(args[0], tInt)
+		x := c.kept(tInt)
+		c.i64c(0)
+		c.get(x.i)
+		c.op(opI64Sub)
+		c.get(x.i)
+		c.get(x.i)
+		c.i64c(0)
+		c.op(opI64LtS, opSelect)
+		return tInt
+	case "floatToInt":
+		c.want(args[0], tFloat)
+		x := c.kept(tFloat)
+		c.get(x.i)
+		c.f64c(-(1 << 63))
+		c.op(opF64Ge)
+		c.get(x.i)
+		c.f64c(1 << 63)
+		c.op(opF64Lt, 0x71) // i32.and; both are false for NaN
+		c.open(opIf, i64)
+		c.get(x.i)
+		c.op(0xb0, opElse) // i64.trunc_f64_s
+		c.get(x.i)
+		c.host("toInt")
+		c.end()
+		return tInt
+	}
+	c.want(args[0], tFloat)
+	c.host(name)
+	return tFloat
+}

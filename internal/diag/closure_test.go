@@ -171,7 +171,7 @@ func TestLanguageCoreIsALeaf(t *testing.T) {
 //     reach ZERO packages in INTERNAL_TIER_PKGS, MESSAGE_PLANE_PKGS, or
 //     EVAL_SUITE_PKGS.
 //  3. Third-party Go module count of the language-only binary stays at or below
-//     the measured v1.3.0 baseline (68 modules; default binary links 91).
+//     the measured v1.3.0 baseline (68 modules, 69 with wazero; default binary links 91).
 //
 // The deny-lists are read from tools/simplicity_metrics.sh so the metric and
 // this CI gate can never drift apart.
@@ -227,7 +227,8 @@ func TestLanguageBinaryIsALeaf(t *testing.T) {
 
 	// Third-party module ratchet: v1.3.0 measured 68 (down from 91 in default build;
 	// remaining OTel/gRPC/SQLite/WebSocket modules come from internal/platform/*).
-	const maxLangOnlyThirdPartyModules = 68
+	// 69 since wazero, which runs machine code for internal/kernel (approved 2026-12-25).
+	const maxLangOnlyThirdPartyModules = 69
 	if len(thirdPartyMods) > maxLangOnlyThirdPartyModules {
 		t.Errorf("language-only binary links %d third-party Go modules (ratchet max %d)",
 			len(thirdPartyMods), maxLangOnlyThirdPartyModules)

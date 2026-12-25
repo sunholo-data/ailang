@@ -1,0 +1,416 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sunholo-data/ailang/internal/bytecode"
+	"github.com/sunholo-data/ailang/internal/bytecode/compiler"
+	"github.com/sunholo-data/ailang/internal/effects"
+	"github.com/sunholo-data/ailang/internal/kernel"
+	"github.com/sunholo-data/ailang/internal/pipeline"
+	"github.com/sunholo-data/ailang/internal/vm"
+)
+
+// kernelProgram compiles the module bench/<name> to an image of all its functions.
+func kernelProgram(tb testing.TB, name, src string) *entryImage {
+	tb.Helper()
+	dir := filepath.Join(tb.TempDir(), "bench")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		tb.Fatal(err)
+	}
+	tb.Chdir(filepath.Dir(dir))
+	file := "bench/" + name + ".ail"
+	src = "module bench/" + name + "\n" + src
+	if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
+		tb.Fatal(err)
+	}
+	res, err := pipeline.Run(pipeline.Config{Mode: pipeline.ModeCheck, TransientRoot: true}, pipeline.Source{Filename: file, Code: src})
+	if err != nil {
+		tb.Fatalf("%v\n%s", err, src)
+	}
+	prog, err := lowerResult(res, name)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	img, err := compiler.Compile(prog)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return &entryImage{img: img, prog: prog}
+}
+
+// kernelCall runs fn, whose body should be one call: that is where the VM enters
+// compiled code. o is nil for the plain VM.
+func kernelCall(tb testing.TB, e *entryImage, o *kernel.Options, ctx context.Context, fn string, args ...bytecode.Value) (bytecode.Value, error) {
+	tb.Helper()
+	machine := vm.NewVM(e.img)
+	machine.Effects = &effects.EffContext{GoCtx: ctx}
+	if o != nil {
+		defer attachKernels(machine, e, true, *o)()
+	}
+	for _, p := range e.img.Prototypes {
+		if strings.HasSuffix(p.Name, "."+fn) && strings.HasPrefix(p.Name, "bench/") {
+			return machine.Run(p, args)
+		}
+	}
+	tb.Fatalf("no function %s", fn)
+	return bytecode.Value{}, nil
+}
+
+func sameOnBoth(tb testing.TB, e *entryImage, fn string, args ...bytecode.Value) (failed bool) {
+	tb.Helper()
+	ctx := context.Background()
+	a, errA := kernelCall(tb, e, nil, ctx, fn, args...)
+	b, errB := kernelCall(tb, e, &kernel.Options{}, ctx, fn, args...)
+	if fmt.Sprint(errA) != fmt.Sprint(errB) {
+		tb.Fatalf("%s: errors differ\n vm:       %v\n compiled: %v", fn, errA, errB)
+	}
+	if errA == nil && (a.Tag != b.Tag || vm.Show(a) != vm.Show(b)) {
+		tb.Fatalf("%s: results differ\n vm:       %s\n compiled: %s", fn, vm.Show(a), vm.Show(b))
+	}
+	return errA != nil
+}
+
+func mustCompile(tb testing.TB, e *entryImage, fns ...string) {
+	tb.Helper()
+	why := kernel.Explain(e.prog)
+	for _, fn := range fns {
+		found := false
+		for name, reason := range why {
+			if strings.HasPrefix(name, "bench/") && strings.HasSuffix(name, "."+fn) {
+				found = true
+				if reason != "" {
+					tb.Errorf("%s is not compiled: %s", fn, reason)
+				}
+			}
+		}
+		if !found {
+			tb.Errorf("no word about %s", fn)
+		}
+	}
+}
+
+func intArray(xs ...int64) bytecode.Value { return bytecode.NewIntArray(xs) }
+
+// TestKernelOperators is TST-KERNEL-02: every operator on edge values.
+func TestKernelOperators(t *testing.T) {
+	ops := []struct{ name, sig, body string }{
+		{"add", "a: int, b: int) -> int", "a + b"}, {"sub", "a: int, b: int) -> int", "a - b"},
+		{"mul", "a: int, b: int) -> int", "a * b"}, {"div", "a: int, b: int) -> int", "a / b"},
+		{"rem", "a: int, b: int) -> int", "a % b"}, {"shl", "a: int, b: int) -> int", "a << b"},
+		{"shr", "a: int, b: int) -> int", "a >> b"}, {"bor", "a: int, b: int) -> int", "bitwiseOr(a, b)"},
+		{"neg", "a: int, b: int) -> int", "-a - (if b > 0 then b else 0)"},
+		{"short", "a: int, b: int) -> bool", "b != 0 && a / b > 1"},
+		{"either", "a: int, b: int) -> bool", "b == 0 || a % b == 1"},
+		{"consts", "a: int, b: int) -> int", "a / 7 + b % 10 + a / -1 + (a >> 3) + absInt(b)"},
+		{"fadd", "a: float, b: float) -> float", "a + b * 2.0"}, {"fdiv", "a: float, b: float) -> float", "a / b"},
+		{"fneg", "a: float, b: float) -> float", "-a - b"}, {"flt", "a: float, b: float) -> bool", "a < b"},
+		{"feq", "a: float, b: float) -> bool", "a == b"}, {"fne", "a: float, b: float) -> bool", "a != b"},
+		{"fge", "a: float, b: float) -> bool", "a >= b"},
+		{"toint", "a: float, b: float) -> int", "floatToInt(a) + floatToInt(b)"},
+		{"fmath", "a: float, b: float) -> float", "sqrt(a) + sin(b) + exp(a) * log(b) + floor(a) + round(b) + absFloat(a)"},
+	}
+	src := "import std/math (bitwiseOr, absInt, floatToInt, sqrt, sin, exp, log, floor, round, absFloat)\n"
+	var names []string
+	for _, o := range ops {
+		src += fmt.Sprintf("pure func %s(%s = %s\nexport pure func go_%s(%s = %s(a, b)\n", o.name, o.sig, o.body, o.name, o.sig, o.name)
+		names = append(names, o.name)
+	}
+	e := kernelProgram(t, "ops", src)
+	mustCompile(t, e, names...)
+	ints := []int64{0, 1, -1, 2, 7, 63, 64, 65, -64, math.MaxInt64, math.MinInt64, 1 << 40, -1234567}
+	floats := []float64{0, math.Copysign(0, -1), 1.5, -2.25, math.Inf(1), math.Inf(-1), math.NaN(), 1e308, 5e-324, 1 << 63, -(1 << 63), 9.3e18}
+	failed := 0
+	for _, o := range ops {
+		check := func(a, b bytecode.Value) {
+			if sameOnBoth(t, e, "go_"+o.name, a, b) {
+				failed++
+			}
+		}
+		if strings.Contains(o.sig, "a: int") {
+			for _, a := range ints {
+				for _, b := range ints {
+					check(bytecode.NewInt(a), bytecode.NewInt(b))
+				}
+			}
+			continue
+		}
+		for _, a := range floats {
+			for _, b := range floats {
+				check(bytecode.NewFloat(a), bytecode.NewFloat(b))
+			}
+		}
+	}
+	if failed < 50 {
+		t.Errorf("only %d failing calls: the error paths are not covered", failed)
+	}
+}
+
+const kernelLists = `import std/array as A
+import std/list as L
+type P = {x: float, n: int, ok: bool}
+
+-- The error of a map comes before the errors of what uses its elements.
+pure func order(n: int) -> int =
+  L.foldl(\s v. s + 10 / v, 0, L.map(\i. 100 / (5 - i), L.range(-3, n)))
+export pure func go_order(n: int) -> int = order(n)
+pure func unused(n: int) -> int = { let xs = L.map(\i. 1 / (i - 2), L.range(0, n)); n }
+export pure func go_unused(n: int) -> int = unused(n)
+
+-- zip never asks for the element that fails, and it fails all the same.
+pure func hidden(n: int) -> int = L.foldl(\s p. match p { (x, y) => s + x * y }, 0, L.zip(L.map(\i. 9 / (i - 3), L.range(0, n)), [1, 2]))
+export pure func go_hidden(n: int) -> int = hidden(n)
+
+-- The list made in each turn is longer than the last, over a list that stays.
+pure func longer(a: [int], n: int) -> int =
+  if n == 0 then L.foldl(\s x. s * 31 + x, 7, a)
+  else {
+    let t = L.map(\x. x * n, L.range(0, 60 - n));
+    if L.foldl(\s x. s + x, n, t) % 3 == 0 then longer(L.map(\x. x + L.length(t), a), n - 1) else longer(a, n - 1)
+  }
+export pure func go_longer(n: int) -> int = longer(L.range(0, 50), n)
+
+-- Two lists that take turns to change.
+pure func turns(a: [int], b: [int], n: int) -> int =
+  if n == 0 then L.foldl(\s x. s * 31 + x, 7, a) + L.foldl(\s x. s * 17 + x, 3, b)
+  else if n % 2 == 0 then turns(L.map(\x. x + n, a), b, n - 1)
+  else turns(a, L.map(\x. x * 2 + n, b), n - 1)
+export pure func go_turns(n: int) -> int = turns(L.range(0, 50), L.range(3, 40), n)
+
+-- One list changes in some turns only, and others are made in between.
+pure func some(a: [int], b: [int], n: int) -> [int] =
+  if n == 0 then L.map(\p. match p { (x, y) => x * 3 + y }, L.zip(a, b))
+  else {
+    let t = L.map(\x. x * n, b);
+    if L.foldl(\s x. s + x, 0, t) % 3 == 0 then some(a, b, n - 1) else some(L.map(\x. x + 1, a), b, n - 1)
+  }
+export pure func go_some(n: int) -> [int] = some(L.range(0, 9), L.range(5, 20), n)
+
+pure func sum(xs: [int], acc: int) -> int = match xs { [] => acc, x :: rest => sum(rest, acc * 3 + x) }
+export pure func go_sum(n: int) -> int = sum(L.map(\i. i * i, L.range(0, n)), 1)
+
+pure func step(p: P, k: int) -> P = {p | x: p.x * 1.5 + intToFloat(k), n: p.n + k, ok: not p.ok}
+pure func walk(ps: [P], n: int) -> [P] = if n <= 0 then ps else walk(L.map(\p. step(p, n), ps), n - 1)
+export pure func go_walk(n: int) -> [P] =
+  walk(L.map(\i. {x: intToFloat(i), n: i, ok: i % 2 == 0}, L.range(0, n)), n % 7)
+
+pure func acc(xs: [int], n: int) -> ([int], (int, bool)) =
+  L.mapAccumL(\s x. match s { (t, b) => (t * x + n, (t + x, not b)) }, (n, true), xs)
+export pure func go_acc(n: int) -> ([int], (int, bool)) = acc(L.range(0, n), n)
+
+pure func grow(n: int) -> Array[int] =
+  L.foldl(\a i. A.fromList(L.map(\x. x * 3 + i, A.toList(a))), A.fromList(L.range(0, 64)), L.range(0, n))
+export pure func go_grow(n: int) -> Array[int] = grow(n)
+
+pure func nested(n: int) -> [int] =
+  L.map(\i. L.foldl(\s j. s + i * j, 0, L.map(\k. k + i, L.range(0, i))), L.range(0, n))
+export pure func go_nested(n: int) -> [int] = nested(n)
+
+pure func deep(n: int, k: int) -> int = if n <= 0 then A.get(A.fromList([k, 1]), 0) else 1 + deep(n - 1, k)
+export pure func go_deep(n: int, k: int) -> int = deep(n, k)
+`
+
+func TestKernelLists(t *testing.T) {
+	src := strings.Replace(kernelLists, "import std/list as L\n", "import std/list as L\nimport std/math (intToFloat)\n", 1)
+	e := kernelProgram(t, "lists", src)
+	mustCompile(t, e, "order", "unused", "hidden", "longer", "some", "sum", "step", "walk", "acc", "grow", "nested", "deep")
+	if why := kernel.Explain(e.prog)["bench/lists.turns"]; !strings.Contains(why, "replaces two lists") {
+		t.Errorf("turns: %q. Compacting one of two changing lists would overwrite the other", why)
+	}
+	for _, fn := range []string{"order", "unused", "hidden", "longer", "turns", "some", "sum", "walk", "acc", "grow", "nested"} {
+		for _, n := range []int64{0, 1, 2, 3, 4, 5, 6, 7, 40, 41} {
+			sameOnBoth(t, e, "go_"+fn, bytecode.NewInt(n))
+		}
+	}
+	// The recursion limit, to the frame.
+	for n := int64(vm.DefaultMaxStack) - 15; n < int64(vm.DefaultMaxStack)+5; n++ {
+		sameOnBoth(t, e, "go_deep", bytecode.NewInt(n), bytecode.NewInt(4))
+	}
+}
+
+// TestKernelMemoryLimit is TST-KERNEL-10: compiled code that runs out of memory
+// must not show.
+func TestKernelMemoryLimit(t *testing.T) {
+	e := kernelProgram(t, "mem", `import std/array as A
+import std/list as L
+pure func total(a: Array[int], n: int) -> int = L.foldl(\s i. s + A.get(a, i), n, L.range(0, A.length(a)))
+export pure func go_total(a: Array[int], n: int) -> int = total(a, n)
+pure func make(n: int) -> Array[int] = A.fromList(L.map(\i. i * 2, L.range(0, n)))
+export pure func go_make(n: int) -> Array[int] = make(n)
+pure func one(i: int) -> int = L.length(A.toList(A.fromList(L.map(\k. k + i, L.range(0, 200)))))
+pure func folds(n: int) -> int = L.foldl(\s i. s + L.length(A.toList(make(200))) + i, 0, L.range(0, n))
+pure func maps(n: int) -> int = L.length(L.map(\i. A.get(make(200), i % 200), L.range(0, n)))
+pure func tails(n: int) -> int = if n == 0 then one(n) else if A.get(make(200), 3) == n then 5 else tails(n - 1)
+`)
+	mustCompile(t, e, "total", "make", "folds", "maps", "tails")
+	small := &kernel.Options{MaxPages: 2}
+	// 5,000 turns that each make and drop a list of 200 fit in 128 KB.
+	loops, err := kernel.Compile(e.prog, *small)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer loops.Close()
+	for _, fn := range []string{"folds", "maps", "tails"} {
+		if _, out, err := loops.Funcs["bench/mem."+fn].Call(context.Background(), []bytecode.Value{bytecode.NewInt(5000)}, 1, 1000); out != kernel.Done || err != nil {
+			t.Errorf("%s: %v, %v: memory is not given back", fn, out, err)
+		}
+	}
+	ctx := context.Background()
+	big := intArray(make([]int64, 100_000)...)
+	if v, err := kernelCall(t, e, small, ctx, "go_total", big, bytecode.NewInt(5)); err != nil || v.Int != 5 {
+		t.Errorf("arguments that do not fit: %v, %v", v, err)
+	}
+	if v, err := kernelCall(t, e, small, ctx, "go_make", bytecode.NewInt(50_000)); err != nil || v.AsArray().Len() != 50_000 {
+		t.Errorf("an array that does not fit: %v", err)
+	}
+	m, err := kernel.Compile(e.prog, *small)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	for fn, args := range map[string][]bytecode.Value{"total": {big, bytecode.NewInt(5)}, "make": {bytecode.NewInt(50_000)}} {
+		if _, out, err := m.Funcs["bench/mem."+fn].Call(ctx, args, 1, 1000); out != kernel.Limit || err != nil {
+			t.Errorf("%s: %v, %v: the limit was not met, so this test proves nothing", fn, out, err)
+		}
+	}
+}
+
+const kernelEndless = `import std/list as L
+pure func spin(n: int, k: int) -> int = if n == -1 then k else spin((n + 1) % 1000, k + n)
+export pure func go_spin(n: int, k: int) -> int = spin(n, k)
+pure func count(n: int, k: int) -> int = L.foldl(\s i. s * 3 + i, k, L.range(0, n))
+export pure func go_count(n: int, k: int) -> int = count(n, k)
+`
+
+// orExit ends the process if the test takes too long. Nothing less ends one whose
+// compiled code never comes back to Go.
+func orExit(t *testing.T) (stop func()) {
+	timer := time.AfterFunc(60*time.Second, func() {
+		fmt.Fprintf(os.Stderr, "FAIL: %s: compiled code did not stop\n", t.Name())
+		os.Exit(1)
+	})
+	return func() { timer.Stop() }
+}
+
+// TestKernelStops is TST-KERNEL-08: a cancelled run ends, also inside a loop.
+func TestKernelStops(t *testing.T) {
+	defer orExit(t)()
+	e := kernelProgram(t, "endless", kernelEndless)
+	for fn, n := range map[string]int64{"go_spin": 0, "go_count": 1 << 50} {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+		start := time.Now()
+		_, err := kernelCall(t, e, &kernel.Options{}, ctx, fn, bytecode.NewInt(n), bytecode.NewInt(1))
+		cancel()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("%s: %v", fn, err)
+		}
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("%s stopped only after %v", fn, took)
+		}
+	}
+}
+
+// TestKernelLetsGoRun is TST-KERNEL-06: a long compiled loop does not hold up a
+// collection. Without poll this waits for the whole loop.
+func TestKernelLetsGoRun(t *testing.T) {
+	defer orExit(t)()
+	e := kernelProgram(t, "endless", kernelEndless)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() {
+		_, err := kernelCall(t, e, &kernel.Options{}, ctx, "go_spin", bytecode.NewInt(0), bytecode.NewInt(1))
+		done <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	collected := make(chan bool)
+	go func() { runtime.GC(); close(collected) }()
+	select {
+	case <-collected:
+	case <-time.After(20 * time.Second):
+		t.Error("a collection could not run during a compiled loop")
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("the loop ended by itself: %v", err)
+	}
+}
+
+// TestKernelNotWorthwhile: a short loop over a long array costs more here than
+// on the VM, because the array is copied each time. Such a function is left.
+func TestKernelNotWorthwhile(t *testing.T) {
+	e := kernelProgram(t, "short", `import std/array as A
+import std/list as L
+pure func near(a: Array[int], i: int) -> int = L.foldl(\s k. s + A.get(a, i + k), 0, L.range(0, 3))
+export pure func go_near(a: Array[int], i: int) -> int = near(a, i)
+`)
+	m, err := kernel.Compile(e.prog, kernel.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	f, a := m.Funcs["bench/short.near"], intArray(make([]int64, 100_000)...)
+	calls := 0
+	for ; f.Worthwhile() && calls < 1000; calls++ {
+		if _, out, err := f.Call(context.Background(), []bytecode.Value{a, bytecode.NewInt(1)}, 1, 1000); out != kernel.Done || err != nil {
+			t.Fatal(out, err)
+		}
+	}
+	if calls > 20 {
+		t.Errorf("still in use after %d calls", calls)
+	}
+}
+
+// TestKernelRandomPrograms makes programs from a fixed seed and compares every
+// function on random arguments.
+func TestKernelRandomPrograms(t *testing.T) {
+	programs := 60
+	if testing.Short() {
+		programs = 10
+	}
+	compiled, functions, calls, failed := 0, 0, 0, 0
+	reasons := map[string]int{}
+	for seed := range programs {
+		g := &programGen{r: rand.New(rand.NewSource(int64(seed)))}
+		src := g.program()
+		e := kernelProgram(t, "random", src)
+		why := kernel.Explain(e.prog)
+		for i, f := range g.funcs {
+			functions++
+			if why["bench/random."+f.name] == "" {
+				compiled++
+			} else {
+				reasons[why["bench/random."+f.name]]++
+			}
+			for range 6 {
+				calls++
+				func() {
+					defer func() {
+						if t.Failed() {
+							t.Logf("seed %d, function %d\n%s", seed, i, src)
+						}
+					}()
+					if sameOnBoth(t, e, "go_"+f.name, bytecode.NewInt(g.smallInt()), bytecode.NewInt(g.smallInt())) {
+						failed++
+					}
+				}()
+			}
+		}
+	}
+	t.Logf("%d of %d functions compiled, %d calls, %d of them errors", compiled, functions, calls, failed)
+	for r, n := range reasons {
+		t.Logf("%3d %s", n, r)
+	}
+	if compiled < functions*8/10 || failed == 0 || failed > calls*8/10 {
+		t.Error("the generator no longer covers what it should")
+	}
+}

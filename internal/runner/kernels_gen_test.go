@@ -1,0 +1,192 @@
+package runner
+
+import (
+	"fmt"
+	"math/rand"
+	"strings"
+)
+
+// programGen writes random well-typed programs over the values that compiled
+// code handles.
+type programGen struct {
+	r     *rand.Rand
+	funcs []genFunc
+	names int
+}
+
+type genFunc struct {
+	name   string
+	params []genVar
+	res    string
+}
+
+type genVar struct{ name, typ string }
+
+var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "[int]", "[P]", "Array[int]", "Array[float]"}
+
+func (g *programGen) pick(xs ...string) string { return xs[g.r.Intn(len(xs))] }
+
+func (g *programGen) smallInt() int64 {
+	if g.r.Intn(8) == 0 {
+		return g.r.Int63() - g.r.Int63()
+	}
+	return int64(g.r.Intn(12) - 3)
+}
+
+func (g *programGen) name() string { g.names++; return fmt.Sprint("v", g.names) }
+
+func (g *programGen) program() string {
+	var b strings.Builder
+	b.WriteString("import std/array as A\nimport std/list as L\nimport std/math (intToFloat, floatToInt, absInt, sqrt)\n")
+	b.WriteString("type P = {b: bool, i: int, x: float}\n")
+	for i := range 6 {
+		f := genFunc{name: fmt.Sprint("f", i), res: g.pick(genTypes...)}
+		for j := range 1 + g.r.Intn(3) {
+			f.params = append(f.params, genVar{fmt.Sprint("p", j), g.pick(genTypes...)})
+		}
+		var ps []string
+		for _, p := range f.params {
+			ps = append(ps, p.name+": "+p.typ)
+		}
+		if g.r.Intn(2) == 0 { // a loop as a self tail call
+			loop := genVar{"n", "int"}
+			f.params = append(f.params, loop)
+			var next []string
+			for _, p := range f.params[:len(f.params)-1] {
+				next = append(next, g.expr(p.typ, f.params, 2))
+			}
+			fmt.Fprintf(&b, "pure func %s(%s, n: int) -> %s =\n  if n <= 0 || n > 9 then %s\n  else %s(%s, n - 1)\n",
+				f.name, strings.Join(ps, ", "), f.res, g.expr(f.res, f.params, 3), f.name, strings.Join(next, ", "))
+		} else {
+			fmt.Fprintf(&b, "pure func %s(%s) -> %s = %s\n", f.name, strings.Join(ps, ", "), f.res, g.expr(f.res, f.params, 4))
+		}
+		args := []string{}
+		for _, p := range f.params {
+			args = append(args, g.expr(p.typ, []genVar{{"a", "int"}, {"b", "int"}}, 1))
+		}
+		fmt.Fprintf(&b, "export pure func go_%s(a: int, b: int) -> %s = %s(%s)\n", f.name, f.res, f.name, strings.Join(args, ", "))
+		g.funcs = append(g.funcs, f)
+	}
+	return b.String()
+}
+
+// expr writes an expression of type typ from the variables in env.
+func (g *programGen) expr(typ string, env []genVar, depth int) string {
+	var vars []string
+	for _, v := range env {
+		if v.typ == typ {
+			vars = append(vars, v.name)
+		}
+	}
+	if len(vars) > 0 && (depth <= 0 || g.r.Intn(4) == 0) {
+		return g.pick(vars...)
+	}
+	sub := func(t string) string { return g.expr(t, env, depth-1) }
+	if depth > 0 {
+		switch g.r.Intn(9) {
+		case 0:
+			return fmt.Sprintf("(if %s then %s else %s)", sub("bool"), sub(typ), sub(typ))
+		case 1:
+			t, v := g.pick(genTypes...), g.name()
+			return fmt.Sprintf("{ let %s = %s; %s }", v, sub(t), g.expr(typ, append(env[:len(env):len(env)], genVar{v, t}), depth-1))
+		case 2:
+			if len(g.funcs) > 0 {
+				f := g.funcs[g.r.Intn(len(g.funcs))]
+				if f.res == typ {
+					var args []string
+					for _, p := range f.params {
+						args = append(args, sub(p.typ))
+					}
+					return f.name + "(" + strings.Join(args, ", ") + ")"
+				}
+			}
+		case 3:
+			// A fold with an accumulator of any type.
+			s, x, t := g.name(), g.name(), g.pick("int", "P")
+			inner := append(env[:len(env):len(env)], genVar{s, typ}, genVar{x, t})
+			return fmt.Sprintf("L.foldl(\\%s %s. %s, %s, %s)", s, x, g.expr(typ, inner, depth-1), sub(typ), sub("["+t+"]"))
+		case 4:
+			p, q := g.name(), g.name()
+			inner := append(env[:len(env):len(env)], genVar{p, "int"}, genVar{q, "float"})
+			return fmt.Sprintf("(match %s { (%s, %s) => %s })", sub("(int, float)"), p, q, g.expr(typ, inner, depth-1))
+		}
+	}
+	mapped := func(elem string) string {
+		x, t := g.name(), g.pick("int", "P")
+		return fmt.Sprintf("L.map(\\%s. %s, %s)", x, g.expr(elem, append(env[:len(env):len(env)], genVar{x, t}), depth-1), sub("["+t+"]"))
+	}
+	leaf := depth <= 0
+	switch typ {
+	case "int":
+		if leaf {
+			return fmt.Sprint(g.r.Intn(9))
+		}
+		switch g.r.Intn(9) {
+		case 0:
+			return "floatToInt(" + sub("float") + ")"
+		case 1:
+			return "A.get(" + sub("Array[int]") + ", " + sub("int") + ")"
+		case 2:
+			return "L.length(" + sub("[P]") + ")"
+		case 3:
+			return sub("P") + ".i"
+		case 4:
+			return "absInt(" + sub("int") + ")"
+		}
+		return "(" + sub("int") + " " + g.pick("+", "-", "*", "/", "%", "<<", ">>") + " " + sub("int") + ")"
+	case "float":
+		if leaf {
+			return g.pick("0.0", "1.5", "2.0", "0.1")
+		}
+		switch g.r.Intn(5) {
+		case 0:
+			return "intToFloat(" + sub("int") + ")"
+		case 1:
+			return "sqrt(" + sub("float") + ")"
+		case 2:
+			return sub("P") + ".x"
+		}
+		return "(" + sub("float") + " " + g.pick("+", "-", "*", "/") + " " + sub("float") + ")"
+	case "bool":
+		if leaf {
+			return g.pick("true", "false")
+		}
+		switch g.r.Intn(4) {
+		case 0:
+			return "(not " + sub("bool") + ")"
+		case 1:
+			return "(" + sub("bool") + " " + g.pick("&&", "||") + " " + sub("bool") + ")"
+		case 2:
+			return "(" + sub("float") + " " + g.pick("<", ">", "==", "<=") + " " + sub("float") + ")"
+		}
+		return "(" + sub("int") + " " + g.pick("<", ">", "==", "!=", ">=") + " " + sub("int") + ")"
+	case "P":
+		if !leaf && g.r.Intn(3) == 0 {
+			v := g.name()
+			return fmt.Sprintf("{ let %s = %s; {%s | i: %s} }", v, sub("P"), v, sub("int"))
+		}
+		return fmt.Sprintf("{b: %s, i: %s, x: %s}", sub("bool"), sub("int"), sub("float"))
+	case "(int, float)":
+		return "(" + sub("int") + ", " + sub("float") + ")"
+	case "[int]":
+		if leaf {
+			return fmt.Sprintf("L.range(0, %d)", g.r.Intn(5))
+		}
+		if g.r.Intn(3) == 0 {
+			return "A.toList(" + sub("Array[int]") + ")"
+		}
+		return mapped("int")
+	case "[P]":
+		if leaf {
+			return fmt.Sprintf("[%s]", sub("P"))
+		}
+		return mapped("P")
+	case "Array[int]":
+		return "A.fromList(" + sub("[int]") + ")"
+	default: // Array[float]
+		if leaf {
+			return "A.fromList([" + sub("float") + "])"
+		}
+		return "A.fromList(" + mapped("float") + ")"
+	}
+}

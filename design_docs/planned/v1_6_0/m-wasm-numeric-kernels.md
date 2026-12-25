@@ -168,13 +168,13 @@ do not loop are entered only from compiled code.
 
 | Step | Where | What |
 |---|---|---|
-| 1 | `internal/runner/vm.go`, `compileEntry` | Has the `*stmt.Program` and makes the image. It also asks `internal/kernel` which functions are eligible, and keeps the program only if there are any |
-| 2 | `internal/bytecode/image.go` | A prototype gets `Kernel`, an interface with one method, `Call`, and `KernelNote`, the reason a function was refused. The package imports neither Statement IR nor wazero |
-| 3 | `internal/vm` | Counts frames. At the threshold it calls one function value, `vm.Warm`, that the runner set. That compiles and fills in `Kernel`. The VM imports nothing new |
+| 1 | `internal/runner/vm.go`, `compileEntry` | Has the `*stmt.Program` and makes the image. It keeps both. Nothing is selected yet, so a short program pays nothing |
+| 2 | `internal/bytecode/image.go` | Unchanged |
+| 3 | `internal/vm` | Counts frames. At the threshold it calls one function that the runner gave to `vm.CompileAfter`, which selects and compiles. The compiled functions belong to that VM, because an image may be shared and WebAssembly memory may not. The VM imports nothing new |
 | 4 | `internal/runner` | Gives `Call` the run's context: `EffContext.GoCtx`, which `run.go:528` and `batch.go:87` already set. A nil context is never cancelled |
-| 5 | `cmd/ailang/disasm.go`, `internal/bytecode/disasm.go` | Print `KernelNote` |
+| 5 | `cmd/ailang/disasm.go` | Asks `kernel.Explain` for the reasons and prints them |
 
-Where nothing is eligible, step 1 is the only cost. If compiling an eligible function fails, that is a compiler bug: the
+If compiling an eligible function fails, that is a compiler bug: the
 run stops with an internal error that names `AILANG_COMPILE=off`. A batch or server shares the image, but each VM has its
 own wazero instance, because an instance holds memory.
 
@@ -214,30 +214,34 @@ environment access. A test compares a module's import section with the list.
 | `&&` and `||` stop early | A branch, because the right side may fail |
 | A failed match | The VM's error, from the site table |
 
-**Errors.** Compiled code stores a site number and two integers, then traps. A table made at compile time maps the site
-to the kind of error, function, file, line and, for division, the position `BinOp.Pos` already carries. The host builds the same `VMError` the VM would.
-Only `--verbose` differs: it says "compiled code" where the VM names an instruction. A trap that is not in the
-table is an internal compiler error and is never retried on another engine.
+**Errors.** Compiled code never words an error. When it meets one it traps, and the VM **makes that call again** and
+reports what it finds. This is safe because an eligible function has no effects, and exact because it is the VM's own
+report. The earlier plan, a table of sites, was dropped: real texts name the element of a callback and the line inside the
+library (`_list_foldl: callback error at index 2: array_get: … (in std/array.get at <embedded>/std/array.ail:60)`), and a
+second copy of all that would drift. If the VM does **not** fail, compiled code was wrong and the run stops with an internal
+error. The cost: a program that computes for ten seconds in compiled code and then fails needs the VM's time on top.
+
+**The recursion limit** works the same way, with a margin: from 8 frames below it, the VM takes over. Library functions
+written in place have a frame of their own on the VM.
 
 ### Memory
 
 - **Values:** a number value lives in locals, one per number. A sequence is an address and a length. Its elements are
   packed, 8 bytes per number.
 - **Entry and exit** copy: arguments in, the result out. Compiled code never writes to memory it was given.
-- **Allocation** is a pointer that moves up. **Freeing:** at a return, a self tail call and each turn of a `foldl` with a
-  sequence in its state, the one live sequence moves down to where the pointer was at the start, and the pointer is set after it.
+- **Allocation** is a pointer that moves up. **Freeing:** at a return, a self tail call and each turn of a loop, the one live sequence moves down to where the pointer was at the start, and the pointer is set after it.
   This is why a value may hold at most one sequence.
 - **A self tail call may replace one sequence.** With two or more, the function is refused.
 - **Limits:** WebAssembly memory ends at 4 GB. The VM has no such limit, so this one must not show. If arguments do not
-  fit, or an allocation fails, the call is **run again on the VM** and that function is not entered again in this run. This
-  is safe because an eligible function has no effects: the VM gives the result it would have given. The only other cost
-  is time, and `--verbose` says it happened. It is the one case of running again. A bound worked out beforehand, as a
+  fit, or an allocation fails, the call is **run again on the VM** and that function is not entered again in this run, as for an error. A bound worked out beforehand, as a
   reviewer proposed, would refuse most loops that build arrays. Tests lower the limit to a few pages.
+- **Copying must pay.** The VM passes a list as a pointer, and entering compiled code copies it. A function that has copied
+  far more numbers than it made loop turns is not entered again. The rule counts, it does not measure time.
 - Memory a program no longer needs is returned when the VM ends.
 
 ### Turning it off
 
-`AILANG_COMPILE=on|off`, in the `internal/config` registry. Off by default until Phase 4, on after it. `off` stays as the way
+`AILANG_COMPILE=off|on|always`, in the `internal/config` registry. Off by default until Phase 4, on after it. `off` stays as the way
 back. Where wazero has no compiler for the platform the setting is off, and `on` is an error that says so.
 
 ### Checking the compiler
