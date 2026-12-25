@@ -28,12 +28,13 @@ func TestDefaultModeFor(t *testing.T) {
 		wantOK    bool
 	}{
 		{"Rand", "mode", "os", true},
-		{"AI", "mode", "fixed", true}, // M-AI-EFFECT-MODES (v0.15.0)
-		// Other effects: no entry yet. Their port sprints (Phase 5 of parent doc) add rows.
-		{"Clock", "", "", false},
-		{"Net", "", "", false},
-		{"FS", "", "", false},
+		{"AI", "mode", "fixed", true},   // M-AI-EFFECT-MODES (v0.15.0)
+		{"Clock", "mode", "wall", true}, // M-EFFECT-CLOCK-NET-FS-MODES
+		{"Net", "mode", "live", true},   // M-EFFECT-CLOCK-NET-FS-MODES
+		{"FS", "mode", "real", true},    // M-EFFECT-CLOCK-NET-FS-MODES
+		// Other effects: no entry.
 		{"IO", "", "", false},
+		{"Env", "", "", false},
 		{"Unknown", "", "", false},
 	}
 	for _, tc := range cases {
@@ -57,13 +58,28 @@ func TestElaborateEffectRow_DefaultModeApplied(t *testing.T) {
 		t.Errorf("expected Params[Rand] = {mode: os}, got %v", got)
 	}
 
+	// Bare Clock, Net, FS each desugar to their registered defaults.
+	row, err = ElaborateEffectRow([]string{"Clock", "Net", "FS"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := row.Params["Clock"]; got["mode"] != "wall" || len(got) != 1 {
+		t.Errorf("expected Params[Clock] = {mode: wall}, got %v", got)
+	}
+	if got := row.Params["Net"]; got["mode"] != "live" || len(got) != 1 {
+		t.Errorf("expected Params[Net] = {mode: live}, got %v", got)
+	}
+	if got := row.Params["FS"]; got["mode"] != "real" || len(got) != 1 {
+		t.Errorf("expected Params[FS] = {mode: real}, got %v", got)
+	}
+
 	// Effects with no registered default → Params is nil (back-compat).
-	row, err = ElaborateEffectRow([]string{"IO", "FS"})
+	row, err = ElaborateEffectRow([]string{"IO", "Env"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if row.Params != nil {
-		t.Errorf("expected Params == nil for IO/FS (no defaults), got %v", row.Params)
+		t.Errorf("expected Params == nil for IO/Env (no defaults), got %v", row.Params)
 	}
 
 	// Mixed: Rand gets default, IO does not.
@@ -121,13 +137,13 @@ func TestElaborateEffectRowWithBudgets_UserParamsOverrideDefault(t *testing.T) {
 	}
 
 	// Effects without registered defaults stay bare.
-	annotations = []ast.EffectAnnotation{{Name: "IO"}, {Name: "FS"}}
+	annotations = []ast.EffectAnnotation{{Name: "IO"}, {Name: "Env"}}
 	row, err = ElaborateEffectRowWithBudgets(annotations)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if row.Params != nil {
-		t.Errorf("expected Params == nil for IO/FS (no defaults), got %v", row.Params)
+		t.Errorf("expected Params == nil for IO/Env (no defaults), got %v", row.Params)
 	}
 }
 

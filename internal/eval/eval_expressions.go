@@ -281,6 +281,9 @@ func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*Funct
 				fn.EffectBudgets = meta.budgets
 				fn.EffectMinBudgets = meta.minBudgets
 				fn.EffectRandMode = meta.randMode
+				fn.EffectClockMode = meta.clockMode
+				fn.EffectFSMode = meta.fsMode
+				fn.EffectNetMode = meta.netMode
 				fn.EffectNetScope = meta.netScope
 				return fn, nil
 			}
@@ -288,9 +291,12 @@ func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*Funct
 		if t, ok := e.module.info[lam.NodeID]; ok {
 			meta := closureMeta{
 				budgets:    extractEffectBudgets(t),
-				minBudgets: extractEffectMinBudgets(t), // M-DX25 M4
-				randMode:   extractRandMode(t),         // M-EFFECT-REPLAY-CONTRACTS
-				netScope:   extractNetScope(t),         // M-NET-SCOPE-PUBLIC
+				minBudgets: extractEffectMinBudgets(t),                // M-DX25 M4
+				randMode:   extractRandMode(t),                        // M-EFFECT-REPLAY-CONTRACTS
+				clockMode:  extractNonDefaultMode(t, "Clock", "wall"), // M-EFFECT-CLOCK-NET-FS-MODES
+				fsMode:     extractNonDefaultMode(t, "FS", "real"),    // M-EFFECT-CLOCK-NET-FS-MODES
+				netMode:    extractNonDefaultMode(t, "Net", "live"),   // M-EFFECT-CLOCK-NET-FS-MODES
+				netScope:   extractNetScope(t),                        // M-NET-SCOPE-PUBLIC
 			}
 			if lam.NodeID != 0 {
 				if e.closureMetaCache == nil {
@@ -301,6 +307,9 @@ func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*Funct
 			fn.EffectBudgets = meta.budgets
 			fn.EffectMinBudgets = meta.minBudgets
 			fn.EffectRandMode = meta.randMode
+			fn.EffectClockMode = meta.clockMode
+			fn.EffectFSMode = meta.fsMode
+			fn.EffectNetMode = meta.netMode
 			fn.EffectNetScope = meta.netScope
 		}
 	}
@@ -316,12 +325,18 @@ func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*Funct
 // from the unchanged global source. Only an explicit non-os mode (seeded/crypto)
 // yields a non-empty result that the evaluator pushes at lambda entry.
 func extractRandMode(t types.Type) string {
+	return extractNonDefaultMode(t, "Rand", "os")
+}
+
+// extractNonDefaultMode reads a function type's declared mode for effectName,
+// returning "" when the effect is absent or uses defaultMode (no runtime push).
+func extractNonDefaultMode(t types.Type, effectName, defaultMode string) string {
 	fn, ok := t.(*types.TFunc2)
 	if !ok || fn.EffectRow == nil {
 		return ""
 	}
-	mode, ok := types.EffectModeFor(fn.EffectRow, "Rand")
-	if !ok || mode == "os" {
+	mode, ok := types.EffectModeFor(fn.EffectRow, effectName)
+	if !ok || mode == defaultMode {
 		return ""
 	}
 	return mode

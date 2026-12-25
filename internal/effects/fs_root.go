@@ -118,6 +118,9 @@ func (ctx *EffContext) fsBackendFor() (fsBackend, error) {
 		return nil, err
 	}
 	if r == nil {
+		if ctx.CurrentFSMode() == FSModeFixture {
+			return nil, &FSFixtureModeError{}
+		}
 		return hostFS{}, nil
 	}
 	return r, nil

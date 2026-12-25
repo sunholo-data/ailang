@@ -46,52 +46,50 @@ var effectSchema = map[string]map[string]map[string]struct{}{
 		"mode":  {"fixed": {}, "routeable": {}, "replay-only": {}},
 		"scope": {"byok": {}},
 	},
-	// M-NET-SCOPE-PUBLIC (#1522): Net[scope=public] forces loopback and the
-	// metadata server off for every Net call in the frame's dynamic extent.
-	// A narrowing param (see narrowingParams), with no default: bare Net stays bare.
+	// M-NET-SCOPE-PUBLIC (#1522) + M-EFFECT-CLOCK-NET-FS-MODES:
+	// Net[scope=public] is a narrowing param; Net[mode=live|recorded] adds the
+	// replay mode axis (default mode=live).
 	"Net": {
+		"mode":  {"live": {}, "recorded": {}},
 		"scope": {"public": {}},
 	},
-	// Future (Phase 5 ports edit HERE; adding a row unlocks that effect's params):
-	// "Clock": {"mode": {"wall": {}, "sim": {}}},
-	// "FS":    {"mode": {"real": {}, "virtual": {}}},
+	"Clock": {
+		"mode": {"wall": {}, "pinned": {}},
+	},
+	"FS": {
+		"mode": {"real": {}, "fixture": {}},
+	},
 }
 
 // defaultEffectModes is the per-effect default-mode lookup table.
 // When a bare effect (no params) is elaborated, if its name has an entry
 // here, the elaborator desugars to the parameterised form.
 //
-// v0.15.0 ships two entries:
-//   - Rand: pilot from M-EFFECT-REFINEMENT-PHASE1
-//   - AI:   M-AI-EFFECT-MODES — bare !{AI} desugars to !{AI[mode=fixed]};
-//     !{AI[mode=routeable]} attests routing intent at the type level
-//     and skips M-AI-OPENROUTER's --allow-routing runtime gate.
+// Registered defaults:
+//   - Rand:  mode=os     (M-EFFECT-REFINEMENT-PHASE1)
+//   - AI:    mode=fixed  (M-AI-EFFECT-MODES)
+//   - Clock: mode=wall   (M-EFFECT-CLOCK-NET-FS-MODES)
+//   - Net:   mode=live   (M-EFFECT-CLOCK-NET-FS-MODES)
+//   - FS:    mode=real   (M-EFFECT-CLOCK-NET-FS-MODES)
 //
-// Other effects (Clock, Net, FS) intentionally have no entry — their bare
-// forms continue to type-check unchanged (back-compat). Their port sprints
-// (Phase 5 of M-EFFECT-REFINEMENT v1.0.0) add rows here.
-//
-// This is intentional, not a fallback (per CLAUDE.md no-silent-fallbacks).
 // Effects without entries stay bare; they don't silently get a default.
 //
 // INVARIANT (enforced by TestEffectSchemaDefaultsConsistent): every (Key, Value)
 // here is a member of effectSchema[effect][Key] — a default must itself be legal.
 var defaultEffectModes = map[string]struct{ Key, Value string }{
-	"Rand": {Key: "mode", Value: "os"},
-	"AI":   {Key: "mode", Value: "fixed"},
-	// Future:
-	// "Clock": {Key: "mode", Value: "wall"},
-	// "Net":   {Key: "mode", Value: "live"},
-	// "FS":    {Key: "mode", Value: "real"},
+	"Rand":  {Key: "mode", Value: "os"},
+	"AI":    {Key: "mode", Value: "fixed"},
+	"Clock": {Key: "mode", Value: "wall"},
+	"Net":   {Key: "mode", Value: "live"},
+	"FS":    {Key: "mode", Value: "real"},
 }
 
 // validateEffectParams enforces the closed effectSchema for an effect's
 // explicit parameters. It returns one of three structured, fix-carrying errors
 // (or nil if params are legal / empty):
 //
-//   - EFF_PARAMS_NOT_SUPPORTED — the effect has no schema entry (Clock/Net/FS/…)
-//     but was given an explicit param. Names the tracking doc
-//     m-effect-clock-net-fs-modes so the fix is "wait for the port / drop the param".
+//   - EFF_PARAMS_NOT_SUPPORTED — the effect has no schema entry (IO/Env/DB/…)
+//     but was given an explicit param.
 //   - EFF_UNKNOWN_PARAM_KEY — the key (e.g. "flavor") is not a schema key for
 //     this effect. Lists the legal keys.
 //   - EFF_UNKNOWN_MODE — the key is legal but the value (e.g. mode=banana) is
@@ -111,7 +109,7 @@ func validateEffectParams(effectName string, params map[string]string) error {
 		keys := strutil.SortedKeys(params)
 		return fmt.Errorf(
 			"EFF_PARAMS_NOT_SUPPORTED: effect '%s' does not support parameters (found: %s). "+
-				"Only Rand, AI, Net[scope] and Declassify[label] accept parameters; Clock/FS modes are tracked in m-effect-clock-net-fs-modes.\n"+
+				"Only Rand, AI, Clock, Net, FS and Declassify[label] accept parameters.\n"+
 				"  Fix: drop the parameter and use the bare effect '%s'.",
 			effectName, strings.Join(keys, ", "), effectName)
 	}
@@ -223,7 +221,18 @@ func paramsOf(r *Row, effectName string) map[string]string {
 // with rows built inside the elaborator (which applies defaults). Phase 1 ships
 // only the Rand default; effects without entries return nil unchanged.
 func effectiveParamsOf(r *Row, effectName string) map[string]string {
-	if p := paramsOf(r, effectName); len(p) > 0 {
+	p := paramsOf(r, effectName)
+	if len(p) > 0 {
+		if k, v, ok := DefaultModeFor(effectName); ok {
+			if _, hasKey := p[k]; !hasKey {
+				merged := make(map[string]string, len(p)+1)
+				for ek, ev := range p {
+					merged[ek] = ev
+				}
+				merged[k] = v
+				return merged
+			}
+		}
 		return p
 	}
 	if k, v, ok := DefaultModeFor(effectName); ok {
@@ -286,18 +295,24 @@ func EffectModeFor(row *Row, effectName string) (mode string, ok bool) {
 	return v, true
 }
 
-// applyDefaultParam populates params[effectName] from DefaultModeFor if no
-// explicit params were supplied for that effect. No-op for effects without
-// a registered default. Mutates the params map in place.
+// applyDefaultParam populates the registered default key=value on
+// params[effectName] from DefaultModeFor when that key was not explicitly
+// supplied. No-op for effects without a registered default. Mutates params.
 func applyDefaultParam(params map[string]map[string]string, effectName string) {
 	if params == nil {
 		return
 	}
-	if _, alreadySet := params[effectName]; alreadySet {
+	k, v, ok := DefaultModeFor(effectName)
+	if !ok {
 		return
 	}
-	if k, v, ok := DefaultModeFor(effectName); ok {
+	existing, alreadySet := params[effectName]
+	if !alreadySet {
 		params[effectName] = map[string]string{k: v}
+		return
+	}
+	if _, hasKey := existing[k]; !hasKey {
+		existing[k] = v
 	}
 }
 

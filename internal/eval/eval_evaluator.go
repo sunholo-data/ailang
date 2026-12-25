@@ -89,6 +89,24 @@ type NetScopeEnforcer interface {
 	PopNetScope(scope string)
 }
 
+// ClockModeEnforcer pushes/pops non-default Clock modes ("pinned").
+type ClockModeEnforcer interface {
+	PushClockMode(mode string)
+	PopClockMode(mode string)
+}
+
+// FSModeEnforcer pushes/pops non-default FS modes ("fixture").
+type FSModeEnforcer interface {
+	PushFSMode(mode string)
+	PopFSMode(mode string)
+}
+
+// NetModeEnforcer pushes/pops non-default Net modes ("recorded").
+type NetModeEnforcer interface {
+	PushNetMode(mode string)
+	PopNetMode(mode string)
+}
+
 // budgetChargeScoper is implemented by effect contexts that maintain a budget
 // charge-scope depth (M-BUDGET-SCOPING-BUG). The evaluator resets this depth
 // across AILANG function-call boundaries so a builtin's charge scope does not
@@ -144,6 +162,9 @@ type closureMeta struct {
 	budgets    map[string]int
 	minBudgets map[string]int
 	randMode   string
+	clockMode  string
+	fsMode     string
+	netMode    string
 	netScope   string
 }
 
@@ -429,6 +450,69 @@ func (e *CoreEvaluator) deferredPopNetScope(scope string) {
 	}
 	if enforcer, ok := e.effContext.(NetScopeEnforcer); ok {
 		enforcer.PopNetScope(scope)
+	}
+}
+
+func (e *CoreEvaluator) pushClockModeIfDeclared(fn *FunctionValue) string {
+	if fn.EffectClockMode == "" {
+		return ""
+	}
+	enforcer, ok := e.effContext.(ClockModeEnforcer)
+	if !ok {
+		return ""
+	}
+	enforcer.PushClockMode(fn.EffectClockMode)
+	return fn.EffectClockMode
+}
+
+func (e *CoreEvaluator) deferredPopClockMode(mode string) {
+	if mode == "" {
+		return
+	}
+	if enforcer, ok := e.effContext.(ClockModeEnforcer); ok {
+		enforcer.PopClockMode(mode)
+	}
+}
+
+func (e *CoreEvaluator) pushFSModeIfDeclared(fn *FunctionValue) string {
+	if fn.EffectFSMode == "" {
+		return ""
+	}
+	enforcer, ok := e.effContext.(FSModeEnforcer)
+	if !ok {
+		return ""
+	}
+	enforcer.PushFSMode(fn.EffectFSMode)
+	return fn.EffectFSMode
+}
+
+func (e *CoreEvaluator) deferredPopFSMode(mode string) {
+	if mode == "" {
+		return
+	}
+	if enforcer, ok := e.effContext.(FSModeEnforcer); ok {
+		enforcer.PopFSMode(mode)
+	}
+}
+
+func (e *CoreEvaluator) pushNetModeIfDeclared(fn *FunctionValue) string {
+	if fn.EffectNetMode == "" {
+		return ""
+	}
+	enforcer, ok := e.effContext.(NetModeEnforcer)
+	if !ok {
+		return ""
+	}
+	enforcer.PushNetMode(fn.EffectNetMode)
+	return fn.EffectNetMode
+}
+
+func (e *CoreEvaluator) deferredPopNetMode(mode string) {
+	if mode == "" {
+		return
+	}
+	if enforcer, ok := e.effContext.(NetModeEnforcer); ok {
+		enforcer.PopNetMode(mode)
 	}
 }
 

@@ -59,6 +59,9 @@ func netHTTPGet(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	if !ctx.HasCap("Net") {
 		return nil, ctx.MissingCap("Net")
 	}
+	if err := ctx.CheckNetMode("httpGet"); err != nil {
+		return nil, err
+	}
 
 	if len(args) != 1 {
 		return nil, fmt.Errorf("E_NET_TYPE_ERROR: httpGet: expected 1 argument, got %d", len(args))
@@ -148,6 +151,9 @@ func netHTTPPost(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	// Step 0: Capability check
 	if !ctx.HasCap("Net") {
 		return nil, ctx.MissingCap("Net")
+	}
+	if err := ctx.CheckNetMode("httpPost"); err != nil {
+		return nil, err
 	}
 
 	if len(args) != 2 {
@@ -260,6 +266,9 @@ func NetHTTPRequest(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	if !ctx.HasCap("Net") {
 		return nil, ctx.MissingCap("Net")
 	}
+	if err := ctx.CheckNetMode("httpRequest"); err != nil {
+		return nil, err
+	}
 
 	// Step 1: Parse arguments
 	if len(args) != 4 {
@@ -321,6 +330,9 @@ func NetHTTPRequestBytes(ctx *EffContext, args []eval.Value) (eval.Value, error)
 	// Capability check
 	if !ctx.HasCap("Net") {
 		return nil, ctx.MissingCap("Net")
+	}
+	if err := ctx.CheckNetMode("httpRequestBytes"); err != nil {
+		return nil, err
 	}
 
 	if len(args) != 4 {
@@ -413,6 +425,9 @@ func NetHTTPRequestWith(ctx *EffContext, args []eval.Value) (eval.Value, error) 
 	if !ctx.HasCap("Net") {
 		return nil, ctx.MissingCap("Net")
 	}
+	if err := ctx.CheckNetMode("httpRequestWith"); err != nil {
+		return nil, err
+	}
 
 	if len(args) != 5 {
 		return nil, fmt.Errorf("E_NET_TYPE_ERROR: httpRequestWith: expected 5 arguments (method, url, headers, body, opts), got %d", len(args))
@@ -462,6 +477,9 @@ func NetHTTPRequestWith(ctx *EffContext, args []eval.Value) (eval.Value, error) 
 func NetHTTPRequestBytesWith(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	if !ctx.HasCap("Net") {
 		return nil, ctx.MissingCap("Net")
+	}
+	if err := ctx.CheckNetMode("httpRequestBytesWith"); err != nil {
+		return nil, err
 	}
 
 	if len(args) != 5 {

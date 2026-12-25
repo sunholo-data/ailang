@@ -36,8 +36,24 @@ func TestEffectSchemaLegalMatrix(t *testing.T) {
 				{Key: "scope", Value: "byok"},
 			}},
 		}},
+		{"Clock[mode=wall]", ann("Clock", "mode", "wall")},
+		{"Clock[mode=pinned]", ann("Clock", "mode", "pinned")},
+		{"FS[mode=real]", ann("FS", "mode", "real")},
+		{"FS[mode=fixture]", ann("FS", "mode", "fixture")},
+		{"Net[mode=live]", ann("Net", "mode", "live")},
+		{"Net[mode=recorded]", ann("Net", "mode", "recorded")},
+		{"Net[scope=public]", ann("Net", "scope", "public")},
+		{"Net[mode=recorded, scope=public]", []ast.EffectAnnotation{
+			{Name: "Net", Params: []ast.EffectParam{
+				{Key: "mode", Value: "recorded"},
+				{Key: "scope", Value: "public"},
+			}},
+		}},
 		{"bare Rand", []ast.EffectAnnotation{{Name: "Rand"}}},
 		{"bare AI", []ast.EffectAnnotation{{Name: "AI"}}},
+		{"bare Clock", []ast.EffectAnnotation{{Name: "Clock"}}},
+		{"bare FS", []ast.EffectAnnotation{{Name: "FS"}}},
+		{"bare Net", []ast.EffectAnnotation{{Name: "Net"}}},
 	}
 	for _, tc := range legal {
 		t.Run(tc.name, func(t *testing.T) {
@@ -65,6 +81,24 @@ func TestEffectSchemaErrorShapes(t *testing.T) {
 			wantSubs: []string{"os", "seeded", "crypto", "Fix:"},
 		},
 		{
+			name:     "unknown clock mode value",
+			anns:     ann("Clock", "mode", "sim"),
+			wantCode: "EFF_UNKNOWN_MODE",
+			wantSubs: []string{"pinned", "wall", "Fix:"},
+		},
+		{
+			name:     "unknown fs mode value",
+			anns:     ann("FS", "mode", "virtual"),
+			wantCode: "EFF_UNKNOWN_MODE",
+			wantSubs: []string{"fixture", "real", "Fix:"},
+		},
+		{
+			name:     "unknown net mode value",
+			anns:     ann("Net", "mode", "offline"),
+			wantCode: "EFF_UNKNOWN_MODE",
+			wantSubs: []string{"live", "recorded", "Fix:"},
+		},
+		{
 			name:     "unknown param key",
 			anns:     ann("Rand", "flavor", "hot"),
 			wantCode: "EFF_UNKNOWN_PARAM_KEY",
@@ -72,9 +106,9 @@ func TestEffectSchemaErrorShapes(t *testing.T) {
 		},
 		{
 			name:     "params on schema-less effect",
-			anns:     ann("Clock", "mode", "pinned"),
+			anns:     ann("IO", "mode", "pinned"),
 			wantCode: "EFF_PARAMS_NOT_SUPPORTED",
-			wantSubs: []string{"m-effect-clock-net-fs-modes", "Fix:"},
+			wantSubs: []string{"Fix:"},
 		},
 	}
 	for _, tc := range cases {

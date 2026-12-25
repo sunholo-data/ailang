@@ -52,15 +52,43 @@ func TestContractFor_AI(t *testing.T) {
 	}
 }
 
+// TestContractFor_ClockNetFS covers the six M-EFFECT-CLOCK-NET-FS-MODES rows:
+// Clock (pinned=deterministic, wall=re-sampleable), FS (fixture=deterministic,
+// real=re-sampleable), and Net (recorded=deterministic, live=re-sampleable).
+func TestContractFor_ClockNetFS(t *testing.T) {
+	cases := []struct {
+		effect string
+		mode   string
+		want   Contract
+	}{
+		{"Clock", "pinned", Deterministic},
+		{"Clock", "wall", ReSampleable},
+		{"FS", "fixture", Deterministic},
+		{"FS", "real", ReSampleable},
+		{"Net", "recorded", Deterministic},
+		{"Net", "live", ReSampleable},
+	}
+	for _, tc := range cases {
+		got, ok := ContractFor(tc.effect, tc.mode)
+		if !ok {
+			t.Fatalf("ContractFor(%s, %q): expected a registered contract, got none", tc.effect, tc.mode)
+		}
+		if got != tc.want {
+			t.Errorf("ContractFor(%s, %q) = %q, want %q", tc.effect, tc.mode, got, tc.want)
+		}
+	}
+}
+
 // TestContractFor_Unregistered proves ContractFor returns ok=false (no silent
 // fallback) for pairs with no registered contract: an unknown mode, an
-// unknown effect, and a Clock mode whose port sprint has not landed.
+// unknown effect, and scope values that are not modes.
 func TestContractFor_Unregistered(t *testing.T) {
 	cases := [][2]string{
 		{"Rand", "banana"}, // legal effect, illegal mode
 		{"Bogus", "os"},    // unknown effect
-		{"Clock", "sim"},   // port sprint not landed
+		{"Clock", "sim"},   // illegal Clock mode (legal: wall, pinned)
 		{"AI", "byok"},     // scope value, not a mode
+		{"Net", "public"},  // scope value, not a mode
 	}
 	for _, tc := range cases {
 		if c, ok := ContractFor(tc[0], tc[1]); ok {
@@ -69,25 +97,26 @@ func TestContractFor_Unregistered(t *testing.T) {
 	}
 }
 
-// TestContractFor_RowCounts pins the registry shape: 3 Rand rows + 3 AI rows.
+// TestContractFor_RowCounts pins the registry shape: 3 Rand + 3 AI + 2 Clock + 2 FS + 2 Net = 12 rows.
 func TestContractFor_RowCounts(t *testing.T) {
-	rand, ai := 0, 0
+	counts := map[string]int{}
 	for _, p := range registeredPairs() {
-		switch p[0] {
-		case "Rand":
-			rand++
-		case "AI":
-			ai++
+		counts[p[0]]++
+	}
+	wantCounts := map[string]int{
+		"Rand":  3,
+		"AI":    3,
+		"Clock": 2,
+		"FS":    2,
+		"Net":   2,
+	}
+	for eff, want := range wantCounts {
+		if counts[eff] != want {
+			t.Errorf("%s rows = %d, want %d", eff, counts[eff], want)
 		}
 	}
-	if rand != 3 {
-		t.Errorf("Rand rows = %d, want 3", rand)
-	}
-	if ai != 3 {
-		t.Errorf("AI rows = %d, want 3", ai)
-	}
-	if total := len(registeredPairs()); total != 6 {
-		t.Errorf("total registered pairs = %d, want 6", total)
+	if total := len(registeredPairs()); total != 12 {
+		t.Errorf("total registered pairs = %d, want 12", total)
 	}
 }
 

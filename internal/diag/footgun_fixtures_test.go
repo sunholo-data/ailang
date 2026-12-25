@@ -14,12 +14,16 @@
 package diag
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/pipeline"
+	"github.com/sunholo-data/ailang/internal/runner"
+	"github.com/sunholo-data/ailang/internal/runtime"
 	"github.com/sunholo-data/ailang/internal/stdlibindex"
 	"github.com/sunholo-data/ailang/internal/types"
 )
@@ -207,13 +211,14 @@ export func main() -> int ! {Rand[flavor=hot]} { 42 }
 	},
 	{
 		// EFFECT error (M-EFFECT-MODE-VALIDATION) — param on a schema-less effect.
-		// The fix names the tracking doc so the port-sprint unblocks the syntax.
+		// IO has no parameter schema even after Clock/Net/FS modes landed in
+		// M-EFFECT-CLOCK-NET-FS-MODES.
 		name:   "effect_params_not_supported",
 		code:   "EFF_PARAMS_NOT_SUPPORTED",
-		fix:    "m-effect-clock-net-fs-modes",
+		fix:    "drop the parameter and use the bare effect 'IO'",
 		status: "shipped-this-sprint", // M-EFFECT-MODE-VALIDATION
 		src: `module benchmark/solution
-export func main() -> int ! {Clock[mode=pinned]} { 0 }
+export func main() -> int ! {IO[mode=pinned]} { 0 }
 `,
 	},
 }
@@ -474,5 +479,236 @@ type Op = Add
 	}
 	if strings.Contains(err2.Error(), "PAR_IMPORT_PLACEMENT") {
 		t.Errorf("stray token must NOT trigger PAR_IMPORT_PLACEMENT, got:\n%s", err2.Error())
+	}
+}
+
+func runModedModuleOnEngine(
+	t *testing.T,
+	dir, filename, source, engine string,
+	caps []string,
+	configure func(*effects.EffContext),
+) (string, error) {
+	t.Helper()
+	fullPath := filepath.Join(dir, filename)
+	if err := os.WriteFile(fullPath, []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := pipeline.Run(
+		pipeline.Config{Mode: pipeline.ModeCheck, TransientRoot: true},
+		pipeline.Source{Filename: fullPath, Code: source},
+	)
+	if err != nil {
+		return "", err
+	}
+	rt := runtime.NewModuleRuntime(dir)
+	if res.DictReg != nil {
+		rt.GetEvaluator().SetDictionaryRegistry(res.DictReg)
+	}
+	ctx := effects.NewEffContext(nil)
+	for _, capName := range caps {
+		ctx.Grant(effects.Capability{Name: capName})
+	}
+	var out bytes.Buffer
+	ctx.IOWriter = &out
+	if configure != nil {
+		configure(ctx)
+	}
+	rt.GetEvaluator().SetEffContext(ctx)
+	ctx.FnCaller = rt.GetEvaluator().CallValue
+	ctx.FnCallerN = rt.GetEvaluator().CallValueN
+	defer func() { _ = ctx.CloseFSRoot() }()
+
+	params := runner.ModuleExecParams{
+		Filename:       fullPath,
+		Iface:          res.Interface,
+		Modules:        res.Modules,
+		Entry:          "main",
+		ArgsJSON:       "null",
+		NoPrint:        true,
+		Quiet:          true,
+		PipelineResult: &res,
+		BytecodeMode:   engine != "eval",
+		StrictBytecode: engine == "strict",
+	}
+	runErr := runner.ExecuteModuleEntrypoint(rt, params)
+	return out.String(), runErr
+}
+
+// TestClockNetFSModes_EvaluatorAndBytecodeParity verifies M-EFFECT-CLOCK-NET-FS-MODES
+// end-to-end across both the tree-walking evaluator and strict bytecode VM:
+//   - Clock[mode=pinned] requires an explicit seed (CLOCK_PINNED_NO_SEED without one)
+//     and runs deterministic virtual time (now()=0, sleep(250) -> now()=250) with one.
+//   - FS[mode=fixture] requires a configured sandbox root (FS_FIXTURE_NO_SANDBOX without
+//     one), reads confined fixture files when set, and rejects sandbox escapes loudly.
+//   - Net[mode=recorded] type-checks against std/net and refuses live network I/O at
+//     runtime with NET_RECORDED_NOT_SUPPORTED (no silent live-network fallback).
+//   - Subsumption is one-way: bare Clock/FS/Net callers cannot hide non-default
+//     pinned/fixture/recorded callees.
+func TestClockNetFSModes_EvaluatorAndBytecodeParity(t *testing.T) {
+	const clockPinnedSrc = `module clock_pinned_probe
+import std/clock (now, sleep)
+import std/io (println)
+
+func pinnedElapsed() -> int ! {Clock[mode=pinned]} {
+  let t0 = now();
+  let _ = sleep(250);
+  let t1 = now();
+  t1 - t0
+}
+
+export func main() -> () ! {Clock[mode=pinned], IO} {
+  println(show(pinnedElapsed()))
+}
+`
+	const fsFixtureSrc = `module fs_fixture_probe
+import std/fs (readFile)
+import std/io (println)
+
+func loadFixture(p: string) -> string ! {FS[mode=fixture]} = readFile(p)
+
+export func main() -> () ! {FS[mode=fixture], IO} {
+  println(loadFixture("greeting.txt"))
+}
+`
+	const fsEscapeSrc = `module fs_escape_probe
+import std/fs (readFile)
+import std/io (println)
+
+export func main() -> () ! {FS[mode=fixture], IO} {
+  println(readFile("../outside.txt"))
+}
+`
+	const netRecordedSrc = `module net_recorded_probe
+import std/net (httpGet)
+import std/io (println)
+
+func fetchFixture() -> string ! {Net[mode=recorded]} = httpGet("https://example.com/data.json")
+
+export func main() -> () ! {Net[mode=recorded], IO} {
+  println(fetchFixture())
+}
+`
+
+	for _, engine := range []string{"eval", "bytecode"} {
+		t.Run(engine+"/clock_pinned_no_seed_fails_loud", func(t *testing.T) {
+			dir := t.TempDir()
+			_, err := runModedModuleOnEngine(t, dir, "clock_pinned_probe.ail", clockPinnedSrc, engine, []string{"Clock", "IO"}, nil)
+			if err == nil || !strings.Contains(err.Error(), "CLOCK_PINNED_NO_SEED") {
+				t.Fatalf("%s: expected CLOCK_PINNED_NO_SEED, got: %v", engine, err)
+			}
+		})
+
+		t.Run(engine+"/clock_pinned_with_seed_uses_virtual_time", func(t *testing.T) {
+			dir := t.TempDir()
+			out, err := runModedModuleOnEngine(t, dir, "clock_pinned_probe.ail", clockPinnedSrc, engine, []string{"Clock", "IO"}, func(ctx *effects.EffContext) {
+				ctx.SetSeededModeSeed(42)
+			})
+			if err != nil {
+				t.Fatalf("%s: unexpected error: %v", engine, err)
+			}
+			if strings.TrimSpace(out) != "250" {
+				t.Fatalf("%s: expected virtual elapsed 250, got %q", engine, out)
+			}
+		})
+
+		t.Run(engine+"/net_recorded_refuses_live_io_loudly", func(t *testing.T) {
+			dir := t.TempDir()
+			_, err := runModedModuleOnEngine(t, dir, "net_recorded_probe.ail", netRecordedSrc, engine, []string{"Net", "IO"}, nil)
+			if err == nil || !strings.Contains(err.Error(), "NET_RECORDED_NOT_SUPPORTED") {
+				t.Fatalf("%s: expected NET_RECORDED_NOT_SUPPORTED, got: %v", engine, err)
+			}
+		})
+	}
+
+	// FS builtins are wired natively on the VM, so FS[mode=fixture] runs on
+	// eval, bytecode, AND --strict-bytecode (zero evaluator bridge).
+	for _, engine := range []string{"eval", "bytecode", "strict"} {
+		t.Run(engine+"/fs_fixture_no_sandbox_fails_loud", func(t *testing.T) {
+			dir := t.TempDir()
+			_, err := runModedModuleOnEngine(t, dir, "fs_fixture_probe.ail", fsFixtureSrc, engine, []string{"FS", "IO"}, func(ctx *effects.EffContext) {
+				ctx.Env.Sandbox = ""
+			})
+			if err == nil || !strings.Contains(err.Error(), "FS_FIXTURE_NO_SANDBOX") {
+				t.Fatalf("%s: expected FS_FIXTURE_NO_SANDBOX, got: %v", engine, err)
+			}
+		})
+
+		t.Run(engine+"/fs_fixture_with_sandbox_reads_and_blocks_escape", func(t *testing.T) {
+			outer := t.TempDir()
+			sandbox := filepath.Join(outer, "fixture")
+			if err := os.MkdirAll(sandbox, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(sandbox, "greeting.txt"), []byte("hello-fixture"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(outer, "outside.txt"), []byte("secret"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			out, err := runModedModuleOnEngine(t, outer, "fs_fixture_probe.ail", fsFixtureSrc, engine, []string{"FS", "IO"}, func(ctx *effects.EffContext) {
+				ctx.Env.Sandbox = sandbox
+			})
+			if err != nil {
+				t.Fatalf("%s: unexpected sandbox read error: %v", engine, err)
+			}
+			if strings.TrimSpace(out) != "hello-fixture" {
+				t.Fatalf("%s: got %q, want %q", engine, out, "hello-fixture")
+			}
+
+			_, escErr := runModedModuleOnEngine(t, outer, "fs_escape_probe.ail", fsEscapeSrc, engine, []string{"FS", "IO"}, func(ctx *effects.EffContext) {
+				ctx.Env.Sandbox = sandbox
+			})
+			if escErr == nil {
+				t.Fatalf("%s: expected sandbox escape outside fixture dir to fail loudly", engine)
+			}
+		})
+	}
+
+	// Subsumption asymmetry: bare Clock/FS/Net callers must reject pinned/fixture/recorded callees.
+	asymmetry := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{
+			name: "bare_clock_cannot_call_pinned",
+			src: `module bad_clock
+import std/clock (now)
+export func p() -> int ! {Clock[mode=pinned]} = now()
+export func main() -> int ! {Clock} = p()`,
+			want: "Clock requires mode=pinned; declaration provides mode=wall",
+		},
+		{
+			name: "bare_fs_cannot_call_fixture",
+			src: `module bad_fs
+import std/fs (readFile)
+export func f() -> string ! {FS[mode=fixture]} = readFile("a.txt")
+export func main() -> string ! {FS} = f()`,
+			want: "FS requires mode=fixture; declaration provides mode=real",
+		},
+		{
+			name: "bare_net_cannot_call_recorded",
+			src: `module bad_net
+import std/net (httpGet)
+export func r() -> string ! {Net[mode=recorded]} = httpGet("https://example.com")
+export func main() -> string ! {Net} = r()`,
+			want: "Net requires mode=recorded; declaration provides mode=live",
+		},
+	}
+	for _, tc := range asymmetry {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), tc.name+".ail")
+			if err := os.WriteFile(p, []byte(tc.src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := pipeline.Run(
+				pipeline.Config{Mode: pipeline.ModeCheck, RelaxModules: true, TransientRoot: true},
+				pipeline.Source{Filename: p, Code: tc.src},
+			)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("%s: expected %q, got: %v", tc.name, tc.want, err)
+			}
+		})
 	}
 }

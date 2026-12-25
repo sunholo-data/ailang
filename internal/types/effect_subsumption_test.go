@@ -3,13 +3,16 @@ package types
 import "testing"
 
 func TestSubsumptionEdgesAreExactlyRatifiedEdges(t *testing.T) {
-	if len(subsumptionEdges) != 3 {
-		t.Fatalf("got %d edges, want exactly 3: %#v", len(subsumptionEdges), subsumptionEdges)
+	if len(subsumptionEdges) != 6 {
+		t.Fatalf("got %d edges, want exactly 6: %#v", len(subsumptionEdges), subsumptionEdges)
 	}
 	want := map[subsumptionEdge]bool{
 		{Effect: "Rand", Declared: "seeded", Required: "os"}:     true,
 		{Effect: "Rand", Declared: "crypto", Required: "os"}:     true,
 		{Effect: "AI", Declared: "routeable", Required: "fixed"}: true,
+		{Effect: "Clock", Declared: "pinned", Required: "wall"}:  true,
+		{Effect: "FS", Declared: "fixture", Required: "real"}:    true,
+		{Effect: "Net", Declared: "recorded", Required: "live"}:  true,
 	}
 	for _, edge := range subsumptionEdges {
 		if !want[edge] {
@@ -25,6 +28,15 @@ func TestSubsumptionEdgesAreExactlyRatifiedEdges(t *testing.T) {
 	}
 	if ModeSubsumes("AI", "fixed", "routeable") {
 		t.Error("AI fixed must not subsume routeable (edge is one-way)")
+	}
+	if !ModeSubsumes("Clock", "pinned", "wall") || ModeSubsumes("Clock", "wall", "pinned") {
+		t.Error("Clock subsumption must be one-way pinned -> wall")
+	}
+	if !ModeSubsumes("FS", "fixture", "real") || ModeSubsumes("FS", "real", "fixture") {
+		t.Error("FS subsumption must be one-way fixture -> real")
+	}
+	if !ModeSubsumes("Net", "recorded", "live") || ModeSubsumes("Net", "live", "recorded") {
+		t.Error("Net subsumption must be one-way recorded -> live")
 	}
 	if ModeSubsumes("AI", "replay-only", "fixed") {
 		t.Error("AI replay-only must not subsume fixed without an explicit edge")

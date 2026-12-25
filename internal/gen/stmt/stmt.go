@@ -105,10 +105,13 @@ type FuncDecl struct {
 
 // FrameMode is a function's declared dynamic frame. See FuncDecl.FrameMode.
 type FrameMode struct {
-	Limits   map[string]int // @limit budgets, by effect
-	Mins     map[string]int // @min budgets, by effect
-	RandMode string         // "seeded" or "crypto"; "" = none
-	NetScope string         // "public"; "" = none
+	Limits    map[string]int // @limit budgets, by effect
+	Mins      map[string]int // @min budgets, by effect
+	RandMode  string         // "seeded" or "crypto"; "" = none
+	ClockMode string         // "pinned"; "" = none
+	FSMode    string         // "fixture"; "" = none
+	NetMode   string         // "recorded"; "" = none
+	NetScope  string         // "public"; "" = none
 }
 
 // Param is a function parameter.

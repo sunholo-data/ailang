@@ -60,7 +60,9 @@ var (
 // internal/gen/lower/frame_modes.go reads off the type. A new frame kind must
 // be added there too.
 func (e *CoreEvaluator) replaceable(fn *FunctionValue) bool {
-	if len(fn.EffectBudgets) > 0 || len(fn.EffectMinBudgets) > 0 || fn.EffectRandMode != "" || fn.EffectNetScope != "" {
+	if len(fn.EffectBudgets) > 0 || len(fn.EffectMinBudgets) > 0 ||
+		fn.EffectRandMode != "" || fn.EffectClockMode != "" || fn.EffectFSMode != "" || fn.EffectNetMode != "" ||
+		fn.EffectNetScope != "" {
 		return false
 	}
 	if len(fn.Postconditions) > 0 {
@@ -138,6 +140,15 @@ func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name
 				}
 				if mode := e.pushRandModeIfDeclared(fn); mode != "" {
 					defer e.deferredPopRandMode(mode)
+				}
+				if mode := e.pushClockModeIfDeclared(fn); mode != "" {
+					defer e.deferredPopClockMode(mode)
+				}
+				if mode := e.pushFSModeIfDeclared(fn); mode != "" {
+					defer e.deferredPopFSMode(mode)
+				}
+				if mode := e.pushNetModeIfDeclared(fn); mode != "" {
+					defer e.deferredPopNetMode(mode)
 				}
 				if scope := e.pushNetScopeIfDeclared(fn); scope != "" {
 					defer e.deferredPopNetScope(scope)

@@ -16,6 +16,9 @@ var subsumptionEdges = []subsumptionEdge{
 	{Effect: "Rand", Declared: "seeded", Required: "os"},
 	{Effect: "Rand", Declared: "crypto", Required: "os"},
 	{Effect: "AI", Declared: "routeable", Required: "fixed"},
+	{Effect: "Clock", Declared: "pinned", Required: "wall"},
+	{Effect: "FS", Declared: "fixture", Required: "real"},
+	{Effect: "Net", Declared: "recorded", Required: "live"},
 }
 
 // narrowingParam is an effect parameter that restricts the DECLARING frame's
