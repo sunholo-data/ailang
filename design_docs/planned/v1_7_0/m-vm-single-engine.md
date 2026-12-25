@@ -1,10 +1,10 @@
 # M-VM-SINGLE-ENGINE: one engine for users, the evaluator for tests
 
-**Status**: Planned
+**Status**: Planned. **Phases 0 and 1 are being worked on in an attended session since 2026-12-25; mission loops: please take other work.** Later phases are free until marked here
 **Target**: v1.7.0 for the moves. The evaluator leaves the shipped binary in v1.8.0 at the earliest
 **Priority**: P1
 **Estimated**: 26 to 41 agent-days, plus about 7 for runtime contracts, which has its own document. All estimates here are guesses, not measurements
-**Dependencies**: [M-VM-FULL-COVERAGE](m-vm-full-coverage.md) (running now; this plan starts where it ends), [M-RUNTIME-CONTRACT-PARITY](../m-runtime-contract-parity.md) (#2616)
+**Dependencies**: [M-VM-FULL-COVERAGE](m-vm-full-coverage.md) (its packages have landed; this plan starts where it ends), [M-RUNTIME-CONTRACT-PARITY](../m-runtime-contract-parity.md) (#2616)
 **Planner-Lane**: opus-required
 **Absorbs**: Phases 4 and 5 of [M-VM-DEFAULT](../v1_6_0/m-vm-default.md)
 
