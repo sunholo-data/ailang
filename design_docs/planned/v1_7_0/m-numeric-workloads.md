@@ -1,6 +1,6 @@
 # M-NUMERIC-WORKLOADS: find out what fast number code would make possible
 
-**Status**: Planned. Phase 1 done 2026-12-25: three of five programs pass, so the rule says build. Phase 2 waits for the two human decisions
+**Status**: Planned. Phase 1 done 2026-12-25: three of five programs pass, so the rule says build. **Mark approved building it, and wazero, on 2026-12-25**
 **Target**: v1.7.0
 **Priority**: P1
 **Estimated**: one session for Phase 1. Phase 2 is estimated in M-WASM-NUMERIC-KERNELS and revised from the results
@@ -94,13 +94,13 @@ compiler, before the feature is announced.
 
 | Decision | Why High Impact | Chosen By | Deadline | Change Cost |
 |---|---|---|---|---|
-| Build numeric compilation | A second way to run code, for good | **human**, on the Phase 1 numbers | after Phase 1 | high |
-| wazero as a dependency | Third-party code and about 4 MB in every binary | **human** | before Phase 2 ships | medium |
+| Build numeric compilation | A second way to run code, for good | **human**: approved 2026-12-25 | done | high |
+| wazero as a dependency | Third-party code and about 4 MB in every binary | **human**: approved 2026-12-25 | done | medium |
 | The pass mark | Set before measuring | agent | written above | low |
 
 ### Design Freeze
 
-Phase 1 has no open items. Phase 2 needs both human decisions.
+Nothing is open. Both human decisions were made on 2026-12-25.
 
 ## Solution Design
 

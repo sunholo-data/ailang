@@ -1,6 +1,6 @@
 # M-WASM-NUMERIC-KERNELS: compile numeric functions to WebAssembly
 
-**Status**: Planned. Phase 0 done 2026-12-25: the speed target is met, and [M-NUMERIC-WORKLOADS](../v1_7_0/m-numeric-workloads.md) says build it, with records and lists of numbers in scope. Waits for Mark: build it, and accept wazero
+**Status**: Planned. Phase 0 done 2026-12-25: the speed target is met, and [M-NUMERIC-WORKLOADS](../v1_7_0/m-numeric-workloads.md) says build it, with records and lists of numbers in scope. **Approved by Mark 2026-12-25, wazero included.** The scope below is being revised before Phase 1
 **Target**: v1.6.0
 **Priority**: P2
 **Estimated**: 1 day for the go/no-go spike, then 5 to 8 days
@@ -128,7 +128,7 @@ tested five such programs. **The recommendation is now to build it**, with a wid
 
 ### Design Freeze
 
-- [ ] wazero accepted as a dependency (Mark, with the spike's numbers)
+- [x] wazero accepted as a dependency (Mark, 2026-12-25, with the spike's numbers)
 
 ## Solution Design
 
