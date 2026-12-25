@@ -1,6 +1,6 @@
 # M-VM-SINGLE-ENGINE: one engine for users, the evaluator for tests
 
-**Status**: Planned. Phase 1 is done, and Phase 0 except for deep traces, library tests and generated programs. **Phases 2 and 3b are being worked on in an attended session since 2026-12-25; mission loops: please take other work.** Later phases are free until marked here
+**Status**: Planned. Phases 1 and 2 are done, and Phase 0 except for deep traces, library tests and generated programs. **Phase 3b is being worked on in an attended session since 2026-12-25; mission loops: please take other work.** Later phases are free until marked here
 **Target**: v1.7.0 for the moves. The evaluator leaves the shipped binary in v1.8.0 at the earliest
 **Priority**: P1
 **Estimated**: 26 to 41 agent-days, plus about 7 for runtime contracts, which has its own document. All estimates here are guesses, not measurements
@@ -13,9 +13,9 @@
 `ailang run` has used the bytecode VM by default since v1.6.0. The tree-walking evaluator still does a
 lot of work, some of it unseen:
 
-- **Every run loads its modules on the evaluator**, also with `--strict-bytecode`. A top-level value such
-  as `let table = fib(24)` is computed by the evaluator at load, and again by the VM when it is read. In
-  a small test the strict run took 0.10 s with the value and 0.02 s without it.
+- Every run loaded its modules on the evaluator, also with `--strict-bytecode`. The evaluator computed a
+  top-level value such as `let table = fib(24)`, and the VM computed it again when it was read. *Phase 2
+  ended this.*
 - `ailang test`, the REPL, the browser build, `serve-api` and Go embedding run on the evaluator.
 - So do runtime contracts, deep traces, traces of labelled values, and files without a `module` line.
 
@@ -107,12 +107,13 @@ computed top-level values. Each call gets a new `vm.VM` with its own effect cont
 - The image may be shared. 32 goroutines each ran one image 20 times with `-race`, and no race was
   reported. The program used ADTs, lists, closures and a range. This is one program, not a proof.
 - A `VM` may not be shared. It holds the stack, the frame pool and the caches.
-- Top-level values are cached **per VM** today (`internal/vm/closure_cache.go`). A server that makes a
-  VM per request would compute them on every request. They belong in the loaded program.
-- A batch run now recompiles the image for each input (`internal/runner/batch.go`). It can then share it.
+- Top-level values are part of the loaded program, and its VMs only read them. A VM without a loaded
+  program, as in `ailang test`, still computes them itself (`internal/vm/closure_cache.go`).
+- A batch shares the loaded program. Only a program that logs with `Debug` while it loads is loaded for
+  each input, so that each input still shows the log.
 
-**The effect context** belongs to the evaluator today: `rt.GetEvaluator().GetEffContext()`. It moves to
-the runtime, and callbacks from Go code call back into the VM that is running.
+**The effect context** belongs to the runtime (`ModuleRuntime.SetEffContext`). Callbacks from Go code call
+back into the VM that is running.
 
 **Embedding.** `embed.Value` is an alias for `eval.Value`, and the private `ailang-ops` uses it. The value
 types do not move, so the signatures do not change. `GetCallValue` returns a function that calls into the
@@ -229,9 +230,13 @@ Estimates are agent-days. Every phase ships alone, and every phase ends with the
 - [x] **Phase 1: compiler refusals (2 to 4).** Every shape compiles; no `check` error was needed. A function
       over a limit of the instruction format gets the wide form (`internal/bytecode/wide.go`).
       *Exit:* no refusal reason is left except those that `check` reports as errors (TST-ONEENG-03).
-- [ ] **Phase 2: loading on the VM (3 to 5).** The loaded program, shared top-level values, the effect
+- [x] **Phase 2: loading on the VM (3 to 5).** The loaded program, shared top-level values, the effect
       context in the runtime. The old loader stays behind `--evaluator`.
       *Exit:* a `--strict-bytecode` run makes no evaluator call at all, counted (TST-ONEENG-04).
+      *Status 2026-12-25:* `internal/runtime/program.go`. `CompileProgram` gives a `Code` and `LoadProgram` a
+      `Program`; `Program.NewVM` gives a VM for one run. A run on the VM does not even make an evaluator. If a
+      program has a function that the compiler could not compile, the evaluator still loads it. The browser
+      build links the compiler and the VM from now on, before it uses them: it grew by 4.7% of the 8% in 5b.
 - [ ] **Phase 3: `run` without the evaluator.** Three parallel parts.
   - [ ] **3a contracts (about 7, other document).** M4 to M7 of M-RUNTIME-CONTRACT-PARITY. The crashes that M2 and M3
         describe no longer happen. *Exit:* its own
