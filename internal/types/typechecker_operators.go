@@ -456,6 +456,9 @@ func (tc *CoreTypeChecker) walkCore(expr core.CoreExpr) {
 	case *core.Match:
 		tc.walkCore(e.Scrutinee)
 		for _, arm := range e.Arms {
+			if arm.Guard != nil {
+				tc.walkCore(arm.Guard)
+			}
 			tc.walkCore(arm.Body)
 		}
 

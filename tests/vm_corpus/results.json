@@ -4734,6 +4734,18 @@
   },
   "depth": 2
  },
+ "tests/vm_corpus/programs/guard_equality.ail": {
+  "exit": 0,
+  "stdout": [
+   "(1, 0, 0, 1)",
+   "(2, 0)"
+  ],
+  "trace": "f19a132e3c693a2c",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
  "tests/vm_corpus/programs/inline_tests_1.ail": {
   "exit": 0,
   "stdout": [

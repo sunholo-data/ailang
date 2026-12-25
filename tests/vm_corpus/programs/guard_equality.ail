@@ -1,0 +1,18 @@
+-- == and != in a match guard, on types that derive Eq. The guard used the
+-- comparison for int, and the program stopped with "expected IntValue".
+module tests/vm_corpus/programs/guard_equality
+
+import std/io (println)
+
+type Grade = Low | High deriving (Eq)
+type Point = {x: int, name: string} deriving (Eq)
+type Shape = Dot | Side(int)
+
+pure func same(s: Shape, g: Grade) -> int = match s { Side(n) if g == High => n, _ => 0 }
+pure func other(s: Shape, g: Grade) -> int = match s { Side(n) if g != High => n, _ => 0 }
+pure func points(s: Shape, p: Point, q: Point) -> int = match s { Side(n) if p == q => n, _ => 0 }
+
+export func main() -> () ! {IO} {
+  println(show((same(Side(1), High), same(Side(1), Low), other(Side(1), High), other(Side(1), Low))));
+  println(show((points(Side(2), {x: 1, name: "a"}, {x: 1, name: "a"}), points(Side(2), {x: 1, name: "a"}, {x: 1, name: "b"}))))
+}
