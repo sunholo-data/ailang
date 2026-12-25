@@ -1,0 +1,100 @@
+module benchmarks/numeric/independent2/customer_segments
+
+-- Statistics: group customers by age and yearly spend with k-means.
+-- Generates customers around four typical profiles with a small random number
+-- generator, clusters them until no centre moves, and prints each segment.
+import std/list (map, filter, foldl, length, mapAccumL, range, nthOr, sortBy)
+import std/math (intToFloat, sqrt)
+import std/string (formatFixed, padLeft)
+
+type Customer = { age: float, spend: float }
+
+type Segment = { centre: Customer, members: [Customer] }
+
+type Result = { segments: [Segment], rounds: int }
+
+-- Linear congruential generator: returns a number in [0, 1) and the new seed.
+pure func random(seed: int) -> (float, int) {
+  let next = (seed * 1103515245 + 12345) % 2147483648;
+  (intToFloat(next) / 2.147483648e+09, next)
+}
+
+-- Sum of three uniform numbers, centred on zero: roughly bell shaped.
+pure func noise(seed: int) -> (float, int) {
+  let (a, s1) = random(seed)
+  let (b, s2) = random(s1)
+  let (c, s3) = random(s2);
+  (a + b + c - 1.5, s3)
+}
+
+pure func makeCustomer(profiles: [Customer], seed: int, i: int) -> (Customer, int) {
+  let profile = nthOr(profiles, i % length(profiles), { age: 0.0, spend: 0.0 })
+  let (da, s1) = noise(seed)
+  let (ds, s2) = noise(s1);
+  ({ age: profile.age + 12.0 * da, spend: profile.spend + 14.0 * ds }, s2)
+}
+
+pure func square(x: float) -> float = x * x
+
+pure func distance2(a: Customer, b: Customer) -> float = square(a.age - b.age) + square(a.spend - b.spend)
+
+pure func nearest(centres: [Customer], c: Customer) -> int {
+  let start = { index: 0, best: 0, d: 1e+18 }
+  let found = foldl(\acc centre. {
+    let d = distance2(centre, c)
+    if d < acc.d then { index: acc.index + 1, best: acc.index, d: d } else { acc | index: acc.index + 1 }
+  }, start, centres)
+  found.best
+}
+
+pure func mean(customers: [Customer]) -> Customer {
+  let n = intToFloat(length(customers))
+  let total = foldl(\acc c. { age: acc.age + c.age, spend: acc.spend + c.spend }, { age: 0.0, spend: 0.0 }, customers);
+  { age: total.age / n, spend: total.spend / n }
+}
+
+pure func assign(centres: [Customer], customers: [Customer]) -> [Segment] {
+  let labelled = map(\c. (nearest(centres, c), c), customers)
+  map(\k. {
+    let mine = filter(\(label, _). label == k, labelled)
+    let members = map(\(_, c). c, mine);
+    { centre: mean(members), members: members }
+  }, range(0, length(centres)))
+}
+
+pure func moved(old: [Customer], new: [Customer]) -> float = match (old, new) {
+  (a :: restOld, b :: restNew) => sqrt(distance2(a, b)) + moved(restOld, restNew),
+  _ => 0.0
+}
+
+pure func cluster(centres: [Customer], customers: [Customer], rounds: int) -> Result {
+  let segments = assign(centres, customers)
+  let updated = map(\s. s.centre, segments)
+  if moved(centres, updated) < 1e-06 then { segments: segments, rounds: rounds } else cluster(updated, customers, rounds + 1)
+}
+
+pure func spread(s: Segment) -> float {
+  let total = foldl(\acc c. acc + distance2(s.centre, c), 0.0, s.members)
+  sqrt(total / intToFloat(length(s.members)))
+}
+
+func printSegments(segments: [Segment]) -> () ! {IO} = match segments {
+  [] => (),
+  s :: rest => {
+    let size = padLeft(show(length(s.members)), 5, " ")
+    let age = padLeft(formatFixed(s.centre.age, 2), 6, " ")
+    let spend = padLeft(formatFixed(s.centre.spend, 2), 6, " ")
+    println("${size} customers  age ${age}  spend ${spend}  spread ${formatFixed(spread(s), 3)}")
+    printSegments(rest)
+  }
+}
+
+export func main() -> () ! {IO} {
+  let profiles = [{ age: 24.0, spend: 20.0 }, { age: 35.0, spend: 55.0 }, { age: 52.0, spend: 38.0 }, { age: 66.0, spend: 70.0 }]
+  let (customers, _) = mapAccumL(\seed i. makeCustomer(profiles, seed, i), 2024, range(0, 60000))
+  -- Start from four arbitrary guesses close together in the middle.
+  let guesses = [{ age: 40.0, spend: 40.0 }, { age: 41.0, spend: 45.0 }, { age: 45.0, spend: 41.0 }, { age: 46.0, spend: 46.0 }]
+  let result = cluster(guesses, customers, 1)
+  println("Customer segments (${length(customers)} customers, ${result.rounds} rounds)")
+  printSegments(sortBy(\a b. if a.centre.age < b.centre.age then -1 else 1, result.segments))
+}

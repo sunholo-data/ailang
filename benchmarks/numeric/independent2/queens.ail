@@ -1,0 +1,83 @@
+module benchmarks/numeric/independent2/queens
+
+-- Puzzle: the N-queens problem.
+-- Finds every way to place N queens on an N x N board so that none attacks
+-- another, and counts how many solutions remain when boards that are
+-- rotations or reflections of each other are treated as the same one.
+import std/list (length, map, filter, flatMap, range, reverse, all, headOr)
+import std/string (padLeft, join, repeat)
+
+-- A board lists the column of the queen in each row.
+type Order = Less | Same | Greater
+
+pure func attacks(col: int, placed: [int], distance: int) -> bool = match placed {
+  [] => false,
+  c :: rest => c == col || c == col + distance || c == col - distance || attacks(col, rest, distance + 1)
+}
+
+-- All ways to add `left` more rows in front of the rows already placed.
+pure func place(n: int, left: int, placed: [int]) -> [[int]] = if left == 0 then [placed] else {
+  let free = filter(\c. not attacks(c, placed, 1), range(0, n))
+  flatMap(\c. place(n, left - 1, c :: placed), free)
+}
+
+pure func solve(n: int) -> [[int]] = place(n, n, [])
+
+pure func compareBoards(a: [int], b: [int]) -> Order = match (a, b) {
+  (x :: xs, y :: ys) => if x < y then Less else if x > y then Greater else compareBoards(xs, ys),
+  _ => Same
+}
+
+pure func mirror(n: int, board: [int]) -> [int] = map(\c. n - 1 - c, board)
+
+-- Swap rows and columns: the row in which each column has its queen.
+pure func transpose(board: [int]) -> [int] {
+  letrec rowOf = \col row rest. match rest {
+    [] => -1,
+    c :: more => if c == col then row else rowOf(col, row + 1, more)
+  }
+  map(\col. rowOf(col, 0, board), range(0, length(board)))
+}
+
+pure func symmetries(n: int, board: [int]) -> [[int]] {
+  let turned = transpose(board)
+  let half = [board, mirror(n, board), turned, mirror(n, turned)]
+  half ++ map(reverse, half)
+}
+
+-- One board stands for its whole family when no symmetry of it is smaller.
+pure func isRepresentative(n: int, board: [int]) -> bool = all(\other. match compareBoards(other, board) {
+  Less => false,
+  Same => true,
+  Greater => true
+}, symmetries(n, board))
+
+pure func drawRow(n: int, col: int) -> string {
+  let before = repeat(".", col)
+  let after = repeat(".", n - 1 - col)
+  "${before}Q${after}"
+}
+
+func reportSize(n: int) -> () ! {IO} {
+  let boards = solve(n)
+  let distinct = filter(\b. isRepresentative(n, b), boards)
+  let total = padLeft(show(length(boards)), 4, " ")
+  let unique = padLeft(show(length(distinct)), 3, " ")
+  println("n=${n} solutions ${total} distinct ${unique}")
+}
+
+func reportSizes(sizes: [int]) -> () ! {IO} = match sizes {
+  [] => (),
+  n :: rest => {
+    reportSize(n)
+    reportSizes(rest)
+  }
+}
+
+export func main() -> () ! {IO} {
+  println("N-queens")
+  reportSizes(range(4, 12))
+  let first = headOr(solve(8), [])
+  println("a solution for n=8:")
+  println(join("\n", map(\c. drawRow(8, c), first)))
+}

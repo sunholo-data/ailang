@@ -1,0 +1,104 @@
+module benchmarks/numeric/independent2/tone_finder
+
+-- Signal processing: which notes are in a sound?
+-- Builds a short recording of a tune of eight chords with background noise,
+-- takes the fast Fourier transform of each chord, and
+-- prints the strongest frequencies of every chord.
+import std/list (map, zipWith, length, range, foldl, mapAccumL, sortBy, take)
+import std/math (sin, cos, sqrt, PI, intToFloat)
+import std/string (formatFixed, join, padLeft)
+
+type Complex = { re: float, im: float }
+
+type Peak = { freq: float, size: float }
+
+pure func add(a: Complex, b: Complex) -> Complex = { re: a.re + b.re, im: a.im + b.im }
+
+pure func sub(a: Complex, b: Complex) -> Complex = { re: a.re - b.re, im: a.im - b.im }
+
+pure func mul(a: Complex, b: Complex) -> Complex = { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }
+
+pure func magnitude(z: Complex) -> float = sqrt(z.re * z.re + z.im * z.im)
+
+-- Split a list into the elements at even and at odd positions.
+pure func deal(xs: [Complex]) -> ([Complex], [Complex]) = match xs {
+  [] => ([], []),
+  [x] => ([x], []),
+  [x, y, ...rest] => {
+    let (evens, odds) = deal(rest);
+    (x :: evens, y :: odds)
+  }
+}
+
+-- Recursive radix-2 transform; the length must be a power of two.
+pure func fft(xs: [Complex]) -> [Complex] = match xs {
+  [] => [],
+  [x] => [x],
+  _ => {
+    let n = length(xs)
+    let (evens, odds) = deal(xs)
+    let twiddled = zipWith(\k z. {
+      let angle = -2.0 * PI() * intToFloat(k) / intToFloat(n)
+      mul({ re: cos(angle), im: sin(angle) }, z)
+    }, range(0, n / 2), fft(odds))
+    let front = fft(evens)
+    zipWith(add, front, twiddled) ++ zipWith(sub, front, twiddled)
+  }
+}
+
+-- One sample of a chord: its notes added up, plus noise from a small generator.
+pure func sample(chord: [float], rate: float, seed: int, i: int) -> (float, int) {
+  let t = intToFloat(i) / rate
+  let tone = foldl(\acc f. acc + sin(2.0 * PI() * f * t), 0.0, chord)
+  let next = (seed * 1103515245 + 12345) % 2147483648
+  let noise = intToFloat(next) / 2.147483648e+09 - 0.5;
+  (tone + noise, next)
+}
+
+-- Fade each recording in and out so that its edges do not blur the spectrum.
+pure func window(samples: [float]) -> [Complex] {
+  let n = length(samples)
+  zipWith(\i x. {
+    let w = 0.5 - 0.5 * cos(2.0 * PI() * intToFloat(i) / intToFloat(n));
+    { re: w * x, im: 0.0 }
+  }, range(0, n), samples)
+}
+
+pure func spectrum(samples: [float]) -> [float] {
+  let n = length(samples)
+  map(\z. 4.0 * magnitude(z) / intToFloat(n), take(n / 2, fft(window(samples))))
+}
+
+-- Local maxima of the spectrum, with their frequencies.
+pure func peaks(resolution: float, k: int, sizes: [float]) -> [Peak] = match sizes {
+  [a, b, c, ...rest] => {
+    let others = peaks(resolution, k + 1, b :: c :: rest)
+    if b > a && b >= c then { freq: resolution * intToFloat(k), size: b } :: others else others
+  },
+  _ => []
+}
+
+pure func describe(p: Peak) -> string {
+  let freq = padLeft(formatFixed(p.freq, 1), 6, " ")
+  "${freq} Hz (${formatFixed(p.size, 3)})"
+}
+
+func analyse(chords: [(string, [float])], seed: int) -> () ! {IO} = match chords {
+  [] => (),
+  (name, chord) :: rest => {
+    let rate = 8192.0
+    let count = 8192
+    let (samples, next) = mapAccumL(\s i. sample(chord, rate, s, i), seed, range(0, count))
+    let found = peaks(rate / intToFloat(count), 1, spectrum(samples))
+    let loudest = take(length(chord), sortBy(\a b. if a.size > b.size then -1 else 1, found))
+    let ordered = sortBy(\a b. if a.freq < b.freq then -1 else 1, loudest)
+    let notes = join("  ", map(describe, ordered))
+    println("${name}: ${notes}")
+    analyse(rest, next)
+  }
+}
+
+export func main() -> () ! {IO} {
+  println("Strongest frequencies per chord")
+  analyse([("C major", [261.6, 329.6, 392.0]), ("A minor", [220.0, 261.6, 329.6]), ("G seven", [196.0, 246.9, 293.7, 349.2]), ("F major", [174.6, 220.0, 261.6]), ("D minor", [293.7, 349.2, 440.0]), ("E minor", [164.8, 196.0, 246.9]), ("E seven", [164.8, 207.7, 246.9, 293.7]), ("C close", [130.8, 196.0, 261.6, 329.6])], 7)
+}

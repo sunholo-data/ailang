@@ -259,7 +259,7 @@ back. Where wazero has no compiler for the platform the setting is off, and `on`
 - [x] **Phase 2, records and lists:** passes when `nbody` and `align` are at least 10× faster. Done 2026-12-25, together
       with Phase 1: 11.2× and 10.8×. `montecarlo` is about 3.5×, and `similarity` does not change.
 - [ ] **Phase 3, proof:** random programs (done: 3,000 programs of six functions, no difference), the Z3 check, perf-sweep rows, three new programs by an author who has not seen
-      the compiler. **The first independent round failed, see below. A second round with new programs is needed.**
+      the compiler. **Two independent rounds are done, see below: no wrong answer, nothing more than 5% slower, but 2 of 10 programs gained 2× or more without changes made for them.**
 - [ ] **Phase 4, on by default:** one release after Phase 3, if those programs show no wrong answer and none is more than
       5% slower. Documentation and the AILANG prompt then say what is fast.
 
@@ -290,6 +290,33 @@ time in `pow` and the trigonometry functions, which are calls back to Go.
 
 The random programs, now with constructor types, also found a fault outside the compiler: `==` on a
 type that derives `Eq` stopped the program when it was in a match guard, on both engines.
+
+### Independent programs, round 2 (2026-12-25)
+
+Six programs by a second author, who worked outside the repository and was told nothing about a compiler
+(`benchmarks/numeric/independent2/`). Nothing was changed for them. Whole-program milliseconds, median of five:
+
+| Program | VM | Compiled | Python | What keeps it on the VM |
+|---|---|---|---|---|
+| `customer_segments`, k-means | 984 | 352 (2.8×) | 434 | `nthOr`, a list of lists |
+| `queens`, N-queens | 669 | 426 (1.6×) | 401 | boards are a list of lists |
+| `golf_drive`, RK4 flight | 1486 | 1265 (1.2×) | 325 | a string in the record that the main loop is given |
+| `hiking_route`, Dijkstra | 699 | 697 (1.0×) | 194 | a recursive type (heap), `std/map` |
+| `option_price`, binomial tree | 1461 | 1476 (1.0×) | 265 | `::` in a result, `headOr` |
+| `tone_finder`, FFT | 864 | 854 (1.0×) | 147 | `[]`, `::`, a pair of lists |
+
+What this shows:
+
+- **It is correct but too narrow.** Helper functions compile; the loop that calls them often does not, because it
+  handles a list of lists, builds a list with `[]` and `::`, or carries a string along. Python is still faster in five of six.
+- **The most frequent cause is the rule of one list per value.** It keeps freeing memory simple. Lifting it (lists in lists,
+  and more than one list in a record) touches four of these six programs, and `linsolve` of round 1.
+- **Next in number:** `[]` and `::`, then small library functions (`headOr`, `nthOr`, `filter`), and carrying a value that
+  the function only passes on or whose field it does not read, such as a string.
+- Recursive types and maps need a real heap. They are outside this design.
+
+Turning it on by default would be safe by these programs, but it would not remove slowness as an objection. The rule
+of one list per value should go first.
 
 ### Files to Modify/Create
 

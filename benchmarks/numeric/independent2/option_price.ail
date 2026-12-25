@@ -1,0 +1,94 @@
+module benchmarks/numeric/independent2/option_price
+
+-- Finance: price American and European options on a binomial tree.
+-- The share price moves up or down at each step. Working back from expiry, an
+-- option is worth its discounted expected value, or, for an American option,
+-- what it pays when exercised now if that is more.
+import std/list (map, range, headOr)
+import std/math (exp, sqrt, pow, intToFloat)
+import std/string (formatFixed, padLeft)
+
+type Kind = Call | Put
+
+type Style = European | American
+
+type Contract = { kind: Kind, style: Style, strike: float, years: float }
+
+type Market = { spot: float, rate: float, volatility: float }
+
+type Tree = { up: float, down: float, probUp: float, discount: float }
+
+pure func payoff(c: Contract, price: float) -> float {
+  let gain = match c.kind {
+    Call => price - c.strike,
+    Put => c.strike - price
+  }
+  if gain > 0.0 then gain else 0.0
+}
+
+pure func buildTree(m: Market, years: float, steps: int) -> Tree {
+  let dt = years / intToFloat(steps)
+  let up = exp(m.volatility * sqrt(dt))
+  let down = 1.0 / up
+  let growth = exp(m.rate * dt);
+  { up: up, down: down, probUp: (growth - down) / (up - down), discount: 1.0 / growth }
+}
+
+-- Share price after `level` steps of which `ups` went up.
+pure func priceAt(m: Market, t: Tree, level: int, ups: int) -> float = m.spot * pow(t.up, intToFloat(2 * ups - level))
+
+-- Values one level earlier; `values` runs from no up moves to all up moves.
+pure func stepBack(c: Contract, m: Market, t: Tree, level: int, ups: int, values: [float]) -> [float] = match values {
+  [low, high, ...rest] => {
+    let held = t.discount * (t.probUp * high + (1.0 - t.probUp) * low)
+    let value = match c.style {
+      European => held,
+      American => {
+        let now = payoff(c, priceAt(m, t, level, ups))
+        if now > held then now else held
+      }
+    }
+    value :: stepBack(c, m, t, level, ups + 1, high :: rest)
+  },
+  _ => []
+}
+
+pure func rollBack(c: Contract, m: Market, t: Tree, level: int, values: [float]) -> float =
+  if level < 0 then headOr(values, 0.0) else rollBack(c, m, t, level - 1, stepBack(c, m, t, level, 0, values))
+
+pure func price(c: Contract, m: Market, steps: int) -> float {
+  let t = buildTree(m, c.years, steps)
+  let atExpiry = map(\ups. payoff(c, priceAt(m, t, steps, ups)), range(0, steps + 1))
+  rollBack(c, m, t, steps - 1, atExpiry)
+}
+
+-- Change in option value for a change of one in the share price.
+pure func delta(c: Contract, m: Market, steps: int) -> float {
+  let higher = price(c, { m | spot: m.spot + 0.5 }, steps)
+  let lower = price(c, { m | spot: m.spot - 0.5 }, steps)
+  higher - lower
+}
+
+pure func column(x: float) -> string = padLeft(formatFixed(x, 4), 9, " ")
+
+func reportStrikes(m: Market, steps: int, strikes: [float]) -> () ! {IO} = match strikes {
+  [] => (),
+  k :: rest => {
+    let american = { kind: Put, style: American, strike: k, years: 1.0 }
+    let european = { american | style: European }
+    let call = { european | kind: Call }
+    let a = price(american, m, steps)
+    let e = price(european, m, steps)
+    let c = price(call, m, steps)
+    let d = delta(american, m, steps)
+    println("${column(k)}${column(c)}${column(e)}${column(a)}${column(a - e)}${column(d)}")
+    reportStrikes(m, steps, rest)
+  }
+}
+
+export func main() -> () ! {IO} {
+  let market = { spot: 100.0, rate: 0.05, volatility: 0.25 }
+  println("One-year options, share price 100")
+  println("   strike     call      put  am. put  premium    delta")
+  reportStrikes(market, 400, [80.0, 90.0, 100.0, 110.0, 120.0])
+}

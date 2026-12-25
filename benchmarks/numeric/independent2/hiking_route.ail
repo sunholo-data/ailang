@@ -1,0 +1,95 @@
+module benchmarks/numeric/independent2/hiking_route
+
+-- Graph problem: the quickest walk across hilly terrain.
+-- The map is a square grid of heights. Walking to a neighbouring cell costs
+-- time, more when climbing. Dijkstra's algorithm, with a leftist heap as the
+-- priority queue, finds the quickest route from one corner to the other.
+import std/list (filter, foldl, length)
+import std/map as M
+import std/math (absInt, maxInt)
+import std/option (Some, None)
+
+type Cell = { row: int, col: int }
+
+type Entry = { time: int, cell: Cell }
+
+type Heap = Empty | Node(int, Entry, Heap, Heap)
+
+type Search = { queue: Heap, times: Map[Cell, int], from: Map[Cell, Cell], settled: int }
+
+pure func rank(h: Heap) -> int = match h {
+  Empty => 0,
+  Node(r, _, _, _) => r
+}
+
+pure func join(e: Entry, a: Heap, b: Heap) -> Heap =
+  if rank(a) >= rank(b) then Node(rank(b) + 1, e, a, b) else Node(rank(a) + 1, e, b, a)
+
+pure func merge(a: Heap, b: Heap) -> Heap = match (a, b) {
+  (Empty, _) => b,
+  (_, Empty) => a,
+  (Node(_, x, al, ar), Node(_, y, bl, br)) => if x.time <= y.time then join(x, al, merge(ar, b)) else join(y, bl, merge(a, br))
+}
+
+pure func push(e: Entry, h: Heap) -> Heap = merge(Node(1, e, Empty, Empty), h)
+
+-- Three overlapping ridges plus some rough ground; always the same map.
+pure func height(c: Cell) -> int {
+  let ridge = 40 - absInt(c.row - c.col / 2 - 20)
+  let hill = 60 - absInt(c.row - 45) - absInt(c.col - 30)
+  let wall = if c.col % 25 == 12 && c.row % 20 != 7 then 45 else 0
+  let rough = (c.row * 7919 + c.col * 104729 + c.row * c.col * 31) % 11
+  maxInt(0, ridge) + maxInt(0, hill) + wall + rough
+}
+
+-- Seconds to walk from one cell to the next: climbing is slow, descending
+-- a little slower than level ground.
+pure func walkTime(a: Cell, b: Cell) -> int {
+  let climb = height(b) - height(a)
+  if climb > 0 then 30 + 6 * climb else 30 - climb
+}
+
+pure func neighbours(size: int, c: Cell) -> [Cell] =
+  filter(\n. n.row >= 0 && n.row < size && n.col >= 0 && n.col < size, [{ row: c.row - 1, col: c.col }, { row: c.row + 1, col: c.col }, { row: c.row, col: c.col - 1 }, { row: c.row, col: c.col + 1 }])
+
+pure func relax(here: Entry, s: Search, next: Cell) -> Search {
+  let time = here.time + walkTime(here.cell, next)
+  let better = match M.lookup(s.times, next) {
+    Some(known) => time < known,
+    None => true
+  }
+  if better then { s | queue: push({ time: time, cell: next }, s.queue), times: M.insert(s.times, next, time), from: M.insert(s.from, next, here.cell) } else s
+}
+
+pure func explore(size: int, s: Search) -> Search = match s.queue {
+  Empty => s,
+  Node(_, e, left, right) => {
+    let popped = { s | queue: merge(left, right) }
+    if e.time > M.getOrElse(s.times, e.cell, 0) then explore(size, popped) else {
+      let counted = { popped | settled: s.settled + 1 }
+      explore(size, foldl(\acc n. relax(e, acc, n), counted, neighbours(size, e.cell)))
+    }
+  }
+}
+
+-- Follow the route back from a cell to the start, counting steps.
+pure func routeLength(from: Map[Cell, Cell], c: Cell) -> int = match M.lookup(from, c) {
+  None => 0,
+  Some(previous) => 1 + routeLength(from, previous)
+}
+
+export func main() -> () ! {IO} {
+  let size = 250
+  let start = { row: 0, col: 0 }
+  let goal = { row: size - 1, col: size - 1 }
+  let s = explore(size, { queue: push({ time: 0, cell: start }, Empty), times: M.fromList([(start, 0)]), from: M.empty(), settled: 0 })
+  let times = M.values(s.times)
+  let farthest = foldl(maxInt, 0, times)
+  let total = foldl(\a b. a + b, 0, times)
+  println("Hiking a ${size} x ${size} map")
+  println("cells reached: ${s.settled}")
+  println("seconds to the far corner: ${M.getOrElse(s.times, goal, -1)}")
+  println("route has at least ${2 * (size - 1)} steps, taken: ${routeLength(s.from, goal)}")
+  println("hardest cell to reach: ${farthest} seconds")
+  println("average time: ${total / length(times)} seconds")
+}

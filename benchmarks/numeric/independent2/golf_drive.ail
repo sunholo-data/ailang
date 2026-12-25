@@ -1,0 +1,102 @@
+module benchmarks/numeric/independent2/golf_drive
+
+-- Physics: how far does a golf ball fly?
+-- Integrates the flight of a ball under gravity, quadratic air drag and the
+-- lift caused by backspin (fourth-order Runge-Kutta), then sweeps launch angle
+-- for several clubs and reports the angle that gives the longest carry.
+import std/list (map, foldl, range)
+import std/math (sin, cos, sqrt, PI, intToFloat)
+import std/string (formatFixed, padRight)
+
+type Vec = { x: float, y: float }
+
+type State = { pos: Vec, vel: Vec }
+
+type Club = { name: string, speed: float, spin: float }
+
+type Flight = { angle: float, carry: float, apex: float, time: float }
+
+pure func add(a: Vec, b: Vec) -> Vec = { x: a.x + b.x, y: a.y + b.y }
+
+pure func scale(k: float, v: Vec) -> Vec = { x: k * v.x, y: k * v.y }
+
+pure func norm(v: Vec) -> float = sqrt(v.x * v.x + v.y * v.y)
+
+-- Acceleration of the ball: gravity + drag (against v) + lift (across v).
+pure func acceleration(spin: float, v: Vec) -> Vec {
+  let mass = 0.04593
+  let radius = 0.02135
+  let area = PI() * radius * radius
+  let speed = norm(v)
+  let k = 0.5 * 1.225 * area * speed / mass
+  let liftCoeff = 0.54 * sqrt(spin * radius / speed)
+  let drag = scale(0.0 - k * 0.25, v)
+  let lift = scale(k * liftCoeff, { x: 0.0 - v.y, y: v.x })
+  add({ x: 0.0, y: -9.81 }, add(drag, lift))
+}
+
+pure func derivative(spin: float, s: State) -> State = { pos: s.vel, vel: acceleration(spin, s.vel) }
+
+pure func advance(s: State, d: State, dt: float) -> State =
+  { pos: add(s.pos, scale(dt, d.pos)), vel: add(s.vel, scale(dt, d.vel)) }
+
+pure func rk4(spin: float, dt: float, s: State) -> State {
+  let k1 = derivative(spin, s)
+  let k2 = derivative(spin, advance(s, k1, dt / 2.0))
+  let k3 = derivative(spin, advance(s, k2, dt / 2.0))
+  let k4 = derivative(spin, advance(s, k3, dt))
+  let s1 = advance(s, k1, dt / 6.0)
+  let s2 = advance(s1, k2, dt / 3.0)
+  let s3 = advance(s2, k3, dt / 3.0)
+  advance(s3, k4, dt / 6.0)
+}
+
+-- Fly until the ball is back at ground level, interpolating the last step.
+pure func fly(club: Club, dt: float, s: State, best: Flight) -> Flight {
+  let next = rk4(club.spin, dt, s)
+  if next.pos.y < 0.0 then {
+    let part = s.pos.y / (s.pos.y - next.pos.y)
+    let carry = s.pos.x + part * (next.pos.x - s.pos.x);
+    { best | carry: carry, time: best.time + part * dt }
+  } else {
+    let apex = if next.pos.y > best.apex then next.pos.y else best.apex
+    fly(club, dt, next, { best | apex: apex, time: best.time + dt })
+  }
+}
+
+pure func launch(club: Club, degrees: float) -> Flight {
+  let a = degrees * PI() / 180.0
+  let start = { pos: { x: 0.0, y: 0.0 }, vel: { x: club.speed * cos(a), y: club.speed * sin(a) } }
+  fly(club, 0.01, start, { angle: degrees, carry: 0.0, apex: 0.0, time: 0.0 })
+}
+
+pure func longer(a: Flight, b: Flight) -> Flight = if b.carry > a.carry then b else a
+
+pure func bestFlight(club: Club) -> Flight {
+  let angles = map(\i. 5.0 + 1.0 * intToFloat(i), range(0, 31))
+  let flights = map(\a. launch(club, a), angles)
+  foldl(longer, launch(club, 4.0), flights)
+}
+
+func report(club: Club) -> () ! {IO} {
+  let f = bestFlight(club)
+  let name = padRight(club.name, 8, " ")
+  let angle = formatFixed(f.angle, 1)
+  let carry = formatFixed(f.carry, 2)
+  let apex = formatFixed(f.apex, 2)
+  let time = formatFixed(f.time, 2)
+  println("${name} angle ${angle} deg  carry ${carry} m  apex ${apex} m  time ${time} s")
+}
+
+func reportAll(clubs: [Club]) -> () ! {IO} = match clubs {
+  [] => (),
+  c :: rest => {
+    report(c)
+    reportAll(rest)
+  }
+}
+
+export func main() -> () ! {IO} {
+  println("Best launch angle per club")
+  reportAll([{ name: "driver", speed: 72.0, spin: 280.0 }, { name: "3-wood", speed: 68.0, spin: 380.0 }, { name: "5-iron", speed: 58.0, spin: 560.0 }, { name: "7-iron", speed: 53.0, spin: 740.0 }, { name: "wedge", speed: 45.0, spin: 970.0 }])
+}
