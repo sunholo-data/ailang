@@ -1,9 +1,9 @@
-# Triage dashboard · 20 December 2026
+# Triage dashboard · 22 December 2026
 
-Level 1 · iteration 105 · latest release v1.1.0 · [Current thread](https://github.com/sunholo-data/ailang/issues/2800) · [Evidence and outcomes](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7895883055)
+Level 1 · iteration 109 · release v1.4.1 · [Current thread](https://github.com/sunholo-data/ailang/issues/2889) · [Evidence and outcomes](https://github.com/sunholo-data/ailang/issues/2889#issuecomment-7966451065)
 
-- At e0c33572a the Windows build failed on concatenation timing. The separate Windows CI job passed. Fleet received the SonarCloud coverage failure. Checks on successor 7de37dd72 were pending at review.
-- All 30 eligible issues and nine pending cards have recent verdicts. Seven cards are older than 48 hours. None has passing checks. One separate approval record is missing.
-- Ten decisions await Mark. D-TRIAGE-127 is moot after the external closure of #2337. D-TRIAGE-134 covers terminal UI priority and D-TRIAGE-135 covers Windows investigation ownership. Preserve both RapidOCR options.
-- Next, check the two failures, replies, oldest verdicts and the iteration 105 record PR. Its merge is reserved for attended review under this run’s instructions.
-- The driver checks every 12 hours. OpenAI verified, Anthropic judged the queue and MiniMax judged the Windows follow-up. Metered spend was $0.01933494 of $1. Anthropic and Ollama reported weekly limits.
+- All 20 checks passed on a3e0e4381. Fleet diagnosed the previous coverage failure. Issue #2897 tracks the remaining filter and test gaps.
+- Ten cards await the operator. [PR 2892](https://github.com/sunholo-data/ailang/pull/2892) has a new unsigned attestation for a triage note. It starts no implementation. No green card waited more than 48 hours.
+- Ten choices await Mark. D-TRIAGE-125, 128, 129 and 130 cover Packages. D-TRIAGE-135 covers timing and 136 covers email trace evidence. D-TRIAGE-137 through 140 cover macOS trust, two retirement decisions and stderr priority.
+- Recheck #2900 after CI and #2880 after #2895. Keep approved PRs #2873 and #2878 visible. The new VM work makes the former note stale. Record #2864 needs attended merge.
+- Twelve-hour queue check. OpenAI verified and Anthropic judged. Metered spend $0 of $1. Shadow agreement was 36/57.
