@@ -124,5 +124,13 @@ func (vm *VM) stackFull() bool {
 	return len(vm.Stack)-vm.callbacks > vm.MaxStack || vm.callbacks > max(maxCallbacks, vm.MaxStack)
 }
 
+// isWrapper reports whether proto is the function the compiler puts around a
+// prelude function or a builtin used as a value ($prelude.println, $builtin.x).
+// The evaluator calls those directly, so their frame does not count towards the
+// limit. Ask only when stackFull: the names are compared.
+func isWrapper(proto *bytecode.FuncPrototype) bool {
+	return strings.HasPrefix(proto.Name, "$prelude.") || strings.HasPrefix(proto.Name, "$builtin.")
+}
+
 // recursionLimit is RT_REC_003, the evaluator's own error for the same limit.
 func (vm *VM) recursionLimit() error { return &eval.RecursionLimitError{Limit: vm.MaxStack} }

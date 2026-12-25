@@ -8,6 +8,19 @@ import (
 	"github.com/sunholo-data/ailang/internal/eval"
 )
 
+// The wrapper around a prelude function or a builtin value is no call of the
+// program: the evaluator does not count it. Found by the parity gate on
+// examples/runnable/string_split.ail (M-VM-SINGLE-ENGINE, Phase 0).
+func TestWrapperFramesDoNotCount(t *testing.T) {
+	for name, want := range map[string]bool{
+		"$prelude.println": true, "$builtin.intToFloat": true, "std/io.println": false, "m.f": false,
+	} {
+		if got := isWrapper(&bytecode.FuncPrototype{Name: name}); got != want {
+			t.Errorf("isWrapper(%s) = %v", name, got)
+		}
+	}
+}
+
 func isRecursionLimit(err error) bool {
 	var limit *eval.RecursionLimitError
 	return errors.As(err, &limit)

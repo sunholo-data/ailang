@@ -441,7 +441,7 @@ loop:
 				frame.IP++
 				continue
 			}
-			if vm.stackFull() {
+			if vm.stackFull() && !isWrapper(calleeProto) {
 				return bytecode.Value{}, vm.recursionLimit()
 			}
 			// Advance the caller's IP past the CALL before pushing the new
@@ -538,7 +538,7 @@ loop:
 					continue
 				}
 			}
-			if vm.stackFull() {
+			if vm.stackFull() && !isWrapper(calleeProto) {
 				return bytecode.Value{}, vm.recursionLimit()
 			}
 			frame.IP++ // resume after the call
