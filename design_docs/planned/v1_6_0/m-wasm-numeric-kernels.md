@@ -1,6 +1,6 @@
 # M-WASM-NUMERIC-KERNELS: compile numeric functions to WebAssembly
 
-**Status**: Planned
+**Status**: Planned. Phase 0 done 2026-12-25: the speed target is met, few programs benefit. Building it waits for a decision
 **Target**: v1.6.0
 **Priority**: P2
 **Estimated**: 1 day for the go/no-go spike, then 5 to 8 days
@@ -43,6 +43,55 @@ M4 Max, wazero v1 compiler, best of 30 to 40 runs. The WebAssembly was written b
 
 A call from Go into WebAssembly costs 24 ns. Creating the runtime and compiling took 0.3 to 0.6 ms.
 wazero added about 5 MB to a small binary, on top of a 67 MB `ailang`.
+
+## Phase 0 result (2026-12-25)
+
+A throwaway compiler from Statement IR to WebAssembly (about 1,100 lines, wazero v1.12.0, M4 Max), with
+the checks for division, shifts, array bounds, recursion depth, memory and a stop flag switched on.
+
+**Speed of the benchmark workloads**, best of three runs:
+
+| Workload | VM | Compiled | Gain |
+|---|---|---|---|
+| Life, one cell at a time (the go/no-go) | 30.0 ms | 1.8 ms | **16×**, target 10× |
+| Life, packed rows | 17.0 ms | 1.3 ms | 13× |
+| `fib(25)` | 4.1 ms | 0.41 ms | 10× |
+| 1M-step loop | 17.3 ms | 1.2 ms | 15× |
+| Life on a map | 43.0 ms | 44.3 ms | none |
+
+**Whole programs**, `ailang run` from start to finish, median, runs alternating:
+
+| Program | VM | Compiled | Gain |
+|---|---|---|---|
+| Life, 2,000 steps | 3,167 ms | 173 ms | 18× |
+| Life, 20 steps | 56 ms | 28 ms | 2.0× |
+| Chess, perft 4 | 398 ms | 296 ms | 1.3× |
+| Life on a map, 200 steps | 220 ms | 227 ms | none |
+| Hello | 16.4 ms | 16.5 ms | none |
+
+**How many programs could gain.** Of 355 example and corpus programs that ran instructions on the VM, 296 run no
+eligible function, and in 24 at least half of the instructions are eligible. Chess is at 48%: its positions are
+records and its moves are lists of variants. In `ailang_parse`, running the program on the VM is about 2% (Word) and
+15% (Excel) of the CPU time, and almost all of the 15% is one Go built-in. The median program spends 0.17 ms in the VM.
+
+**Correctness.** 97,574 calls compared with the VM, 4,538 of them errors: same values and same kind of error. With
+compiled code on, `vm-parity` differs on 4 of 375 programs, all of them error wording the spike simplified. Memory was the same size after
+10 and 100,000 steps.
+
+**What the design had wrong or missing:**
+
+- **wazero's context check is not free.** With `WithCloseOnContextDone`, `fib(25)` takes 5.3 ms, slower than the VM,
+  and scalar Life 12.9 ms. Use a word in the module's memory that the host sets and every function entry and loop turn
+  reads: 0.41 and 1.8 ms. The host's write must stay correct when memory grows, which the spike did not solve.
+- **Statement IR does not tell `Array[int]` from `[int]`.** Both are `SliceType`. The spike checked the value at entry;
+  eligibility by type needs the IR to say which it is.
+- **Compiling costs about 1 ms** for Life, against 16 ms for a whole `hello`, so it must happen only when a
+  function turns out to be busy, not at start.
+- **Tail calls** to another function are fine unless the two can call each other.
+- The binary grows by about 4 MB, from 68 to 72.
+
+**Recommendation: do not build it now.** The gain is real, but it reaches programs that are mostly arithmetic on
+numbers and arrays. Reopen this when a real program of that kind matters.
 
 ## Axiom Compliance
 
@@ -121,7 +170,7 @@ Each row was run on both of today's engines (see the Verification Log).
 | A negative shift gives RT_SHIFT | The same test |
 | More than 10,000 frames is a stack overflow | A depth counter that starts at the VM's current depth |
 | `Array.get` out of range is an error with index and length | Test against the array's length |
-| Cancellation and timeouts | wazero's context check |
+| Cancellation and timeouts | A stop word in memory, read on entry and on every loop turn (Phase 0: wazero's own check costs more than the VM) |
 
 **Errors.** A kernel returns a code, a site number and two integers (an index and a length, or a shift
 amount). A table made at compile time maps the site to the function and line. Statement IR has a line
@@ -158,7 +207,7 @@ and one out, plus one move of 3,600 elements per step.
 
 ### Phases
 
-- [ ] **Phase 0, go/no-go (1 day):** compile `stepScalar` and its callees from Statement IR in a
+- [x] **Phase 0, go/no-go (1 day):** compile `stepScalar` and its callees from Statement IR in a
       throwaway branch, with every check above, and measure. Below 10×, stop.
 - [ ] **Phase 1 (3 days):** eligibility, code generation, error mapping, `disasm` output.
 - [ ] **Phase 2 (2 days):** arrays and the three loop forms.
@@ -215,7 +264,7 @@ and one out, plus one move of 3,600 elements per step.
 | `MinInt64 / -1` traps in WebAssembly | Ran `i64.div_s` in wazero | `wasm error: integer overflow`; Go gives `MinInt64` |
 | `MinInt64 % -1` is fine | Ran `i64.rem_s` | 0, as in Go |
 | Unbounded recursion does not crash the host | Ran it in wazero | Returns the error `stack overflow` |
-| An endless loop can be stopped | Ran one with a 50 ms deadline | Stopped after 52 ms; no measurable cost to `fib` |
+| An endless loop can be stopped | Ran one with a 50 ms deadline | Stopped after 52 ms. The claim that it costs `fib` nothing was **wrong**: Phase 0 measured 5.3 ms against 0.36 |
 | wazero is not a dependency yet | `grep wazero go.mod` | No match |
 | No earlier design covers this | `grep -rn wazero design_docs docs` | No match |
 | Rattle's platform and status | Its README, read 2026-12-23 | As stated |
@@ -231,7 +280,7 @@ four reviewers were unreachable each time.
 
 ## Success Criteria
 
-- [ ] Life runs at least 10× faster with all checks on: TST-KERNEL-01
+- [x] Life runs at least 10× faster with all checks on (16× in the spike): TST-KERNEL-01
 - [ ] Every row of the behaviour table matches the evaluator: TST-KERNEL-02
 - [ ] No outcome changes in the parity corpus: TST-KERNEL-03
 - [ ] Ineligible functions are named with a reason: TST-KERNEL-04
