@@ -72,9 +72,21 @@ type StructType struct {
 func (StructType) resolvedType()      {}
 func (s StructType) GoString() string { return "struct" }
 
-// SliceType represents a list/array as a Go slice.
+// SliceKind says which AILANG type a SliceType stands for. The VM does not need
+// to know, because its values carry a tag. Code that packs elements does.
+type SliceKind uint8
+
+const (
+	SliceUnknown SliceKind = iota // built without saying; treat as unusable
+	SliceList
+	SliceArray
+	SliceBytes // Elem says int, but the value is a byte string
+)
+
+// SliceType represents a list, an array or bytes.
 type SliceType struct {
 	Elem ResolvedType
+	Of   SliceKind
 }
 
 func (SliceType) resolvedType() {}

@@ -52,10 +52,10 @@ func projectType(t types.Type, depth int) stmt.ResolvedType {
 		return stmt.InterfaceType{}
 
 	case *types.TList:
-		return stmt.SliceType{Elem: projectType(t.Element, depth+1)}
+		return stmt.SliceType{Elem: projectType(t.Element, depth+1), Of: stmt.SliceList}
 
 	case *types.TArray:
-		return stmt.SliceType{Elem: projectType(t.Element, depth+1)}
+		return stmt.SliceType{Elem: projectType(t.Element, depth+1), Of: stmt.SliceArray}
 
 	case *types.TTuple:
 		elems := make([]stmt.ResolvedType, len(t.Elements))
@@ -113,10 +113,10 @@ func projectTCon(t *types.TCon) stmt.ResolvedType {
 		return stmt.PrimitiveType{Kind: stmt.PrimUnit}
 	case "bytes":
 		// bytes → []byte in Go, but for Statement IR treat as SliceType of int.
-		return stmt.SliceType{Elem: stmt.PrimitiveType{Kind: stmt.PrimInt}}
+		return stmt.SliceType{Elem: stmt.PrimitiveType{Kind: stmt.PrimInt}, Of: stmt.SliceBytes}
 	case "list", "List":
 		// Bare "list" without type argument → []interface{}
-		return stmt.SliceType{Elem: stmt.InterfaceType{}}
+		return stmt.SliceType{Elem: stmt.InterfaceType{}, Of: stmt.SliceList}
 	case "Map":
 		return stmt.MapType{}
 	default:
@@ -137,15 +137,15 @@ func projectTApp(t *types.TApp, depth int) stmt.ResolvedType {
 	case "list", "List":
 		// list[T] → SliceType
 		if len(t.Args) == 1 {
-			return stmt.SliceType{Elem: projectType(t.Args[0], depth+1)}
+			return stmt.SliceType{Elem: projectType(t.Args[0], depth+1), Of: stmt.SliceList}
 		}
-		return stmt.SliceType{Elem: stmt.InterfaceType{}}
+		return stmt.SliceType{Elem: stmt.InterfaceType{}, Of: stmt.SliceList}
 	case "Array":
 		// Array[T] → SliceType
 		if len(t.Args) == 1 {
-			return stmt.SliceType{Elem: projectType(t.Args[0], depth+1)}
+			return stmt.SliceType{Elem: projectType(t.Args[0], depth+1), Of: stmt.SliceArray}
 		}
-		return stmt.SliceType{Elem: stmt.InterfaceType{}}
+		return stmt.SliceType{Elem: stmt.InterfaceType{}, Of: stmt.SliceArray}
 	case "Map":
 		return stmt.MapType{}
 	}
@@ -172,10 +172,10 @@ func projectTypeArg(t types.Type, depth int) stmt.ResolvedType {
 	var record map[string]types.Type
 	switch t := t.(type) {
 	case *types.TList:
-		return stmt.SliceType{Elem: projectTypeArg(t.Element, depth+1)}
+		return stmt.SliceType{Elem: projectTypeArg(t.Element, depth+1), Of: stmt.SliceList}
 	case *types.TApp:
 		if con, ok := t.Constructor.(*types.TCon); ok && (con.Name == "list" || con.Name == "List") && len(t.Args) == 1 {
-			return stmt.SliceType{Elem: projectTypeArg(t.Args[0], depth+1)}
+			return stmt.SliceType{Elem: projectTypeArg(t.Args[0], depth+1), Of: stmt.SliceList}
 		}
 	case *types.TRecord:
 		if t.TypeName == "" && t.Row == nil {
@@ -233,10 +233,10 @@ func projectASTType(t ast.Type, depth int) stmt.ResolvedType {
 		return stmt.FuncType{Params: params, Return: ret}
 
 	case *ast.ListType:
-		return stmt.SliceType{Elem: projectASTType(t.Element, depth+1)}
+		return stmt.SliceType{Elem: projectASTType(t.Element, depth+1), Of: stmt.SliceList}
 
 	case *ast.ArrayType:
-		return stmt.SliceType{Elem: projectASTType(t.Element, depth+1)}
+		return stmt.SliceType{Elem: projectASTType(t.Element, depth+1), Of: stmt.SliceArray}
 
 	case *ast.TupleType:
 		elems := make([]stmt.ResolvedType, len(t.Elements))
@@ -274,9 +274,9 @@ func projectSimpleType(name string) stmt.ResolvedType {
 	case "()", "unit":
 		return stmt.PrimitiveType{Kind: stmt.PrimUnit}
 	case "list", "List":
-		return stmt.SliceType{Elem: stmt.InterfaceType{}}
+		return stmt.SliceType{Elem: stmt.InterfaceType{}, Of: stmt.SliceList}
 	case "bytes", "Bytes":
-		return stmt.SliceType{Elem: stmt.PrimitiveType{Kind: stmt.PrimInt}}
+		return stmt.SliceType{Elem: stmt.PrimitiveType{Kind: stmt.PrimInt}, Of: stmt.SliceBytes}
 	case "Map":
 		// Map type from std/map → map[string]interface{} in Go
 		return stmt.MapType{}
@@ -293,7 +293,7 @@ func projectTypeApp(t *ast.TypeApp, depth int) stmt.ResolvedType {
 		if len(t.Args) > 0 {
 			elem = projectASTType(t.Args[0], depth+1)
 		}
-		return stmt.SliceType{Elem: elem}
+		return stmt.SliceType{Elem: elem, Of: stmt.SliceList}
 	case "Option":
 		// Option[T] → *T or interface{} (erased)
 		return stmt.InterfaceType{}

@@ -67,6 +67,35 @@ func TestProjectType_Array(t *testing.T) {
 	}
 }
 
+// Lists, arrays and bytes share a shape in Statement IR. Compiled code needs to
+// know which one it has, in the inferred type and in the written one.
+func TestProjectType_SliceKinds(t *testing.T) {
+	app := func(name string) types.Type {
+		return &types.TApp{Constructor: &types.TCon{Name: name}, Args: []types.Type{types.TInt}}
+	}
+	intAST := &ast.SimpleType{Name: "int"}
+	for _, c := range []struct {
+		name string
+		got  stmt.ResolvedType
+		want stmt.SliceKind
+	}{
+		{"TList", ProjectType(&types.TList{Element: types.TInt}), stmt.SliceList},
+		{"list app", ProjectType(app("list")), stmt.SliceList},
+		{"bare list", ProjectType(&types.TCon{Name: "list"}), stmt.SliceList},
+		{"TArray", ProjectType(&types.TArray{Element: types.TInt}), stmt.SliceArray},
+		{"Array app", ProjectType(app("Array")), stmt.SliceArray},
+		{"bytes", ProjectType(&types.TCon{Name: "bytes"}), stmt.SliceBytes},
+		{"written list", projectASTType(&ast.ListType{Element: intAST}, 0), stmt.SliceList},
+		{"written List app", projectASTType(&ast.TypeApp{Constructor: "List", Args: []ast.Type{intAST}}, 0), stmt.SliceList},
+		{"written array", projectASTType(&ast.ArrayType{Element: intAST}, 0), stmt.SliceArray},
+		{"written bytes", projectASTType(&ast.SimpleType{Name: "bytes"}, 0), stmt.SliceBytes},
+	} {
+		if s, ok := c.got.(stmt.SliceType); !ok || s.Of != c.want {
+			t.Errorf("%s: got %#v, want kind %d", c.name, c.got, c.want)
+		}
+	}
+}
+
 func TestProjectType_Tuple(t *testing.T) {
 	got := ProjectType(&types.TTuple{Elements: []types.Type{types.TInt, types.TBool}})
 	tuple, ok := got.(stmt.TupleType)
