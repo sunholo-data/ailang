@@ -16,6 +16,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/core"
 	_ "github.com/sunholo-data/ailang/internal/core" // registers gob types
 	"github.com/sunholo-data/ailang/internal/iface"
+	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
@@ -48,6 +49,9 @@ type CacheStore struct {
 	invalid map[string]bool // keys whose entry failed to load: replace it, do not keep it
 	used    map[string]bool // keys this run read or wrote: never removed by its own cleaning
 	written int64           // bytes published by this run
+
+	busy  func(error) bool // the entry is being removed or replaced right now
+	waits int              // how often this run waited for that, see waitBusy
 }
 
 // errCacheMiss: there is no entry for the key. Not a fault, so not reported.
@@ -84,6 +88,7 @@ func openCacheStore(root string, shared bool) (*CacheStore, error) {
 		artifactLimits: productionArtifactLimits(),
 		invalid:        map[string]bool{},
 		used:           map[string]bool{},
+		busy:           pkg.WindowsTransient,
 	}
 	if shared {
 		cs.dirMode, cs.fileMode = 0o755, 0o644

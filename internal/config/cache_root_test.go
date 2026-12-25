@@ -4,6 +4,8 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+
+	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 func TestCacheRoot(t *testing.T) {
@@ -25,8 +27,7 @@ func TestCacheRoot(t *testing.T) {
 	} {
 		t.Setenv(EnvCacheDir, tc.dir)
 		t.Setenv("XDG_CACHE_HOME", tc.xdg)
-		t.Setenv("HOME", tc.home)
-		t.Setenv("USERPROFILE", tc.home)
+		testutil.SetHomeDir(t, tc.home)
 		dir, explicit, err := CacheRoot()
 		if dir != tc.want || explicit != tc.explicit || (err != nil) != tc.fails {
 			t.Errorf("%s: %q, %v, %v; want %q, %v, error %v", tc.name, dir, explicit, err, tc.want, tc.explicit, tc.fails)

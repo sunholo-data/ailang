@@ -352,22 +352,43 @@ func (cs *CacheStore) publishEntry(cacheKey string, files []encodedArtifact) err
 		// The entry there failed to load: move it out of the way first.
 		cs.retireEntry(cacheKey)
 	}
-	err := cs.artifactIO.rename(tmp, entry)
-	if err == nil {
-		delete(cs.invalid, cacheKey)
-		return nil
-	}
-	_ = cs.artifactIO.removeAll(tmp)
-	if !cs.invalid[cacheKey] {
-		// Another process published this key first. The key covers everything
-		// the compile read, so its entry is as good as ours. (Windows reports
-		// the taken name as a refused access; look for the entry then.)
-		_, statErr := cs.artifactIO.stat(filepath.Join(entry, artifactStampName))
-		if statErr == nil || errors.Is(err, fs.ErrExist) {
+	for {
+		err := cs.artifactIO.rename(tmp, entry)
+		if err == nil {
+			delete(cs.invalid, cacheKey)
 			return nil
 		}
+		if !cs.invalid[cacheKey] {
+			// Another process published this key first. The key covers everything
+			// the compile read, so its entry is as good as ours. (Windows reports
+			// the taken name as a refused access; look for the entry then.)
+			_, statErr := cs.artifactIO.stat(filepath.Join(entry, artifactStampName))
+			if statErr == nil || errors.Is(err, fs.ErrExist) {
+				_ = cs.artifactIO.removeAll(tmp)
+				return nil
+			}
+		}
+		if !cs.waitBusy(err) {
+			_ = cs.artifactIO.removeAll(tmp)
+			return artifactFailure("publication", entry, err)
+		}
 	}
-	return artifactFailure("publication", entry, err)
+}
+
+// maxBusyWaits bounds what one run waits for other processes, about 200 ms in
+// all. A refusal that lasts longer is a real one, and each module would meet it.
+const maxBusyWaits = 200
+
+// waitBusy waits a moment and reports true if err says that another process is
+// removing or replacing the entry, so that trying again makes sense. Only
+// Windows refuses access then.
+func (cs *CacheStore) waitBusy(err error) bool {
+	if !cs.busy(err) || cs.waits >= maxBusyWaits {
+		return false
+	}
+	cs.waits++
+	time.Sleep(time.Millisecond)
+	return true
 }
 
 // retireEntry removes an entry in two steps, a rename and a removal, so that a
@@ -386,11 +407,15 @@ func (cs *CacheStore) retireEntry(cacheKey string) bool {
 func (cs *CacheStore) loadArtifacts(moduleID, cacheKey string) (*CachedModule, error) {
 	var cm *CachedModule
 	var err error
-	for range 3 {
+	for tries := 0; tries < 3; tries++ {
 		cm, err = cs.readEntry(moduleID, cacheKey)
 		if err == nil {
 			cs.used[cacheKey] = true
 			return cm, nil
+		}
+		if cs.waitBusy(err) {
+			tries--
+			continue
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
 			break

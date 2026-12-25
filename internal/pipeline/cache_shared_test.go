@@ -14,6 +14,8 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/types"
+
+	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 // One cache serves every project of a user (M-STARTUP-TIME phase 2a). These
@@ -372,8 +374,7 @@ func TestSharedCache_NoFallbackToTheProject(t *testing.T) {
 	cases := map[string]func(t *testing.T) (want string){
 		"no home": func(t *testing.T) string {
 			t.Setenv("XDG_CACHE_HOME", "")
-			t.Setenv("HOME", "")
-			t.Setenv("USERPROFILE", "")
+			testutil.SetHomeDir(t, "")
 			return "no cache directory"
 		},
 		"relative AILANG_CACHE_DIR": func(t *testing.T) string {

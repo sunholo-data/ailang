@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 // The compile cache as a program sees it: which code runs, and who may write it
@@ -136,7 +138,7 @@ func TestCompileCache_ConfinedProgramCannotWriteIt(t *testing.T) {
 	dir := t.TempDir()
 	sandbox := filepath.Join(dir, "sandbox") // the user's home
 	pol := writePolicy(t, dir, "allowed_caps = [\"IO\", \"FS\"]\nfs_sandbox = \"${SANDBOX}\"\nentry = \"main\"\ntimeout_ms = 30000\n")
-	t.Setenv("HOME", sandbox)
+	testutil.SetHomeDir(t, sandbox)
 	t.Setenv("XDG_CACHE_HOME", "")
 	t.Setenv("AILANG_CACHE_DIR", "")
 	writeTree2(t, sandbox, map[string]string{"app.ail": cacheProgram})

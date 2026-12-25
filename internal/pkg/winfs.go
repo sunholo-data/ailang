@@ -23,6 +23,10 @@ func windowsTransient(err error) bool {
 	return isWindowsTransient(runtime.GOOS, err)
 }
 
+// WindowsTransient is windowsTransient for the compile cache, whose entries one
+// process may remove or replace while another opens them.
+func WindowsTransient(err error) bool { return windowsTransient(err) }
+
 // errSharingViolation is Windows' ERROR_SHARING_VIOLATION. It is only ever
 // compared under goos == "windows": 32 is EPIPE on Unix.
 const errSharingViolation = syscall.Errno(32)
