@@ -106,7 +106,7 @@ The sections from "Solution Design" on describe this wider scope.
 |---|---|---|
 | A1: Determinism | 0 | Same results required, floats included. WebAssembly fixes float semantics except NaN bits, which are normalised at the boundary |
 | A2: Replayability | 0 | Pure functions only |
-| A3, A4: Effects, Authority | 0 | A function with effects is never eligible. Generated modules import nothing |
+| A3, A4: Effects, Authority | 0 | A function with effects is never eligible. Modules import only `poll` and pure maths, checked by a test |
 | A5: Verification | +1 | A straight-line integer kernel can be checked against its source with Z3 |
 | A6: Concurrency | 0 | One instance per VM |
 | A7: Machines First | +1 | No annotation and no second language for fast numeric code |
@@ -151,10 +151,10 @@ A lambda's parameters take the types of what it is applied to, because Statement
 
 **Loop forms:** `map`, `foldl`, `mapAccumL`, `zip`, `range`, `fromList`, `toList`, over any sequence. `x :: rest` is a view.
 
-### Arrays and lists must differ in Statement IR
+### Lists, arrays and bytes must differ in Statement IR
 
-Today both are `SliceType`. `SliceType` gets a field, `Array bool`, set in `lower/typeres.go`. Only this work reads it.
-Where the type is not known to be one or the other (`InterfaceType` elements), the function is refused.
+Today all three are `SliceType`, and `bytes` even claims `int` elements. `SliceType` gets a field, `Of`: unknown (the zero value), list,
+array or bytes, set in `lower/typeres.go`. Only this work reads it. A function with an unknown or `bytes` type is refused.
 
 ### When a function is compiled
 
@@ -168,10 +168,21 @@ do not loop are entered only from compiled code.
 
 Go cannot interrupt machine code. A collection asked for during a compiled loop waited for the loop to end: 1.7 s in a
 test, during which every other goroutine is stopped too, including the one that handles Ctrl-C. So function entries and
-loop turns count, and every 65,536th calls an imported Go function that does nothing. The same collection then took 0.9 ms.
+loop turns count, and every 65,536th calls an imported Go function, `poll`. The same collection then took 1 to 2 ms.
 
-The stop word of Phase 0 is **not** used. The VM cannot be stopped from outside either, so there is nothing to match, and
-a write from another goroutine is unsafe while memory grows. If the VM gains cancellation, the same call can check it.
+**`poll` is also how a run is stopped.** It returns whether the Go context of the run (`EffContext.GoCtx`) is cancelled or
+past its deadline. If so, compiled code traps with its own site code, and the VM returns the context's error. It is never
+retried on another engine. Every loop and every recursive call counts, so the wait is bounded by 65,536 turns, plus one
+host maths call. In the spike an endless loop with a 50 ms deadline stopped after 52 ms.
+
+The VM itself cannot be stopped this way today: `ailang run` ends because the process ends. So compiled code is the
+stricter of the two. Checking the same context in the VM's loop belongs to M-VM-SINGLE-ENGINE, which needs it for servers.
+
+Two other ways were measured and rejected: wazero's `WithCloseOnContextDone` makes `fib(25)` slower than the VM, and a stop
+word in memory does not let the collector run and is written from another goroutine while memory may be growing.
+
+**The imports are a fixed list:** `poll`, and pure functions from Go's `math`. There is no WASI, no file, clock, network or
+environment access. A test compares a module's import section with the list.
 
 ### Keeping AILANG's behaviour
 
@@ -239,7 +250,7 @@ back. Where wazero has no compiler for the platform the setting is off, and `on`
 - `internal/kernel/host.go` (~500 LOC) - wazero instance, values in and out, errors
 
 **Modified files:**
-- `internal/gen/stmt/types.go` (~5 LOC) - `SliceType.Array`
+- `internal/gen/stmt/types.go` (~15 LOC) - `SliceType.Of`
 - `internal/gen/lower/typeres.go` (~20 LOC) - set it
 - `internal/bytecode/image.go` (~20 LOC) - an interface for a compiled function on a prototype
 - `internal/vm/vm.go` (~40 LOC) - the count, and entering at a call and a tail call. The file has 798 of 800 lines, so
@@ -305,8 +316,10 @@ four reviewers were unreachable each time.
   in a tail-recursive loop. Both fixed in "Arrays". No reviewer has seen that fix.
 
 | The VM cannot be stopped mid-run | `grep -rnE 'ctx\.(Done|Err)|context\.' internal/vm` | Nothing outside tests |
-| A compiled loop blocks Go's collector | Asked for one during a 1.5 billion-turn loop | 1.7 s with the stop word, 0.9 ms when going back to Go every 65,536 turns |
-| Going back costs little | Same benchmarks, best of 3 | Life 1.61 ms (stop word 1.66, VM 32.6); `fib(25)` 0.49 (0.44, VM 4.4); packed Life 1.82 (1.16, VM 18.2) |
+| A compiled loop blocks Go's collector | Asked for one during a 1.5 billion-turn loop | 1.7 to 1.9 s with the stop word, 0.9 to 1.5 ms with `poll` |
+| **One configuration meets speed, stopping and collection** | The spike with `poll` checking the context, best of 4 | Life 1.66 ms against 32.6 on the VM (**19.7×**, target 10×); endless loop stopped 52 ms after a start with a 50 ms deadline; collection 1.5 ms; 97,574 calls compared, all match |
+| `bytes` looks like a list of `int` | Read `projectTCon` in `typeres.go` | Yes, so it needs its own mark |
+| `poll` costs little, except in the tightest loops | Same benchmarks | Against the stop word: Life 1.66 ms (1.70), `fib(25)` 0.48 (0.45), loop 1.03 (1.27), packed Life 1.89 (1.16; the VM needs 18.7) |
 | Array and list types are the same in Statement IR | Read `lower/typeres.go` and `stmt.SliceType` | Both project to `SliceType{Elem}` |
 | wazero compiles on every platform we release | Read its `platform.go` and our `release.yml` | Yes: Linux and macOS on amd64 and arm64, Windows on amd64. amd64 needs SSE4.1 |
 | The browser build has neither VM nor runner | `go list -deps ./cmd/wasm` | No `internal/vm`, `internal/runner` or `internal/bytecode` |
@@ -314,12 +327,13 @@ four reviewers were unreachable each time.
 
 ## Success Criteria
 
-- [x] Life runs at least 10× faster with all checks on (16× in the spike): TST-KERNEL-01
+- [ ] Life runs at least 10× faster with all checks on, `poll` included (19.7× in the spike): TST-KERNEL-01
 - [ ] Every row of the behaviour table matches the evaluator: TST-KERNEL-02
 - [ ] No outcome changes in the parity corpus: TST-KERNEL-03
 - [ ] Ineligible functions are named with a reason: TST-KERNEL-04
 - [ ] A long loop over arrays does not grow memory: TST-KERNEL-05
-- [ ] A long compiled loop does not hold up the rest of the process: TST-KERNEL-06
+- [ ] A long compiled loop does not hold up the rest of the process, and can be stopped: TST-KERNEL-06, TST-KERNEL-08
+- [ ] Compiled code can reach nothing but maths: TST-KERNEL-09
 - [ ] A program that does little pays nothing: TST-KERNEL-07
 
 ## Testing Strategy
@@ -333,6 +347,8 @@ four reviewers were unreachable each time.
 | TST-KERNEL-05 | unit | Given a tail-recursive array loop, when it runs 10 and 10,000 steps, then the module's memory is the same size |
 
 | TST-KERNEL-06 | integration | Given a compiled loop of several seconds, when a collection is asked for and Ctrl-C is sent, then the collection ends within 50 ms and the program stops |
+| TST-KERNEL-08 | integration | Given an endless compiled self tail call and an endless `foldl` in a process that stays alive, when their context is cancelled, then each call returns the context's error within 100 ms and the next call works |
+| TST-KERNEL-09 | unit | Given any generated module, when its import section is read, then it holds only `poll` and listed maths functions |
 | TST-KERNEL-07 | benchmark | Given `hello` and the median corpus program, when the setting is on and off, then times differ by less than 2% |
 
 ## Non-Goals
