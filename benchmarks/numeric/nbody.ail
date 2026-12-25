@@ -1,0 +1,58 @@
+-- The outer solar system: every body pulls on every other, step by step.
+-- Prints the system's energy after the run, times 1e9.
+module benchmarks/numeric/nbody
+
+import std/io (println)
+import std/list (foldl, map)
+import std/math (sqrt, round, floatToInt)
+
+type Body = { x: float, y: float, z: float, vx: float, vy: float, vz: float, mass: float }
+type Vec = { x: float, y: float, z: float }
+
+pure func bodies() -> [Body] = [
+  { x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, mass: 39.47841760435743 },
+  { x: 4.84143144246472090, y: -1.16032004402742839, z: -0.103622044471123109, vx: 0.606326392995832, vy: 2.81198684491626, vz: -0.02521836165988763, mass: 0.03769367487038949 },
+  { x: 8.34336671824457987, y: 4.12479856412430479, z: -0.403523417114321381, vx: -1.0107743461787924, vy: 1.8256623712304119, vz: 0.008415761376584154, mass: 0.011286326131968767 },
+  { x: 12.8943695621391310, y: -15.1111514016986312, z: -0.223307578892655734, vx: 1.0827910064415354, vy: 0.8687130181696082, vz: -0.010832637401363636, mass: 0.0017237240570597112 },
+  { x: 15.3796971148509165, y: -25.9193146099879641, z: 0.179258772950371181, vx: 0.979090732243898, vy: 0.5946989986476762, vz: -0.034755955504078104, mass: 0.0020336868699246304 }
+]
+
+pure func pull(b: Body, acc: Vec, o: Body) -> Vec {
+  let dx = o.x - b.x;
+  let dy = o.y - b.y;
+  let dz = o.z - b.z;
+  let d2 = dx * dx + dy * dy + dz * dz;
+  if d2 == 0.0 then acc else {
+    let k = o.mass / (d2 * sqrt(d2));
+    { x: acc.x + dx * k, y: acc.y + dy * k, z: acc.z + dz * k }
+  }
+}
+
+pure func advance(all: [Body], dt: float, b: Body) -> Body {
+  let a = foldl(\acc o. pull(b, acc, o), { x: 0.0, y: 0.0, z: 0.0 }, all);
+  let vx = b.vx + a.x * dt;
+  let vy = b.vy + a.y * dt;
+  let vz = b.vz + a.z * dt;
+  { x: b.x + vx * dt, y: b.y + vy * dt, z: b.z + vz * dt, vx: vx, vy: vy, vz: vz, mass: b.mass }
+}
+
+pure func run(all: [Body], dt: float, n: int) -> [Body] =
+  if n == 0 then all else run(map(\b. advance(all, dt, b), all), dt, n - 1)
+
+pure func kinetic(b: Body) -> float = 0.5 * b.mass * (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz)
+
+pure func potential(b: Body, others: [Body]) -> float =
+  foldl(\e o. {
+    let dx = b.x - o.x;
+    let dy = b.y - o.y;
+    let dz = b.z - o.z;
+    e - b.mass * o.mass / sqrt(dx * dx + dy * dy + dz * dz)
+  }, 0.0, others)
+
+pure func energy(all: [Body]) -> float = match all {
+  [] => 0.0,
+  b :: rest => kinetic(b) + potential(b, rest) + energy(rest)
+}
+
+export func main() -> () ! {IO} =
+  println(show(floatToInt(round(energy(run(bodies(), 0.01, 50000)) * 1000000000.0))))

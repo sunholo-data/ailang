@@ -1,0 +1,35 @@
+-- Smith-Waterman: the best local match between two DNA sequences.
+-- Prints the best score.
+module benchmarks/numeric/align
+
+import std/io (println)
+import std/list (foldl, map, mapAccumL, range, zip)
+import std/math (maxInt)
+
+type Left = { diag: int, left: int, best: int }
+
+pure func sequence(n: int, seed: int) -> [int] {
+  let (xs, _) = mapAccumL(\s _. {
+    let next = (s * 1103515245 + 12345) % 2147483648;
+    ((next >> 16) % 4, next)
+  }, seed, range(0, n));
+  xs
+}
+
+-- One row from the row above: match +3, mismatch -3, gap -2.
+pure func nextRow(c: int, b: [int], above: [int], best: int) -> ([int], int) {
+  let (row, end) = mapAccumL(\s (d, up). {
+    let hit = s.diag + (if c == d then 3 else -3);
+    let score = maxInt(0, maxInt(hit, maxInt(up, s.left) - 2));
+    (score, { diag: up, left: score, best: maxInt(s.best, score) })
+  }, { diag: 0, left: 0, best: best }, zip(b, above));
+  (row, end.best)
+}
+
+pure func score(a: [int], b: [int]) -> int {
+  let (_, best) = foldl(\(above, best) c. nextRow(c, b, above, best), (map(\_. 0, b), 0), a);
+  best
+}
+
+export func main() -> () ! {IO} =
+  println(show(score(sequence(1500, 1), sequence(1500, 2))))

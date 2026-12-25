@@ -1,0 +1,35 @@
+-- Prices a call option by simulating prices at expiry (geometric Brownian motion).
+-- Prints the price times 1e6.
+module benchmarks/numeric/montecarlo
+
+import std/io (println)
+import std/math (cos, exp, floatToInt, intToFloat, log, round, sqrt, PI)
+
+type Option1 = { spot: float, strike: float, rate: float, vol: float, years: float }
+
+pure func next(s: int) -> int = (s * 1103515245 + 12345) % 2147483648
+
+-- A uniform number in (0, 1], so its logarithm exists.
+pure func unit(s: int) -> float = (intToFloat(s) + 1.0) / 2147483648.0
+
+pure func gauss(a: int, b: int) -> float = sqrt(-2.0 * log(unit(a))) * cos(2.0 * PI() * unit(b))
+
+pure func payoff(o: Option1, z: float) -> float {
+  let drift = (o.rate - 0.5 * o.vol * o.vol) * o.years;
+  let price = o.spot * exp(drift + o.vol * sqrt(o.years) * z);
+  if price > o.strike then price - o.strike else 0.0
+}
+
+pure func simulate(o: Option1, n: int, seed: int, total: float) -> float =
+  if n == 0 then total else {
+    let a = next(seed);
+    let b = next(a);
+    simulate(o, n - 1, b, total + payoff(o, gauss(a, b)))
+  }
+
+export func main() -> () ! {IO} = {
+  let o = { spot: 100.0, strike: 105.0, rate: 0.03, vol: 0.2, years: 1.0 };
+  let n = 1000000;
+  let mean = simulate(o, n, 42, 0.0) / intToFloat(n);
+  println(show(floatToInt(round(mean * exp(0.0 - o.rate * o.years) * 1000000.0))))
+}

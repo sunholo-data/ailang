@@ -1,0 +1,48 @@
+-- Smooths a grey image four times with a 3 x 3 window, then finds edges (Sobel).
+-- Prints a hash of the edge image.
+module benchmarks/numeric/blur
+
+import std/array as A
+import std/io (println)
+import std/list (foldl, map, range)
+import std/math (absInt, clampInt, minInt)
+
+pure func image(w: int, h: int) -> Array[int] =
+  A.fromList(map(\i. {
+    let x = i % w;
+    let y = i / w;
+    (x * x + y * y * 3 + (x ^ y) * 7) % 256
+  }, range(0, w * h)))
+
+-- Pixels past an edge repeat the edge.
+pure func at(img: Array[int], w: int, h: int, x: int, y: int) -> int =
+  A.get(img, clampInt(y, 0, h - 1) * w + clampInt(x, 0, w - 1))
+
+pure func smooth(img: Array[int], w: int, h: int, x: int, y: int) -> int =
+  (at(img, w, h, x - 1, y - 1) + 2 * at(img, w, h, x, y - 1) + at(img, w, h, x + 1, y - 1)
+    + 2 * at(img, w, h, x - 1, y) + 4 * at(img, w, h, x, y) + 2 * at(img, w, h, x + 1, y)
+    + at(img, w, h, x - 1, y + 1) + 2 * at(img, w, h, x, y + 1) + at(img, w, h, x + 1, y + 1)) / 16
+
+pure func edge(img: Array[int], w: int, h: int, x: int, y: int) -> int {
+  let gx = at(img, w, h, x + 1, y - 1) + 2 * at(img, w, h, x + 1, y) + at(img, w, h, x + 1, y + 1)
+    - at(img, w, h, x - 1, y - 1) - 2 * at(img, w, h, x - 1, y) - at(img, w, h, x - 1, y + 1);
+  let gy = at(img, w, h, x - 1, y + 1) + 2 * at(img, w, h, x, y + 1) + at(img, w, h, x + 1, y + 1)
+    - at(img, w, h, x - 1, y - 1) - 2 * at(img, w, h, x, y - 1) - at(img, w, h, x + 1, y - 1);
+  minInt(255, absInt(gx) + absInt(gy))
+}
+
+pure func smoothAll(img: Array[int], w: int, h: int) -> Array[int] =
+  A.fromList(map(\i. smooth(img, w, h, i % w, i / w), range(0, w * h)))
+
+pure func edges(img: Array[int], w: int, h: int) -> Array[int] =
+  A.fromList(map(\i. edge(img, w, h, i % w, i / w), range(0, w * h)))
+
+pure func repeat(img: Array[int], w: int, h: int, n: int) -> Array[int] =
+  if n == 0 then img else repeat(smoothAll(img, w, h), w, h, n - 1)
+
+export func main() -> () ! {IO} = {
+  let w = 512;
+  let h = 384;
+  let out = edges(repeat(image(w, h), w, h, 4), w, h);
+  println(show(foldl(\acc p. (acc * 31 + p) % 1000000007, 7, A.toList(out))))
+}

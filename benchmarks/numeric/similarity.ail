@@ -1,0 +1,31 @@
+-- For each query, the five most similar of many vectors by cosine similarity.
+-- Prints a hash of the ranked positions.
+module benchmarks/numeric/similarity
+
+import std/array as A
+import std/io (println)
+import std/list (enumerate, foldl, map, range, sortBy, take)
+import std/math (intToFloat, sqrt)
+
+type Doc = { id: int, unit: Array[float] }
+
+pure func value(i: int, k: int) -> float =
+  intToFloat((i * 7919 + k * 104729 + i * k * 31) % 2003 - 1001) / 1001.0
+
+pure func normalise(v: Array[float]) -> Array[float] = A.scale(1.0 / sqrt(A.dot(v, v)), v)
+
+pure func vector(i: int, dim: int) -> Array[float] =
+  normalise(A.fromList(map(\k. value(i, k), range(0, dim))))
+
+pure func top(docs: [Doc], q: Array[float], k: int) -> [int] {
+  let scored = map(\d. (d.id, A.dot(d.unit, q)), docs);
+  let ranked = sortBy(\(i, a) (j, b). if a > b then -1 else if a < b then 1 else i - j, scored);
+  map(\(i, _). i, take(k, ranked))
+}
+
+export func main() -> () ! {IO} = {
+  let dim = 128;
+  let docs = map(\i. { id: i, unit: vector(i, dim) }, range(0, 5000));
+  let found = map(\q. top(docs, vector(100000 + q, dim), 5), range(0, 20));
+  println(show(foldl(\acc ids. foldl(\a i. (a * 31 + i) % 1000000007, acc, ids), 7, found)))
+}
