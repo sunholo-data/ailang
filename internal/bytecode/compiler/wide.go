@@ -487,7 +487,7 @@ func (fc *funcCompiler) wideExpr(e stmt.Expr) error {
 		fc.emit(bytecode.EncodeABC(bytecode.OpEq, wideOut, wideOut, wideRight))
 		return nil
 	case stmt.BuiltinCall:
-		return fc.wideBuiltin(e.Name, e.Args)
+		return fc.wideBuiltinCall(e)
 	}
 	return fmt.Errorf("compiler: unsupported expression %T", e)
 }
@@ -619,8 +619,8 @@ func (fc *funcCompiler) wideArgs(args []stmt.Expr) error {
 	return nil
 }
 
-func (fc *funcCompiler) wideBuiltin(name string, args []stmt.Expr) error {
-	call := stmt.BuiltinCall{Name: name, Args: args}
+func (fc *funcCompiler) wideBuiltinCall(call stmt.BuiltinCall) error {
+	name, args := call.Name, call.Args
 	if kind, ok := cellOps[name]; ok {
 		return fc.wideCellOp(kind, args)
 	}
@@ -644,26 +644,13 @@ func (fc *funcCompiler) wideBuiltin(name string, args []stmt.Expr) error {
 	if err := fc.wideArgs(args); err != nil {
 		return err
 	}
+	fc.builtinSite(op, call.Redact)
 	fc.emit(bytecode.EncodeABC(op, wideOut, idx, uint8(len(args))))
 	return nil
 }
 
-func (fc *funcCompiler) wideCellOp(kind bytecode.WideKind, args []stmt.Expr) error {
-	cell := uint8(0)
-	switch kind {
-	case bytecode.WideCellGet:
-		cell = wideOut
-		if err := fc.wideExpr(args[0]); err != nil {
-			return err
-		}
-	case bytecode.WideCellSet:
-		cell = wideRight
-		if err := fc.widePair(args[1], args[0]); err != nil {
-			return err
-		}
-	}
-	fc.wideOp(kind, wideOut, cell)
-	return nil
+func (fc *funcCompiler) wideBuiltin(name string, args []stmt.Expr) error {
+	return fc.wideBuiltinCall(stmt.BuiltinCall{Name: name, Args: args})
 }
 
 // wideCall compiles a call. A tail call that the VM can make in place does not
@@ -689,6 +676,7 @@ func (fc *funcCompiler) wideCall(e stmt.Call, tail bool) error {
 		if tail {
 			kind = bytecode.WideTailCall
 		}
+		fc.callSite(e.Name, e.Redact)
 		fc.wideOp(kind, wideOut, 0, base, n)
 		return nil
 	}
@@ -696,6 +684,7 @@ func (fc *funcCompiler) wideCall(e stmt.Call, tail bool) error {
 		return err
 	}
 	fc.loadSlot(wideOut, callee)
+	fc.callSite(e.Name, e.Redact)
 	if tail {
 		fc.emit(bytecode.EncodeABC(bytecode.OpTailCall, wideOut, uint8(n), 0))
 	} else {

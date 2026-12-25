@@ -121,6 +121,7 @@ func (fc *funcCompiler) compileBuiltinCall(e stmt.BuiltinCall) (uint8, error) {
 	if n > 0 {
 		fc.regs.freeContig(dst+1, n)
 	}
+	fc.builtinSite(op, e.Redact)
 	fc.emit(bytecode.EncodeABC(op, dst, idx, uint8(n)))
 	return dst, nil
 }

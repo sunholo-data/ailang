@@ -59,8 +59,7 @@ func (m *traceMarker) walkProgram(prog *Program) {
 }
 
 // HasTraceRedactions reports whether any App in prog (including contract
-// expressions) carries a TraceRedact label. An engine that cannot honour the
-// label (the bytecode VM) uses it to refuse a traced run.
+// expressions) carries a TraceRedact label.
 func HasTraceRedactions(prog *Program) bool {
 	if prog == nil {
 		return false

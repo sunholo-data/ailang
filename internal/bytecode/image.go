@@ -65,6 +65,13 @@ type FuncPrototype struct {
 	// for RT001. Division is the one operator whose failure names a column.
 	DivPos map[int]string
 
+	// CallSites lists the calls that a trace may have to show or hide, by
+	// instruction (trace_sites.go).
+	CallSites []CallSite
+
+	// Ctor marks the function a constructor becomes when it is used as a value.
+	Ctor bool
+
 	// File is the source file the function was compiled from. Used together
 	// with LineInfo to format runtime errors as `<file>:<line>`. Empty when
 	// the file is unknown (e.g. hand-built test prototypes).

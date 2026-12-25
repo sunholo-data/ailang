@@ -329,6 +329,14 @@ const (
 type Call struct {
 	Func Expr   // The function to call (VarRef, GlobalRef, or Lambda)
 	Args []Expr // Arguments
+
+	// Name is what a deep trace calls the function (core.CalleeName). It is empty
+	// for a call the lowering made up, which no trace shows.
+	Name string
+	// Redact names the IFC labels of the values this call passes or returns
+	// (core.App.TraceRedact), or is empty. No trace may show a value while such
+	// a call runs, so whoever rewrites a call must keep it.
+	Redact string
 }
 
 func (Call) expr() {}
@@ -430,6 +438,7 @@ type Lambda struct {
 	Body      []Stmt
 	Return    Expr
 	FrameMode *FrameMode // as FuncDecl.FrameMode
+	Ctor      bool       // a constructor used as a value
 }
 
 func (Lambda) expr() {}
@@ -455,6 +464,8 @@ func (IfExpr) expr() {}
 type BuiltinCall struct {
 	Name string // Builtin name (e.g., "_str_trim", "_list_map")
 	Args []Expr
+
+	Redact string // as Call.Redact
 }
 
 func (BuiltinCall) expr() {}

@@ -59,6 +59,7 @@ func (fc *funcCompiler) compileCall(e stmt.Call) (uint8, error) {
 	}
 
 	// CALL: A=base, B=arity, C=1 (single result lands back in `base`).
+	fc.callSite(e.Name, e.Redact)
 	if isDirect {
 		fc.emit(bytecode.EncodeABC(bytecode.OpCallDirect, base, uint8(arity), direct))
 	} else {
@@ -352,6 +353,7 @@ func (fc *funcCompiler) compileTailReturn(call stmt.Call) (bool, error) {
 		}
 	}
 	// TAIL_CALL: A=base, B=arity. The VM reuses the current frame.
+	fc.callSite(call.Name, call.Redact)
 	if isDirect {
 		fc.emit(bytecode.EncodeABC(bytecode.OpTailCallDirect, base, uint8(arity), direct))
 	} else {

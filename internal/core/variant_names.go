@@ -8,6 +8,19 @@ import "regexp"
 // inside a derived name (`f$numF$lambda3`).
 var compiledNameSuffix = regexp.MustCompile(`\$(num[IF]+|s[0-9]+)`)
 
+// CalleeName names the function a call calls, as the call writes it, for the
+// function events of a deep trace. Both engines take it from here.
+func CalleeName(callee CoreExpr) string {
+	switch e := callee.(type) {
+	case *Var:
+		return e.Name
+	case *VarGlobal:
+		return e.Ref.Module + "." + e.Ref.Name
+	default:
+		return "<lambda>"
+	}
+}
+
 // DisplayFuncName is a compiled function's name as the author wrote it: a
 // numeric variant (`inc$numF`) is shown as its binding (`inc`), a uniquified
 // local (`h$s2`) as the local (`h`). A message or trace that names a compiled

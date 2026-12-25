@@ -175,6 +175,7 @@ func ctorAsFunction(typeModule, typeName, tag string, ft *types.TFunc2) stmt.Exp
 	}
 	return stmt.Lambda{
 		Params: params,
+		Ctor:   true,
 		Return: stmt.ADTConstructor{TypeModule: typeModule, TypeName: typeName, Tag: tag, Args: args},
 	}
 }
@@ -248,7 +249,7 @@ func lowerApp(e *core.App, cti types.CoreTypeInfo) stmt.Expr {
 		if op := lowerIntOperatorBuiltin(vg.Ref.Name, args); op != nil {
 			return op
 		}
-		return stmt.BuiltinCall{Name: "_" + vg.Ref.Name, Args: args}
+		return stmt.BuiltinCall{Name: "_" + vg.Ref.Name, Args: args, Redact: e.TraceRedact}
 	}
 
 	args := make([]stmt.Expr, len(e.Args))
@@ -256,8 +257,10 @@ func lowerApp(e *core.App, cti types.CoreTypeInfo) stmt.Expr {
 		args[i] = lowerExpr(a, cti)
 	}
 	return stmt.Call{
-		Func: lowerExpr(e.Func, cti),
-		Args: args,
+		Func:   lowerExpr(e.Func, cti),
+		Args:   args,
+		Name:   strings.TrimPrefix(core.CalleeName(e.Func), cellPrefix),
+		Redact: e.TraceRedact,
 	}
 }
 

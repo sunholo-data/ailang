@@ -112,7 +112,7 @@ func (e *CoreEvaluator) evalCoreApp(app *core.App, tail bool) (retVal Value, err
 		if len(args) < len(fn.Params) {
 			return nil, fmt.Errorf("function expects %d arguments, got %d", len(fn.Params), len(args))
 		}
-		funcName := extractFuncName(app.Func)
+		funcName := core.CalleeName(app.Func)
 		// M-EVAL-TAIL-CALLS (#1486): in tail position, hand the call back to
 		// the enclosing applyFunctionValue loop instead of nesting a frame.
 		if tail {
@@ -542,7 +542,6 @@ func applyUnOp(op string, operand Value) (Value, error) {
 	return nil, fmt.Errorf("cannot apply unary operator %s to %T", op, operand)
 }
 
-// extractFuncName extracts a human-readable function name from a Core expression.
 // applyFunction applies args to a FunctionValue, supporting auto-currying.
 // Used by the auto-curry path when intermediate results need further application.
 func (e *CoreEvaluator) applyFunction(fn *FunctionValue, args []Value) (Value, error) {
@@ -598,16 +597,4 @@ func (e *CoreEvaluator) evalBody(fn *FunctionValue, env *Environment) (Value, er
 		e.module = fn.module
 	}
 	return e.evalCore(body)
-}
-
-// M-TRACE-EXPORT: Used to label function enter/exit trace events.
-func extractFuncName(expr core.CoreExpr) string {
-	switch e := expr.(type) {
-	case *core.Var:
-		return e.Name
-	case *core.VarGlobal:
-		return e.Ref.Module + "." + e.Ref.Name
-	default:
-		return "<lambda>"
-	}
 }

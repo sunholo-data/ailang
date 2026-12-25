@@ -65,6 +65,7 @@ func (fc *funcCompiler) compileLambdaProto(lam stmt.Lambda, captures []string) (
 	proto := &bytecode.FuncPrototype{
 		Name:  fmt.Sprintf("%s$lambda%d", fc.proto.Name, fc.nextNested()),
 		Frame: frameModeOf(lam.FrameMode),
+		Ctor:  lam.Ctor,
 	}
 	idx := fc.img.AddPrototype(proto)
 	if err := fc.child(proto).compileBody(lam.Params, captures, lam.Body, lam.Return); err != nil {

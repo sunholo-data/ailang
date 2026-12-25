@@ -45,3 +45,21 @@ func (fc *funcCompiler) compileCellOp(kind bytecode.WideKind, args []stmt.Expr) 
 	}
 	return out, nil
 }
+
+func (fc *funcCompiler) wideCellOp(kind bytecode.WideKind, args []stmt.Expr) error {
+	cell := uint8(0)
+	switch kind {
+	case bytecode.WideCellGet:
+		cell = wideOut
+		if err := fc.wideExpr(args[0]); err != nil {
+			return err
+		}
+	case bytecode.WideCellSet:
+		cell = wideRight
+		if err := fc.widePair(args[1], args[0]); err != nil {
+			return err
+		}
+	}
+	fc.wideOp(kind, wideOut, cell)
+	return nil
+}

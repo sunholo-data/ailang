@@ -92,6 +92,7 @@ func clearCode(p *bytecode.FuncPrototype) {
 	p.Instructions = nil
 	p.LineInfo = nil
 	p.DivPos = nil
+	p.CallSites = nil
 	p.Constants = nil
 	p.NestedProtos = nil
 	p.NumRegs = 0

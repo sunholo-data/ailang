@@ -158,7 +158,10 @@ func TestOpCount_Stable(t *testing.T) {
 	if OpWide != 64 || OpSlotStore != 67 {
 		t.Errorf("opcode IDs changed: WIDE=%d SLOT_STORE=%d, want 64 and 67", OpWide, OpSlotStore)
 	}
-	const expected = 68 // appended the wide form
+	if OpTracedCall != 68 {
+		t.Errorf("opcode ID changed: TRACED_CALL=%d, want 68", OpTracedCall)
+	}
+	const expected = 69 // appended TRACED_CALL
 	if OpCount() != expected {
 		t.Errorf("OpCount() = %d, expected %d — if you added an opcode, update this test and bump bytecode format version", OpCount(), expected)
 	}

@@ -158,6 +158,10 @@ const (
 	OpSlotLoad  // R[A] = slot Bx                                          (ABx)
 	OpSlotStore // slot Bx = R[A]                                          (ABx)
 
+	// A call in a program that is being traced (trace_sites.go). The bits above
+	// the opcode are its index in FuncPrototype.CallSites. No compiler emits it.
+	OpTracedCall
+
 	// Sentinel — bound the opcode space for tests and disassemblers.
 	opCount
 )
@@ -302,6 +306,8 @@ func (op OpCode) String() string {
 		return "SLOT_LOAD"
 	case OpSlotStore:
 		return "SLOT_STORE"
+	case OpTracedCall:
+		return "TRACED_CALL"
 	}
 	return fmt.Sprintf("UNKNOWN(%d)", uint8(op))
 }
