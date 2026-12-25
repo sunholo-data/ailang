@@ -102,6 +102,7 @@ func newIFCCheckerWithTypes(file *ast.File, imported *IFCTypeEnv) *ifcChecker {
 }
 
 func (c *ifcChecker) run(file *ast.File) []*TypeCheckError {
+	c.convergeGlobals(file)
 	// Summaries first (silent), so every application below sees what each
 	// module function does with the function values and labels it receives.
 	if moduleHasIFCRequirements(file) || c.importDemands || c.hasSigDemands() {
@@ -114,6 +115,7 @@ func (c *ifcChecker) run(file *ast.File) []*TypeCheckError {
 			c.checkFunc(c.sigs[fn.Name])
 		}
 	}
+	c.walkGlobals(file)
 	return c.errs
 }
 
@@ -158,13 +160,15 @@ type ifcVar struct {
 	typ   ast.Type
 	fn    *ifcCallable // what applying this value requires (ifc_callable.go)
 	shape *ifcShape    // per-position composite shape (#2196)
+	top   bool         // a top-level value: a parameter of its name has nothing of it
 }
 
 // ifcEnv maps a bound name to its flow label, static type and callable.
 type ifcEnv map[string]ifcVar
 
 type ifcChecker struct {
-	exportSummaries bool // M1 producer/closure label facts; ordinary caller policy stays unchanged
+	globals         ifcEnv // top-level values (ifc_globals.go)
+	exportSummaries bool   // M1 producer/closure label facts; ordinary caller policy stays unchanged
 	imports         map[string]*ImportedIFCSig
 	importNames     map[string]string // local import name -> canonical module.symbol (diagnostics)
 	importDemands   bool              // some import carries IFC facts: build local summaries
@@ -214,7 +218,7 @@ func buildIFCSig(fn *ast.FuncDecl, ts *ifcTypes) *ifcSig {
 func (c *ifcChecker) checkFunc(sig *ifcSig) {
 	// Keep the existing concrete diagnostic walk: summary variables belong only
 	// to silent analysis, never to an ordinary function's environment.
-	env := make(ifcEnv, len(sig.params))
+	env := c.moduleEnv()
 	for _, p := range sig.params {
 		env[p.name] = ifcVar{label: p.label, typ: p.typ, fn: c.types.fromFuncType(p.typ, p.name)}
 	}
@@ -276,6 +280,8 @@ func (c *ifcChecker) flowValOf(expr ast.Expr, env ifcEnv) ifcVal {
 		return c.valueOf(e.Body, extendEnv(env, e.Name, c.bindValue(e.Value, e.Type, env)))
 	case *ast.LetRec:
 		return c.valueOf(e.Body, extendEnv(env, e.Name, c.bindValue(e.Value, e.Type, env)))
+	case *ast.LetPattern:
+		return c.valueOf(e.Body, c.bindLetPattern(e, env))
 	case *ast.Block:
 		return c.walkBlock(e, env, c.valueOf)
 	case *ast.If:
@@ -288,10 +294,7 @@ func (c *ifcChecker) flowValOf(expr ast.Expr, env ifcEnv) ifcVal {
 		scrut := c.valueOf(e.Expr, env)
 		result := bottom
 		for _, cs := range e.Cases {
-			armEnv := env
-			for _, name := range patternVars(cs.Pattern) {
-				armEnv = extendEnv(armEnv, name, ifcVar{label: scrut.label, fn: scrut.fn})
-			}
+			armEnv := bindPattern(env, cs.Pattern, scrut)
 			if cs.Guard != nil {
 				c.labelOf(cs.Guard, armEnv)
 			}
@@ -346,8 +349,11 @@ func (c *ifcChecker) flowValOf(expr ast.Expr, env ifcEnv) ifcVal {
 		return c.lambdaVal(e, e.Params, e.Body, env)
 	case *ast.FuncLit:
 		return c.lambdaVal(e, e.Params, e.Body, env)
+	case *ast.Hole, *ast.Error, *ast.AssertStmt, *ast.ForallExpr:
+		return bottom // no value that a program could pass on
 	default:
-		return bottom
+		// A form that is not known here could hide a flow.
+		panic(ifcAnalysisLimit{reason: fmt.Sprintf("unknown expression form %T", expr), where: c.where})
 	}
 }
 
@@ -400,6 +406,12 @@ func (c *ifcChecker) walkBlock(b *ast.Block, env ifcEnv, last func(ast.Expr, ifc
 		case *ast.LetRec:
 			if s.Body == nil {
 				cur = extendEnv(cur, s.Name, c.bindValue(s.Value, s.Type, cur))
+				result = ifcVal{label: LabelBottom()}
+				continue
+			}
+		case *ast.LetPattern:
+			if s.Body == nil {
+				cur = c.bindLetPattern(s, cur)
 				result = ifcVal{label: LabelBottom()}
 				continue
 			}
@@ -620,7 +632,7 @@ func (c *ifcChecker) effectiveBodyLabel(name string) Label {
 	// not the caller's ρ, so anything it recorded would be about the wrong body.
 	prevOwners := c.owners
 	c.owners = nil
-	env := make(ifcEnv, len(sig.params))
+	env := c.moduleEnv()
 	for _, p := range sig.params {
 		env[p.name] = ifcVar{label: LabelBottom(), typ: p.typ}
 	}

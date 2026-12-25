@@ -23,6 +23,10 @@ func moduleHasIFCRequirements(file *ast.File) bool {
 			exprs = append(exprs, fn.Body)
 		}
 	}
+	for _, let := range topLevelLets(file) {
+		types = append(types, let.Type)
+		exprs = append(exprs, let.Value)
+	}
 	for _, decl := range file.Decls {
 		if td, ok := decl.(*ast.TypeDecl); ok {
 			types = append(types, declBodyTypes(td)...)
@@ -44,6 +48,9 @@ func moduleHasIFCRequirements(file *ast.File) bool {
 			types = append(types, x.Type)
 			exprs = append(exprs, x.Value, x.Body)
 		case *ast.LetRec:
+			types = append(types, x.Type)
+			exprs = append(exprs, x.Value, x.Body)
+		case *ast.LetPattern:
 			types = append(types, x.Type)
 			exprs = append(exprs, x.Value, x.Body)
 		case *ast.Block:

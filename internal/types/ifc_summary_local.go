@@ -471,7 +471,7 @@ func (c *ifcChecker) resultStar(fn *ifcCallable, minSteps int) *ifcCallable {
 func (c *ifcChecker) summariseModule(file *ast.File) {
 	for {
 		c.analysisStep()
-		changed := false
+		changed := c.convergeGlobals(file)
 		for _, fn := range file.Funcs {
 			if fn == nil || fn.Body == nil {
 				continue
@@ -507,7 +507,7 @@ func (c *ifcChecker) summariseModule(file *ast.File) {
 func (c *ifcChecker) walkFunc(sig *ifcSig, silent bool) (*ifcSummary, Label) {
 	key := "f:" + sig.decl.Name
 	s := newSummary(key)
-	env := make(ifcEnv, len(sig.params))
+	env := c.moduleEnv()
 	for i, p := range sig.params {
 		label := p.label
 		if LabelEqual(label, LabelBottom()) {
@@ -546,6 +546,9 @@ func (c *ifcChecker) lambdaVal(node ast.Expr, params []*ast.Param, body ast.Expr
 			continue
 		}
 		prev := env[p.Name]
+		if prev.top {
+			prev = ifcVar{}
+		}
 		if prev.label == nil {
 			prev.label = LabelBottom()
 		}

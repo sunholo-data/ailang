@@ -106,7 +106,10 @@ import (
 // a directory named by its key (no manifest), artifacts.json gained `created`,
 // and the key covers module id, paths, resolved imports, settings, platform and
 // each dependency's stored interface and numeric variants (cache_key_inputs.go).
-const cacheKeyVersion = "v22"
+// v22 -> v23: the information-flow check covers top-level values and pattern
+// lets. A module an earlier compiler accepted must be checked again, and its
+// calls marked again for traces.
+const cacheKeyVersion = "v23"
 
 // CacheFormatVersion is cacheKeyVersion, for code outside the package that
 // names the cache's format directory, so a bump cannot leave a stale copy behind.

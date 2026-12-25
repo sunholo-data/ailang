@@ -412,7 +412,7 @@ func (c *ifcChecker) convergeExportIntrinsics(file *ast.File) {
 	// recursive edges and recompute all bodies; a DFS memo alone is order-dependent.
 	for {
 		c.analysisStep()
-		changed := false
+		changed := c.recomputeGlobals(file)
 		for _, fn := range file.Funcs {
 			if fn == nil {
 				continue
