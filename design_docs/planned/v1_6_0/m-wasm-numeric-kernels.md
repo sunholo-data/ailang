@@ -1,6 +1,6 @@
 # M-WASM-NUMERIC-KERNELS: compile numeric functions to WebAssembly
 
-**Status**: Planned. Phase 0 done 2026-12-25: the speed target is met, few programs benefit. Building it waits for a decision
+**Status**: Planned. Phase 0 done 2026-12-25: the speed target is met, and [M-NUMERIC-WORKLOADS](../v1_7_0/m-numeric-workloads.md) says build it, with records and lists of numbers in scope. Waits for Mark: build it, and accept wazero
 **Target**: v1.6.0
 **Priority**: P2
 **Estimated**: 1 day for the go/no-go spike, then 5 to 8 days
@@ -90,8 +90,15 @@ compiled code on, `vm-parity` differs on 4 of 375 programs, all of them error wo
 - **Tail calls** to another function are fine unless the two can call each other.
 - The binary grows by about 4 MB, from 68 to 72.
 
-**Recommendation: do not build it now.** The gain is real, but it reaches programs that are mostly arithmetic on
-numbers and arrays. Reopen this when a real program of that kind matters.
+**Recommendation at the time: do not build it now.** That counted only programs we already have, and nobody writes
+number-heavy programs in a slow language. [M-NUMERIC-WORKLOADS](../v1_7_0/m-numeric-workloads.md#phase-1-result-2026-12-25)
+tested five such programs. **The recommendation is now to build it**, with a wider scope than the sections below describe:
+
+- Flat records and tuples of numbers are values, held in locals. Lists of numbers or of such records are packed memory.
+- `map`, `foldl`, `mapAccumL`, `range` and `zip` work over any such list. Matching `x :: rest` is a view, not a copy.
+- The VM enters a compiled function only when it loops.
+
+"What is eligible", "Arrays", "Non-Goals" and the estimate must be revised for this, and reviewed again, before Phase 1 starts.
 
 ## Axiom Compliance
 

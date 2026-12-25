@@ -1,6 +1,6 @@
 # M-NUMERIC-WORKLOADS: find out what fast number code would make possible
 
-**Status**: Planned. Phase 1 running
+**Status**: Planned. Phase 1 done 2026-12-25: three of five programs pass, so the rule says build. Phase 2 waits for the two human decisions
 **Target**: v1.7.0
 **Priority**: P1
 **Estimated**: one session for Phase 1. Phase 2 is estimated in M-WASM-NUMERIC-KERNELS and revised from the results
@@ -57,6 +57,39 @@ and so on). Records, lists and variants are not in that group: supporting them i
 When a program is refused because of its data layout, a second version using arrays may be written to see what is
 being lost. It is reported separately and never counts as a pass.
 
+## Phase 1 result (2026-12-25)
+
+M4 Max, whole programs from start to finish, median of 7 alternating runs. All engines print the same answers.
+
+| Program | VM | Python 3.14 | Compiled | vs VM | vs Python | Pass |
+|---|---|---|---|---|---|---|
+| `nbody` | 477 ms | 222 ms | 37 ms | **13.0×** | **6.1×** | yes |
+| `blur` | 1,223 ms | 969 ms | 106 ms | **11.5×** | **9.1×** | yes |
+| `align` | 833 ms | 197 ms | 55 ms | **15.1×** | **3.6×** | yes |
+| `montecarlo` | 498 ms | 599 ms | 139 ms | 3.6× | 4.3× | no, below 5× |
+| `similarity` | 217 ms | 404 ms | 221 ms | 1.0× | 1.8× | no |
+
+**This was the second measurement, which the rule allows once.** In the first, only `blur` passed: 11.9× the VM and 9.5× Python.
+`nbody`, `montecarlo` and `align` were refused for two shared reasons, records of numbers and lists of them. Both were added
+to the spike, in about 500 lines. The programs were not changed, apart from `ailang fmt` before the first measurement.
+
+**What it shows**
+
+- **Records and lists of numbers are part of the minimum.** With only numbers and arrays, as M-WASM-NUMERIC-KERNELS was
+  scoped, one program in five gains. Natural AILANG keeps numbers in records and lists.
+- **`montecarlo` leaves compiled code for `log`, `cos` and `exp`,** which are Go functions so that results stay the same to
+  the last bit. That is the likely reason it gains less; it was not measured separately.
+- **`similarity` is already served.** Its time is in `dot`, which is native, and today's VM beats plain Python on it.
+- **Small functions must not be entered from the VM.** In the first measurement `align` got 0.8×, because the VM crossed into
+  compiled code for `maxInt`. The spike now enters only functions that loop.
+- **Still far from Rust where it matters less:** `align` takes 7.5 ms in Rust. About 20 of the 55 ms is starting `ailang`.
+- **No change elsewhere:** hello and map-based Life are the same, chess gains 1.3×. `vm-parity` differs on 2 of 375 programs,
+  both the wording of the recursion error, which the spike simplifies.
+
+**How far to trust it.** One author chose and wrote all five, and the two features were picked because these programs needed
+them. Phase 2 must therefore include at least three new programs, written by somebody or some model that has not seen the
+compiler, before the feature is announced.
+
 ## High-Impact Decisions
 
 | Decision | Why High Impact | Chosen By | Deadline | Change Cost |
@@ -71,7 +104,7 @@ Phase 1 has no open items. Phase 2 needs both human decisions.
 
 ## Solution Design
 
-- [ ] **Phase 1, demand test.** The five programs, Python versions, a runner, results in this document.
+- [x] **Phase 1, demand test.** The five programs, Python versions, a runner, results in this document.
 - [ ] **Phase 2, build** (only if the rule says so). M-WASM-NUMERIC-KERNELS Phases 1 to 3, with its scope set by these
       programs and the gaps Phase 0 found: a stop word instead of wazero's check, arrays told apart from lists, and
       compiling only functions that turn out to be busy.
@@ -120,9 +153,9 @@ M-WASM-NUMERIC-KERNELS.
 
 ## Success Criteria
 
-- [ ] AILANG and Python print the same answer for all five: TST-NUM-01
-- [ ] VM and compiled code print the same answer for all five: TST-NUM-02
-- [ ] Results and refusal reasons are in this document, and the rule is applied as written: TST-NUM-03
+- [x] AILANG and Python print the same answer for all five: TST-NUM-01
+- [x] VM and compiled code print the same answer for all five: TST-NUM-02
+- [x] Results and refusal reasons are in this document, and the rule is applied as written: TST-NUM-03
 
 ## Testing Strategy
 
