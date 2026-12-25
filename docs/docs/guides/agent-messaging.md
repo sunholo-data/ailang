@@ -9,7 +9,7 @@ reviewBy: 2027-02-26
 
 # Agent Messaging Guide
 
-With a language-only build, install `ailang-ops` beside `ailang` or on `PATH`. The CLI delegates `messages` (alias `msg`), `storage` and `coordinator` to that executable. If it’s missing, these commands exit with code 2.
+`make install` builds the language CLI. For `messages` (alias `msg`), `storage` and `coordinator`, install the separate `ailang-ops` executable from the private `sunholo-data/ailang-ops` repository beside `ailang` or on `PATH`. Without it, these commands exit with code 2.
 
 ## Quick Reference
 
