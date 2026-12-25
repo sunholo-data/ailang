@@ -2173,3 +2173,16 @@ could not load @babel/core. Repeated long starts for examples and the build
 returned no run IDs. Short verification could not create temporary files
 (39 failed, nine skipped) and the short build timed out during compilation.
 Restored three generated changes. World offers checkpoints only for this profile.
+
+## 45 — 2026-12-25 — docs-16 coordinator prerequisites (World, partial verification)
+
+Clarified the separate private ailang-ops dependency in Agent Messaging.
+Added the Ops line check to Coordinator Setup and linked it from the
+daemon quick start. Verified against make/build.mk, cmd/ailang/help.go
+and cmd/ailang/ops_absent.go. The three guides grew by two lines total.
+
+Long starts returned no run IDs after retries. Short sync and build timed
+out. Example verification could not create temporary files (39 failed,
+nine skipped). Nine benchmark tests passed and two render suites lacked
+@babel/core. Restored all four generated changes. World offers checkpoints
+but no branch commit command in this profile.

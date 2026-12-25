@@ -12,7 +12,7 @@ The AILANG Coordinator is an always-on daemon that watches message inboxes, rout
 
 Follow [Coordinator Setup](./coordinator-setup.md) to register an agent and [send a test task](./coordinator-setup.md#start-and-verify) to its configured inbox.
 
-In an AILANG source checkout, `make services-start` starts both the dashboard API and the coordinator.
+To start both the dashboard API and the coordinator, [verify the CLI prerequisites](./coordinator-setup.md#configure-the-agent) and run `make services-start` from an AILANG checkout.
 
 ## Architecture
 
