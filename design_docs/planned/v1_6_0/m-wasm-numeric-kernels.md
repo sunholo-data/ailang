@@ -164,6 +164,20 @@ compiles every eligible function the entry can reach, once. After that, a call *
 loops enters it. A long tail-recursive loop therefore moves over in the middle, with its current arguments. Functions that
 do not loop are entered only from compiled code.
 
+### How the parts are connected
+
+| Step | Where | What |
+|---|---|---|
+| 1 | `internal/runner/vm.go`, `compileEntry` | Has the `*stmt.Program` and makes the image. It also asks `internal/kernel` which functions are eligible, and keeps the program only if there are any |
+| 2 | `internal/bytecode/image.go` | A prototype gets `Kernel`, an interface with one method, `Call`, and `KernelNote`, the reason a function was refused. The package imports neither Statement IR nor wazero |
+| 3 | `internal/vm` | Counts frames. At the threshold it calls one function value, `vm.Warm`, that the runner set. That compiles and fills in `Kernel`. The VM imports nothing new |
+| 4 | `internal/runner` | Gives `Call` the run's context: `EffContext.GoCtx`, which `run.go:528` and `batch.go:87` already set. A nil context is never cancelled |
+| 5 | `cmd/ailang/disasm.go`, `internal/bytecode/disasm.go` | Print `KernelNote` |
+
+Where nothing is eligible, step 1 is the only cost. If compiling an eligible function fails, that is a compiler bug: the
+run stops with an internal error that names `AILANG_COMPILE=off`. A batch or server shares the image, but each VM has its
+own wazero instance, because an instance holds memory.
+
 ### Go must get control back
 
 Go cannot interrupt machine code. A collection asked for during a compiled loop waited for the loop to end: 1.7 s in a
@@ -196,12 +210,12 @@ environment access. A test compares a module's import section with the list.
 | More than 10,000 frames is a recursion error | A depth counter that starts at the VM's depth, with the VM's own comparison |
 | `Array.get` out of range is an error with index and length | Test against the array's length |
 | `log`, `exp`, `cos` and the like | Call Go's functions, so the last bit is the same |
-| `floatToInt` of NaN or out of range | `i64.trunc_sat_f64_s` equals Go on arm64. Go's result on amd64 differs, so call Go there |
+| `floatToInt` of NaN or out of range | In range, `i64.trunc_sat_f64_s`. Otherwise call Go, whose answer here depends on the platform. That is an existing AILANG defect; compiled code must match the VM on the same machine, not fix it |
 | `&&` and `||` stop early | A branch, because the right side may fail |
 | A failed match | The VM's error, from the site table |
 
 **Errors.** Compiled code stores a site number and two integers, then traps. A table made at compile time maps the site
-to the kind of error, function, file, line and, for division, the column. The host builds the same `VMError` the VM would.
+to the kind of error, function, file, line and, for division, the position `BinOp.Pos` already carries. The host builds the same `VMError` the VM would.
 Only `--verbose` differs: it says "compiled code" where the VM names an instruction. A trap that is not in the
 table is an internal compiler error and is never retried on another engine.
 
@@ -214,8 +228,12 @@ table is an internal compiler error and is never retried on another engine.
   sequence in its state, the one live sequence moves down to where the pointer was at the start, and the pointer is set after it.
   This is why a value may hold at most one sequence.
 - **A self tail call may replace one sequence.** With two or more, the function is refused.
-- **Limits:** 4 GB of live elements, WebAssembly's own limit, then an error that names it. Memory a program no longer
-  needs is returned when the VM ends.
+- **Limits:** WebAssembly memory ends at 4 GB. The VM has no such limit, so this one must not show. If arguments do not
+  fit, or an allocation fails, the call is **run again on the VM** and that function is not entered again in this run. This
+  is safe because an eligible function has no effects: the VM gives the result it would have given. The only other cost
+  is time, and `--verbose` says it happened. It is the one case of running again. A bound worked out beforehand, as a
+  reviewer proposed, would refuse most loops that build arrays. Tests lower the limit to a few pages.
+- Memory a program no longer needs is returned when the VM ends.
 
 ### Turning it off
 
@@ -255,7 +273,8 @@ back. Where wazero has no compiler for the platform the setting is off, and `on`
 - `internal/bytecode/image.go` (~20 LOC) - an interface for a compiled function on a prototype
 - `internal/vm/vm.go` (~40 LOC) - the count, and entering at a call and a tail call. The file has 798 of 800 lines, so
   this goes into a new file with a call from here
-- `internal/runner/vm.go` (~30 LOC) - offer the compiler to the VM
+- `internal/runner/vm.go` (~60 LOC) - eligibility, the `Warm` function, the context
+- `cmd/ailang/disasm.go`, `internal/bytecode/disasm.go` (~20 LOC) - print the reason
 - `internal/config/compiler.go` (~10 LOC) - the setting
 - `go.mod` (+1 LOC) - wazero v1.12.0
 
@@ -272,7 +291,8 @@ back. Where wazero has no compiler for the platform the setting is off, and `on`
 4. **Shared types:** `SliceType` gains a field. Code that compares two `SliceType` values with `==` would see a difference; Phase 1 checks each use.
 5. **Must still work:** the parity corpus, `internal/runner/vm_bench_test.go`, recursion-limit and
    division tests, the browser build (which must not link wazero).
-6. **Deliberate changes:** speed, and one limit. A program with more than 4 GB of live array elements in
+6. **Boundaries:** `internal/vm` and `internal/bytecode` must not import `internal/gen/stmt`, `internal/kernel` or wazero. The runner joins them.
+7. **Deliberate changes:** speed, and one limit. A program with more than 4 GB of live array elements in
    compiled functions stops with an error, where the VM would go on until the machine ran out.
 
 ## Alternatives
@@ -290,7 +310,7 @@ back. Where wazero has no compiler for the platform the setting is off, and `on`
 |---|---|---|
 | Resolved types reach the bytecode compiler | Read `stmt.FuncDecl` | `Params[].Type` and `ReturnType` are `ResolvedType`, "no type variables". Placeholders are marked by `StubSignature` |
 | Not every local has a type | Read `internal/gen/lower` | `match_ifchain.go:41` and `match_pattern.go:99` create a `VarDecl` without one, hence the forward pass |
-| Operators have no position | Read `stmt.BinOp` and `stmtLine` | Only statements have a line; no column |
+| Operators have no position | Read `stmt.BinOp` and `stmtLine` | Only statements have a line; no column. **Out of date for division and remainder, see below** |
 | `stepScalar` fits the loop forms | `ailang disasm` of `internal/runner/testdata/vm_life.ail` | `range`, `map` with one lambda, `fromList`, nothing else. The lambda captures `g`, `w` and `h` |
 | Integers wrap | Ran `MaxInt64 + 1` on both engines | `-9223372036854775808` on both |
 | `7 / 0` | Same | RT001 on both. The evaluator adds a column, the VM a line and opcode |
@@ -318,6 +338,11 @@ four reviewers were unreachable each time.
 | The VM cannot be stopped mid-run | `grep -rnE 'ctx\.(Done|Err)|context\.' internal/vm` | Nothing outside tests |
 | A compiled loop blocks Go's collector | Asked for one during a 1.5 billion-turn loop | 1.7 to 1.9 s with the stop word, 0.9 to 1.5 ms with `poll` |
 | **One configuration meets speed, stopping and collection** | The spike with `poll` checking the context, best of 4 | Life 1.66 ms against 32.6 on the VM (**19.7×**, target 10×); endless loop stopped 52 ms after a start with a 50 ms deadline; collection 1.5 ms; 97,574 calls compared, all match |
+| Division has a column in Statement IR | Read `internal/gen/lower/div_pos.go`, `Proto.DivPos` in `image.go` | Yes, `BinOp.Pos` is `file:line:col`, added since the earlier row that says there is none. Other errors have a line only |
+| The run's context reaches the VM | Read `run.go:528`, `batch.go:87`, `runner/vm.go` | `machine.Effects` is the `EffContext` that holds `GoCtx`. `internal/vm` itself never reads it |
+| Statement IR does not reach the VM or the image | `go list` of the imports of `internal/vm` and `internal/bytecode` | Neither imports `internal/gen/stmt`. The runner has the program |
+| The setting has a home | Read `internal/config/compiler.go` | Yes, names and registry entries are there |
+| Records, views and loop forms can be compiled this way | Spike: `nbody`, `align`, `similarity`, `montecarlo` | Records are 8 bytes per number in a row; `_list_tail` moves the address by one stride; `map`, `foldl`, `mapAccumL`, `zip`, `range`, `toList` and list literals work. `::` as a constructor was **not** tried and is refused |
 | `bytes` looks like a list of `int` | Read `projectTCon` in `typeres.go` | Yes, so it needs its own mark |
 | `poll` costs little, except in the tightest loops | Same benchmarks | Against the stop word: Life 1.66 ms (1.70), `fib(25)` 0.48 (0.45), loop 1.03 (1.27), packed Life 1.89 (1.16; the VM needs 18.7) |
 | Array and list types are the same in Statement IR | Read `lower/typeres.go` and `stmt.SliceType` | Both project to `SliceType{Elem}` |
@@ -334,6 +359,7 @@ four reviewers were unreachable each time.
 - [ ] A long loop over arrays does not grow memory: TST-KERNEL-05
 - [ ] A long compiled loop does not hold up the rest of the process, and can be stopped: TST-KERNEL-06, TST-KERNEL-08
 - [ ] Compiled code can reach nothing but maths: TST-KERNEL-09
+- [ ] The 4 GB limit never changes a result: TST-KERNEL-10
 - [ ] A program that does little pays nothing: TST-KERNEL-07
 
 ## Testing Strategy
@@ -348,6 +374,7 @@ four reviewers were unreachable each time.
 
 | TST-KERNEL-06 | integration | Given a compiled loop of several seconds, when a collection is asked for and Ctrl-C is sent, then the collection ends within 50 ms and the program stops |
 | TST-KERNEL-08 | integration | Given an endless compiled self tail call and an endless `foldl` in a process that stays alive, when their context is cancelled, then each call returns the context's error within 100 ms and the next call works |
+| TST-KERNEL-10 | integration | Given a memory limit of a few pages, when the same calls run before warm-up, after it, and with compilation off, then values and errors are the same |
 | TST-KERNEL-09 | unit | Given any generated module, when its import section is read, then it holds only `poll` and listed maths functions |
 | TST-KERNEL-07 | benchmark | Given `hello` and the median corpus program, when the setting is on and off, then times differ by less than 2% |
 
@@ -356,6 +383,19 @@ four reviewers were unreachable each time.
 - Strings, maps, variants, closures, and records that hold more than one sequence
 - A browser version. The browser already runs WebAssembly, so this is possible later
 - Several cores
+
+## Review Log
+
+Two rounds on 2026-12-25, both blocked, all objections accepted. The second round used the last review the process allows,
+so its fixes have not been reviewed again.
+
+| Round | Reviewer | Objection | Answer |
+|---|---|---|---|
+| 1 | codex:gpt-6.3-astra | An endless compiled loop cannot be stopped, and speed was measured in another configuration | `poll` checks the context. All three measured together |
+| 2 | gemini-4-neon | Wiring, `disasm` files, division position and Phase 2 premises were not verified | "How the parts are connected", and new rows in the log |
+| 2 | codex:gpt-6.3-astra | The 4 GB limit makes a result depend on when a function was compiled | The call runs again on the VM |
+
+Two other reviewers could not be reached (Ollama Cloud is paused on this machine until 2027-01-06).
 
 ## Risks & Mitigations
 
