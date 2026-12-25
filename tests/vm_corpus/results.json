@@ -743,11 +743,7 @@
  },
  "examples/runnable/directory_listing.ail": {
   "exit": 0,
-  "stdout": [
-   "=== listDir ===",
-   "<8 lines in all, sha256 1ea7dc3c73c98eca>"
-  ],
-  "trace": "c2d78926cc0f14d9",
+  "varies": "it lists the examples, which changes with every new example",
   "uses": {
    "FS": 1,
    "IO": 8

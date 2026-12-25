@@ -270,6 +270,9 @@ func (r *runner) compare(p *program, dir string, deep, write bool) {
 		if again := r.run(base, evaluator); len(p.result.unlike(outcome(again))) > 0 {
 			p.result.Stdout, p.result.Stderr, p.result.Varies = nil, nil, "the output changes from run to run"
 		}
+		if strings.Contains(src, `listDir("examples/`) {
+			p.result.Stdout, p.result.Stderr, p.result.Varies = nil, nil, "it lists the examples, which changes with every new example"
+		}
 	}
 	started := p.found.NotRun == "" && p.found.Evaluator == ""
 	if started && write {
@@ -338,7 +341,7 @@ func (r *runner) runChecks(p *program, checks []check, atOnce, write bool) {
 // checkSavedTrace compares the trace with the saved one, or saves it.
 func (p *program) checkSavedTrace(now string, again func() Run, write bool) {
 	switch {
-	case write && now == savedTrace(again()):
+	case write && p.result.Varies == "" && now == savedTrace(again()):
 		p.result.Trace = now
 	case write || p.saved.Trace == "":
 	case p.saved.Trace != now:

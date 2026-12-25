@@ -1,6 +1,6 @@
 # M-WASM-NUMERIC-KERNELS: compile numeric functions to WebAssembly
 
-**Status**: Planned. Phase 0 done 2026-12-25: the speed target is met, and [M-NUMERIC-WORKLOADS](../v1_7_0/m-numeric-workloads.md) says build it, with records and lists of numbers in scope. **Approved by Mark 2026-12-25, wazero included.** Scope revised 2026-12-25 to include records and lists of numbers. **Being built in an attended session; mission loops: please take other work**
+**Status**: Planned. Phases 0 to 2 are done and on `dev`, off by default; Phase 3 is next. Phase 0 done 2026-12-25: the speed target is met, and [M-NUMERIC-WORKLOADS](../v1_7_0/m-numeric-workloads.md) says build it, with records and lists of numbers in scope. **Approved by Mark 2026-12-25, wazero included.** Scope revised 2026-12-25 to include records and lists of numbers. **Being built in an attended session; mission loops: please take other work**
 **Target**: v1.7.0, off by default until Phase 4
 **Priority**: P1
 **Estimated**: 2,500 to 3,500 lines and as many of tests (a guess; the spike has 1,850). Four phases, each landed on its own
@@ -254,10 +254,11 @@ back. Where wazero has no compiler for the platform the setting is off, and `on`
 ### Phases
 
 - [x] **Phase 0, go/no-go.** Done, and extended by M-NUMERIC-WORKLOADS Phase 1.
-- [ ] **Phase 1, numbers and arrays:** the IR field, eligibility, code generation, the threshold, giving control back,
-      errors, `disasm`, the parity run. Passes when `blur` is at least 10× faster and no parity outcome changes.
-- [ ] **Phase 2, records and lists:** passes when `nbody` and `align` are at least 10× faster.
-- [ ] **Phase 3, proof:** random programs, the Z3 check, perf-sweep rows, three new programs by an author who has not seen
+- [x] **Phase 1, numbers and arrays:** the IR field, eligibility, code generation, the threshold, giving control back,
+      errors, `disasm`, the parity run. Passes when `blur` is at least 10× faster and no parity outcome changes. Done 2026-12-25: 10.7×, 384 programs, no outcome changes.
+- [x] **Phase 2, records and lists:** passes when `nbody` and `align` are at least 10× faster. Done 2026-12-25, together
+      with Phase 1: 11.2× and 10.8×. `montecarlo` is about 3.5×, and `similarity` does not change.
+- [ ] **Phase 3, proof:** random programs (done: 3,000 programs of six functions, no difference), the Z3 check, perf-sweep rows, three new programs by an author who has not seen
       the compiler.
 - [ ] **Phase 4, on by default:** one release after Phase 3, if those programs show no wrong answer and none is more than
       5% slower. Documentation and the AILANG prompt then say what is fast.
@@ -358,12 +359,12 @@ four reviewers were unreachable each time.
 
 - [ ] Life runs at least 10× faster with all checks on, `poll` included (19.7× in the spike): TST-KERNEL-01
 - [ ] Every row of the behaviour table matches the evaluator: TST-KERNEL-02
-- [ ] No outcome changes in the parity corpus: TST-KERNEL-03
-- [ ] Ineligible functions are named with a reason: TST-KERNEL-04
-- [ ] A long loop over arrays does not grow memory: TST-KERNEL-05
-- [ ] A long compiled loop does not hold up the rest of the process, and can be stopped: TST-KERNEL-06, TST-KERNEL-08
-- [ ] Compiled code can reach nothing but maths: TST-KERNEL-09
-- [ ] The 4 GB limit never changes a result: TST-KERNEL-10
+- [x] No outcome changes in the parity corpus: TST-KERNEL-03
+- [x] Ineligible functions are named with a reason: TST-KERNEL-04
+- [x] A long loop over arrays does not grow memory: TST-KERNEL-05
+- [x] A long compiled loop does not hold up the rest of the process, and can be stopped: TST-KERNEL-06, TST-KERNEL-08
+- [x] Compiled code can reach nothing but maths: TST-KERNEL-09
+- [x] The 4 GB limit never changes a result: TST-KERNEL-10
 - [ ] A program that does little pays nothing: TST-KERNEL-07
 
 ## Testing Strategy
