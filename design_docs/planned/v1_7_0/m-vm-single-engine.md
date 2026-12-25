@@ -17,7 +17,7 @@ lot of work, some of it unseen:
   top-level value such as `let table = fib(24)`, and the VM computed it again when it was read. *Phase 2
   ended this.*
 - `ailang test`, the REPL, the browser build, `serve-api` and Go embedding run on the evaluator.
-- So do runtime contracts, deep traces, traces of labelled values, and files without a `module` line.
+- So do runtime contracts, and files without a `module` line.
 
 Users get two speeds, and a program can be tested on one engine and run on another. Every engine feature
 is built twice, and both copies must be right.
@@ -45,7 +45,6 @@ of those files use only the value types.
 | **`ailang test`**: named tests by default; inline tables, properties and contract checks always | `internal/testing/executor.go`, `property_batch.go`, `bytecode_engine.go:22-24` | Harnesses built as source or typed Core, not as raw Core | medium | 4 to 6 days |
 | **`ailang verify`**: replay of counterexamples, and mutants | `cmd/ailang/verify_replay.go:20`, `verify_mutants.go:427`, both through `internal/testing` | Moves with `ailang test` | low | included |
 | **Runtime contracts** | `internal/runner/contracts_vm.go`, `CTR004` | Contracts compiled to checker functions | high | other document |
-| **Deep traces and label redaction** | `internal/runner/engine.go`, `trace_label_guard.go` | Call events, and a mark on calls whose values must be hidden | high: a miss writes a private value to a trace | 2 to 3 days |
 | **Files without a `module` line** | `internal/pipeline/pipeline_single.go:638`, `internal/runner/run.go:347` | One synthesized entry for the expression | low | 1 to 2 days |
 | **`pkg/embed`**, and through it `serve-api` and `pkg/policy/intent` | `pkg/embed/embed.go:359,467,489` | One loaded program, many calls at once; hot reload; callbacks | high | 3 to 5 days |
 | **REPL** | `internal/repl/repl.go:104`, `repl_eval.go:181` | Compile one entry at a time against earlier bindings | high | 6 to 9 days, with the browser build |
@@ -222,9 +221,8 @@ Estimates are agent-days. Every phase ships alone, and every phase ends with the
 
 - [ ] **Phase 0: the wider gate (2 to 3).** Refusals, budgets, traces, limits, saved results. Can start now.
       *Exit:* TST-ONEENG-01 and -02 run in CI.
-      *Status 2026-12-25:* `make vm-parity` compares all of it for the examples and `tests/vm_corpus`, except deep
-      traces and traces of labelled values. The VM refuses those until Phase 3b. The gate asks the VM for one deep
-      trace on each run, and compares all of them as soon as it gets one. Still open: the standard library tests
+      *Status 2026-12-25:* `make vm-parity` compares all of it for the examples and `tests/vm_corpus`, with
+      deep traces and traces of labelled values since Phase 3b. Still open: the standard library tests
       and generated programs. It found that the evaluator did not record `println` without an
       import; fixed the same day.
 - [x] **Phase 1: compiler refusals (2 to 4).** Every shape compiles; no `check` error was needed. A function
@@ -241,7 +239,9 @@ Estimates are agent-days. Every phase ships alone, and every phase ends with the
   - [ ] **3a contracts (about 7, other document).** M4 to M7 of M-RUNTIME-CONTRACT-PARITY. The crashes that M2 and M3
         describe no longer happen. *Exit:* its own
         criteria, and `CTR004` is no longer raised.
-  - [ ] **3b traces (2 to 3).** *Exit:* `vmTraceGuard` is deleted (TST-ONEENG-05).
+  - [x] **3b traces (2 to 3).** The compiler notes each call's name and labels beside the code
+        (`internal/bytecode/trace_sites.go`), and a traced run uses a copy of the program that records them
+        (`internal/vm/trace.go`). *Exit:* `vmTraceGuard` is deleted (TST-ONEENG-05).
   - [ ] **3c scripts without a module line (1 to 2).** *Exit:* `ModeEval` is deleted, and the scripts among
         the examples leave the exceptions list.
 - [ ] **Phase 4: `ailang test` (4 to 6).** This is Phase 5 of M-VM-DEFAULT. First the default for named

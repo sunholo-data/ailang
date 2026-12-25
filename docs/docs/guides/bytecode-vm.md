@@ -94,20 +94,19 @@ If the compiler ever meets a function it cannot compile, the function is marked 
 a normal run hands it to the evaluator, `--bytecode` names it on stderr, and `--strict-bytecode`
 fails with [`BC001`](/docs/reference/errors/bc001).
 
-Three things run only on the evaluator:
+Two things run only on the evaluator:
 
 - **Runtime contracts.** `--verify-contracts` runs the program on the evaluator, and with `--bytecode` is refused with `CTR004`
   (exit 2). Static verification with `ailang check --verify` is
   not affected.
-- **Tracing labelled values.** A traced program that uses labelled values such as
-  `string<secret>` runs on the evaluator. So does `--trace-tier deep`, because only the
-  evaluator records every function call.
 - **Files without a `module` line.** `--bytecode` says so on stderr; `--strict-bytecode`
   refuses them.
 
 Error messages are the same on both engines. Where the evaluator gives no position, the VM adds
 the function and line, and `--verbose` also names the instruction. A trace says which engine ran
-in the `engine` and `engine_reason` fields of its `module_end` event. If a program behaves
+in the `engine` and `engine_reason` fields of its `module_end` event. Traces are the same at every
+tier on both engines, and both hide labelled values such as `string<secret>`. With
+`--trace-tier deep` no function runs as machine code, so that each call is recorded. If a program behaves
 differently with `--evaluator`, that is a bug in AILANG: please report it.
 
 ## Looking at the bytecode
