@@ -111,6 +111,23 @@ func TestOpsDelegate_EndToEnd(t *testing.T) {
 		t.Fatalf("expected message naming ailang-ops, got %q", absentOut)
 	}
 
+	// 1b. Core confinement commands (`policy-tool`, `policy-check`) live in
+	//     core ailang and must succeed under a scrubbed PATH with no ailang-ops
+	//     installed (#2990).
+	for _, coreCmd := range []string{"policy-tool", "policy-check"} {
+		t.Run("core "+coreCmd+" without ailang-ops", func(t *testing.T) {
+			cmd := exec.Command(langBin, coreCmd, "--help")
+			cmd.Env = []string{"PATH=" + t.TempDir()}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("ailang %s --help failed without ailang-ops: %v\n%s", coreCmd, err, out)
+			}
+			if strings.Contains(string(out), "requires ailang-ops") {
+				t.Fatalf("ailang %s --help unexpectedly requested ailang-ops:\n%s", coreCmd, out)
+			}
+		})
+	}
+
 	// 2. Ping-pong loop guard: AILANG_DELEGATED_FROM already set -> exit 2 immediately.
 	loopCmd := exec.Command(langBin, "messages", "list")
 	loopCmd.Env = []string{"PATH=" + t.TempDir(), "AILANG_DELEGATED_FROM=ailang-ops"}
@@ -148,7 +165,7 @@ echo "OPS_DELEGATED:$*"
 		{"top-level ops", []string{"messages", "list", "--unread"}, "OPS_DELEGATED:messages list --unread", 0},
 		{"eval command", []string{"eval", "suite", "--dry-run"}, "OPS_DELEGATED:eval suite --dry-run", 0},
 		{"ops group route", []string{"ops", "messages", "list"}, "OPS_DELEGATED:ops messages list", 0},
-		{"dev group route", []string{"dev", "policy-check", "--help"}, "OPS_DELEGATED:dev policy-check --help", 0},
+		{"dev group route", []string{"dev", "design-review", "--help"}, "OPS_DELEGATED:dev design-review --help", 0},
 		{"help route", []string{"help", "messages"}, "OPS_DELEGATED:help messages", 0},
 		{"exit code forwarding", []string{"messages", "fail42"}, "err-from-ops", 42},
 	} {

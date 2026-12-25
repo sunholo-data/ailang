@@ -69,6 +69,18 @@ func platformCommands() []Command {
 			Summary: "Micro-RAG index and retrieval operations",
 			Run:     noArgs(microragCommand),
 		},
+		{
+			Name:    "policy-check",
+			Group:   groupDev,
+			Summary: "Evaluate a policy program against its cases",
+			Run:     noArgs(policyCheckCommand),
+		},
+		{
+			Name:    "policy-tool",
+			Group:   groupDev,
+			Summary: "Typed tool endpoint of the ailang_only lane: one JSON request on stdin, one response on stdout",
+			Run:     noArgs(policyToolCommand),
+		},
 	}
 	return append(cmds, opsPlatformCommands()...)
 }

@@ -52,8 +52,6 @@ var opsAbsentCommands = map[string]bool{
 	"msg":                         true,
 	"observatory":                 true,
 	"pi":                          true,
-	"policy-check":                true,
-	"policy-tool":                 true,
 	"quota":                       true,
 	"rig-gate":                    true,
 	"serve":                       true,

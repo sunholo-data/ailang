@@ -78,6 +78,8 @@ var commandTiers = map[string]string{
 	"internal-dump-iface": tierInternal,
 	"micro-rag":           tierInternal,
 	"pkg key":             tierInternal,
+	"policy-check":        tierInternal,
+	"policy-tool":         tierInternal,
 	"select-best":         tierInternal,
 }
 
