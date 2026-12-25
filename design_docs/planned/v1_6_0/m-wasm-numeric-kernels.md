@@ -1,9 +1,9 @@
 # M-WASM-NUMERIC-KERNELS: compile numeric functions to WebAssembly
 
-**Status**: Planned. Phase 0 done 2026-12-25: the speed target is met, and [M-NUMERIC-WORKLOADS](../v1_7_0/m-numeric-workloads.md) says build it, with records and lists of numbers in scope. **Approved by Mark 2026-12-25, wazero included.** The scope below is being revised before Phase 1
-**Target**: v1.6.0
-**Priority**: P2
-**Estimated**: 1 day for the go/no-go spike, then 5 to 8 days
+**Status**: Planned. Phase 0 done 2026-12-25: the speed target is met, and [M-NUMERIC-WORKLOADS](../v1_7_0/m-numeric-workloads.md) says build it, with records and lists of numbers in scope. **Approved by Mark 2026-12-25, wazero included.** Scope revised 2026-12-25 to include records and lists of numbers
+**Target**: v1.7.0, off by default until Phase 4
+**Priority**: P1
+**Estimated**: 2,500 to 3,500 lines and as many of tests (a guess; the spike has 1,850). Four phases, each landed on its own
 **Dependencies**: [M-VM-OPERAND-FORMS](../../implemented/v1_5_1/m-vm-operand-forms.md), done
 **Planner-Lane**: codex-ok
 
@@ -98,7 +98,7 @@ tested five such programs. **The recommendation is now to build it**, with a wid
 - `map`, `foldl`, `mapAccumL`, `range` and `zip` work over any such list. Matching `x :: rest` is a view, not a copy.
 - The VM enters a compiled function only when it loops.
 
-"What is eligible", "Arrays", "Non-Goals" and the estimate must be revised for this, and reviewed again, before Phase 1 starts.
+The sections from "Solution Design" on describe this wider scope.
 
 ## Axiom Compliance
 
@@ -134,39 +134,46 @@ tested five such programs. **The recommendation is now to build it**, with a wid
 
 ### What is eligible
 
-A top-level function is compiled when all of this holds:
+A **number value** is an `int`, `float` or `bool`, or a record or tuple of number values. A **sequence** is a list or an
+`Array` of number values. A top-level function is compiled when all of this holds:
 
-- Its parameters and result are `int`, `float`, `bool`, or an `Array` of `int` or `float`.
+- Every parameter and the result is a number value, a sequence, or a record or tuple holding at most one sequence.
 - It has no effects, no declared budget or mode, and no polymorphic parameter.
-- It calls only eligible functions, `Array.get`, `Array.length`, a listed set of numeric builtins, and
-  the three loop forms below.
-- A tail call is to itself, which becomes a loop. Any other tail call makes it ineligible.
-- Every local gets a type by the rule below.
+- It calls only eligible functions, the listed `std/math`, `std/array` and `std/list` functions, and lambdas written
+  directly in a loop form.
+- A tail call is to itself, or to a function that cannot call back.
 
-**Local types.** Statement IR has types on parameters and results, but not on every local. They are
-found in one forward pass: a literal, a parameter, an operator on known types, or the result type of
-a called function. Nothing is unified or guessed. If a local has no type after the pass, the function
-is refused.
+Everything else stays on the VM. `ailang disasm` prints the reason. Eligibility is decided when the program is compiled
+and never changes a result, only the time.
 
-**Loop forms.** A lambda or list is allowed only when written directly in one of these, and then no
-closure or list is built. Every capture must be an eligible local.
+**Local types** come from one forward pass: a literal, a parameter, an operator, a field, a called function's result.
+A lambda's parameters take the types of what it is applied to, because Statement IR leaves some of them unknown.
 
-| Source | Becomes |
-|---|---|
-| `Array.fromList(map(\i. e, range(a, b)))` | A loop that fills a new array |
-| `foldl(\acc i. e, z, range(a, b))` | A loop with an accumulator |
-| `Array.fromList(range(a, b))` | A loop that fills a new array |
+**Loop forms:** `map`, `foldl`, `mapAccumL`, `zip`, `range`, `fromList`, `toList`, over any sequence. `x :: rest` is a view.
 
-Any other lambda, closure or list keeps the function on the VM. The first form is the whole of
-`stepScalar`, so the Life workload fits these rules.
+### Arrays and lists must differ in Statement IR
 
-Eligibility is known when the program is compiled, and `ailang disasm` prints the reason a function
-was refused. The old Go backend failed because it tried to express the whole language in another one;
-this never does.
+Today both are `SliceType`. `SliceType` gets a field, `Array bool`, set in `lower/typeres.go`. Only this work reads it.
+Where the type is not known to be one or the other (`InterfaceType` elements), the function is refused.
+
+### When a function is compiled
+
+Compiling costs about 1 ms, so a program must earn it. The VM counts the frames it pushes, tail calls and callbacks
+included. When the count reaches a threshold worth about 1 ms of VM time (20,000 to start with, measured in Phase 1), it
+compiles every eligible function the entry can reach, once. After that, a call **or self tail call** to a compiled function that
+loops enters it. A long tail-recursive loop therefore moves over in the middle, with its current arguments. Functions that
+do not loop are entered only from compiled code.
+
+### Go must get control back
+
+Go cannot interrupt machine code. A collection asked for during a compiled loop waited for the loop to end: 1.7 s in a
+test, during which every other goroutine is stopped too, including the one that handles Ctrl-C. So function entries and
+loop turns count, and every 65,536th calls an imported Go function that does nothing. The same collection then took 0.9 ms.
+
+The stop word of Phase 0 is **not** used. The VM cannot be stopped from outside either, so there is nothing to match, and
+a write from another goroutine is unsafe while memory grows. If the VM gains cancellation, the same call can check it.
 
 ### Keeping AILANG's behaviour
-
-Each row was run on both of today's engines (see the Verification Log).
 
 | AILANG today | In WebAssembly |
 |---|---|
@@ -175,63 +182,74 @@ Each row was run on both of today's engines (see the Verification Log).
 | `MinInt64 / -1` gives `MinInt64` | **WebAssembly traps here.** Test for -1 and negate instead |
 | A shift by 64 or more gives 0, or -1 for `>>` of a negative | WebAssembly masks the amount, so test it first |
 | A negative shift gives RT_SHIFT | The same test |
-| More than 10,000 frames is a stack overflow | A depth counter that starts at the VM's current depth |
+| More than 10,000 frames is a recursion error | A depth counter that starts at the VM's depth, with the VM's own comparison |
 | `Array.get` out of range is an error with index and length | Test against the array's length |
-| Cancellation and timeouts | A stop word in memory, read on entry and on every loop turn (Phase 0: wazero's own check costs more than the VM) |
+| `log`, `exp`, `cos` and the like | Call Go's functions, so the last bit is the same |
+| `floatToInt` of NaN or out of range | `i64.trunc_sat_f64_s` equals Go on arm64. Go's result on amd64 differs, so call Go there |
+| `&&` and `||` stop early | A branch, because the right side may fail |
+| A failed match | The VM's error, from the site table |
 
-**Errors.** A kernel returns a code, a site number and two integers (an index and a length, or a shift
-amount). A table made at compile time maps the site to the function and line. Statement IR has a line
-per statement and no column, which is what the VM reports today, so the kernel's error text is the
-same as the VM's. A trap that is not in the table is an internal compiler error. It is never retried
-on another engine.
+**Errors.** Compiled code stores a site number and two integers, then traps. A table made at compile time maps the site
+to the kind of error, function, file, line and, for division, the column. The host builds the same `VMError` the VM would.
+Only `--verbose` differs: it says "compiled code" where the VM names an instruction. A trap that is not in the
+table is an internal compiler error and is never retried on another engine.
 
-### Arrays
+### Memory
 
-- **Layout:** elements are 8 bytes each, `i64` or `f64`, one after another. An array is passed as two
-  `i32` values: address and length.
-- **Entry:** the host copies each array argument to the start of the module's memory.
-- **Allocation:** new arrays come from a pointer that only moves up within one pass through a function.
-- **Freeing:** a function has no hidden references, so what is still needed is known exactly. At a self
-  tail call it is the array arguments, and at a return it is the result. Those are moved down to
-  where the pointer stood when the function was entered, and the pointer is set just after them. A
-  long loop therefore uses no more memory than its live arrays need, plus one pass.
-- **Exit:** a returned array is copied into a new AILANG array. The kernel never writes to an array it
-  was given, so sharing one is safe.
-- **Limit:** memory grows as needed, up to WebAssembly's 4 GB (about 536 million elements live at
-  once). Past that the program stops with an error naming the limit, whether it happens on entry or
-  during the call. It never moves to another engine.
+- **Values:** a number value lives in locals, one per number. A sequence is an address and a length. Its elements are
+  packed, 8 bytes per number.
+- **Entry and exit** copy: arguments in, the result out. Compiled code never writes to memory it was given.
+- **Allocation** is a pointer that moves up. **Freeing:** at a return, a self tail call and each turn of a `foldl` with a
+  sequence in its state, the one live sequence moves down to where the pointer was at the start, and the pointer is set after it.
+  This is why a value may hold at most one sequence.
+- **A self tail call may replace one sequence.** With two or more, the function is refused.
+- **Limits:** 4 GB of live elements, WebAssembly's own limit, then an error that names it. Memory a program no longer
+  needs is returned when the VM ends.
 
-Each call pays for copying, so small kernels called often on large arrays would lose. The spike
-measures where that starts. For Life, `runScalar` is itself eligible, so twenty steps cost one copy in
-and one out, plus one move of 3,600 elements per step.
+### Turning it off
+
+`AILANG_COMPILE=on|off`, in the `internal/config` registry. Off by default until Phase 4, on after it. `off` stays as the way
+back. Where wazero has no compiler for the platform the setting is off, and `on` is an error that says so.
 
 ### Checking the compiler
 
-- Every eligible function in the parity corpus runs on both engines and must match.
-- Random typed programs are compared the same way.
+- `make vm-parity` runs a second time with a threshold of 0, so everything eligible is compiled in all 375 programs.
+- Random typed programs, records and lists included, run on both and must match in value or in error text.
+- One test per row of the behaviour table, on every platform CI has: Linux, macOS and Windows.
 - For straight-line integer functions, Z3 is asked whether the generated code equals the source.
-  This borrows Rattle's idea of proving compiled output against its source, at a much smaller scale.
 
 ### Phases
 
-- [x] **Phase 0, go/no-go (1 day):** compile `stepScalar` and its callees from Statement IR in a
-      throwaway branch, with every check above, and measure. Below 10×, stop.
-- [ ] **Phase 1 (3 days):** eligibility, code generation, error mapping, `disasm` output.
-- [ ] **Phase 2 (2 days):** arrays and the three loop forms.
-- [ ] **Phase 3 (2 days):** differential tests, Z3 check, perf-sweep rows.
+- [x] **Phase 0, go/no-go.** Done, and extended by M-NUMERIC-WORKLOADS Phase 1.
+- [ ] **Phase 1, numbers and arrays:** the IR field, eligibility, code generation, the threshold, giving control back,
+      errors, `disasm`, the parity run. Passes when `blur` is at least 10× faster and no parity outcome changes.
+- [ ] **Phase 2, records and lists:** passes when `nbody` and `align` are at least 10× faster.
+- [ ] **Phase 3, proof:** random programs, the Z3 check, perf-sweep rows, three new programs by an author who has not seen
+      the compiler.
+- [ ] **Phase 4, on by default:** one release after Phase 3, if those programs show no wrong answer and none is more than
+      5% slower. Documentation and the AILANG prompt then say what is fast.
 
 ### Files to Modify/Create
 
 **New files:**
-- `internal/kernel/eligible.go` (~300 LOC) - eligibility, local types and reasons
-- `internal/kernel/emit.go` (~500 LOC) - Statement IR to WebAssembly
-- `internal/kernel/host.go` (~200 LOC) - wazero instance, arrays, errors
+- `internal/kernel/types.go` (~250 LOC) - number values, sequences, eligibility and reasons
+- `internal/kernel/compile.go` (~600 LOC) - functions, statements, tail calls, memory
+- `internal/kernel/expr.go` (~600 LOC) - operators, calls, loop forms
+- `internal/kernel/wasm.go` (~150 LOC) - encoding
+- `internal/kernel/host.go` (~500 LOC) - wazero instance, values in and out, errors
 
 **Modified files:**
-- `internal/bytecode/image.go` (~20 LOC) - mark compiled prototypes
-- `internal/vm/vm_operands.go` (~40 LOC) - enter a compiled function
-- `internal/bytecode/disasm.go` (~20 LOC) - show it
-- `go.mod` (+1 LOC) - wazero
+- `internal/gen/stmt/types.go` (~5 LOC) - `SliceType.Array`
+- `internal/gen/lower/typeres.go` (~20 LOC) - set it
+- `internal/bytecode/image.go` (~20 LOC) - an interface for a compiled function on a prototype
+- `internal/vm/vm.go` (~40 LOC) - the count, and entering at a call and a tail call. The file has 798 of 800 lines, so
+  this goes into a new file with a call from here
+- `internal/runner/vm.go` (~30 LOC) - offer the compiler to the VM
+- `internal/config/compiler.go` (~10 LOC) - the setting
+- `go.mod` (+1 LOC) - wazero v1.12.0
+
+`cmd/wasm` does not import the VM or the runner, so the browser build does not link wazero. A check in
+`make check-boundaries` keeps it so.
 
 ## Conflict Surface
 
@@ -240,9 +258,10 @@ and one out, plus one move of 3,600 elements per step.
    tail calls. A compiled function is none of the first three. A tail call into one is an ordinary call
    followed by a return.
 3. **Disambiguation:** a flag on the prototype, set at compile time.
-4. **Must still work:** the parity corpus, `internal/runner/vm_bench_test.go`, recursion-limit and
+4. **Shared types:** `SliceType` gains a field. Code that compares two `SliceType` values with `==` would see a difference; Phase 1 checks each use.
+5. **Must still work:** the parity corpus, `internal/runner/vm_bench_test.go`, recursion-limit and
    division tests, the browser build (which must not link wazero).
-5. **Deliberate changes:** speed, and one limit. A program with more than 4 GB of live array elements in
+6. **Deliberate changes:** speed, and one limit. A program with more than 4 GB of live array elements in
    compiled functions stops with an error, where the VM would go on until the machine ran out.
 
 ## Alternatives
@@ -285,6 +304,14 @@ four reviewers were unreachable each time.
 - Round 2 (the same two): a silent fallback to the VM for large arrays, and memory that was never freed
   in a tail-recursive loop. Both fixed in "Arrays". No reviewer has seen that fix.
 
+| The VM cannot be stopped mid-run | `grep -rnE 'ctx\.(Done|Err)|context\.' internal/vm` | Nothing outside tests |
+| A compiled loop blocks Go's collector | Asked for one during a 1.5 billion-turn loop | 1.7 s with the stop word, 0.9 ms when going back to Go every 65,536 turns |
+| Going back costs little | Same benchmarks, best of 3 | Life 1.61 ms (stop word 1.66, VM 32.6); `fib(25)` 0.49 (0.44, VM 4.4); packed Life 1.82 (1.16, VM 18.2) |
+| Array and list types are the same in Statement IR | Read `lower/typeres.go` and `stmt.SliceType` | Both project to `SliceType{Elem}` |
+| wazero compiles on every platform we release | Read its `platform.go` and our `release.yml` | Yes: Linux and macOS on amd64 and arm64, Windows on amd64. amd64 needs SSE4.1 |
+| The browser build has neither VM nor runner | `go list -deps ./cmd/wasm` | No `internal/vm`, `internal/runner` or `internal/bytecode` |
+| Records and lists can be compiled this way | Spike, M-NUMERIC-WORKLOADS Phase 1 | `nbody` 13×, `align` 15×, same answers |
+
 ## Success Criteria
 
 - [x] Life runs at least 10× faster with all checks on (16× in the spike): TST-KERNEL-01
@@ -292,6 +319,8 @@ four reviewers were unreachable each time.
 - [ ] No outcome changes in the parity corpus: TST-KERNEL-03
 - [ ] Ineligible functions are named with a reason: TST-KERNEL-04
 - [ ] A long loop over arrays does not grow memory: TST-KERNEL-05
+- [ ] A long compiled loop does not hold up the rest of the process: TST-KERNEL-06
+- [ ] A program that does little pays nothing: TST-KERNEL-07
 
 ## Testing Strategy
 
@@ -303,9 +332,12 @@ four reviewers were unreachable each time.
 | TST-KERNEL-04 | unit | Given a function with an effect, a closure outside the loop forms, or a string, when compiled, then it stays on the VM and `disasm` gives the reason |
 | TST-KERNEL-05 | unit | Given a tail-recursive array loop, when it runs 10 and 10,000 steps, then the module's memory is the same size |
 
+| TST-KERNEL-06 | integration | Given a compiled loop of several seconds, when a collection is asked for and Ctrl-C is sent, then the collection ends within 50 ms and the program stops |
+| TST-KERNEL-07 | benchmark | Given `hello` and the median corpus program, when the setting is on and off, then times differ by less than 2% |
+
 ## Non-Goals
 
-- Strings, records, maps, variants, lists or closures as values
+- Strings, maps, variants, closures, and records that hold more than one sequence
 - A browser version. The browser already runs WebAssembly, so this is possible later
 - Several cores
 
