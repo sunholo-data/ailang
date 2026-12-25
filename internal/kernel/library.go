@@ -2,11 +2,11 @@ package kernel
 
 import (
 	"context"
-	"github.com/sunholo-data/ailang/internal/mathx"
 	"math"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
+	"github.com/sunholo-data/ailang/internal/mathx"
 )
 
 // intrinsic lists the library functions written in place. They are not compiled
@@ -14,7 +14,7 @@ import (
 var intrinsic = map[string]bool{
 	"std/array.get": true, "std/array.length": true, "std/array.fromList": true, "std/array.toList": true,
 	"std/list.length": true, "std/list.range": true, "std/list.map": true, "std/list.zip": true,
-	"std/list.foldl": true, "std/list.mapAccumL": true,
+	"std/list.foldl": true, "std/list.mapAccumL": true, "std/list.zipWith": true,
 }
 
 // builtinNames gives the library function a builtin is the body of.
@@ -32,6 +32,23 @@ var builtinNames = map[string]string{
 var bitwise = map[string]stmt.BinOpKind{
 	"bitwiseAnd_Int": stmt.OpBitAnd, "bitwiseOr_Int": stmt.OpBitOr, "bitwiseXor_Int": stmt.OpBitXor,
 	"shiftLeft_Int": stmt.OpShl, "shiftRight_Int": stmt.OpShr, "shiftRightLogical_Int": stmt.OpUshr,
+}
+
+// operator gives the operator that a builtin like _gt_Float is, which a match
+// guard has in place of the operator.
+func operator(name string) (stmt.BinOpKind, bool) {
+	if op, ok := bitwise[name]; ok {
+		return op, true
+	}
+	op, typ, _ := strings.Cut(strings.TrimPrefix(name, "_"), "_")
+	if name[0] != '_' || typ != "Int" && typ != "Float" && typ != "Bool" || typ == "Float" && op == "mod" {
+		return 0, false
+	}
+	k, ok := map[string]stmt.BinOpKind{
+		"add": stmt.OpAdd, "sub": stmt.OpSub, "mul": stmt.OpMul, "div": stmt.OpDiv, "mod": stmt.OpMod,
+		"eq": stmt.OpEq, "ne": stmt.OpNeq, "lt": stmt.OpLt, "gt": stmt.OpGt, "le": stmt.OpLte, "ge": stmt.OpGte,
+	}[op]
+	return k, ok
 }
 
 // hostFunc is a Go function that compiled code may call. This list is all that
@@ -55,25 +72,31 @@ var hostFuncs = append([]hostFunc{
 	{"toInt", []byte{f64}, []byte{i64}, func(_ context.Context, stack []uint64) {
 		stack[0] = uint64(int64(math.Float64frombits(stack[0])))
 	}},
-}, unary(mathFuncs)...)
+}, maths(mathFuncs, mathFuncs2)...)
 
 // mathFuncs are the functions the VM calls: internal/mathx, not math, whose
 // results depend on the processor.
 var mathFuncs = map[string]func(float64) float64{
 	"round": math.Round, "exp": mathx.Exp, "log": mathx.Log, "log10": mathx.Log10, "tanh": mathx.Tanh,
 	"sin": mathx.Sin, "cos": mathx.Cos, "tan": mathx.Tan, "atan": mathx.Atan,
+	"asin": mathx.Asin, "acos": mathx.Acos, "sinh": mathx.Sinh, "cosh": mathx.Cosh, "asinh": mathx.Asinh,
+	"acosh": mathx.Acosh, "atanh": mathx.Atanh, "expm1": mathx.Expm1, "log1p": mathx.Log1p,
 }
 
-func unary(fs map[string]func(float64) float64) []hostFunc {
-	names := map[string]bool{}
-	for n := range fs {
-		names[n] = true
-	}
+var mathFuncs2 = map[string]func(a, b float64) float64{"pow": mathx.Pow, "atan2": mathx.Atan2}
+
+func maths(one map[string]func(float64) float64, two map[string]func(a, b float64) float64) []hostFunc {
 	var out []hostFunc
-	for _, n := range sortedKeys(names) {
-		f := fs[n]
+	for _, n := range sortedKeys(one) {
+		f := one[n]
 		out = append(out, hostFunc{n, []byte{f64}, []byte{f64}, func(_ context.Context, stack []uint64) {
 			stack[0] = math.Float64bits(f(math.Float64frombits(stack[0])))
+		}})
+	}
+	for _, n := range sortedKeys(two) {
+		f := two[n]
+		out = append(out, hostFunc{n, []byte{f64, f64}, []byte{f64}, func(_ context.Context, stack []uint64) {
+			stack[0] = math.Float64bits(f(math.Float64frombits(stack[0]), math.Float64frombits(stack[1])))
 		}})
 	}
 	return out
@@ -151,7 +174,10 @@ func (c *gen) builtin(name string, args []stmt.Expr) *typ {
 	if name == "_not_Bool" && len(args) == 1 {
 		return c.unop(stmt.UnOp{Op: stmt.OpNot, Operand: args[0]})
 	}
-	if op, ok := bitwise[name]; ok && len(args) == 2 {
+	if name == "_neg_Int" || name == "_neg_Float" {
+		return c.unop(stmt.UnOp{Op: stmt.OpNeg, Operand: args[0]})
+	}
+	if op, ok := operator(name); ok && len(args) == 2 {
 		return c.binop(op, args[0], args[1])
 	}
 	if lib := builtinNames[name]; lib != "" {
@@ -168,7 +194,13 @@ func (c *gen) maths(name string, args []stmt.Expr) *typ {
 		c.f64c(map[string]float64{"PI": math.Pi, "E": math.E}[name])
 		return tFloat
 	}
-	if len(args) != 1 {
+	if mathFuncs2[name] != nil && len(args) == 2 {
+		c.want(args[0], tFloat)
+		c.want(args[1], tFloat)
+		c.host(name)
+		return tFloat
+	}
+	if len(args) != 1 || mathFuncs2[name] != nil {
 		refuse("std/math.%s with %d arguments", name, len(args))
 	}
 	if o, ok := inPlace[name]; ok {

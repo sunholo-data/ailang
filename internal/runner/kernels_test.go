@@ -152,9 +152,12 @@ func TestKernelOperators(t *testing.T) {
 		{"feq", "a: float, b: float) -> bool", "a == b"}, {"fne", "a: float, b: float) -> bool", "a != b"},
 		{"fge", "a: float, b: float) -> bool", "a >= b"},
 		{"toint", "a: float, b: float) -> int", "floatToInt(a) + floatToInt(b)"},
+		{"fmath2", "a: float, b: float) -> float", "pow(a, b) + atan2(a, b) + asin(a) + acos(b) + sinh(a) + cosh(b) + asinh(a) + acosh(b) + atanh(a) + expm1(b) + log1p(a) + tanh(b)"},
+		{"fpow", "a: float, b: float) -> float", "pow(a, b)"},
+		{"fatan2", "a: float, b: float) -> float", "atan2(a, b)"},
 		{"fmath", "a: float, b: float) -> float", "sqrt(a) + sin(b) + exp(a) * log(b) + floor(a) + round(b) + absFloat(a)"},
 	}
-	src := "import std/math (bitwiseOr, absInt, floatToInt, sqrt, sin, exp, log, floor, round, absFloat)\n"
+	src := "import std/math (bitwiseOr, absInt, floatToInt, sqrt, sin, exp, log, floor, round, absFloat, pow, atan2, asin, acos, sinh, cosh, asinh, acosh, atanh, expm1, log1p, tanh)\n"
 	var names []string
 	for _, o := range ops {
 		src += fmt.Sprintf("pure func %s(%s = %s\nexport pure func go_%s(%s = %s(a, b)\n", o.name, o.sig, o.body, o.name, o.sig, o.name)
@@ -194,6 +197,31 @@ func TestKernelOperators(t *testing.T) {
 const kernelLists = `import std/array as A
 import std/list as L
 type P = {x: float, n: int, ok: bool}
+type Grade = Low | Mid | High deriving (Eq)
+type Shape = Dot | Circle(float) | Rect(float, float)
+type Item = {g: Grade, s: Shape, n: int}
+
+pure func grade(n: int) -> Grade = if n % 3 == 0 then Low else if n % 3 == 1 then Mid else High
+pure func shape(n: int) -> Shape = if n % 3 == 0 then Dot else if n % 3 == 1 then Circle(intToFloat(n)) else Rect(1.5, intToFloat(n))
+pure func area(s: Shape) -> float = match s { Dot => 0.0, Circle(r) => r * r * 3.0, Rect(w, h) if w > h => w, Rect(w, h) => w * h }
+pure func items(n: int) -> [Item] = L.map(\i. {g: grade(i), s: shape(i / 2), n: i}, L.range(0, n))
+export pure func go_items(n: int) -> [Item] = items(n)
+pure func graded(n: int) -> (float, Grade) =
+  L.foldl(\s it. match s { (t, g) => (t + area(it.s) + (match it.g { Low => 1.0, _ => 0.5 }), if it.g == g || it.g != High then it.g else g) }, (0.0, High), items(n))
+export pure func go_graded(n: int) -> (float, Grade) = graded(n)
+pure func only(g: Grade) -> int = match g { Low => 1, Mid => 10 / 0, High => 3 }
+pure func partial(n: int) -> int = L.foldl(\s i. s + only(grade(i * 3 / 2)), 0, L.range(0, n))
+export pure func go_partial(n: int) -> int = partial(n)
+pure func dot(n: int) -> int = L.foldl(\s x. s + x, 0, L.zipWith(\a b. a * 3 - b + n, L.range(0, n), L.map(\i. i * i, L.range(0, 5))))
+export pure func go_dot(n: int) -> int = dot(n)
+pure func unasked(n: int) -> int = L.foldl(\t x. t + x, 0, L.zipWith(\a b. a + b, L.range(0, 1), L.map(\it. match it.g { Low => 1, Mid => 2, High => 10 / (n - 4) }, items(n))))
+export pure func go_unasked(n: int) -> int = unasked(n)
+pure func unasked2(n: int) -> int = L.foldl(\t x. t + x, 0, L.zipWith(\a b. a + b, L.range(0, 1), L.map(\it. match it.g { Low => 1, _ => 10 / (n - 4) }, items(n))))
+export pure func go_unasked2(n: int) -> int = unasked2(n)
+pure func failing(n: int) -> int = L.length(L.zipWith(\a b. 10 / (a - b), L.range(0, n), L.range(3, 9)))
+export pure func go_failing(n: int) -> int = failing(n)
+pure func count(xs: [Shape], n: int) -> int = L.foldl(\s x. match x { Dot => s, Circle(_) => s + n, Rect(_, h) => s + floatToInt(h) }, 0, xs)
+export pure func go_count(n: int) -> int = count(L.map(shape, L.range(0, n)), n)
 
 -- The error of a map comes before the errors of what uses its elements.
 pure func order(n: int) -> int =
@@ -256,14 +284,15 @@ export pure func go_deep(n: int, k: int) -> int = deep(n, k)
 `
 
 func TestKernelLists(t *testing.T) {
-	src := strings.Replace(kernelLists, "import std/list as L\n", "import std/list as L\nimport std/math (intToFloat)\n", 1)
+	src := strings.Replace(kernelLists, "import std/list as L\n", "import std/list as L\nimport std/math (intToFloat, floatToInt)\n", 1)
 	e := kernelProgram(t, "lists", src)
-	mustCompile(t, e, "order", "unused", "hidden", "longer", "some", "sum", "step", "walk", "acc", "grow", "nested", "deep")
+	mustCompile(t, e, "order", "unused", "hidden", "longer", "some", "sum", "step", "walk", "acc", "grow", "nested", "deep",
+		"items", "graded", "partial", "dot", "unasked", "unasked2", "failing", "count", "area", "shape")
 	if why := kernel.Explain(e.prog)["bench/lists.turns"]; !strings.Contains(why, "replaces two lists") {
 		t.Errorf("turns: %q. Compacting one of two changing lists would overwrite the other", why)
 	}
 	on := bothEngines(t, e)
-	for _, fn := range []string{"order", "unused", "hidden", "longer", "turns", "some", "sum", "walk", "acc", "grow", "nested"} {
+	for _, fn := range []string{"order", "unused", "hidden", "longer", "turns", "some", "sum", "walk", "acc", "grow", "nested", "items", "graded", "partial", "dot", "unasked", "unasked2", "failing", "count"} {
 		for _, n := range []int64{0, 1, 2, 3, 4, 5, 6, 7, 40, 41} {
 			sameOnBoth(t, on, "go_"+fn, bytecode.NewInt(n))
 		}

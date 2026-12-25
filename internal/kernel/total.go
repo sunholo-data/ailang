@@ -20,6 +20,16 @@ func (c *gen) totalStmts(ss []stmt.Stmt) bool {
 			ok = c.totalExprs(s.Cond) && c.totalStmts(s.Then) && c.totalStmts(s.Else)
 		case stmt.ReturnStmt:
 			ok = c.totalExprs(s.Value)
+		case stmt.SwitchStmt:
+			d, _ := c.ts.decls[canon(s.ADTModule, s.ADTName)].(stmt.ADTDecl)
+			tags := map[string]bool{}
+			ok = c.totalExprs(s.Scrutinee)
+			for _, k := range s.Cases {
+				tags[k.Tag] = true
+				ok = ok && c.totalStmts(k.Body)
+			}
+			// With an arm for every constructor, the default is never reached.
+			ok = ok && (len(d.Variants) > 0 && len(tags) == len(d.Variants) || c.totalStmts(s.Default))
 		}
 		if !ok {
 			return false
@@ -45,6 +55,10 @@ func (c *gen) totalExpr(e stmt.Expr) bool {
 		return c.totalExpr(e.Operand)
 	case stmt.IfExpr:
 		return c.totalExprs(e.Cond, e.Then, e.Else)
+	case stmt.ADTTagEq:
+		return c.totalExpr(e.Value)
+	case stmt.ADTConstructor:
+		return c.totalExprs(e.Args...)
 	case stmt.FieldAccess:
 		return c.totalExpr(e.Record)
 	case stmt.TupleLit:
@@ -58,7 +72,7 @@ func (c *gen) totalExpr(e stmt.Expr) bool {
 	case stmt.BinOp:
 		return c.totalOp(e.Op, e.Left, e.Right)
 	case stmt.BuiltinCall:
-		if op, ok := bitwise[e.Name]; ok && len(e.Args) == 2 {
+		if op, ok := operator(e.Name); ok && len(e.Args) == 2 {
 			return c.totalOp(op, e.Args[0], e.Args[1])
 		}
 		return (e.Name == "_not_Bool" || totalFunc(builtinNames[e.Name])) && c.totalExprs(e.Args...)

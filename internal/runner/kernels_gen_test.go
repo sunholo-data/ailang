@@ -22,7 +22,7 @@ type genFunc struct {
 
 type genVar struct{ name, typ string }
 
-var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "[int]", "[P]", "Array[int]", "Array[float]"}
+var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "G", "S", "[int]", "[P]", "Array[int]", "Array[float]"}
 
 func (g *programGen) pick(xs ...string) string { return xs[g.r.Intn(len(xs))] }
 
@@ -38,7 +38,7 @@ func (g *programGen) name() string { g.names++; return fmt.Sprint("v", g.names) 
 func (g *programGen) program() string {
 	var b strings.Builder
 	b.WriteString("import std/array as A\nimport std/list as L\nimport std/math (intToFloat, floatToInt, absInt, sqrt)\n")
-	b.WriteString("type P = {b: bool, i: int, x: float}\n")
+	b.WriteString("type P = {b: bool, i: int, x: float}\ntype G = GA | GB | GC deriving (Eq)\ntype S = SN | SA(int) | SB(int, float)\n")
 	for i := range 6 {
 		f := genFunc{name: fmt.Sprint("f", i), res: g.pick(genTypes...)}
 		for j := range 1 + g.r.Intn(3) {
@@ -83,7 +83,14 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 	}
 	sub := func(t string) string { return g.expr(t, env, depth-1) }
 	if depth > 0 {
-		switch g.r.Intn(9) {
+		switch g.r.Intn(11) {
+		case 5:
+			return fmt.Sprintf("(match %s { GB => %s, _ => %s })", sub("G"), sub(typ), sub(typ))
+		case 6:
+			i, j, x := g.name(), g.name(), g.name()
+			one := append(env[:len(env):len(env)], genVar{i, "int"})
+			two := append(env[:len(env):len(env)], genVar{j, "int"}, genVar{x, "float"})
+			return fmt.Sprintf("(match %s { SA(%s) => %s, SB(%s, %s) if %s => %s, _ => %s })", sub("S"), i, g.expr(typ, one, depth-1), j, x, g.expr("bool", two, 1), g.expr(typ, two, depth-1), sub(typ))
 		case 0:
 			return fmt.Sprintf("(if %s then %s else %s)", sub("bool"), sub(typ), sub(typ))
 		case 1:
@@ -151,7 +158,9 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		if leaf {
 			return g.pick("true", "false")
 		}
-		switch g.r.Intn(4) {
+		switch g.r.Intn(5) {
+		case 3:
+			return "(" + sub("G") + g.pick(" == ", " != ") + sub("G") + ")"
 		case 0:
 			return "(not " + sub("bool") + ")"
 		case 1:
@@ -166,6 +175,10 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 			return fmt.Sprintf("{ let %s = %s; {%s | i: %s} }", v, sub("P"), v, sub("int"))
 		}
 		return fmt.Sprintf("{b: %s, i: %s, x: %s}", sub("bool"), sub("int"), sub("float"))
+	case "G":
+		return g.pick("GA", "GB", "GC")
+	case "S":
+		return g.pick("SN", "SA("+sub("int")+")", "SB("+sub("int")+", "+sub("float")+")")
 	case "(int, float)":
 		return "(" + sub("int") + ", " + sub("float") + ")"
 	case "[int]":

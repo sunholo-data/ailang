@@ -259,9 +259,37 @@ back. Where wazero has no compiler for the platform the setting is off, and `on`
 - [x] **Phase 2, records and lists:** passes when `nbody` and `align` are at least 10× faster. Done 2026-12-25, together
       with Phase 1: 11.2× and 10.8×. `montecarlo` is about 3.5×, and `similarity` does not change.
 - [ ] **Phase 3, proof:** random programs (done: 3,000 programs of six functions, no difference), the Z3 check, perf-sweep rows, three new programs by an author who has not seen
-      the compiler.
+      the compiler. **The first independent round failed, see below. A second round with new programs is needed.**
 - [ ] **Phase 4, on by default:** one release after Phase 3, if those programs show no wrong answer and none is more than
       5% slower. Documentation and the AILANG prompt then say what is fast.
+
+### Independent programs, round 1 (2026-12-25)
+
+An author who had not read the compiler wrote four programs, each with a Python version
+(`benchmarks/numeric/independent/`). They knew that number code was being made faster, not what the
+compiler covers. Whole-program milliseconds, median of five, on the Mac Studio:
+
+| Program | VM | Compiled, as first tried | After the changes below | Python |
+|---|---|---|---|---|
+| `solar`, daylight table | 1140 | 1139 (1.0×) | 611 (1.8×) | 586 |
+| `factor`, factorising ints | 352 | 127 (2.8×) | 118 (3.0×) | 338 |
+| `loans`, loan schedules | 1434 | 1431 (1.0×) | 86 (15×) | 478 |
+| `linsolve`, linear equations | 1469 | 1439 (1.0×) | 1402 (1.1×) | 526 |
+
+**The first column of results is the honest one: one program in four gained.** The answers were the same everywhere.
+One missing piece in a function that everything calls was enough to stop a whole program: `pow` for `solar`, and a
+type with three plain constructors for `loans`.
+
+Added because of this: all of `std/math`'s functions, types with constructors (`A | B | C`, and with number fields that
+have the same type at the same position in each constructor), and `zipWith`. These programs helped to
+design that, so the later column is not evidence, and they no longer count as independent.
+
+Still not covered: a list inside the elements of a list, which is how `linsolve` holds its rows. An element would then
+point to other memory, and the way memory is freed relies on there being one list per value. `solar` spends its
+time in `pow` and the trigonometry functions, which are calls back to Go.
+
+The random programs, now with constructor types, also found a fault outside the compiler: `==` on a
+type that derives `Eq` stopped the program when it was in a match guard, on both engines.
 
 ### Files to Modify/Create
 

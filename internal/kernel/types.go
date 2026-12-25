@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
 )
 
@@ -17,6 +18,7 @@ const (
 	kRec // a record or a tuple, held as its fields one after the other
 	kList
 	kArray
+	kADT // a constructor's position, then its fields
 )
 
 // maxWidth bounds the numbers in one value, and so the locals a value needs.
@@ -30,6 +32,21 @@ type typ struct {
 	elems []*typ   // of a record's fields; the element of a list or array
 	slots []byte   // the WebAssembly types that hold one value
 	seqs  int      // lists and arrays inside one value
+	adt   *adt     // of a kADT; names and elems are then the fields of all constructors
+}
+
+// adt is a type with constructors. Those share their fields: "_0" of one is in
+// the same place as "_0" of another, so they must have the same type.
+type adt struct {
+	value *bytecode.ADTType
+	arity []int // by constructor
+}
+
+func (t *typ) ctor(tag string) (int, bool) {
+	if t.k != kADT {
+		return 0, false
+	}
+	return t.adt.value.Ordinal(tag)
 }
 
 var (
@@ -57,6 +74,8 @@ func (t *typ) String() string {
 		return "[" + t.elem().String() + "]"
 	case kArray:
 		return "Array[" + t.elem().String() + "]"
+	case kADT:
+		return t.adt.value.Name
 	}
 	var fs []string
 	for i, e := range t.elems {
@@ -69,12 +88,15 @@ func (t *typ) String() string {
 type typeSet struct {
 	made  map[string]*typ
 	decls map[string]stmt.TypeDeclKind
+	homes map[string][]string // the modules that declare a type of this name
+	adts  func(module, name string) *bytecode.ADTType
 }
 
-func newTypeSet(p *stmt.Program) *typeSet {
-	ts := &typeSet{map[string]*typ{}, map[string]stmt.TypeDeclKind{}}
+func newTypeSet(p *stmt.Program, adts func(module, name string) *bytecode.ADTType) *typeSet {
+	ts := &typeSet{map[string]*typ{}, map[string]stmt.TypeDeclKind{}, map[string][]string{}, adts}
 	for _, d := range p.TypeDecls {
 		ts.decls[canon(d.Module, d.Name)] = d.Kind
+		ts.homes[d.Name] = append(ts.homes[d.Name], d.Module)
 	}
 	return ts
 }
@@ -173,6 +195,14 @@ func (ts *typeSet) resolve(module string, t stmt.ResolvedType, depth int) (*typ,
 		if len(t.Args) > 0 {
 			break
 		}
+		// A type that module does not declare is imported. If the only one of that
+		// name is not the one meant, its values do not fit, and the VM keeps the call.
+		if homes := ts.homes[t.Name]; ts.decls[canon(module, t.Name)] == nil && len(homes) == 1 {
+			module = homes[0]
+		}
+		if d, ok := ts.decls[canon(module, t.Name)].(stmt.ADTDecl); ok {
+			return ts.adt(module, t.Name, d, depth)
+		}
 		if r, ok := ts.decls[canon(module, t.Name)].(stmt.RecordDecl); ok {
 			fields := map[string]*typ{}
 			for _, f := range r.Fields {
@@ -189,4 +219,39 @@ func (ts *typeSet) resolve(module string, t stmt.ResolvedType, depth int) (*typ,
 		return nil, fmt.Errorf("an unknown type")
 	}
 	return nil, fmt.Errorf("%s", t.GoString())
+}
+
+func (ts *typeSet) adt(module, name string, d stmt.ADTDecl, depth int) (*typ, error) {
+	key := "adt " + canon(module, name)
+	if t := ts.made[key]; t != nil {
+		return t, nil
+	}
+	t := &typ{k: kADT, slots: []byte{i32}, adt: &adt{value: ts.adts(module, name)}}
+	if t.adt.value == nil || t.adt.value.Handle || len(t.adt.value.Ctors) != len(d.Variants) {
+		return nil, fmt.Errorf("the type %s", name)
+	}
+	for i, v := range d.Variants {
+		if t.adt.value.Ctors[i] != v.Tag {
+			return nil, fmt.Errorf("the type %s", name)
+		}
+		t.adt.arity = append(t.adt.arity, len(v.Fields))
+		for j, f := range v.Fields {
+			x, err := ts.resolve(module, f, depth+1)
+			switch {
+			case err != nil:
+				return nil, fmt.Errorf("%s with %w", name, err)
+			case x.seqs > 0:
+				return nil, fmt.Errorf("%s, which holds a list", name)
+			case j == len(t.elems):
+				t.names, t.elems, t.slots = append(t.names, fmt.Sprint("_", j)), append(t.elems, x), append(t.slots, x.slots...)
+			case t.elems[j] != x:
+				return nil, fmt.Errorf("%s, whose constructors hold different types", name)
+			}
+		}
+	}
+	if len(t.slots) > maxWidth {
+		return nil, fmt.Errorf("%s, which holds %d numbers (at most %d)", name, len(t.slots), maxWidth)
+	}
+	ts.made[key] = t
+	return t, nil
 }

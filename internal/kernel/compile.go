@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
 )
 
@@ -41,8 +42,8 @@ func must(t *typ, err error) *typ {
 
 // selectFuncs compiles every eligible function of p that keep accepts, sorted by
 // name, and says why the others are not eligible.
-func selectFuncs(p *stmt.Program, keep func(name string) bool) ([]*fn, map[string]string) {
-	ts, all, why := newTypeSet(p), map[string]*fn{}, map[string]string{}
+func selectFuncs(p *stmt.Program, keep func(name string) bool, adts func(module, name string) *bytecode.ADTType) ([]*fn, map[string]string) {
+	ts, all, why := newTypeSet(p, adts), map[string]*fn{}, map[string]string{}
 	for i := range p.FuncDecls {
 		fd := &p.FuncDecls[i]
 		name := canon(fd.Module, fd.Name)
@@ -115,7 +116,7 @@ func sorted(all map[string]*fn) []*fn {
 	return fs
 }
 
-func sortedKeys(m map[string]bool) []string {
+func sortedKeys[V any](m map[string]V) []string {
 	var ks []string
 	for k := range m {
 		ks = append(ks, k)
@@ -174,8 +175,11 @@ type local struct {
 }
 
 func (l local) field(name string) local {
-	if l.t.k == kRec {
+	if l.t.k == kRec || l.t.k == kADT {
 		at := l.i
+		if l.t.k == kADT {
+			at++ // the constructor
+		}
 		for i, n := range l.t.names {
 			if n == name {
 				return local{t: l.t.elems[i], i: at}
@@ -358,6 +362,9 @@ func (c *gen) stmts(ss []stmt.Stmt) {
 		case stmt.AssignStmt:
 			c.at(s.Line)
 			late := c.env[s.Name].late
+			if l := c.env[s.Name]; late == nil && l.t != nil && strings.HasPrefix(s.Name, "$matched") {
+				late = &l // set to false first, so it has a local of its own
+			}
 			if late == nil {
 				refuse("assignment to %s", s.Name)
 			}
@@ -386,6 +393,9 @@ func (c *gen) stmts(ss []stmt.Stmt) {
 			c.stmts(s.Else)
 			c.env = outer
 			c.end()
+		case stmt.SwitchStmt:
+			c.at(s.Line)
+			c.cases(c.value(s.Scrutinee), s.Cases, s.Default)
 		case stmt.ReturnStmt:
 			c.at(s.Line)
 			c.ret(s.Value)
@@ -398,6 +408,38 @@ func (c *gen) stmts(ss []stmt.Stmt) {
 			refuse("%s", strings.TrimPrefix(fmt.Sprintf("%T", s), "stmt."))
 		}
 	}
+}
+
+// cases runs the first of cs that v fits, or else other.
+func (c *gen) cases(v local, cs []stmt.SwitchCase, other []stmt.Stmt) {
+	outer := c.env
+	c.env = maps.Clone(outer)
+	defer func() { c.env = outer }()
+	if len(cs) == 0 {
+		c.stmts(other)
+		return
+	}
+	c.isTag(v, cs[0].Tag)
+	c.open(opIf, blockVoid)
+	for _, b := range cs[0].Bindings {
+		c.env[b.Name] = v.field(fmt.Sprint("_", b.FieldIndex))
+	}
+	c.stmts(cs[0].Body)
+	c.op(opElse)
+	c.env = maps.Clone(outer)
+	c.cases(v, cs[1:], other)
+	c.end()
+}
+
+// isTag leaves on the stack whether tag made v.
+func (c *gen) isTag(v local, tag string) {
+	i, ok := v.t.ctor(tag)
+	if !ok {
+		refuse("%s has no constructor %s", v.t, tag)
+	}
+	c.get(v.i)
+	c.i32c(i)
+	c.op(opI32Eq)
 }
 
 func (c *gen) at(line int) {

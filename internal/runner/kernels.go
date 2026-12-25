@@ -38,6 +38,7 @@ func attachKernels(machine *vm.VM, e *entryImage, always bool, o kernel.Options)
 		for _, p := range e.img.Prototypes {
 			names[p.Name] = true
 		}
+		o.Types = e.img.ADTTypes
 		o.Keep = func(name string) bool { return names[name] }
 		var err error
 		if m, err = kernel.Compile(e.prog, o); err != nil || len(m.Funcs) == 0 {

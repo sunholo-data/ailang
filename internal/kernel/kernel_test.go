@@ -3,19 +3,19 @@ package kernel
 import (
 	"bytes"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
-	"github.com/sunholo-data/ailang/internal/mathx"
 )
 
 // TestImports is TST-KERNEL-09: what compiled code can reach. A new name here
 // must be a pure function of its arguments.
 func TestImports(t *testing.T) {
-	allowed := map[string]bool{
-		"poll": true, "toInt": true, "round": true, "exp": true, "log": true, "log10": true,
-		"tanh": true, "sin": true, "cos": true, "tan": true, "atan": true,
+	allowed := map[string]bool{}
+	for _, n := range strings.Fields("poll toInt round exp log log10 tanh sin cos tan atan asin acos sinh cosh asinh acosh atanh expm1 log1p pow atan2") {
+		allowed[n] = true
 	}
 	for _, h := range hostFuncs {
 		if !allowed[h.name] {
@@ -31,13 +31,17 @@ func TestImports(t *testing.T) {
 // processors (math.Log(5e-324) on amd64), and the same on others, so comparing
 // results is not enough.
 func TestMathIsTheVMs(t *testing.T) {
-	for name, want := range map[string]func(float64) float64{
-		"exp": mathx.Exp, "log": mathx.Log, "log10": mathx.Log10, "tanh": mathx.Tanh,
-		"sin": mathx.Sin, "cos": mathx.Cos, "tan": mathx.Tan, "atan": mathx.Atan,
-	} {
-		if reflect.ValueOf(mathFuncs[name]).Pointer() != reflect.ValueOf(want).Pointer() {
-			t.Errorf("%s is not the function of internal/mathx", name)
+	path := func(f any) string { return runtime.FuncForPC(reflect.ValueOf(f).Pointer()).Name() }
+	check := func(name, got string) {
+		if want := "github.com/sunholo-data/ailang/internal/mathx." + strings.ToUpper(name[:1]) + name[1:]; got != want && name != "round" {
+			t.Errorf("%s is %s, not %s", name, got, want)
 		}
+	}
+	for name, f := range mathFuncs {
+		check(name, path(f))
+	}
+	for name, f := range mathFuncs2 {
+		check(name, path(f))
 	}
 }
 

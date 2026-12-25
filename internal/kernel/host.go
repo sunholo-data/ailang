@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"unsafe"
@@ -40,6 +41,7 @@ type Options struct {
 	Keep     func(name string) bool // the functions to consider; nil is all
 	All      bool                   // enter functions without a loop too
 	MaxPages int                    // of memory; 0 is maxPages
+	Types    []*bytecode.ADTType    // the image's, for the values compiled code makes; nil makes them anew
 }
 
 // Module holds the compiled functions of one program and their memory. One VM
@@ -75,7 +77,7 @@ var Available = sync.OnceValue(func() (err error) {
 
 // Explain says for every function of p why it is not compiled, "" if it is.
 func Explain(p *stmt.Program) map[string]string {
-	fs, why := selectFuncs(p, func(string) bool { return true })
+	fs, why := selectFuncs(p, func(string) bool { return true }, ownTypes(p))
 	for _, f := range fs {
 		why[f.name] = ""
 	}
@@ -91,7 +93,17 @@ func Compile(p *stmt.Program, o Options) (*Module, error) {
 	if o.MaxPages == 0 {
 		o.MaxPages = maxPages
 	}
-	fs, why := selectFuncs(p, o.Keep)
+	adts := ownTypes(p)
+	if o.Types != nil {
+		adts = func(module, name string) *bytecode.ADTType {
+			i := slices.IndexFunc(o.Types, func(t *bytecode.ADTType) bool { return t.Module == module && t.Name == name })
+			if i < 0 {
+				return nil
+			}
+			return o.Types[i]
+		}
+	}
+	fs, why := selectFuncs(p, o.Keep, adts)
 	m := &Module{Funcs: map[string]*Func{}, Refused: why}
 	enter := false
 	for _, f := range fs {
@@ -327,6 +339,21 @@ func flatten(dst []uint64, v *bytecode.Value, t *typ) ([]uint64, bool) {
 			n = 1
 		}
 		return append(dst, n), v.Tag == bytecode.TagBool
+	case kADT:
+		o, ok := v.Obj.(*bytecode.ADTObj)
+		if !ok || o.Type == nil || o.Type.Module != t.adt.value.Module || o.Type.Name != t.adt.value.Name ||
+			o.Tag < 0 || o.Tag >= len(t.adt.arity) || len(o.Fields) != t.adt.arity[o.Tag] {
+			return dst, false
+		}
+		dst = append(dst, uint64(o.Tag))
+		for i, e := range t.elems {
+			if i >= len(o.Fields) {
+				dst = append(dst, make([]uint64, len(e.slots))...)
+			} else if dst, ok = flatten(dst, &o.Fields[i], e); !ok {
+				return dst, false
+			}
+		}
+		return dst, true
 	}
 	for i, e := range t.elems {
 		p := part(v, t, i)
@@ -350,6 +377,17 @@ func (m *Module) value(st []uint64, t *typ) (bytecode.Value, []uint64) {
 		return bytecode.NewFloat(math.Float64frombits(st[0])), st[1:]
 	case kBool:
 		return bytecode.NewBool(uint32(st[0]) != 0), st[1:]
+	case kADT:
+		tag := int(uint32(st[0]))
+		st = st[1:]
+		var vs []bytecode.Value
+		for i, e := range t.elems {
+			var v bytecode.Value
+			if v, st = m.value(st, e); i < t.adt.arity[tag] {
+				vs = append(vs, v)
+			}
+		}
+		return bytecode.NewADT(t.adt.value, tag, vs...), st
 	case kRec:
 		vs := make([]bytecode.Value, len(t.elems))
 		for i, e := range t.elems {
@@ -385,4 +423,20 @@ func (m *Module) value(st []uint64, t *typ) (bytecode.Value, []uint64) {
 		return bytecode.NewArray(elems), rest
 	}
 	return bytecode.NewWholeList(elems), rest
+}
+
+// ownTypes describes p's types when there is no image to take that from.
+func ownTypes(p *stmt.Program) func(module, name string) *bytecode.ADTType {
+	return func(module, name string) *bytecode.ADTType {
+		for _, d := range p.TypeDecls {
+			if a, ok := d.Kind.(stmt.ADTDecl); ok && d.Module == module && d.Name == name {
+				var ctors []string
+				for _, v := range a.Variants {
+					ctors = append(ctors, v.Tag)
+				}
+				return bytecode.NewADTType(module, name, ctors...)
+			}
+		}
+		return nil
+	}
 }

@@ -68,9 +68,49 @@ func (c *gen) expr(e stmt.Expr) *typ {
 		return must(c.ts.tuple(elems))
 	case stmt.ListLit:
 		return c.listLit(e.Elems)
+	case stmt.ADTTagEq:
+		c.isTag(c.value(e.Value), e.Tag)
+		return tBool
+	case stmt.ADTConstructor:
+		return c.construct(e)
 	}
 	refuse("%s", strings.TrimPrefix(fmt.Sprintf("%T", e), "stmt."))
 	return nil
+}
+
+func (c *gen) construct(e stmt.ADTConstructor) *typ {
+	d, ok := c.ts.decls[canon(e.TypeModule, e.TypeName)].(stmt.ADTDecl)
+	if !ok {
+		refuse("the constructor %s", e.Tag)
+	}
+	t := must(c.ts.adt(e.TypeModule, e.TypeName, d, 0))
+	tag, ok := t.ctor(e.Tag)
+	if !ok || t.adt.arity[tag] != len(e.Args) {
+		refuse("the constructor %s", e.Tag)
+	}
+	var args []local
+	for i, a := range e.Args {
+		args = append(args, c.value(a))
+		c.same(t.elems[i], args[i].t)
+	}
+	c.i32c(tag)
+	for i := range t.elems {
+		if i < len(args) {
+			c.load(args[i])
+			continue
+		}
+		for _, slot := range t.elems[i].slots { // a field that only others have
+			switch slot {
+			case i64:
+				c.i64c(0)
+			case f64:
+				c.f64c(0)
+			default:
+				c.i32c(0)
+			}
+		}
+	}
+	return t
 }
 
 // value puts e in a local, or finds the one it is in.
@@ -172,6 +212,13 @@ func (c *gen) binop(op stmt.BinOpKind, left, right stmt.Expr) *typ {
 		return tBool
 	}
 	t := c.expr(left)
+	if t.k == kADT && len(t.slots) == 1 { // no fields: only the constructor counts
+		if o, ok := boolCompares[op]; ok {
+			c.want(right, t)
+			c.op(o)
+			return tBool
+		}
+	}
 	var ops, compares map[stmt.BinOpKind]byte
 	switch t {
 	case tInt:

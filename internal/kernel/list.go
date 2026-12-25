@@ -34,6 +34,9 @@ func (c *gen) lazy(e stmt.Expr) *seq {
 }
 
 func (c *gen) listForm(name string, args []stmt.Expr) *seq {
+	if name == "std/list.zipWith" && len(args) == 3 {
+		return c.mapped(c.lambda(args[0], 2), func() *seq { return c.zip(args[1], args[2]) })
+	}
 	if len(args) != 2 {
 		return nil
 	}
@@ -58,27 +61,35 @@ func (c *gen) listForm(name string, args []stmt.Expr) *seq {
 		c.fail(trapLimit)
 		return q
 	case "std/list.map":
-		f := c.lambda(args[0], 1)
-		a := c.seq(args[1])
-		q := &seq{kind: 'f', n: a.n, a: a, fn: f, env: maps.Clone(c.env)}
-		if !c.total(f) {
-			// Every element is computed, also one that nothing asks for: zip with
-			// a shorter list would leave out an element that fails.
-			return c.inMemory(c.kept(c.build(q, kList)))
-		}
-		return q
+		return c.mapped(c.lambda(args[0], 1), func() *seq { return c.seq(args[1]) })
 	case "std/list.zip":
-		a, b := c.seq(args[0]), c.seq(args[1])
-		q := &seq{kind: 'z', n: c.local(i64), a: a, b: b}
-		c.get(a.n)
-		c.get(b.n)
-		c.get(a.n)
-		c.get(b.n)
-		c.op(opI64LtS, opSelect)
-		c.set(q.n)
-		return q
+		return c.zip(args[0], args[1])
 	}
 	return nil
+}
+
+// mapped is f of the elements of list. f may take a pair as two arguments.
+func (c *gen) mapped(f stmt.Lambda, list func() *seq) *seq {
+	a := list()
+	q := &seq{kind: 'f', n: a.n, a: a, fn: f, env: maps.Clone(c.env)}
+	if !c.total(f) {
+		// Every element is computed, also one that nothing asks for: zip with
+		// a shorter list would leave out an element that fails.
+		return c.inMemory(c.kept(c.build(q, kList)))
+	}
+	return q
+}
+
+func (c *gen) zip(left, right stmt.Expr) *seq {
+	a, b := c.seq(left), c.seq(right)
+	q := &seq{kind: 'z', n: c.local(i64), a: a, b: b}
+	c.get(a.n)
+	c.get(b.n)
+	c.get(a.n)
+	c.get(b.n)
+	c.op(opI64LtS, opSelect)
+	c.set(q.n)
+	return q
 }
 
 // seq is lazy for any list or array.
@@ -169,7 +180,11 @@ func (c *gen) element(q *seq, i int) local {
 		c.load(b)
 		return c.kept(t)
 	}
-	return c.inline(q.fn, q.env, c.element(q.a, i))
+	x := c.element(q.a, i)
+	if len(q.fn.Params) == 2 {
+		return c.inline(q.fn, q.env, x.field("_0"), x.field("_1"))
+	}
+	return c.inline(q.fn, q.env, x)
 }
 
 var loadOps = map[byte]byte{i64: 0x29, f64: 0x2b, i32: 0x28}
