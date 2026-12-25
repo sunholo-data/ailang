@@ -13,22 +13,23 @@ import (
 // ollama.go. A provider's credential variable is chosen at runtime by
 // ai.EnvVarForProvider (or a --api-key-env flag) and read through Raw.
 const (
-	EnvOpenAIBaseURL      = "OPENAI_BASE_URL"
-	EnvLyceumBaseURL      = "LYCEUM_BASE_URL"
-	EnvZAIBaseURL         = "ZAI_BASE_URL"
-	EnvOpenRouterReferer  = "OPENROUTER_HTTP_REFERER"
-	EnvOpenRouterTitle    = "OPENROUTER_X_TITLE"
-	EnvOpenRouterCategory = "OPENROUTER_CATEGORIES"
-	EnvOpenRouterSession  = "OPENROUTER_SESSION_ID"
-	EnvOpenRouterProvider = "AILANG_OPENROUTER_PROVIDER"
-	EnvAIHTTPLog          = "AILANG_AI_HTTP_LOG"
-	EnvBrowserbaseAPIKey  = "BROWSERBASE_API_KEY"
-	EnvBrowserbaseProject = "BROWSERBASE_PROJECT_ID"
-	EnvAINoADC            = "AILANG_AI_NO_ADC"
-	EnvAIKeyFile          = "AILANG_AI_KEY_FILE"
-	EnvAIHost             = "AILANG_AI_HOST"
-	EnvAIMaxTokens        = "AILANG_AI_MAX_TOKENS"
-	EnvAITimeout          = "AILANG_AI_TIMEOUT"
+	EnvOpenAIBaseURL           = "OPENAI_BASE_URL"
+	EnvLyceumBaseURL           = "LYCEUM_BASE_URL"
+	EnvZAIBaseURL              = "ZAI_BASE_URL"
+	EnvOpenRouterReferer       = "OPENROUTER_HTTP_REFERER"
+	EnvOpenRouterTitle         = "OPENROUTER_X_TITLE"
+	EnvOpenRouterCategory      = "OPENROUTER_CATEGORIES"
+	EnvOpenRouterSession       = "OPENROUTER_SESSION_ID"
+	EnvOpenRouterProvider      = "AILANG_OPENROUTER_PROVIDER"
+	EnvAIHTTPLog               = "AILANG_AI_HTTP_LOG"
+	EnvBrowserbaseAPIKey       = "BROWSERBASE_API_KEY"
+	EnvBrowserbaseProject      = "BROWSERBASE_PROJECT_ID"
+	EnvAINoADC                 = "AILANG_AI_NO_ADC"
+	EnvAIKeyFile               = "AILANG_AI_KEY_FILE"
+	EnvAIHost                  = "AILANG_AI_HOST"
+	EnvAIMaxTokens             = "AILANG_AI_MAX_TOKENS"
+	EnvAITimeout               = "AILANG_AI_TIMEOUT"
+	EnvAIAllowUnverifiedEffort = "AILANG_AI_ALLOW_UNVERIFIED_EFFORT"
 )
 
 // DefaultAITimeout is the default HTTP timeout for in-process AI provider
@@ -61,6 +62,7 @@ var aiVars = []Var{
 	{EnvAIHost, "", AreaAI, "Unix domain socket path (or unix://<path>) of an external AI host handler that owns all AI effect calls, provider keys, network I/O, recording, and replay (same as ailang run --ai-host, which wins)."},
 	{EnvAIMaxTokens, "", AreaAI, "Positive integer capping the per-call output-token budget of the in-process AI handler across every provider (same as ailang run --ai-max-tokens, which wins over both this variable and the model registry's max_output_tokens); non-positive or malformed values fail handler setup."},
 	{EnvAITimeout, "120s", AreaAI, "HTTP deadline for AI provider calls as a positive Go duration (e.g. 30s, 2m) or integer seconds (e.g. 120); same as ailang run --ai-timeout, which wins."},
+	{EnvAIAllowUnverifiedEffort, "", AreaAI, "Opt in to passing validated reasoning_effort / thinking_budget_tokens through to models not yet in the live-verified capability table: 1/true/* allows all, 0/false/empty keeps strict refusal, or comma-separated selectors (<provider>:*, <provider>:<model>, or <model>; google/vertex normalize to gemini, chatgpt/lyceum/zai normalize to openai, and colons inside Ollama tags such as ollama:deepseek-v4.1-flash:cloud are preserved). Same as ailang run --ai-allow-unverified-effort, which wins (including 0/false to disable an inherited env var)."},
 }
 
 // OpenAIBaseURL returns the trimmed OPENAI_BASE_URL, "" when unset.
@@ -111,6 +113,10 @@ func AIHost() string { return strings.TrimSpace(get(EnvAIHost)) }
 
 // AIMaxTokens returns the trimmed AILANG_AI_MAX_TOKENS value, "" when unset.
 func AIMaxTokens() string { return strings.TrimSpace(get(EnvAIMaxTokens)) }
+
+// AIAllowUnverifiedEffort returns the trimmed AILANG_AI_ALLOW_UNVERIFIED_EFFORT
+// value, "" when unset.
+func AIAllowUnverifiedEffort() string { return strings.TrimSpace(get(EnvAIAllowUnverifiedEffort)) }
 
 // ParseAITimeout parses an AI HTTP timeout value: a positive Go duration
 // (e.g. "30s", "2m", "1m30s") or a positive integer count of seconds (e.g. "120").

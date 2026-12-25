@@ -27,7 +27,7 @@ func FreezeConfiguration(extraVars ...string) Option {
 	names := append([]string{
 		config.EnvOpenAIAPIKey, config.EnvOpenAIBaseURL, config.EnvOpenRouterAPIKey,
 		config.EnvGeminiAPIKey, config.EnvGoogleAPIKey, config.EnvAnthropicAPIKey,
-		config.EnvAINoADC, config.EnvAITimeout, config.EnvLyceumBaseURL, config.EnvZAIBaseURL,
+		config.EnvAINoADC, config.EnvAITimeout, config.EnvAIAllowUnverifiedEffort, config.EnvLyceumBaseURL, config.EnvZAIBaseURL,
 		config.EnvOllamaHost, "LYCEUM_API_KEY", "ZAI_API_KEY",
 	}, extraVars...)
 	for _, name := range names {

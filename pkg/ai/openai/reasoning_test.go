@@ -151,3 +151,45 @@ func TestOpenAI_WithReasoningProvider(t *testing.T) {
 		t.Fatalf("WithReasoningProvider(ollama): missing reasoning_effort on wire: %s", body)
 	}
 }
+
+func TestOpenAI_GPT6Luna_OffWithOptIn_EmitsNone(t *testing.T) {
+	allow, err := ai.ParseUnverifiedEffortAllowlist("openai:gpt-6-luna")
+	if err != nil {
+		t.Fatalf("ParseUnverifiedEffortAllowlist: %v", err)
+	}
+	wrongAllow, err := ai.ParseUnverifiedEffortAllowlist("ollama:gpt-6-luna")
+	if err != nil {
+		t.Fatalf("ParseUnverifiedEffortAllowlist(wrong): %v", err)
+	}
+
+	var body string
+	resp := ChatStepResponse{
+		ID: "1", Model: "gpt-6-luna",
+		Choices: []ChatStepChoice{{Index: 0, Message: ChatStepRespMessage{Role: "assistant", Content: json.RawMessage(`"ok"`)}, FinishReason: "stop"}},
+	}
+	srv := captureBody(t, &body, resp)
+	defer srv.Close()
+
+	c := NewClient("k", WithBaseURL(srv.URL))
+	// Without matching opt-in: still fails closed before dispatch.
+	if _, err := c.Step(context.Background(), &ai.Request{
+		Model: "gpt-6-luna", Messages: []ai.Message{{Role: "user", Content: "hi"}},
+		ReasoningEffort: ai.ReasoningEffortOff, AllowUnverifiedReasoningEffort: wrongAllow,
+	}); !errors.Is(err, ai.ErrUnsupportedReasoningEffort) {
+		t.Fatalf("wrong provider allowlist: got %v, want ErrUnsupportedReasoningEffort", err)
+	}
+	if body != "" {
+		t.Fatalf("wrong provider allowlist dispatched HTTP request: %s", body)
+	}
+
+	// With openai:gpt-6-luna opt-in: Chat Completions Step emits reasoning_effort:"none".
+	if _, err := c.Step(context.Background(), &ai.Request{
+		Model: "gpt-6-luna", Messages: []ai.Message{{Role: "user", Content: "hi"}},
+		ReasoningEffort: ai.ReasoningEffortOff, AllowUnverifiedReasoningEffort: allow,
+	}); err != nil {
+		t.Fatalf("opted-in gpt-6-luna off Step: %v", err)
+	}
+	if !strings.Contains(body, `"reasoning_effort":"none"`) {
+		t.Fatalf("opted-in gpt-6-luna off Step: want reasoning_effort:\"none\", got %s", body)
+	}
+}

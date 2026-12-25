@@ -69,6 +69,13 @@ type Request struct {
 	// validation.
 	ReasoningEffort string
 
+	// AllowUnverifiedReasoningEffort opts in to bypassing checkCapability for
+	// matching (provider, model) pairs not yet in reasoningCapabilities. Nil
+	// preserves strict fail-loud refusal (the default). Effort vocabulary,
+	// conflicts, budget ranges, fixed-budget mappings, and MaxTokens checks
+	// still run and fail loudly even when opted in.
+	AllowUnverifiedReasoningEffort *UnverifiedEffortAllowlist
+
 	// Temperature controls randomness (0.0-2.0, 0 = provider default)
 	Temperature float64
 

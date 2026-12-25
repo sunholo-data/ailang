@@ -192,3 +192,94 @@ func TestOllama_Reasoning_RegisteredModel_WirePayloads(t *testing.T) {
 		t.Fatalf("v1 stream Step max: path=%s body=%s", capturedPath, capturedBody)
 	}
 }
+
+func TestOllama_Reasoning_UnverifiedOptIn_WirePayloads(t *testing.T) {
+	allow, err := ai.ParseUnverifiedEffortAllowlist("ollama:deepseek-v4.1-flash:cloud,ollama:gemini-helium")
+	if err != nil {
+		t.Fatalf("ParseUnverifiedEffortAllowlist: %v", err)
+	}
+
+	var capturedPath, capturedBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		capturedPath = r.URL.Path
+		capturedBody = string(b)
+		switch r.URL.Path {
+		case "/api/generate":
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte(`{"model":"deepseek-v4.1-flash:cloud","response":"ok","done":true}` + "\n"))
+		case "/v1/chat/completions":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "1", "model": "deepseek-v4.1-flash:cloud",
+				"choices": []map[string]any{{"index": 0, "message": map[string]any{"role": "assistant", "content": "ok"}, "finish_reason": "stop"}},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	c, err := NewClient(WithFrozenEndpoint(srv.URL))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	ctx := context.Background()
+	tool := ai.ToolSchema{Name: "t", Description: "d", Parameters: `{"type":"object"}`}
+
+	// Native /api/generate with opt-in emits "think":"low".
+	if _, err := c.Generate(ctx, &ai.Request{
+		Model:                          "ollama:deepseek-v4.1-flash:cloud",
+		UserPrompt:                     "hi",
+		ReasoningEffort:                ai.ReasoningEffortLow,
+		AllowUnverifiedReasoningEffort: allow,
+	}); err != nil {
+		t.Fatalf("Generate opted-in: %v", err)
+	}
+	if capturedPath != "/api/generate" || !strings.Contains(capturedBody, `"think":"low"`) {
+		t.Fatalf("Generate opted-in: path=%s body=%s", capturedPath, capturedBody)
+	}
+
+	// /v1 tool Step with opt-in forwards allowlist and emits reasoning_effort:"low".
+	if _, err := c.Step(ctx, &ai.Request{
+		Model:                          "ollama:deepseek-v4.1-flash:cloud",
+		Messages:                       []ai.Message{{Role: "user", Content: "hi"}},
+		Tools:                          []ai.ToolSchema{tool},
+		ReasoningEffort:                ai.ReasoningEffortLow,
+		AllowUnverifiedReasoningEffort: allow,
+	}); err != nil {
+		t.Fatalf("v1 Step opted-in deepseek: %v", err)
+	}
+	if capturedPath != "/v1/chat/completions" || !strings.Contains(capturedBody, `"reasoning_effort":"low"`) {
+		t.Fatalf("v1 Step opted-in deepseek: path=%s body=%s", capturedPath, capturedBody)
+	}
+
+	// /v1 tool Step for gemini-helium behind ollama emits reasoning_effort:"medium".
+	if _, err := c.Step(ctx, &ai.Request{
+		Model:                          "ollama:gemini-helium",
+		Messages:                       []ai.Message{{Role: "user", Content: "hi"}},
+		Tools:                          []ai.ToolSchema{tool},
+		ReasoningEffort:                ai.ReasoningEffortMedium,
+		AllowUnverifiedReasoningEffort: allow,
+	}); err != nil {
+		t.Fatalf("v1 Step opted-in gemini-helium: %v", err)
+	}
+	if !strings.Contains(capturedBody, `"reasoning_effort":"medium"`) {
+		t.Fatalf("v1 Step opted-in gemini-helium: body=%s", capturedBody)
+	}
+
+	// Unlisted model still fails closed with zero HTTP hits.
+	capturedPath = ""
+	if _, err := c.Step(ctx, &ai.Request{
+		Model:                          "ollama:unlisted:cloud",
+		Messages:                       []ai.Message{{Role: "user", Content: "hi"}},
+		Tools:                          []ai.ToolSchema{tool},
+		ReasoningEffort:                ai.ReasoningEffortLow,
+		AllowUnverifiedReasoningEffort: allow,
+	}); !errors.Is(err, ai.ErrUnsupportedReasoningEffort) {
+		t.Fatalf("unlisted model: got %v, want ErrUnsupportedReasoningEffort", err)
+	}
+	if capturedPath != "" {
+		t.Fatalf("unlisted model dispatched HTTP request to %s", capturedPath)
+	}
+}

@@ -79,7 +79,7 @@ func makeRouteModelLookup(models *modelreg.ModelsConfig) effects.RouteModelLooku
 
 // initAIRoutes builds one handler per explicitly configured --ai-route using
 // that provider's own credentials (zero ambient lookup for unconfigured providers).
-func initAIRoutes(aiCtx *effects.AIContext, primaryProvider string, routes []aiRouteSpec, models *modelreg.ModelsConfig, noADC bool, httpTimeout time.Duration, frozen factory.Option, reasoningEffort string, explicitMax int) error {
+func initAIRoutes(aiCtx *effects.AIContext, primaryProvider string, routes []aiRouteSpec, models *modelreg.ModelsConfig, noADC bool, httpTimeout time.Duration, frozen factory.Option, reasoningEffort string, allowUnverified *ai.UnverifiedEffortAllowlist, explicitMax int) error {
 	if aiCtx == nil {
 		return nil
 	}
@@ -148,6 +148,9 @@ func initAIRoutes(aiCtx *effects.AIContext, primaryProvider string, routes []aiR
 		if reasoningEffort != "" {
 			hopts = append(hopts, ai.WithReasoningEffort(reasoningEffort))
 		}
+		if allowUnverified != nil {
+			hopts = append(hopts, ai.WithAllowUnverifiedReasoningEffort(allowUnverified))
+		}
 		var resolver effects.ModelResolver
 		if models != nil {
 			resolver = frozenModelResolver(models, r.Provider)
@@ -170,7 +173,7 @@ func attachEagerAIRoutes(aiCtx *effects.AIContext, primaryProvider string, cfg a
 	if modelreg.GlobalModelsConfig != nil {
 		models = modelreg.GlobalModelsConfig
 	}
-	return initAIRoutes(aiCtx, primaryProvider, routes, models, cfg.NoADC, timeout, nil, a.reasoningEffort, a.explicitMaxTokens)
+	return initAIRoutes(aiCtx, primaryProvider, routes, models, cfg.NoADC, timeout, nil, a.reasoningEffort, a.allowUnverifiedEffort, a.explicitMaxTokens)
 }
 
 // snapshotGlobalModels copies GlobalModelsConfig into an immutable snapshot.

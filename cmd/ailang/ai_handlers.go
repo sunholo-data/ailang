@@ -33,6 +33,9 @@ func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.A
 	if err := cfg.validateReasoningEffort(); err != nil {
 		return err
 	}
+	if _, err := cfg.resolveAllowUnverifiedEffort(); err != nil {
+		return err
+	}
 	if _, err := parseAIRoutes(cfg.Routes); err != nil {
 		return err
 	}
@@ -148,6 +151,9 @@ func setupAIHandlerFromConfig(effCtx *effects.EffContext, model *modelreg.ModelC
 	}
 	if a.reasoningEffort != "" {
 		opts = append(opts, ai.WithReasoningEffort(a.reasoningEffort))
+	}
+	if a.allowUnverifiedEffort != nil {
+		opts = append(opts, ai.WithAllowUnverifiedReasoningEffort(a.allowUnverifiedEffort))
 	}
 
 	// One factory resolves the credential (from the model's env_var), the
@@ -309,6 +315,9 @@ func setupAIHandlerDirectWithRoutes(effCtx *effects.EffContext, modelName string
 	}
 	if a.reasoningEffort != "" {
 		opts = append(opts, ai.WithReasoningEffort(a.reasoningEffort))
+	}
+	if a.allowUnverifiedEffort != nil {
+		opts = append(opts, ai.WithAllowUnverifiedReasoningEffort(a.allowUnverifiedEffort))
 	}
 
 	if provider == "" {

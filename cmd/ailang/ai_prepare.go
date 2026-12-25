@@ -24,6 +24,10 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 	if err := cfg.validateReasoningEffort(); err != nil {
 		return err
 	}
+	allowUnverified, err := cfg.resolveAllowUnverifiedEffort()
+	if err != nil {
+		return err
+	}
 	routes, err := parseAIRoutes(cfg.Routes)
 	if err != nil {
 		return err
@@ -94,16 +98,20 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 	if cfg.ReasoningEffort != "" {
 		opts = append(opts, ai.WithReasoningEffort(cfg.ReasoningEffort))
 	}
+	if allowUnverified != nil {
+		opts = append(opts, ai.WithAllowUnverifiedReasoningEffort(allowUnverified))
+	}
 	prepared := preparedRunAI{
-		binding:         binding,
-		path:            path,
-		noADC:           cfg.NoADC,
-		httpTimeout:     httpTimeout,
-		frozen:          frozen,
-		opts:            opts,
-		routes:          routes,
-		reasoningEffort: cfg.ReasoningEffort,
-		explicitMax:     explicitMax,
+		binding:               binding,
+		path:                  path,
+		noADC:                 cfg.NoADC,
+		httpTimeout:           httpTimeout,
+		frozen:                frozen,
+		opts:                  opts,
+		routes:                routes,
+		reasoningEffort:       cfg.ReasoningEffort,
+		allowUnverifiedEffort: allowUnverified,
+		explicitMax:           explicitMax,
 	}
 	effCtx.AI = effects.NewLazyAIContext(prepared.initialize)
 	effCtx.WithProviderLookup(snapshotNamedProviders())
@@ -111,15 +119,16 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 }
 
 type preparedRunAI struct {
-	binding         runAIBinding
-	path            string
-	noADC           bool
-	httpTimeout     time.Duration
-	frozen          factory.Option
-	opts            []ai.HandlerOption
-	routes          []aiRouteSpec
-	reasoningEffort string
-	explicitMax     int
+	binding               runAIBinding
+	path                  string
+	noADC                 bool
+	httpTimeout           time.Duration
+	frozen                factory.Option
+	opts                  []ai.HandlerOption
+	routes                []aiRouteSpec
+	reasoningEffort       string
+	allowUnverifiedEffort *ai.UnverifiedEffortAllowlist
+	explicitMax           int
 }
 
 func (p preparedRunAI) initialize() (*effects.AIContext, error) {
@@ -149,7 +158,7 @@ func (p preparedRunAI) initialize() (*effects.AIContext, error) {
 	aiCtx := effects.NewAIContext(ai.NewHandler(client.Provider, p.binding.model, p.opts...)).
 		WithPrimaryProvider(p.binding.provider).
 		WithModelResolver(p.binding.resolver)
-	if err := initAIRoutes(aiCtx, p.binding.provider, p.routes, p.binding.models, p.noADC, p.httpTimeout, p.frozen, p.reasoningEffort, p.explicitMax); err != nil {
+	if err := initAIRoutes(aiCtx, p.binding.provider, p.routes, p.binding.models, p.noADC, p.httpTimeout, p.frozen, p.reasoningEffort, p.allowUnverifiedEffort, p.explicitMax); err != nil {
 		return nil, lazyAuthError(err)
 	}
 	return aiCtx, nil
