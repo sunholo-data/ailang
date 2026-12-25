@@ -3421,6 +3421,21 @@
   },
   "depth": 2
  },
+ "tests/vm_corpus/effects/budget_function_literal.ail": {
+  "exit": 0,
+  "stdout": [
+   "a",
+   "1",
+   "a",
+   "2",
+   "end"
+  ],
+  "trace": "5e41378609fb0bab",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 3
+ },
  "tests/vm_corpus/effects/budget_in_callback.ail": {
   "exit": 1,
   "stdout": [
@@ -4897,6 +4912,31 @@
    "IO": 1
   },
   "depth": 4
+ },
+ "tests/vm_corpus/programs/large_function.ail": {
+  "exit": 0,
+  "stdout": [
+   "variables",
+   "39340",
+   "282",
+   "284"
+  ],
+  "trace": "3a494afa6b18e31a",
+  "uses": {
+   "IO": 4
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/programs/letrec_values.ail": {
+  "exit": 0,
+  "stdout": [
+   "(1000, 18, 6, 9)"
+  ],
+  "trace": "77bb5e5f09c14ffc",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 6
  },
  "tests/vm_corpus/programs/list_comprehension_1.ail": {
   "exit": 0,

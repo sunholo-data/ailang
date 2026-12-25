@@ -1,0 +1,7 @@
+module tests/vm_corpus/effects/budget_function_literal
+import std/io (println)
+-- A function literal with a budget of its own, which each call has afresh.
+func twice(f: int -> () ! {IO}) -> () ! {IO} { f(1); f(2) }
+func helper(s: string) -> () ! {IO} =
+  twice(func(n: int) -> () ! {IO @limit=2} { println(s); println(show(n)) })
+export func main() -> () ! {IO} { helper("a"); println("end") }

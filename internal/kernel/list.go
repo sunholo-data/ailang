@@ -118,6 +118,9 @@ func (c *gen) lambda(e stmt.Expr, params int) stmt.Lambda {
 		}
 		f.Return = stmt.Call{Func: e, Args: args}
 	}
+	if f.FrameMode != nil { // inline has no frame to hold it
+		refuse("a function argument that declares a budget or an effect mode")
+	}
 	if len(f.Params) != params {
 		refuse("a function argument with %d parameters", len(f.Params))
 	}

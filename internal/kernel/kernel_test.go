@@ -3,8 +3,10 @@ package kernel
 import (
 	"bytes"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/sunholo-data/ailang/internal/gen/stmt"
 	"github.com/sunholo-data/ailang/internal/mathx"
 )
 
@@ -35,6 +37,23 @@ func TestMathIsTheVMs(t *testing.T) {
 	} {
 		if reflect.ValueOf(mathFuncs[name]).Pointer() != reflect.ValueOf(want).Pointer() {
 			t.Errorf("%s is not the function of internal/mathx", name)
+		}
+	}
+}
+
+// A function argument is written in place, so a budget of its own would be lost.
+// The type checker lets no such function into the library calls compiled here;
+// this is for the day it does.
+func TestFunctionArgumentWithBudgetIsRefused(t *testing.T) {
+	num := stmt.PrimitiveType{Kind: stmt.PrimInt}
+	for _, mode := range []*stmt.FrameMode{nil, {Mins: map[string]int{"IO": 1}}} {
+		add := stmt.Lambda{Params: []stmt.Param{{Name: "a"}, {Name: "x"}}, FrameMode: mode,
+			Return: stmt.BinOp{Op: stmt.OpAdd, Left: stmt.VarRef{Name: "a"}, Right: stmt.VarRef{Name: "x"}}}
+		fold := stmt.Call{Func: stmt.GlobalRef{Module: "std/list", Name: "foldl"}, Args: []stmt.Expr{add, stmt.LitInt{}, stmt.VarRef{Name: "xs"}}}
+		why := Explain(&stmt.Program{FuncDecls: []stmt.FuncDecl{{Module: "m", Name: "f", ReturnType: num,
+			Params: []stmt.Param{{Name: "xs", Type: stmt.SliceType{Elem: num, Of: stmt.SliceList}}}, Return: fold}}})["m.f"]
+		if refused := strings.Contains(why, "declares a budget"); refused != (mode != nil) || mode == nil && why != "" {
+			t.Errorf("mode %+v: %q", mode, why)
 		}
 	}
 }

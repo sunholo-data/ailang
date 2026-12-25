@@ -1,0 +1,14 @@
+module tests/vm_corpus/programs/letrec_values
+import std/io (println)
+-- A letrec whose value is not directly a function: it once lost its inner binding
+-- and read the top-level k instead.
+let k = 1000
+func block(n: int) -> int {
+  letrec f = { let k = 3; \n. if n == 0 then k else f(n - 1) + k };
+  f(n)
+}
+func branch(n: int) -> int {
+  letrec f = if n > 3 then \k. k else \k. if k == 0 then 1 else k * f(k - 1);
+  f(n)
+}
+export func main() -> () ! {IO} = println(show((k, block(5), branch(3), branch(9))))
