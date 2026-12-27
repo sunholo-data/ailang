@@ -478,3 +478,19 @@ func TestKernelRandomPrograms(t *testing.T) {
 		t.Error("the generator no longer covers what it should")
 	}
 }
+
+// TestKernelFloatToIntInBranch: wazero 1.12.0's compiler, not its interpreter,
+// gave 5, 0, 215, 0 for four equal calls when the conversion that traps was in
+// one branch and a remainder in the other. So one call is not enough.
+func TestKernelFloatToIntInBranch(t *testing.T) {
+	e := kernelProgram(t, "branch", `import std/list as L
+import std/math (floatToInt)
+pure func f(a: int) -> int = L.length(L.range(0, (if a == 100 then floatToInt(1.5) else a % 7)))
+export pure func go_f(a: int) -> int = f(a)
+`)
+	mustCompile(t, e, "f")
+	on := bothEngines(t, e)
+	for _, a := range []int64{5, 5, 5, 5, 100, 100, 3, 3} {
+		sameOnBoth(t, on, "go_f", bytecode.NewInt(a))
+	}
+}
