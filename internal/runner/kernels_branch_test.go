@@ -11,7 +11,7 @@ import (
 // TestKernelBranchPairs puts every two operations that may trap in the two
 // branches of an if, and uses the result as a number and as a length. wazero
 // 1.12.0 on arm64 got one such pair wrong, from the second call on, see
-// TestKernelFloatToIntInBranch.
+// TestKernelRemainderInBranch.
 func TestKernelBranchPairs(t *testing.T) {
 	ops := []string{
 		"5", "a + b", "a / b", "a % b", "a / 7", "a % 7", "a ^ b", "a << b", "floatToInt(x)", "floatToInt(x / 2.0)",

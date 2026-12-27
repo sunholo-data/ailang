@@ -586,10 +586,9 @@ func TestKernelNestedLists(t *testing.T) {
 	}
 }
 
-// TestKernelFloatToIntInBranch: wazero 1.12.0's compiler, not its interpreter,
-// gave 5, 0, 215, 0 for four equal calls when the conversion that traps was in
-// one branch and a remainder in the other. So one call is not enough.
-func TestKernelFloatToIntInBranch(t *testing.T) {
+// TestKernelRemainderInBranch: with i64.rem_s, wazero 1.12.0's compiler on arm64
+// gave 5, 0, 215, 0 for four equal calls of this. So one call is not enough.
+func TestKernelRemainderInBranch(t *testing.T) {
 	e := kernelProgram(t, "branch", `import std/list as L
 import std/math (floatToInt)
 pure func f(a: int) -> int = L.length(L.range(0, (if a == 100 then floatToInt(1.5) else a % 7)))

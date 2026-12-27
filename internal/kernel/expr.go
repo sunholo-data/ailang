@@ -276,39 +276,48 @@ func (c *gen) binop(op stmt.BinOpKind, left, right stmt.Expr) *typ {
 }
 
 // divide finishes left / right or left % right, with left on the stack.
+//
+// A remainder is left - left / right * right and not i64.rem_s, which wazero
+// 1.12.0 compiles wrongly on arm64: when registers run out it can lose the
+// quotient (wazero issue 2588, fixed after that release in 2508).
 func (c *gen) divide(op stmt.BinOpKind, right stmt.Expr) {
-	wasm := byte(opI64DivS)
-	if op == stmt.OpMod {
-		wasm = opI64RemS
-	}
-	if safeDivisor(right) {
-		c.want(right, tInt)
-		c.op(wasm)
-		return
-	}
 	l, r := c.local(i64), c.local(i64)
-	c.set(l)
-	c.want(right, tInt)
-	c.tee(r)
-	c.op(opI64Eqz)
-	c.fail(trapFault)
-	if op == stmt.OpMod { // MinInt64 % -1 is 0 in both
+	quotient := func() {
 		c.get(l)
 		c.get(r)
-		c.op(wasm)
+		c.op(opI64DivS)
+	}
+	if op == stmt.OpMod {
+		div := quotient
+		quotient = func() {
+			c.get(l)
+			div()
+			c.get(r)
+			c.op(opI64Mul, opI64Sub)
+		}
+	}
+	c.set(l)
+	c.want(right, tInt)
+	c.set(r)
+	if safeDivisor(right) {
+		quotient()
 		return
 	}
+	c.get(r)
+	c.op(opI64Eqz)
+	c.fail(trapFault)
 	// MinInt64 / -1 traps in WebAssembly and wraps in AILANG, as 0 - x does.
 	c.get(r)
 	c.i64c(-1)
 	c.op(opI64Eq)
 	c.open(opIf, i64)
 	c.i64c(0)
-	c.get(l)
-	c.op(opI64Sub, opElse)
-	c.get(l)
-	c.get(r)
-	c.op(wasm)
+	if op == stmt.OpDiv {
+		c.get(l)
+		c.op(opI64Sub)
+	}
+	c.op(opElse)
+	quotient()
 	c.end()
 }
 
