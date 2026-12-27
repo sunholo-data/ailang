@@ -5,6 +5,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/sunholo-data/ailang/internal/core"
 )
@@ -190,24 +191,46 @@ func encodeLit(lit *core.Lit) (string, error) {
 		if !ok {
 			return "", fmt.Errorf("StringLit with non-string value: %T", lit.Value)
 		}
-		// SMT-LIB string literals are enclosed in double quotes with escaping
+		if err := checkStringLiteral(v); err != nil {
+			return "", err
+		}
 		return encodeStringLiteral(v), nil
 	default:
 		return "", fmt.Errorf("unknown literal kind: %d", lit.Kind)
 	}
 }
 
-// encodeStringLiteral converts a Go string to an SMT-LIB string literal.
-// SMT-LIB strings use "" for quotes and standard escapes.
+// maxZ3Char is the largest code point Z3's string theory represents; AILANG
+// strings go up to U+10FFFF.
+const maxZ3Char = 0x2FFFF
+
+// checkStringLiteral refuses a literal Z3 cannot represent character for
+// character, so the function is skipped instead of proved about other text.
+func checkStringLiteral(s string) error {
+	if !utf8.ValidString(s) {
+		return fmt.Errorf("%w: string literal %q is not valid UTF-8", ErrUnsupportedConstruct, s)
+	}
+	for _, ch := range s {
+		if ch > maxZ3Char {
+			return fmt.Errorf("%w: string literal contains U+%X, above U+%X, the largest character Z3 represents", ErrUnsupportedConstruct, ch, maxZ3Char)
+		}
+	}
+	return nil
+}
+
+// encodeStringLiteral converts a Go string to an SMT-LIB 2.6 string literal.
+// The only escapes are "" for a quote and \u{H} for a code point. Anything else
+// is taken as written: Z3 reads a raw non-ASCII character as its UTF-8 bytes
+// and \\ as two characters, so either one proves false lengths.
 func encodeStringLiteral(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')
 	for _, ch := range s {
-		switch ch {
-		case '"':
-			b.WriteString(`""`) // SMT-LIB escapes " as ""
-		case '\\':
-			b.WriteString(`\\`)
+		switch {
+		case ch == '"':
+			b.WriteString(`""`)
+		case ch == '\\' || ch < ' ' || ch > '~':
+			fmt.Fprintf(&b, `\u{%x}`, ch)
 		default:
 			b.WriteRune(ch)
 		}

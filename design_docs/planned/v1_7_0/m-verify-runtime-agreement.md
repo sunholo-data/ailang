@@ -1,6 +1,6 @@
 # M-VERIFY-RUNTIME-AGREEMENT: check what `ailang verify` proves against what the VM does
 
-**Status**: Planned
+**Status**: In progress. M1 done 2026-12-27; M2 to M4 planned
 **Target**: v1.7.0. M1 fixes a live soundness bug and can ship in the next patch release
 **Priority**: P0 for M1 (a false VERIFIED), P1 for the rest
 **Estimated**: M1 half a day, M2 2 days, M3 2 days, M4 2 days. These are guesses, not measurements
@@ -14,7 +14,7 @@
 `ailang verify` translates a function to SMT-LIB and asks Z3 to prove its contract. VERIFIED is only as
 good as that translation. If the translation and the runtime disagree, AILANG proves something false.
 
-**This is happening now.** Found on 2026-12-27 at `v1.6.4-33-ga7476dbd79`:
+**This was live until M1.** Found on 2026-12-27 at `v1.6.4-33-ga7476dbd79`:
 
 ```ailang
 export pure func size() -> int
@@ -94,7 +94,7 @@ This method needs no interesting contract. The runtime's own answer is the contr
 VERIFIED.
 
 **Success metrics:**
-- Known false VERIFIED: 2 causes today, 0 after M1
+- Known false VERIFIED: 2 causes before M1, 0 known after it
 - Encoded builtins with a ground-value row: 0 today, all after M2, or a written reason
 - Reintroducing the start-clamp bug from #2741 fails the gate
 - VERIFIED functions in our corpus that were never run: 24 of 139 today, at most 8 after M3
@@ -124,7 +124,7 @@ function on the VM and gives the answer to `verify`. `--verify-contracts` is not
 
 It also helps the move: an operation that the VM changes by accident disagrees with the model.
 
-### M1: fix string literals (P0, about half a day)
+### M1: fix string literals (P0, done 2026-12-27)
 
 - `encodeStringLiteral` writes a backslash and every character outside printable ASCII as `\u{hex}`.
   `""` for a quote stays.
@@ -235,13 +235,13 @@ substring("abc", -1, 1): the VM returns "a", the verifier disagrees (counterexam
 
 ## Success Criteria
 
-- [ ] `length("éa")` and `length("a\\b")` have one meaning in `verify` and `run`: TST-VRA-01, TST-VRA-02
+- [x] `length("éa")` and `length("a\\b")` have one meaning in `verify` and `run`: TST-VRA-01, TST-VRA-02
 - [ ] Every encoded builtin has a row or a reason: TST-VRA-03
 - [ ] The gate can fail: TST-VRA-04
 - [ ] A runtime error is never a proved value: TST-VRA-05
 - [ ] `--exercise` reports all three rows and exits 1 on a contradiction: TST-VRA-06, TST-VRA-07
 - [ ] Generated programs agree on a fixed seed: TST-VRA-08
-- [ ] Verdicts on the contracts corpus do not change: TST-VRA-09
+- [x] Verdicts on the contracts corpus do not change: TST-VRA-09 (58 example and stdlib files compared before and after M1, no difference)
 - [ ] M2 adds at most 60 seconds to CI
 
 ## Testing Strategy
