@@ -53,8 +53,8 @@ type Module struct {
 	rt      wazero.Runtime
 	mem     api.Memory
 	globals [nGlobals]api.MutableGlobal
-	left    uint64                       // words of lists that the current call has given back
-	shared  map[[3]uint32]bytecode.Value // lists in its result, which may share them
+	left    uint64                    // words of lists that the current call has given back
+	shared  map[listAt]bytecode.Value // lists in its result, which may share them
 }
 
 // Func is one compiled function.
@@ -255,6 +255,13 @@ func words(b []byte) []uint64 {
 type listKey struct {
 	obj any
 	at  int64
+	t   *typ
+}
+
+// listAt says which list in memory a result holds.
+type listAt struct {
+	at, n uint32
+	t     *typ
 }
 
 func (e *entry) add(v *bytecode.Value, t *typ) Outcome {
@@ -343,7 +350,7 @@ func (e *entry) flatten(dst []uint64, v *bytecode.Value, t *typ) ([]uint64, Outc
 	}
 	switch t.k {
 	case kList, kArray:
-		key := listKey{v.Obj, v.Int}
+		key := listKey{v.Obj, v.Int, t}
 		at, ok := e.seen[key]
 		if !ok {
 			var out Outcome
@@ -430,18 +437,16 @@ func (m *Module) value(st []uint64, t *typ) (bytecode.Value, []uint64) {
 		}
 		return bytecode.Value{Tag: bytecode.TagRecord, Obj: &bytecode.RecordObj{Fields: fields}}, st
 	}
-	key := [3]uint32{uint32(st[0]), uint32(st[1]), uint32(t.k)}
-	if t.elem().seqs == 0 {
-		if v, ok := m.shared[key]; ok {
-			return v, st[3:]
+	key := listAt{uint32(st[0]), uint32(st[1]), t}
+	v, ok := m.shared[key]
+	if !ok {
+		v = m.list(st, t)
+		if key.n > 0 {
+			if m.shared == nil {
+				m.shared = map[listAt]bytecode.Value{}
+			}
+			m.shared[key] = v
 		}
-	}
-	v := m.list(st, t)
-	if t.elem().seqs == 0 && key[1] > 0 {
-		if m.shared == nil {
-			m.shared = map[[3]uint32]bytecode.Value{}
-		}
-		m.shared[key] = v
 	}
 	return v, st[3:]
 }

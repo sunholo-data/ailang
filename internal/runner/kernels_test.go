@@ -544,6 +544,8 @@ pure func shared(rs: [Row]) -> [[Row]] = L.map(\r. [r, r, L.headOr(rs, [])], rs)
 export pure func go_shared(n: int) -> [[Row]] = shared(rows(n))
 pure func given(rs: [Row], n: int) -> (Row, int) = (L.headOr(L.reverse(rs), []), L.foldl(\s r. s * 3 + L.length(r), n, rs))
 export pure func go_given(n: int) -> (Row, int) = { let r = [n, 2]; given([r, r, [], r], n) }
+pure func repeat(n: int) -> [[Row]] = { let rs = L.map(\i. [i], L.range(0, n)); L.map(\i. rs, L.range(0, n)) }
+export pure func go_repeat(n: int) -> [[Row]] = repeat(n)
 pure func both(xs: [int]) -> ([int], Array[int]) = { let a = A.fromList(xs); (A.toList(a), a) }
 export pure func go_both(n: int) -> ([int], Array[int]) = both(build(n, []))
 `
@@ -551,7 +553,7 @@ export pure func go_both(n: int) -> ([int], Array[int]) = both(build(n, []))
 // TestKernelNestedLists covers M-KERNEL-LIST-MEMORY: [], ::, lists in lists,
 // and more than one list in a value.
 func TestKernelNestedLists(t *testing.T) {
-	fns := []string{"build", "twice", "rows", "split", "pivot", "churn", "place", "evens", "two", "ends", "early", "scan", "carry", "gather", "shared", "given", "both"}
+	fns := []string{"build", "twice", "rows", "split", "pivot", "churn", "place", "evens", "two", "ends", "early", "scan", "carry", "gather", "shared", "given", "repeat", "both"}
 	e := kernelProgram(t, "nested", kernelNested)
 	mustCompile(t, e, fns...)
 	for _, stress := range []bool{false, true} {
@@ -561,6 +563,16 @@ func TestKernelNestedLists(t *testing.T) {
 				sameOnBoth(t, on, "go_"+fn, bytecode.NewInt(n))
 			}
 		}
+	}
+	// A result that holds one list of lists a million times is copied out once.
+	many, err := kernel.Compile(e.Source, kernel.Options{All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer many.Close()
+	v, out, err := many.Funcs["bench/nested.repeat"].Call(context.Background(), []bytecode.Value{bytecode.NewInt(1000)}, 1, 1000)
+	if out != kernel.Done || err != nil || v.ListLen() != 1000 || v.AsList()[0].Obj != v.AsList()[999].Obj {
+		t.Errorf("repeat: %v, %v: a shared list of lists was copied out more than once", out, err)
 	}
 	// A loop that replaces its lists of lists 30,000 times fits in 256 KB.
 	m, err := kernel.Compile(e.Source, kernel.Options{MaxPages: 4})
