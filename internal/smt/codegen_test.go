@@ -71,7 +71,8 @@ func TestEncodeExpr_StringLit(t *testing.T) {
 		{"hello", `"hello"`},
 		{"", `""`},
 		{`say "hi"`, `"say ""hi"""`}, // SMT-LIB escapes " as ""
-		{`back\slash`, `"back\\slash"`},
+		{`back\slash`, `"back\u{5c}slash"`},
+		{"é\n😀", `"\u{e9}\u{a}\u{1f600}"`},
 	}
 	for _, tt := range tests {
 		expr := &core.Lit{Kind: core.StringLit, Value: tt.input}

@@ -103,7 +103,6 @@ func TestCLI_Run_SimpleExample(t *testing.T) {
 }
 
 func TestCLI_Run_WithIO(t *testing.T) {
-	t.Skip("Skipping: println import issue (pre-existing bug, not regression from M-POLY-B)")
 	// Use an existing I/O example (path relative to project root)
 	testFile := filepath.Join("examples", "runnable", "demos", "hello_io.ail")
 

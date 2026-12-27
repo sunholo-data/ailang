@@ -47,41 +47,6 @@ func TestAssertErrorCount(t *testing.T) {
 	AssertErrorCount(t, p, len(p.Errors()))
 }
 
-// TestAssertLiteralInt tests integer literal assertion
-// Note: These tests use full file parsing since low-level parseExpression
-// requires more complex setup that's beyond the scope of basic helper testing.
-func TestAssertLiteralInt(t *testing.T) {
-	t.Skip("Low-level expression parsing tests require more complex setup - tested via integration tests")
-}
-
-func TestAssertLiteralString(t *testing.T) {
-	t.Skip("Low-level expression parsing tests require more complex setup - tested via integration tests")
-}
-
-func TestAssertLiteralBool(t *testing.T) {
-	t.Skip("Low-level expression parsing tests require more complex setup - tested via integration tests")
-}
-
-func TestAssertLiteralFloat(t *testing.T) {
-	t.Skip("Low-level expression parsing tests require more complex setup - tested via integration tests")
-}
-
-func TestAssertIdentifier(t *testing.T) {
-	t.Skip("Low-level expression parsing tests require more complex setup - tested via integration tests")
-}
-
-func TestAssertFuncCall(t *testing.T) {
-	t.Skip("Low-level expression parsing tests require more complex setup - tested via integration tests")
-}
-
-func TestAssertList(t *testing.T) {
-	t.Skip("Low-level expression parsing tests require more complex setup - tested via integration tests")
-}
-
-func TestAssertListLength(t *testing.T) {
-	t.Skip("Low-level expression parsing tests require more complex setup - tested via integration tests")
-}
-
 // TestAssertDeclCount tests declaration count assertion
 func TestAssertDeclCount(t *testing.T) {
 	input := `

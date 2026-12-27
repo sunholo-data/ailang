@@ -199,26 +199,6 @@ func TestLinkProgram_WithOptions(t *testing.T) {
 	}
 }
 
-func TestLinkProgram_DictRef(t *testing.T) {
-	// Skip this test - requires types that aren't exported
-	t.Skip("Skipping test that requires unexported types")
-}
-
-func TestLinkProgram_MissingDictionary(t *testing.T) {
-	// Skip this test - requires types that aren't exported
-	t.Skip("Skipping test that requires unexported types")
-}
-
-func TestLinkProgram_Idempotency(t *testing.T) {
-	// Skip this test - requires types that aren't exported
-	t.Skip("Skipping test that requires unexported types")
-}
-
-func TestCollectErrors(t *testing.T) {
-	// Skip this test - collectErrors method doesn't exist
-	t.Skip("Skipping test for non-existent method")
-}
-
 func TestLinkProgram_ComplexExpression(t *testing.T) {
 	linker := NewLinker()
 

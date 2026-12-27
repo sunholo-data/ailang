@@ -95,10 +95,13 @@ func checkBoundedHeap(t *testing.T, src string, limit time.Duration, allocBudget
 		alloc uint64
 	}
 	done := make(chan outcome, 1)
+	// Collect before sampling starts, and count only growth from here: garbage
+	// left by earlier tests in this process is not this check's heap.
+	var before runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
 	go func() {
-		var before, after runtime.MemStats
-		runtime.GC()
-		runtime.ReadMemStats(&before)
+		var after runtime.MemStats
 		_, err := Run(Config{DryLink: true}, Source{Code: src, Filename: "m.ail"})
 		runtime.ReadMemStats(&after)
 		done <- outcome{err, after.TotalAlloc - before.TotalAlloc}
@@ -127,9 +130,10 @@ func checkBoundedHeap(t *testing.T, src string, limit time.Duration, allocBudget
 		case <-tick.C:
 			var m runtime.MemStats
 			runtime.ReadMemStats(&m)
-			peak = max(peak, m.HeapAlloc)
-			if m.HeapAlloc > 8*allocBudget || m.HeapAlloc > 8*heapBudget {
-				panic(fmt.Sprintf("check holds %d MB of live heap (allocation budget %d MB): stopping before it exhausts memory", m.HeapAlloc>>20, allocBudget>>20))
+			held := m.HeapAlloc - min(m.HeapAlloc, before.HeapAlloc)
+			peak = max(peak, held)
+			if held > 8*allocBudget || held > 8*heapBudget {
+				panic(fmt.Sprintf("check holds %d MB of live heap (allocation budget %d MB): stopping before it exhausts memory", held>>20, allocBudget>>20))
 			}
 		}
 	}

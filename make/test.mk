@@ -27,18 +27,38 @@
 test: build test-pi-extensions ## Run all Go unit tests + the pi extension suite (builds bin/ailang first)
 	@echo "Running tests..."
 	@$(GOCMD) mod download
-	@HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1 GOPROXY=off $(GOTEST) -v $$($(GOCMD) list ./... | grep -v /scripts | grep -v /examples/agents)
+	@# As in CI: the eval-harness tests need this Python and cannot fetch it below.
+	@# Keep in sync with PinnedPythonVersion (pkg/evalsuite/eval_harness/python.go).
+	@if command -v uv >/dev/null 2>&1; then uv python install 3.14; fi
+	@export HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1 GOPROXY=off; rc=0; \
+	$(GOTEST) -v $$($(GOCMD) list ./... | grep -v /scripts | grep -v /examples/agents | grep -vxF $(foreach p,$(SHARDED_PKGS),-e $$($(GOCMD) list $(p)))) || rc=1; \
+	$(SHARD_RUN) || rc=1; \
+	exit $$rc
+
+# The packages whose tests change the environment and working directory, so
+# `go test` can only run them one at a time. shardtest splits each across
+# processes and fails if any test does not report a result. On an 8-core laptop
+# the three took 482 s this way and 704 s with plain `go test` (2026-12-27).
+# CI still runs them with plain `go test ./...`.
+SHARDED_PKGS := ./cmd/ailang ./internal/pipeline ./internal/runner
+SHARD_ARGS ?=
+# Not $(MAKE) test-sharded in `test`: `make -n` runs recipe lines that name $(MAKE).
+SHARD_RUN = $(GOCMD) run ./tools/ci/shardtest $(SHARD_ARGS) $(SHARDED_PKGS)
+.PHONY: test-sharded
+test-sharded: ## Run the three slowest packages split across processes; lists the slowest tests (SHARD_ARGS="-p 4 -slowest 20")
+	@$(SHARD_RUN)
 
 # The pi extension suite carried ZERO automated coverage until
 # M-COORDINATOR-EXECUTION-TRUST M1a — 24 tests, none of them ever run by `make`
 # or CI, now including the arms that guard the permission tier. An arm that
 # cannot fail is not a guard, which is the whole thesis of that design doc.
-# Skips (rather than fails) where node is too old for --experimental-strip-types,
-# so the target is safe on any runner; CI's node is current.
+# Skips (rather than fails) where node is too old for --experimental-strip-types.
+# CI sets PI_TESTS_REQUIRED=1, so a missing or too old node fails there.
+PI_TESTS_REQUIRED ?= 0
 .PHONY: test-pi-extensions
 test-pi-extensions: ## Run the pi extension (TypeScript) test suite
 	@echo "Running pi extension tests..."
-	@if ! command -v node >/dev/null 2>&1; then 		echo "  node not found — skipping"; exit 0; 	fi; 	if ! node --experimental-strip-types -e '' >/dev/null 2>&1; then 		echo "  node $$(node -v) lacks --experimental-strip-types — skipping"; exit 0; 	fi; 	rc=0; 	for f in .pi/extensions/.*.test.ts tools/pi-extensions/sandbox/mission.test.ts tools/pi-extensions/sandbox/index.test.ts tools/pi-extensions/controller-bash-cap.test.ts tools/pi-extensions/worktree-fence.test.ts; do 		[ -e "$$f" ] || continue; 		echo "  $$f"; 		node --experimental-strip-types --test "$$f" || rc=1; 	done; 	exit $$rc
+	@if ! command -v node >/dev/null 2>&1; then 		echo "  node not found — skipping"; exit $(PI_TESTS_REQUIRED); 	fi; 	if ! node --experimental-strip-types -e '' >/dev/null 2>&1; then 		echo "  node $$(node -v) lacks --experimental-strip-types — skipping"; exit $(PI_TESTS_REQUIRED); 	fi; 	rc=0; 	for f in .pi/extensions/.*.test.ts tools/pi-extensions/sandbox/mission.test.ts tools/pi-extensions/sandbox/index.test.ts tools/pi-extensions/controller-bash-cap.test.ts tools/pi-extensions/worktree-fence.test.ts; do 		[ -e "$$f" ] || continue; 		echo "  $$f"; 		node --experimental-strip-types --test "$$f" || rc=1; 	done; 	exit $$rc
 
 # Claude Code mods (M-CLAUDE-CODE-MODS): validate, type-check and test each
 # mod, and fail when a pi port's generated core.ts drifts from its pi source.

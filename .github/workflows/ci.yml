@@ -648,6 +648,16 @@ jobs:
     - name: Run regression guard tests (v0.3.10 prevention)
       run: make test-regression-guards
 
+    # Not run in CI before 2026-12-27: five of these tests stayed broken for four
+    # days after #2911 removed the scripts they test.
+    - name: Set up Node
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '22.23.4'
+
+    - name: Run pi extension tests
+      run: make test-pi-extensions PI_TESTS_REQUIRED=1
+
     - name: Run nightly classifier variance-guard tests
       run: |
         set -o pipefail
