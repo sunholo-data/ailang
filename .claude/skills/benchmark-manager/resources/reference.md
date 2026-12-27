@@ -202,11 +202,11 @@ ailang eval-suite --full --benchmarks my_test
 | Benchmark definitions | `benchmarks/*.yml` |
 | Eval results | `eval_results/` |
 | Teaching prompts | `prompts/v*.md` |
-| Models config | `internal/eval_harness/models.yml` |
-| Eval harness code | `internal/eval_harness/` |
+| Models config | `pkg/modelreg/models.yml` |
+| Eval harness code | `pkg/evalsuite/eval_harness/` |
 
 ## Related Documentation
 
 - [Eval Architecture](docs/docs/guides/evaluation/architecture.md)
-- [Models Configuration](internal/eval_harness/models.yml)
+- [Models Configuration](pkg/modelreg/models.yml)
 - [Teaching Prompt](prompts/v0.4.8.md)

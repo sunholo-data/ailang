@@ -175,7 +175,7 @@ git fsck --lost-found        # Find orphaned commits
 **Common mistakes to avoid:**
 - ❌ Writing new bash scripts when `make` targets or `ailang` commands exist
 - ❌ Creating new analysis tools when M-EVAL-LOOP Go implementation exists
-- ❌ Guessing model names instead of checking `internal/eval_harness/models.yml`
+- ❌ Guessing model names instead of checking `pkg/modelreg/models.yml`
 - ❌ Ignoring documented workflows in CLAUDE.md
 - ❌ Manually extracting/formatting data when automated tools exist
 - ❌ Guessing which tools to use for benchmarks/evals - ALWAYS use eval-orchestrator agent

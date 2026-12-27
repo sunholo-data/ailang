@@ -430,7 +430,7 @@ only way to make numbers mean anything.
 
 That is no longer true, and doing it now is pure waste:
 
-- `internal/eval_harness/anchor_v1.json` freezes the fitted difficulties of the
+- `pkg/evalsuite/eval_harness/anchor_v1.json` freezes the fitted difficulties of the
   discriminating standard benchmarks. Standard-mode fits hold that panel fixed
   and let model ratings move ([`cmd/ailang/eval_elo.go:172`](../../../cmd/ailang/eval_elo.go)).
 - So a candidate run **alone** is *placed* onto the same scale as every model
@@ -607,11 +607,11 @@ This skill loads information progressively:
 - `curl`, `python3`, and `jq` available in PATH
 
 **Files modified by this skill:**
-- `internal/modelreg/models.yml` - Model configurations (the embedded registry)
+- `pkg/modelreg/models.yml` - Model configurations (the embedded registry)
 - Anthropic rows also need, per model: `internal/ai/reasoning_anthropic.go` (thinking style —
   `CanDisable:false` if `{type:"disabled"}` 400s), `internal/ai/anthropic/cache.go` (min
-  cacheable prefix), `ceilingLimited` in `internal/eval_harness/models_headroom_test.go`, and
-  `anthropicCacheReadMultiplier` in `internal/modelreg/resolve_test.go` if cache reads ≠ 0.1x
+  cacheable prefix), `ceilingLimited` in `pkg/evalsuite/eval_harness/models_headroom_test.go`, and
+  `anthropicCacheReadMultiplier` in `pkg/modelreg/resolve_test.go` if cache reads ≠ 0.1x
 - `resources/provider_endpoints.md` - When adding a new provider (e.g. Ollama Cloud)
 - (Optional) `prompts/vX.Y.Z.md` - Teaching prompts
 - (Optional) `.claude/skills/model-manager/resources/` - Local model database

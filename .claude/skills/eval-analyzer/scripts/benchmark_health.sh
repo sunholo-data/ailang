@@ -60,7 +60,7 @@ AGENT_DIR="$BASELINE_DIR/agent"
 if [ -d "$AGENT_DIR" ]; then
   # Refusal heuristic: non-empty transcript but stdout_ok=false AND
   # transcript mentions typical refusal phrasing. This mirrors
-  # internal/eval_analysis/refusal.go's DetectRefusal primitive.
+  # pkg/evalsuite/eval_analysis/refusal.go's DetectRefusal primitive.
   REFUSAL_COUNT=0
   for f in "$AGENT_DIR"/*.json; do
     [ -f "$f" ] || continue
@@ -85,7 +85,7 @@ if [ -d "$AGENT_DIR" ]; then
     echo
     echo "  $REFUSAL_COUNT refusal(s) total. Run:"
     echo "    $AILANG eval-analyze -results $BASELINE_DIR -dry-run"
-    echo "  for the full refusal breakdown from internal/eval_analysis."
+    echo "  for the full refusal breakdown from pkg/evalsuite/eval_analysis."
   fi
 else
   echo "  (no agent/ directory — skip refusal detection for standard eval)"

@@ -40,7 +40,7 @@ Force `OLLAMA_MAX_LOADED_MODELS=1` and cap at ~2 concurrent inference slots. Use
 
 ## Tier 4: Cloud-only OS (route via OpenRouter — NOT on Ollama)
 
-These are NOT installable locally. They're the cloud OS peers our local rig competes against. Already curated in `internal/eval_harness/models.yml`:
+These are NOT installable locally. They're the cloud OS peers our local rig competes against. Already curated in `pkg/modelreg/models.yml`:
 
 | Model | OR ID | Status |
 |---|---|---|

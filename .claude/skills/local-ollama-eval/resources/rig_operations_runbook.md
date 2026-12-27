@@ -54,7 +54,7 @@ ollama create qwen3-coder:30b-ailang \
 $EDITOR ~/.config/opencode/opencode.jsonc
 
 # 4. Add models.yml entry routing to the variant
-$EDITOR internal/eval_harness/models.yml
+$EDITOR pkg/modelreg/models.yml
 
 # 5. (Re)install ailang — auto-symlinks to ~/.local/bin for opencode-compat
 make install
@@ -108,7 +108,7 @@ Four configuration surfaces, each in a different place:
 |---|---|---|
 | Modelfile | ollama-native params (top_k, repeat_penalty, num_predict, min_p) | `tools/ollama/<model>-ailang.modelfile` |
 | opencode.jsonc model options | OpenAI-compat params (temperature, top_p, frequency_penalty, max_tokens) + MCP wiring + bash perms | `~/.config/opencode/opencode.jsonc` |
-| models.yml | harness routing (api_name, agent_cli, timeouts, budgets) | `internal/eval_harness/models.yml` |
+| models.yml | harness routing (api_name, agent_cli, timeouts, budgets) | `pkg/modelreg/models.yml` |
 | ollama plist env | server-wide config (NUM_PARALLEL, KV_CACHE_TYPE, FLASH_ATTENTION, KEEP_ALIVE) | `~/Library/LaunchAgents/dev.ollama.serve.plist` |
 
 A mistake at any surface is silent in the others. The most painful traps below.
@@ -273,7 +273,7 @@ When you add a new model to the rig, you must touch all four configuration surfa
 | 1 | Modelfile (sampling) | `tools/ollama/<model>-ailang.modelfile` | runs with bad defaults, may collapse |
 | 2 | Build variant | `ollama create <model>-ailang -f <modelfile>` | model not available |
 | 3 | opencode provider model | `~/.config/opencode/opencode.jsonc` `provider.ollama.models["<model>-ailang"]` with options block | opencode doesn't know about it |
-| 4 | models.yml entry | `internal/eval_harness/models.yml` with `agent_cli: "opencode"`, `agent_model_name: "ollama/<model>-ailang"` | harness can't route |
+| 4 | models.yml entry | `pkg/modelreg/models.yml` with `agent_cli: "opencode"`, `agent_model_name: "ollama/<model>-ailang"` | harness can't route |
 
 ## When something goes wrong — diagnostic flowchart
 

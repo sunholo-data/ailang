@@ -6,7 +6,7 @@
 //
 // Usage:
 //
-//	go run ./tools/gen-anchor --out internal/eval_harness/anchor_v1.json \
+//	go run ./tools/gen-anchor --out pkg/evalsuite/eval_harness/anchor_v1.json \
 //	    eval_results/baselines/v0.32.0 [more result dirs...]
 //
 // Selection rule (design doc M-EVAL-ROLLING-ELO, D1):
@@ -32,7 +32,7 @@ import (
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
 
-// graderArtifact mirrors internal/eval_analysis/ratings_export.go
+// graderArtifact mirrors pkg/evalsuite/eval_analysis/ratings_export.go
 // graderArtifactFlags (unexported there). Keep in sync; these benchmarks'
 // difficulty measures the grader, not the task, so they cannot pin a scale.
 var graderArtifact = map[string]bool{

@@ -132,7 +132,7 @@ directives written specifically to prevent it, no prompt could have fixed it.
 
 `internal/executor/pi/buildPiArgs` **cannot** forward `task.MaxOutputTokens` — there is no
 flag to put it in. The registry value reaches the wire only if this file carries the same
-number, which `TestPiModelsConfigMatchesRegistry` (in `internal/eval_harness`) now asserts.
+number, which `TestPiModelsConfigMatchesRegistry` (in `pkg/evalsuite/eval_harness`) now asserts.
 
 ### The trap when fixing it
 
@@ -152,7 +152,7 @@ present in the response — thinking preserved, not disabled.
 
 ### Keeping it honest
 
-`maxTokens` mirrors `max_output_tokens` in `internal/eval_harness/models.yml` (CI-enforced).
+`maxTokens` mirrors `max_output_tokens` in `pkg/modelreg/models.yml` (CI-enforced).
 `contextWindow`, ceilings and `cost` (per 1M tokens — pi reports `cost: 0` for any custom
 model without one, which silently zeroed the metered ledger) come from
 `GET https://openrouter.ai/api/v1/models`; re-measure rather than assume, prices move.

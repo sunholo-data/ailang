@@ -19,7 +19,7 @@ _eval_lib_repo_root() {
   # Walk up from CWD looking for go.mod + Makefile (AILANG repo markers).
   local dir="$PWD"
   while [ "$dir" != "/" ]; do
-    if [ -f "$dir/go.mod" ] && [ -f "$dir/Makefile" ] && [ -d "$dir/internal/eval_harness" ]; then
+    if [ -f "$dir/go.mod" ] && [ -f "$dir/Makefile" ] && [ -d "$dir/pkg/evalsuite/eval_harness" ]; then
       echo "$dir"
       return 0
     fi
@@ -31,7 +31,7 @@ _eval_lib_repo_root() {
 ensure_repo_root() {
   local root
   if ! root="$(_eval_lib_repo_root)"; then
-    echo "eval_lib: not inside an AILANG repo (no go.mod + internal/eval_harness)" >&2
+    echo "eval_lib: not inside an AILANG repo (no go.mod + pkg/evalsuite/eval_harness)" >&2
     return 1
   fi
   cd "$root" || return 1
@@ -47,7 +47,7 @@ ensure_repo_root() {
 _eval_lib_yaml_list() {
   local key="$1"
   local yml
-  yml="$(_eval_lib_repo_root)/internal/modelreg/models.yml" || return 1
+  yml="$(_eval_lib_repo_root)/pkg/modelreg/models.yml" || return 1
   [ -f "$yml" ] || { echo "eval_lib: models.yml not found at $yml" >&2; return 1; }
   awk -v key="$key" '
     $0 ~ "^"key":"            { in_block=1; next }
@@ -73,7 +73,7 @@ extended_models_csv() {
   _eval_lib_yaml_list "extended_suite" | paste -sd ',' -
 }
 
-# Canonical 12-tag taxonomy from internal/eval_harness/spec.go (ValidTagTaxonomy).
+# Canonical 12-tag taxonomy from pkg/evalsuite/eval_harness/spec.go (ValidTagTaxonomy).
 # Single source of truth — if this drifts, the eval harness will reject benchmarks
 # and the mismatch becomes obvious at load time.
 canonical_tags_csv() {

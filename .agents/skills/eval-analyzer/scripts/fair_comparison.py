@@ -5,6 +5,8 @@ Defaults to comparing the two most recent baselines.
 Use --v1 and --v2 to specify custom versions.
 """
 
+from __future__ import annotations
+
 import json
 import argparse
 import re
@@ -15,13 +17,13 @@ from collections import defaultdict
 def _find_repo_root(start: Path) -> Path | None:
     """Walk up looking for AILANG repo markers."""
     for d in [start, *start.parents]:
-        if (d / "go.mod").exists() and (d / "internal/eval_harness").exists():
+        if (d / "go.mod").exists() and (d / "pkg/evalsuite/eval_harness").exists():
             return d
     return None
 
 
 def resolve_dev_models() -> list[str]:
-    """Read dev_models from internal/eval_harness/models.yml — single source of truth.
+    """Read dev_models from pkg/modelreg/models.yml — single source of truth.
 
     Falls back to an empty list if the file is missing; callers must either
     accept --models explicitly or fail loudly. No hardcoded defaults.
@@ -29,7 +31,7 @@ def resolve_dev_models() -> list[str]:
     root = _find_repo_root(Path(__file__).resolve())
     if root is None:
         return []
-    yml = root / "internal/eval_harness/models.yml"
+    yml = root / "pkg/modelreg/models.yml"
     if not yml.exists():
         return []
     models: list[str] = []
@@ -216,7 +218,7 @@ Examples:
                         default='eval_results/baselines',
                         help='Directory containing baseline subdirectories (default: eval_results/baselines)')
     parser.add_argument('--models',
-                        help='Comma-separated model list. Default: dev_models from internal/eval_harness/models.yml')
+                        help='Comma-separated model list. Default: dev_models from pkg/modelreg/models.yml')
 
     args = parser.parse_args()
 
@@ -226,7 +228,7 @@ Examples:
     else:
         dev_models = resolve_dev_models()
         if not dev_models:
-            print("Error: could not resolve dev_models from internal/eval_harness/models.yml")
+            print("Error: could not resolve dev_models from pkg/modelreg/models.yml")
             print("Pass --models explicitly, or run from inside the AILANG repo.")
             return
 

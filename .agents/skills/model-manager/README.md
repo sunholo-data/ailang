@@ -114,7 +114,7 @@ Use this skill to add:
 
 ## Related Files
 
-- Primary config: `internal/eval_harness/models.yml`
+- Primary config: `pkg/modelreg/models.yml`
 - Example usage: `NEW_MODELS_STATUS.md` (created during initial testing)
 - Draft config: `NEW_MODELS_YAML_DRAFT.yml` (can be used as reference)
 

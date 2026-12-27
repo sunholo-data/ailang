@@ -216,7 +216,7 @@ The opencode CLI adds ~100k tokens of framework prompt (tool descriptions, permi
 
 The single biggest win is **prefix caching across trials**: the 100k+ opencode framework prefix is identical between trials, so if ollama keeps the model resident and the cache hot, the second trial onward can skip the bulk of prefill.
 
-### `internal/modelreg/models.yml` per-Ollama-model entry
+### `pkg/modelreg/models.yml` per-Ollama-model entry
 
 ```yaml
 opencode-gemma4-26b:

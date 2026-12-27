@@ -59,7 +59,7 @@ With `prompt:`, models generate Python/pseudo-code because they never learn AILA
 
 ### How Prompts Combine
 
-From `internal/eval_harness/spec.go` (lines 91-93):
+From `pkg/evalsuite/eval_harness/spec.go`:
 ```go
 fullPrompt := basePrompt  // Teaching prompt from prompts/v0.4.x.md
 if s.TaskPrompt != "" {
@@ -96,7 +96,7 @@ Validates a benchmark YAML file for common issues.
 - Using `prompt:` instead of `task_prompt:` (warning)
 - Missing required fields (including `tags` — enforced by LoadSpec in v0.14.0+)
 - Invalid `tier` (must be smoke / core / stretch / vision; missing = warning, defaults to core)
-- Non-canonical tags (validated against the 12-tag taxonomy in `internal/eval_harness/spec.go`)
+- Non-canonical tags (validated against the 12-tag taxonomy in `pkg/evalsuite/eval_harness/spec.go`)
 - `tags` list length > 3 (hard limit from LoadSpec)
 - Invalid capability names
 - Syntax errors in YAML

@@ -29,7 +29,7 @@ ailang eval-report eval_results/baselines/v0.3.10 v0.3.10 --format=json  # Corre
 We have direct lanes for all three — claude CLI subscription, codex subscription, Vertex — so an
 OpenRouter route is metered spend on a model we already pay for. When a direct lane fails, fix the
 lane; do not add an `or-` twin. Open-weights releases (google/gemma-*, openai/gpt-oss-*) are fine.
-Enforced by `TestModels_FirstPartyVendorsNeverViaOpenRouter` (internal/modelreg).
+Enforced by `TestModels_FirstPartyVendorsNeverViaOpenRouter` (pkg/modelreg).
 
 **Claude CLI rows pin the full model id**, never `sonnet`/`opus`/`fable` — the aliases re-point
 at the newest model. Enforced by `TestModels_ClaudeCLIRowsNeverUseAnAlias`.

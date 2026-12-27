@@ -282,7 +282,7 @@ These queries operate on the published **dashboard JSON**, not `summary.jsonl`:
 DASH=docs/static/benchmarks/latest.json
 ```
 
-The `.tiers` block is populated by `internal/eval_analysis/export_json.go`
+The `.tiers` block is populated by `pkg/evalsuite/eval_analysis/export_json.go`
 (M-EVAL-SUITE-PREP M6). Every benchmark under `.benchmarks.<id>` also carries
 `tier` and `tags` fields pulled from its YAML.
 

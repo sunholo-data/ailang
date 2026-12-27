@@ -251,7 +251,7 @@ extended_suite (6 models, 50 benchmarks):  ~$30-50
 - Cost calculation bug
 
 **Fix**:
-1. Check model exists in `internal/eval_harness/models.yml`
+1. Check model exists in `pkg/modelreg/models.yml`
 2. Check pricing fields are set (`input_per_1k`, `output_per_1k`)
 3. Verify token usage in API response
 

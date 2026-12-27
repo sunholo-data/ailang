@@ -372,7 +372,7 @@ jq -s 'map(select(.lang == "ailang")) |
   eval_results/baselines/v0.3.20/summary.jsonl
 
 # Dev models only (useful for prompt testing)
-# Dev models are sourced from internal/modelreg/models.yml — DO NOT hardcode.
+# Dev models are sourced from pkg/modelreg/models.yml — DO NOT hardcode.
 DEV_MODELS_JQ=$(. .claude/skills/_shared/scripts/eval_lib.sh && \
   dev_models_csv | awk -F, '{for(i=1;i<=NF;i++) printf "\"%s\"%s", $i, (i<NF?",":"")}')
 jq -s --argjson devs "[$DEV_MODELS_JQ]" \
@@ -447,7 +447,7 @@ Based on the data, identify:
    - PAR_001 (parse errors) — prompt/syntax issues
    - WRONG_LANG — models writing Python instead of AILANG
    - IMPERATIVE — models using imperative patterns
-   - **Refusals** — use `DetectRefusal` (`internal/eval_analysis/refusal.go`); important to
+   - **Refusals** — use `DetectRefusal` (`pkg/evalsuite/eval_analysis/refusal.go`); important to
      distinguish "the model refused" from "the model attempted but failed"
 3. **Per-tag gaps** — run `ailang eval-matrix --by-tags` to see which areas of the 12-tag
    taxonomy we're losing in. Target the largest negative gaps first.

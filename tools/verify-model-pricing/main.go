@@ -1,5 +1,5 @@
 // Command verify-model-pricing drift-checks the priced rows in
-// internal/modelreg/models.yml against the live OpenRouter models API.
+// pkg/modelreg/models.yml against the live OpenRouter models API.
 //
 // # Coverage, and why the vendor-direct half is advisory
 //

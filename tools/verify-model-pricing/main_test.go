@@ -150,7 +150,7 @@ func TestCheckSchedules(t *testing.T) {
 }
 
 // TestCheckSchedules_IdenticalSuccessorIsNotFlagged documents a deliberate gap:
-// the "next == current" case is caught by the CI test in internal/eval_harness,
+// the "next == current" case is caught by the CI test in pkg/evalsuite/eval_harness,
 // not here. This tool reports on money that moved; a schedule that changes
 // nothing is a file-hygiene problem and belongs with the other offline checks.
 func TestCheckSchedules_IdenticalSuccessorIsNotFlagged(t *testing.T) {

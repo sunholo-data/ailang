@@ -14,7 +14,7 @@ Automates the process of finding and closing the gap between Python and AILANG b
 # User says: "Find eval gaps" or "Analyze benchmark failures"
 # This skill will:
 # 1. Run evals at the Core tier with dev models (resolved dynamically from
-#    internal/modelreg/models.yml — no hardcoded model lists)
+#    pkg/modelreg/models.yml — no hardcoded model lists)
 # 2. Compare Python vs AILANG Core pass rates (the headline metric)
 # 3. Identify benchmarks where Python passes but AILANG fails, and
 #    AILANG-only wins (keep-candidates) vs saturated (demote-candidates)
@@ -72,7 +72,7 @@ Test if an AILANG code example compiles and runs correctly.
 
 ### 1. Run Evals at the Core Tier With Dev Models
 
-Dev models are resolved from `internal/eval_harness/models.yml` — never hardcode.
+Dev models are resolved from `pkg/modelreg/models.yml` — never hardcode.
 
 ```bash
 # Source the shared helper to resolve dev models dynamically
@@ -249,6 +249,6 @@ This skill loads information progressively:
 - Track improvements with before/after eval runs at the **same tier**
 - Create design docs for language limitations
 - Update prompt hash in versions.json after changes
-- Dev models come from `internal/eval_harness/models.yml` via
+- Dev models come from `pkg/modelreg/models.yml` via
   `.claude/skills/_shared/scripts/eval_lib.sh` — never hardcode model IDs
 - The eval suite is curated, not accumulated — see Benchmark Rotation Philosophy above
