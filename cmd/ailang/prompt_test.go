@@ -418,6 +418,7 @@ func TestMain(m *testing.M) {
 	if policyReceiptFixtureWorker() {
 		return
 	}
+	testutil.ClearTelemetryEnv()
 	registerPlatform()
 	// The retired storage selectors are hard errors by design (M-V1-SIMPLIFY-S3
 	// M3) — `ailang run` refuses them through the secret-approver gate — and a
