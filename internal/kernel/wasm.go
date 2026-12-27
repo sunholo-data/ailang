@@ -50,7 +50,6 @@ const (
 	opI64Sub      = 0x7d
 	opI64Mul      = 0x7e
 	opI64DivS     = 0x7f
-	opI64RemS     = 0x81
 	opI64And      = 0x83
 	opI64Xor      = 0x85
 	opI64Shl      = 0x86

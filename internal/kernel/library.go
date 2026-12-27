@@ -231,9 +231,7 @@ func (c *gen) maths(name string, args []stmt.Expr) *typ {
 		c.op(opF64Lt, 0x71) // i32.and; both are false for NaN
 		c.open(opIf, i64)
 		c.get(x.i)
-		// i64.trunc_sat_f64_s. The range is checked above, so i64.trunc_f64_s would do,
-		// but around that one wazero 1.12.0 makes wrong arm64 code (TestKernelFloatToIntInBranch).
-		c.op(0xfc, 6, opElse)
+		c.op(0xb0, opElse) // i64.trunc_f64_s
 		c.get(x.i)
 		c.host("toInt")
 		c.end()
