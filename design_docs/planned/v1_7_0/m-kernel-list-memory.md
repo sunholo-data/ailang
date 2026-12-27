@@ -1,6 +1,6 @@
 # M-KERNEL-LIST-MEMORY: lists in lists, `[]` and `::` in compiled code
 
-**Status**: Planned. Nothing is built. Phase 0 is a spike with a stop rule
+**Status**: Planned. Phase 0 done 2026-12-27 on the branch `spike/kernel-list-memory`: **go**, with the speed of `blur` to be confirmed on a quiet machine
 **Target**: v1.7.0, behind `AILANG_COMPILE` (off by default)
 **Priority**: P1
 **Estimated**: 700 to 1,000 lines in `internal/kernel` and as many of tests (a guess until Phase 0)
@@ -43,6 +43,49 @@ becomes quadratic where the VM is linear. The two features therefore need one de
 - The five frozen programs and Life lose no more than 5%.
 - Building a list of n elements with `::` takes time linear in n, and a loop's memory is bounded by a constant times what is live.
 - `vm-parity` and `vm-parity-compiled`: no outcome changes.
+
+## Phase 0 result (2026-12-27)
+
+Apple M2 laptop, **not at rest** (load 6 to 18). CPU time of whole programs, start-up included, runs alternating, all answers
+equal. "Compiled before" is `dev` with `AILANG_COMPILE=on`. Least of three runs, to about 10 ms:
+
+| Program | VM | Compiled before | Compiled now | vs VM |
+|---|---|---|---|---|
+| Chess, `startCount(4)` | 600 ms | 460 ms | 130 ms | **4.6×** |
+| `linsolve` | 2,120 ms | 2,010 ms | 180 ms | **11.8×** |
+| `queens` | 1,050 ms | 590 ms | 140 ms | **7.5×** |
+| `customer_segments` | 1,530 ms | 440 ms | 230 ms | **6.7×** |
+| `tone_finder` | 1,460 ms | 1,400 ms | 240 ms | **6.1×** |
+| `option_price` | 3,410 ms | 3,620 ms | 260 ms | **13.1×** |
+| `factor` | 480 ms | 200 ms | 120 ms | **4.0×** |
+
+**What must not get slower**, compiled now against compiled before, 12 to 19 pairs, lower quartile: Life by cells +2%, Life
+in packed rows +3%, `blur` +4%. The medians are +2%, +1% and +17%; the last is noise or not, and only a quiet machine can
+say. `nbody`, `align`, `montecarlo`, `similarity`, `loans` and `solar` showed no clear change in 6 pairs.
+
+**`::` is linear:** 1,000,000 elements 100 ms, 10,000,000 elements 620 ms.
+
+**Correctness:** 800 runs of random programs, half of them freeing memory at every chance and overwriting it: 28,800 calls, 2,524
+of them errors, no difference. The generator now makes lists of lists, pairs of lists, `::`, `++`, `filter`, `flatMap`, `take`,
+`drop` and `reverse`. They found one wrong answer, in code that was **already on `dev`**: wazero 1.12.0 compiles
+`i64.trunc_f64_s` wrongly on arm64 when a remainder is in the other branch. Fixed there in `c341dde59`.
+
+`vm-parity-compiled`: 392 programs, no outcome changed. One of them first
+timed out in the evaluator while the machine was overloaded, and passed when run again.
+
+**Memory** is lower than before: `linsolve` peaks at 485 MB instead of 1,510, `tone_finder` at 517 instead of 2,072.
+
+**What the design had wrong or missing**
+
+- **The type of `[]` is mostly unknown** in Statement IR (`interface{}`). An expected type is not enough. The kernel needs a list of
+  unknown element type that joins with the type it meets, and a fold whose accumulator starts as `[]` is compiled a second time.
+- **"Only when enough has been used" needs two rules.** A loop compares its own use with what was live last time. A return cannot: a
+  recursion that builds a list would copy it at each level. Returns share a budget, the bytes allocated since the last one.
+- **A list that a tail call leaves alone may have changed in an earlier turn,** so it has to be kept too.
+- **The mark needs no global.** The compiler knows the innermost loop of the function it writes.
+
+**Still on the VM:** `transpose` in `queens`, a local recursive function. In chess, `attackTables` (a function without parameters
+gets one of type unit) and `perftWith` with `countChildren`, which call each other. Both look cheap to add.
 
 ## High-Impact Decisions
 
@@ -140,7 +183,7 @@ tables, about 256 words.
 
 ### Implementation Plan
 
-- [ ] **Phase 0, spike, throwaway.** Blocks, `::`, `[]` and freeing, with enough of the library for chess and `queens`. **Go** if
+- [x] **Phase 0, spike.** Done, see above. Blocks, `::`, `[]` and freeing, with enough of the library for chess and `queens`. **Go** if
       chess is at least 2× faster than the VM, Life and the five frozen programs lose at most 5%, and a list of 1,000,000
       built by `::` takes about 10× as long as one of 100,000. **Otherwise stop** and record the numbers.
 - [ ] **Phase 1.** Names for list types, and the accessors `headOr`, `lastOr`, `nthOr`, `take`, `drop`. No change to memory.
@@ -256,7 +299,7 @@ where it cannot matter, and the order of the library functions.
 | The kernel does not handle `Cons` | `disasm` of `option_price`, and `expr.go` has no such case | "line 51: Cons" |
 | Aliases of lists are not resolved | `disasm` of `linsolve`; read `typeSet.resolve` | "parameter row is *Row"; only `ADTDecl` and `RecordDecl` are handled |
 | The alias target reaches the kernel | Read `internal/gen/lower/typeres.go:352` | `stmt.TypeAliasDecl{Target: …}` |
-| `ListLit` has an element type | Read `internal/gen/stmt/stmt.go:395` | `ElemType ResolvedType`. **Not measured:** how often it is known for `[]` |
+| `ListLit` has an element type | Read `internal/gen/stmt/stmt.go:395` | `ElemType ResolvedType`. For `[]` it is mostly `interface{}`, see the Phase 0 result |
 | Chess tables are four arrays, passed inside `Generation` and `Safety` | Read `examples/chess/movegen.ail` | As stated |
 | Chess gains 1.3× today | M-WASM-NUMERIC-KERNELS, Phase 0 table | 398 to 296 ms with the spike's compiler. Not measured again on a quiet machine |
 

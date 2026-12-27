@@ -204,7 +204,7 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		case 0:
 			return "(" + sub("int") + " :: " + sub("[int]") + ")"
 		case 1:
-			return "(" + sub("[int]") + " ++ " + sub("[int]") + ")"
+			return "L.take(40, " + sub("[int]") + " ++ " + sub("[int]") + ")" // or a loop doubles it each turn
 		case 2:
 			return "L.headOr(" + sub("[[int]]") + ", [])"
 		case 3:
@@ -216,7 +216,7 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 			return fmt.Sprintf("L.filter(\\%s. %s, %s)", x, g.expr("bool", append(env[:len(env):len(env)], genVar{x, "int"}), depth-1), sub("[int]"))
 		case 6:
 			x := g.name()
-			return fmt.Sprintf("L.flatMap(\\%s. %s, %s)", x, g.expr("[int]", append(env[:len(env):len(env)], genVar{x, "int"}), depth-1), sub("[int]"))
+			return fmt.Sprintf("L.take(40, L.flatMap(\\%s. %s, %s))", x, g.expr("[int]", append(env[:len(env):len(env)], genVar{x, "int"}), depth-1), sub("[int]"))
 		}
 		if g.r.Intn(3) == 0 {
 			return "A.toList(" + sub("Array[int]") + ")"

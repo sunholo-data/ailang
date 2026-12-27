@@ -462,10 +462,14 @@ func randomPrograms(t *testing.T, stress bool) {
 	}
 	compiled, functions, calls, failed := 0, 0, 0, 0
 	reasons := map[string]int{}
-	for seed := range programs {
+	first, _ := strconv.Atoi(os.Getenv("KERNEL_SEED"))
+	for seed := first; seed < first+programs; seed++ {
 		g := &programGen{r: rand.New(rand.NewSource(int64(seed)))}
 		src := g.program()
 		e := kernelProgram(t, "random", src)
+		if os.Getenv("KERNEL_SEED") != "" {
+			fmt.Fprintln(os.Stderr, "seed", seed)
+		}
 		on, why := enginesWith(t, e, stress), kernel.Explain(e.Source)
 		for i, f := range g.funcs {
 			functions++
@@ -488,6 +492,8 @@ func randomPrograms(t *testing.T, stress bool) {
 				}()
 			}
 		}
+		on.free() // not at the end of the test: hundreds of engines fill the machine
+		on.free = func() {}
 	}
 	t.Logf("%d of %d functions compiled, %d calls, %d of them errors", compiled, functions, calls, failed)
 	for r, n := range reasons {
@@ -565,5 +571,21 @@ func TestKernelNestedLists(t *testing.T) {
 	small := bytecode.NewList([]bytecode.Value{bytecode.NewList([]bytecode.Value{bytecode.NewInt(1)}), bytecode.NewList([]bytecode.Value{bytecode.NewInt(2)})})
 	if v, out, err := m.Funcs["bench/nested.churn"].Call(context.Background(), []bytecode.Value{small, bytecode.NewInt(30_000)}, 1, 1000); out != kernel.Done || err != nil || v.ListLen() != 2 {
 		t.Errorf("churn: %v, %v: memory is not given back", out, err)
+	}
+}
+
+// TestKernelFloatToIntInBranch: wazero 1.12.0's compiler, not its interpreter,
+// gave 5, 0, 215, 0 for four equal calls when the conversion that traps was in
+// one branch and a remainder in the other. So one call is not enough.
+func TestKernelFloatToIntInBranch(t *testing.T) {
+	e := kernelProgram(t, "branch", `import std/list as L
+import std/math (floatToInt)
+pure func f(a: int) -> int = L.length(L.range(0, (if a == 100 then floatToInt(1.5) else a % 7)))
+export pure func go_f(a: int) -> int = f(a)
+`)
+	mustCompile(t, e, "f")
+	on := bothEngines(t, e)
+	for _, a := range []int64{5, 5, 5, 5, 100, 100, 3, 3} {
+		sameOnBoth(t, on, "go_f", bytecode.NewInt(a))
 	}
 }
