@@ -91,12 +91,12 @@ Grouped by phase:
 - `internal/executor` — agent backends (Claude, Gemini, Codex, etc.)
   used by the coordinator.
 - `internal/messaging` — inter-agent message bus + Pub/Sub.
-- `internal/modelreg` — **the model registry** (`models.yml`): model facts, pricing,
+- `pkg/modelreg` — **the model registry** (`models.yml`): model facts, pricing,
   per-harness names. A deliberate LEAF: it imports no other ailang package, so
   `executor` and `eval_harness` can both depend on it. Introduced by
   M-MODEL-REGISTRY-SINGLE-SOURCE M1 (D4(a)) because `eval_harness` imports
   `executor`, making `executor → eval_harness` an import cycle.
-- `internal/eval_harness` — runs benchmarks against language models.
+- `pkg/evalsuite/eval_harness` — runs benchmarks against language models.
 
 ## Architecture boundaries
 
@@ -301,7 +301,7 @@ contribution flow.
 | A type error | `internal/types/` + `internal/elaborate/` |
 | A parse failure | `internal/parser/` (and `.claude/rules/parser.md`) |
 | Why an effect didn't fire | `internal/effects/` + the handler for that effect |
-| An eval-suite regression | `benchmarks/` + `internal/eval_harness/` |
+| An eval-suite regression | `benchmarks/` + `pkg/evalsuite/eval_harness/` |
 | Coordinator hangs | `internal/coordinator/` + `internal/executor/<provider>/` |
 | MCP-tool behavior | `cmd/ailang-microrag-mcp/` + `internal/apiserver/mcp.go` |
 | Release-signing chain | `.github/workflows/release.yml` + `SECURITY.md` |

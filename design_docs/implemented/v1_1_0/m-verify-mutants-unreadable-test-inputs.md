@@ -5,7 +5,7 @@
 **Priority**: P1 (High — a trust gate that can pass vacuously on a typo'd path)
 **Estimated**: ~4 hours (single sprint)
 **Source**: follow-up to [#2748](https://github.com/sunholo-data/ailang/issues/2748) (the mutation-gate feature request); defect recorded in [Triage 98 evidence, issue #2800 comment 7800415666](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7800415666) (2026-12-17): *"On `c93a7adbd` and current dev, a missing test path counts as a kill in `cmd/ailang/verify_mutants.go:359,441`. February 31 survived without tests (exit 1). Adding only a missing path yielded PASS (exit 0)."*
-**Dependencies**: `design_docs/planned/v1_1_0/m-verify-mutation-gate.md` (the parent feature; this doc fixes a defect in its shipped implementation and does not change its gate contract for valid inputs)
+**Dependencies**: `design_docs/implemented/v1_1_0/m-verify-mutation-gate.md` (the parent feature; this doc fixes a defect in its shipped implementation and does not change its gate contract for valid inputs)
 
 ## Problem Statement
 
@@ -368,7 +368,7 @@ instead of asserting unverified syntax here.
 
 ## Related Documents
 
-- [m-verify-mutation-gate.md](m-verify-mutation-gate.md) (planned v1.1.0, the parent feature,
+- [m-verify-mutation-gate.md](m-verify-mutation-gate.md) (implemented v1.1.0, the parent feature,
   #2748/#2754) — this doc fixes a defect in that feature's shipped implementation
   (`verify_mutants.go:359,441`) and leaves its gate contract for valid inputs unchanged. Not a
   duplicate: the parent doc specifies the gate; this doc specifies how invalid test inputs

@@ -634,7 +634,7 @@ file-read citation, per the skill's hard gate.
   counter taxonomy of a *single* verify run; this doc diffs *contracts across revisions*.
   No counter or predicate overlap; both touch the verify-evidence neighborhood, hence
   Conflict Surface item 1.
-- [m-verify-mutation-gate.md](m-verify-mutation-gate.md),
+- [m-verify-mutation-gate.md](../../implemented/v1_1_0/m-verify-mutation-gate.md),
   [m-verify-mutants-unreadable-test-inputs.md](m-verify-mutants-unreadable-test-inputs.md)
   (planned v1.1.0) — mutation-testing of the *verifier*; complementary integrity work,
   no overlap.

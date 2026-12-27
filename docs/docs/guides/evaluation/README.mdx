@@ -75,7 +75,7 @@ ailang eval-suite --models gpt5 --self-repair
 
 ## Available Models
 
-The model roster and pricing live in `internal/eval_harness/models.yml` — the
+The model roster and pricing live in `pkg/modelreg/models.yml` — the
 single source of truth. See [model-configuration.md](model-configuration.md)
 for the current lineup, pricing, and how to add models. (Hard-coded model
 lists in docs rot within months; this page deliberately doesn't carry one.)
@@ -102,7 +102,7 @@ export GOOGLE_API_KEY="..."
 
 Python-targeted benchmarks run against a **pinned Python version** managed by [`uv`](https://docs.astral.sh/uv/). This means every machine — laptop, CI runner, contributor fork — executes the exact same interpreter, and the prompt can truthfully advertise the target version to the model (avoiding "the model wrote 3.10 `match/case` but the grader runs 3.9" failures).
 
-- **Pinned version**: **Python 3.14** (defined by `PinnedPythonVersion` in `internal/eval_harness/python.go`).
+- **Pinned version**: **Python 3.14** (defined by `PinnedPythonVersion` in `pkg/evalsuite/eval_harness/python.go`).
 - **Invocation**: the harness spawns `uv run --python 3.14 solution.py`. `uv` downloads and caches the pinned CPython on first use — no system Python required.
 - **Missing `uv` fails loudly.** If `uv` is not on PATH the harness returns a clear error for every Python benchmark rather than silently falling back to a system `python3`. Override for local debugging with `AILANG_UV=/path/to/uv`.
 - **CI**: both `.github/workflows/ci.yml` and `.github/workflows/eval-weekly.yml` use `astral-sh/setup-uv@v4`.

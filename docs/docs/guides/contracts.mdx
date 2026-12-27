@@ -82,6 +82,7 @@ ailang verify --verify-recursive-depth 5 file.ail            # Bounded unrolling
 ailang verify --strict --json file.ail                       # Fail on skipped/inconclusive; JSON report
 ailang verify --allow-inconclusive file.ail                  # Exit 0 on bounded-unrolling inconclusive
 ailang verify --package . --json                             # Verify whole package (Schema + reason_counts)
+ailang verify --mutants mutants.json                         # Check contracts reject known bugs
 ailang verify --verbose file.ail                             # Print generated SMT-LIB
 ailang run --verify-contracts --caps IO --entry main file.ail # Runtime assertion checks (evaluator only)
 ```
@@ -116,6 +117,50 @@ Every `ailang verify` run prints its `Scope:` line (and JSON `numeric_model` / `
 | Solver error / `unknown` / timeout / missing Z3 | `1` | `error` / `unavailable` |
 
 Each invocation verifies one module; unverified non-stdlib imports declaring contracts are listed in `imported_contracts_unverified`.
+
+## Checking Contract Strength (`--mutants`) {#mutants}
+
+`VERIFIED` means the code satisfies its contract, not that the contract is strong enough. This contract verifies, and still verifies if February gets 31 days in leap years:
+
+```ailang
+export pure func daysInFebruary(leap: bool) -> int
+ensures { result >= 28, result <= 31 }
+{
+  if leap then 29 else 28
+}
+```
+
+`ailang verify --mutants` applies the bugs you list to a scratch copy, one at a time, and checks that each is caught. Only function bodies are changed, never contracts:
+
+```json
+{
+  "source": "february.ail",
+  "tests": [],
+  "mutants": [
+    {
+      "id": "feb-31",
+      "function": "daysInFebruary",
+      "find": "29",
+      "replace": "31",
+      "bug": "February has 31 days"
+    }
+  ]
+}
+```
+
+```bash
+$ ailang verify --mutants february.mutants.json
+  [SURVIVED] feb-31 (daysInFebruary): February has 31 days
+```
+
+| Status | Meaning |
+|---|---|
+| `KILLED (proof)` | Z3 found a counterexample, so the contract excludes the bug |
+| `KILLED (test)` | The proof did not catch it, but an inline test or a file in `tests` failed |
+| `SURVIVED` | Nothing caught it: strengthen the contract or add a test |
+| `INVALID` | `find` did not occur exactly once in the body, or the edit did not compile |
+
+The command exits `1` if a mutant survives or is invalid, or if a verified function has no mutant. Mark a harmless edit with `"equivalent": true` and a `"reason"`; it must then survive. A manifest with `"expect": "fail"` passes only if the gate fails, which tests the gate itself.
 
 ## Canonical AILANG Counterexamples & Examples
 
@@ -208,13 +253,14 @@ $ ailang verify examples/runnable/contracts/record_verify.ail
 
 </details>
 
-## Bounded Recursion, HOFs & Witness Replay
+## Recursion, HOFs & Witness Replay
 
 <CodeBlock language="ailang" title="examples/runnable/contracts/recursive_verify.ail">
   {RecursiveVerifyExample}
 </CodeBlock>
 
-- **Dafny-style unrolling:** Recursive functions unroll to `--verify-recursive-depth N` (default `2`) or per-function `@verify(depth: N)` over an uninterpreted frontier `f_0`. `VERIFIED` is sound up to depth `N`; a `sat` model is `INCONCLUSIVE` unless **witness replay** executes the real function and confirms a contract failure (`VIOLATION`).
+- **Induction:** Direct self-recursion on a list tail (`x :: rest`), or on `n - k` when `requires` implies `n >= 0`, is proved for every input and reported as `VERIFIED (inductive: ...)`.
+- **Dafny-style unrolling:** Other recursive functions (mutual recursion, recursion in a helper or inside `map`/`foldl`) unroll to `--verify-recursive-depth N` (default `2`) or per-function `@verify(depth: N)` over an uninterpreted frontier `f_0`. `VERIFIED` is sound up to depth `N`; a `sat` model is `INCONCLUSIVE` unless **witness replay** executes the real function and confirms a contract failure (`VIOLATION`).
 - **Higher-order functions:** `map`, `filter`, `foldl`, `any`, and `flatMap` with literal lambdas or top-level functions specialize and unroll (depth `3`). `length(result) == length(xs)` after `map` and `length(result) <= length(xs)` after `filter` are proved for any list length.
 - **Bounded quantifiers:** `forall i: 0..n => P(i)` in `ensures` encodes single-level integer quantifiers.
 
@@ -223,7 +269,7 @@ $ ailang verify examples/runnable/contracts/record_verify.ail
 | Category | Supported in Z3 (`ailang verify`) | Skipped / Caveat |
 |---|---|---|
 | **Types** | `int`, `float`, `bool`, `string`, `()`, tuples `Tuple2..Tuple8`, enums/ADTs (e.g. `Result[(), Err]`, `Option[int]`), nested records, lists | Type variables in callee signatures, function-typed params, `bytes`, shadowed `TupleN` types |
-| **Operators & Control** | `+ - * /`, comparisons (`deriving (Eq)` for ADT `==`), `&& \|\| !`, `if`/`else`, `let`, exhaustive `match` (ADTs, records, tuples, lists) | Bitwise ops (`& ^ ~ << >>`), nested `forall`, unannotated params (`#2400`) |
+| **Operators & Control** | `+ - * /`, comparisons (`deriving (Eq)` for ADT `==`), `&& \|\| !`, `if`/`else`, `let`, exhaustive `match` (ADTs, records, tuples, lists), bitwise ops on scalar `int` (64-bit bitvectors) | Bitwise goals that use integers inside records, ADTs or lists, nested `forall`, unannotated params (`#2400`) |
 | **Strings (`std/string`)** | Exact: `"${a}${b}"`, `concat`, `length`, `find`, `substring`, `startsWith`, `endsWith`, `contains`, `charAt`. Axiomatized: `trim`, `toLower`/`toUpper`, `split`, `chars`, `join`, `repeat`, `replace`, `stringToInt`, `charCode` | `words`, `foldChars`, `replaceMany`, `splitAny` |
 | **Lists & Math** | `length`, `_list_head`, `_list_nth`, `::`, `++`, `take`/`drop`/`contains`, `nthOr`/`headOr`/`lastOr`, `std/option`, `floor`/`ceil`/`round`/`absInt`/`absFloat`; uninterpreted `reverse`, `sqrt`/`exp`/`pow`/`log`/`sin`/`cos` | Function-typed callback parameters (`map(f, xs)`) |
 | **Purity** | `! {}` (`pure func`) or `! {Declassify}` (`func ... ! {Declassify}`) | Effectful functions (`IO`, `FS`, `Net`, `AI`, etc.) |
@@ -254,7 +300,7 @@ ensures { forall i: 0..n => i >= 0 }
 | **Explicit effect rows** (`! {}`) | Purity is a type-level flag, not whole-program alias analysis |
 | **Everything is an expression** | `if`, `let`, and exhaustive `match` map 1:1 to SMT-LIB `ite`, `let`, `match` |
 | **Immutable bindings + Core ANF** | No heap/aliasing model; subexpressions are already A-normalized |
-| **No loops** | Non-recursive functions need no loop invariants; recursion uses bounded unrolling |
+| **No loops** | Non-recursive functions need no loop invariants; recursion uses induction or bounded unrolling |
 
 ## See Also
 

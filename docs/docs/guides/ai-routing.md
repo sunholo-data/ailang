@@ -84,7 +84,7 @@ jq -s '[.[] | select(.event=="effect" and (.effect.effect_name//"")=="AI") | .ef
 
 ## Supported Models (`models.yml`)
 
-Use native providers for frontier Google/Anthropic/OpenAI models (`claude-sonnet-4-6`, `gpt-5`, `gemini-2-5-pro`). Reserve `or-*` routes in [`internal/eval_harness/models.yml`](https://github.com/sunholo-data/ailang/blob/dev/internal/eval_harness/models.yml) for models without a direct API (`or-glm-5`, `or-minimax-m2-7`, `or-deepseek-v3`, `or-qwen-2-5-72b`, `or-gemma-4-26b`, `or-mistral-large`, `or-auto`).
+Use native providers for frontier Google/Anthropic/OpenAI models (`claude-sonnet-4-6`, `gpt-5`, `gemini-2-5-pro`). Reserve `or-*` routes in [`pkg/modelreg/models.yml`](https://github.com/sunholo-data/ailang/blob/dev/pkg/modelreg/models.yml) for models without a direct API (`or-glm-5`, `or-minimax-m2-7`, `or-deepseek-v3`, `or-qwen-2-5-72b`, `or-gemma-4-26b`, `or-mistral-large`, `or-auto`).
 
 ```ailang sketch
 func summarise(text: string) -> Result[string, AIError]

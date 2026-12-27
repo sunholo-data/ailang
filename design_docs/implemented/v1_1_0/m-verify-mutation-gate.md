@@ -1,6 +1,6 @@
 # M-VERIFY-MUTATION-GATE: Built-in Mutation Gate for Contracts (`ailang verify --mutants <manifest>`)
 
-**Status**: Planned (v1.1.0 — initial self-contained CLI implementation landing alongside this doc)
+**Status**: Implemented (v1.1.0, [#2811](https://github.com/sunholo-data/ailang/pull/2811), 2026-12-16). Unreadable test inputs were made to fail loudly in [#2822](https://github.com/sunholo-data/ailang/pull/2822): see [m-verify-mutants-unreadable-test-inputs.md](m-verify-mutants-unreadable-test-inputs.md). User guide: [Contracts & Verification](../../../docs/docs/guides/contracts.mdx)
 **Target**: v1.1.0
 **Priority**: P1 (High — closes the "verified but vacuous contract" trust gap)
 **Estimated**: ~8 hours (1 milestone)
@@ -9,6 +9,8 @@
 - `cmd/ailang/verify.go` (`verifyCommand`, `witnessReplayer`, `verifyModulesFromPipeline`)
 - `cmd/ailang/test.go` (`runTestFile`, `ailangTesting.TestConfig`)
 - `internal/smt/verify.go` (`smt.Verify`)
+
+> The sections below describe the state before the feature landed.
 
 ## Problem
 

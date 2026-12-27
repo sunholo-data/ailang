@@ -61,7 +61,7 @@ graph TD
 
 ## Tier 1: Native Go Commands
 
-Location: `internal/eval_analysis/` + `internal/eval_harness/` + `cmd/ailang/`
+Location: `pkg/evalsuite/eval_analysis/` + `pkg/evalsuite/eval_harness/` + `cmd/ailang/`
 
 ### eval-suite: Full Benchmark Execution
 

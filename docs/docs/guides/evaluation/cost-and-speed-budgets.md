@@ -209,7 +209,7 @@ Operator question: "Did this model fail because it can't code, because we capped
 
 ### Data flow (latest.json schema additions)
 
-The Go exporter (`ExportBenchmarkJSON` in `internal/eval_analysis/export_json.go`) embeds:
+The Go exporter (`ExportBenchmarkJSON` in `pkg/evalsuite/eval_analysis/export_json.go`) embeds:
 
 ```json
 {

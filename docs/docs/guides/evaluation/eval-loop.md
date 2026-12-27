@@ -91,7 +91,7 @@ ailang chains stats --cost-per-verified-success --baseline v1.0 --json --strict
 |---|---|
 | `--verify` required | Prevents `zero_denominator` before spending budget |
 | ID syntax | `^[A-Za-z0-9][A-Za-z0-9.-]*$` (no `_`, `%`, or `/`; stored as `<baseline>/<taskID>/<mode>[/<cond>]`) |
-| Cohort manifest | Writes `<output-dir>/cohort_manifest.json` with `models[]` from [`models.yml`](https://github.com/sunholo-data/ailang/blob/dev/internal/eval_harness/models.yml), `cohort_hash`, and `chain_id`. Re-freeze under a new ID rather than mutating a published one |
+| Cohort manifest | Writes `<output-dir>/cohort_manifest.json` with `models[]` from [`models.yml`](https://github.com/sunholo-data/ailang/blob/dev/pkg/modelreg/models.yml), `cohort_hash`, and `chain_id`. Re-freeze under a new ID rather than mutating a published one |
 | Cost-provenance caveat | Subscription `claude` CLI logs list-price equivalents while OpenRouter lanes (`opencode`, `codex`) bill real dollars; inspect `executors[]` in the manifest before quoting blended totals |
 
 ## References
