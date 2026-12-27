@@ -25,7 +25,56 @@ type fn struct {
 	heavy bool            // it, or something it calls, loops
 	grows bool            // it takes memory of its own
 	plain bool            // neither it nor its result needs memory
-	moves int             // the parameter its self tail calls replace, or -1
+	moved map[int]bool    // the parameters with lists that its self tail calls replace
+
+	read   map[int]bool // the parameter slots it reads
+	passed []pass       // those it only hands on
+	thin   map[int]bool // those left out of its calls, see thinOut
+}
+
+// pass is a parameter slot that is slot at of a call of to.
+type pass struct {
+	slot, at int
+	to       string
+}
+
+// each runs do for every slot of the parameters: its number, its type, and
+// whether it holds the block of a list or array.
+func (f *fn) each(do func(param, slot int, wasm byte, block bool)) {
+	at := 0
+	for n, p := range f.params {
+		blocks := map[int]bool{}
+		seqsIn(p, 0, func(slot int, _ *typ) { blocks[slot+2] = true })
+		for i, w := range p.slots {
+			do(n, at+i, w, blocks[i])
+		}
+		at += len(p.slots)
+	}
+}
+
+// thinOut finds the parameters whose block nobody needs: only code that grows,
+// keeps or returns a list does. Leaving it out keeps more arguments in registers.
+// A parameter that a self tail call replaces is a root of freeLoop, so it counts.
+func thinOut(all map[string]*fn) {
+	for _, f := range all {
+		f.thin = map[int]bool{}
+		f.each(func(param, slot int, _ byte, block bool) {
+			if block && !f.read[slot] && !f.moved[param] {
+				f.thin[slot] = true
+			}
+		})
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, f := range all {
+			for _, p := range f.passed {
+				if f.thin[p.slot] && !all[p.to].thin[p.at] {
+					delete(f.thin, p.slot)
+					changed = true
+				}
+			}
+		}
+	}
 }
 
 // refusal is why a function is not compiled. It is thrown inside this package.
@@ -42,15 +91,16 @@ func must(t *typ, err error) *typ {
 
 // selectFuncs compiles every eligible function of p that keep accepts, sorted by
 // name, and says why the others are not eligible.
-func selectFuncs(p *stmt.Program, keep func(name string) bool, adts func(module, name string) *bytecode.ADTType) ([]*fn, map[string]string) {
+func selectFuncs(p *stmt.Program, keep func(name string) bool, adts func(module, name string) *bytecode.ADTType, stress bool) ([]*fn, *helpers, map[string]string) {
 	ts, all, why := newTypeSet(p, adts), map[string]*fn{}, map[string]string{}
+	hs := newHelpers(0, stress)
 	for i := range p.FuncDecls {
 		fd := &p.FuncDecls[i]
 		name := canon(fd.Module, fd.Name)
 		if !keep(name) || intrinsic[name] || isMaths(name) {
 			continue
 		}
-		f := &fn{name: name, fd: fd, moves: -1}
+		f := &fn{name: name, fd: fd, moved: map[int]bool{}}
 		if err := f.signature(ts); err != nil {
 			why[name] = err.Error()
 			continue
@@ -62,7 +112,7 @@ func selectFuncs(p *stmt.Program, keep func(name string) bool, adts func(module,
 		delete(all, f.name)
 	}
 	for _, f := range sorted(all) {
-		if err := compileFunc(ts, all, f); err != nil {
+		if err := compileFunc(ts, hs, all, f); err != nil {
 			drop(f, err)
 		}
 	}
@@ -99,12 +149,16 @@ func selectFuncs(p *stmt.Program, keep func(name string) bool, adts func(module,
 			}
 		}
 	}
+	thinOut(all)
+	pins := hs.pins
+	hs = newHelpers(len(hostFuncs)+len(fs), stress)
+	hs.pins = pins
 	for _, f := range fs {
-		if err := compileFunc(ts, all, f); err != nil {
+		if err := compileFunc(ts, hs, all, f); err != nil {
 			panic(fmt.Sprintf("kernel: %s compiled once and then not: %v", f.name, err))
 		}
 	}
-	return fs, why
+	return fs, hs, why
 }
 
 func sorted(all map[string]*fn) []*fn {
@@ -191,28 +245,20 @@ func (l local) field(name string) local {
 	return local{}
 }
 
-// inner is the one list or array inside l.
-func (l local) inner() local {
-	for l.t.k == kRec {
-		for i, e := range l.t.elems {
-			if e.seqs > 0 {
-				l = l.field(l.t.names[i])
-				break
-			}
-		}
-	}
-	return l
-}
-
 // gen writes the body of one function.
 type gen struct {
 	buf
 	ts      *typeSet
+	hs      *helpers
+	hint    *typ // what the next expression is wanted as, if known: [] needs it
+	mark    int  // local: where the memory of the innermost loop, or this call, begins
+	limit   int  // local: see freeLoop
 	all     map[string]*fn
 	f       *fn
 	env     map[string]local
 	locals  []byte // types of the locals after the parameters
 	np      int    // slots of the parameters
+	params  []local
 	depth   int    // open blocks
 	start   int    // the block a self tail call goes back to
 	base    int    // local: gHP at entry
@@ -223,8 +269,8 @@ type gen struct {
 	line    int
 }
 
-func compileFunc(ts *typeSet, all map[string]*fn, f *fn) (err error) {
-	c := &gen{ts: ts, all: all, f: f, env: map[string]local{}, line: f.fd.Line}
+func compileFunc(ts *typeSet, hs *helpers, all map[string]*fn, f *fn) (err error) {
+	c := &gen{ts: ts, hs: hs, all: all, f: f, env: map[string]local{}, line: f.fd.Line}
 	defer func() {
 		if r := recover(); r != nil {
 			why, ok := r.(refusal)
@@ -235,14 +281,36 @@ func compileFunc(ts *typeSet, all map[string]*fn, f *fn) (err error) {
 		}
 	}()
 	f.calls, f.tails = map[string]bool{}, map[string]bool{}
+	f.read, f.passed = map[int]bool{}, nil
+	f.each(func(_, slot int, _ byte, _ bool) {
+		if !f.thin[slot] {
+			c.np++
+		}
+	})
+	at, from := 0, 0
 	for i, p := range f.fd.Params {
-		c.env[p.Name] = local{t: f.params[i], i: c.np}
-		c.np += len(f.params[i].slots)
+		l := local{t: f.params[i], i: at}
+		if len(f.thin) > 0 { // a value's slots lie together, so give it others
+			l = c.fresh(l.t)
+			for k := range l.t.slots {
+				if !f.thin[at+k] {
+					c.get(from)
+					c.set(l.i + k)
+					from++
+				}
+			}
+		}
+		at += len(l.t.slots)
+		c.params = append(c.params, l)
+		c.env[p.Name] = l
 	}
 	if !f.plain {
 		c.base = c.local(i32)
 		c.gget(gHP)
 		c.set(c.base)
+		c.mark, c.limit = c.base, c.local(i32)
+		c.i32c(freeAfter)
+		c.set(c.limit)
 	}
 	c.start = c.open(opLoop, blockVoid)
 	c.poll()
@@ -256,13 +324,7 @@ func compileFunc(ts *typeSet, all map[string]*fn, f *fn) (err error) {
 		refuse("it is too large")
 	}
 	f.grows = c.grew > 0
-	var out buf
-	out.u(len(c.locals))
-	for _, t := range c.locals {
-		out.op(1, t)
-	}
-	out.op(c.b...)
-	f.code = out.b
+	f.code = c.finish()
 	return nil
 }
 
@@ -280,6 +342,29 @@ func (c *gen) open(op, result byte) int {
 }
 func (c *gen) end()               { c.op(opEnd); c.depth-- }
 func (c *gen) br(op byte, to int) { c.op(op); c.u(c.depth - to) }
+
+// get notes which parameter slots are read, for thinOut.
+func (c *gen) get(l int) {
+	if slot, ok := c.paramSlot(l); ok {
+		if c.f.thin[slot] {
+			panic(fmt.Sprintf("kernel: %s reads a parameter slot that its callers leave out", c.f.name))
+		}
+		c.f.read[slot] = true
+	}
+	c.buf.get(l)
+}
+
+// paramSlot says which parameter slot a local is.
+func (c *gen) paramSlot(l int) (int, bool) {
+	at := 0
+	for _, p := range c.params {
+		if l >= p.i && l < p.i+len(p.t.slots) {
+			return at + l - p.i, true
+		}
+		at += len(p.t.slots)
+	}
+	return 0, false
+}
 
 // store takes a value off the stack, and load puts one on it.
 func (c *gen) store(l local) {
@@ -368,11 +453,12 @@ func (c *gen) stmts(ss []stmt.Stmt) {
 			if late == nil {
 				refuse("assignment to %s", s.Name)
 			}
+			c.hint = late.t
 			t := c.expr(s.Value)
 			if late.t == nil {
 				*late = c.fresh(t)
 			}
-			c.same(late.t, t)
+			late.t = c.ts.join(late.t, t)
 			c.store(*late)
 		case stmt.IfStmt:
 			c.at(s.Line)
@@ -463,12 +549,15 @@ func (c *gen) declare(name string, value stmt.Expr) {
 }
 
 func (c *gen) same(want, got *typ) {
-	if want != got {
+	if c.ts.join(want, got) != want {
 		refuse("expected %s, got %s", want, got)
 	}
 }
 
-func (c *gen) want(e stmt.Expr, t *typ) { c.same(t, c.expr(e)) }
+func (c *gen) want(e stmt.Expr, t *typ) {
+	c.hint = t
+	c.same(t, c.expr(e))
+}
 
 // callee names the function a call goes to.
 func (c *gen) callee(e stmt.Expr) string {
@@ -496,11 +585,12 @@ func (c *gen) ret(e stmt.Expr) {
 		return
 	}
 	if c.lam != 0 {
+		c.hint = c.lamRes.t
 		t := c.expr(e)
 		if c.lamRes.t == nil {
 			*c.lamRes = c.fresh(t)
 		}
-		c.same(c.lamRes.t, t)
+		c.lamRes.t = c.ts.join(c.lamRes.t, t)
 		c.store(*c.lamRes)
 		c.br(opBr, c.lam)
 		return
@@ -518,19 +608,18 @@ func (c *gen) ret(e stmt.Expr) {
 	c.op(opReturn)
 }
 
-// release frees what this call took from memory, except the list or array in
-// the value on the stack.
+// release frees what this call took from memory, except the lists in the value
+// on the stack.
 func (c *gen) release(t *typ) {
 	if c.f.plain {
 		return
 	}
 	if t.seqs == 0 {
-		c.get(c.base)
-		c.gset(gHP)
+		c.reset(c.base)
 		return
 	}
 	l := c.kept(t)
-	c.compact(l.inner(), c.base)
+	c.freeReturn(c.base, rootsOf(l))
 	c.load(l)
 }
 
@@ -541,86 +630,45 @@ func (c *gen) kept(t *typ) local {
 	return l
 }
 
-// compact frees everything from the address in mark on, except l. It moves l
-// down when the space below it is at least its own size: each byte moved then
-// frees one, and never more than half of the memory is waste.
-func (c *gen) compact(l local, mark int) {
-	size := c.local(i32)
-	c.get(l.i + 1)
-	c.i32c(l.t.elem().stride())
-	c.op(opI32Mul)
-	c.set(size)
-	c.get(l.i)
-	c.get(mark)
-	c.op(opI32GeU)
-	c.open(opIf, blockVoid)
-	c.get(l.i)
-	c.get(mark)
-	c.op(opI32Sub)
-	c.get(size)
-	c.op(opI32GeU)
-	c.open(opIf, blockVoid)
-	c.get(mark)
-	c.get(l.i)
-	c.get(size)
-	c.op(0xfc, 10, 0, 0) // memory.copy
-	c.get(mark)
-	c.set(l.i)
-	c.end()
-	c.get(l.i)
-	c.get(size)
-	c.op(opI32Add)
-	c.gset(gHP)
-	c.op(opElse) // l is older than mark
-	c.get(mark)
-	c.gset(gHP)
-	c.end()
-}
-
-// selfTail goes back to the start with new arguments. Only one parameter that
-// holds a list may ever change: the memory of two could not both be compacted.
+// selfTail goes back to the start with new arguments. A list parameter
+// that this call leaves alone may have changed in an earlier turn, so all that
+// any self tail call replaces are kept. The second pass knows them.
 func (c *gen) selfTail(args []stmt.Expr) {
 	c.f.loops = true
 	c.arity(c.f, args)
 	next := make([]local, len(args))
 	for i, a := range args {
-		param := c.param(i)
-		c.want(a, param.t)
-		next[i] = c.kept(param.t)
-		if param.t.seqs == 0 {
-			continue
-		}
+		param := c.params[i]
 		if v, ok := a.(stmt.VarRef); ok {
-			if l := c.env[v.Name]; l.t != nil && l.i == param.i {
+			if l := c.env[v.Name]; l.t == param.t && l.i == param.i {
 				continue
 			}
 		}
-		if c.f.moves >= 0 && c.f.moves != i {
-			refuse("a tail call that replaces two lists")
+		c.want(a, param.t)
+		next[i] = c.kept(param.t)
+		if param.t.seqs > 0 {
+			c.f.moved[i] = true
 		}
-		c.f.moves = i
 	}
 	if !c.f.plain {
-		if c.f.moves >= 0 {
-			c.compact(next[c.f.moves].inner(), c.base)
-		} else {
-			c.get(c.base)
-			c.gset(gHP)
+		var roots []local
+		for i, l := range next {
+			if l.t == nil {
+				l = c.params[i]
+			}
+			if c.f.moved[i] {
+				roots = append(roots, rootsOf(l)...)
+			}
 		}
+		c.freeLoop(c.base, c.limit, roots)
 	}
 	for i, l := range next {
-		c.load(l)
-		c.store(c.param(i))
+		if l.t != nil {
+			c.load(l)
+			c.store(c.params[i])
+		}
 	}
 	c.br(opBr, c.start)
-}
-
-func (c *gen) param(i int) local {
-	at := 0
-	for _, t := range c.f.params[:i] {
-		at += len(t.slots)
-	}
-	return local{t: c.f.params[i], i: at}
 }
 
 func (c *gen) arity(f *fn, args []stmt.Expr) {

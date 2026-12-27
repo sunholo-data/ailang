@@ -33,6 +33,8 @@ const (
 	opI32Eq       = 0x46
 	opI32Ne       = 0x47
 	opI32GtS      = 0x4a
+	opI32LtU      = 0x49
+	opI32GtU      = 0x4b
 	opI32GeU      = 0x4f
 	opI64Eqz      = 0x50
 	opI64Eq       = 0x51
@@ -107,12 +109,17 @@ func (b *buf) section(id byte, body buf) {
 
 // The globals of every module.
 const (
-	gHP    = iota // the first free byte of memory
-	gDepth        // live frames, the VM's below this call included
-	gLimit        // the most live frames
-	gCode         // why the code trapped, see fail
-	gSite         // the source line where
-	gTick         // loop turns and calls so far
+	gHP     = iota // the first free byte of memory
+	gDepth         // live frames, the VM's below this call included
+	gLimit         // the most live frames
+	gCode          // why the code trapped, see fail
+	gSite          // the source line where
+	gPinLow        // see pin
+	gPinHigh
+	gTick  // loop turns and calls so far
+	gAlloc // bytes of memory taken so far, see freeReturn
+	gDue   // the gAlloc from which a return may free again
+	gPaid  // the gAlloc up to which copies by cons are paid for
 	nGlobals
 )
 
@@ -127,9 +134,9 @@ const pageBytes = 1 << 16
 
 // encode writes the module: the host's functions first, then fs. entered says
 // which of fs the host may call.
-func encode(fs []*fn, maxPages int) []byte {
+func encode(fs []*fn, hs []*helper, maxPages int) []byte {
 	var types, imports, funcs, mem, globals, exports, code buf
-	types.u(len(hostFuncs) + len(fs))
+	types.u(len(hostFuncs) + len(fs) + len(hs))
 	imports.u(len(hostFuncs))
 	for i, h := range hostFuncs {
 		types.op(0x60)
@@ -140,14 +147,16 @@ func encode(fs []*fn, maxPages int) []byte {
 		imports.op(0)
 		imports.u(i)
 	}
-	funcs.u(len(fs))
-	code.u(len(fs))
+	funcs.u(len(fs) + len(hs))
+	code.u(len(fs) + len(hs))
 	exports.u(len(fs) + nGlobals + 1)
 	for i, f := range fs {
 		var params []byte
-		for _, p := range f.params {
-			params = append(params, p.slots...)
-		}
+		f.each(func(_, slot int, wasm byte, _ bool) {
+			if !f.thin[slot] {
+				params = append(params, wasm)
+			}
+		})
 		types.op(0x60)
 		types.types(params)
 		types.types(f.res.slots)
@@ -158,11 +167,19 @@ func encode(fs []*fn, maxPages int) []byte {
 		code.u(len(f.code))
 		code.op(f.code...)
 	}
+	for i, h := range hs {
+		types.op(0x60)
+		types.types(h.params)
+		types.types(h.results)
+		funcs.u(len(hostFuncs) + len(fs) + i)
+		code.u(len(h.code))
+		code.op(h.code...)
+	}
 	mem.op(1, 1, 1)
 	mem.u(maxPages)
 	globals.u(nGlobals)
 	for g := range nGlobals {
-		if g == gTick {
+		if g >= gTick {
 			globals.op(i64, 1, 0x42, 0, opEnd)
 		} else {
 			globals.op(i32, 1, 0x41, 0, opEnd)

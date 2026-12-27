@@ -1,6 +1,6 @@
 # M-KERNEL-LIST-MEMORY: lists in lists, `[]` and `::` in compiled code
 
-**Status**: Planned. Phase 0 done 2026-12-27 on the branch `spike/kernel-list-memory`: **go**, with the speed of `blur` to be confirmed on a quiet machine
+**Status**: Phases 0 to 3 done 2026-12-27, merged. Left: a third round of independent programs (Phase 4)
 **Target**: v1.7.0, behind `AILANG_COMPILE` (off by default)
 **Priority**: P1
 **Estimated**: 700 to 1,000 lines in `internal/kernel` and as many of tests (a guess until Phase 0)
@@ -67,8 +67,10 @@ say. `nbody`, `align`, `montecarlo`, `similarity`, `loans` and `solar` showed no
 
 **Correctness:** 800 runs of random programs, half of them freeing memory at every chance and overwriting it: 28,800 calls, 2,524
 of them errors, no difference. The generator now makes lists of lists, pairs of lists, `::`, `++`, `filter`, `flatMap`, `take`,
-`drop` and `reverse`. They found one wrong answer, in code that was **already on `dev`**: wazero 1.12.0 compiles
-`i64.trunc_f64_s` wrongly on arm64 when a remainder is in the other branch. Fixed there in `c341dde59`.
+`drop` and `reverse`. They found one wrong answer, in code that was **already on `dev`**: on arm64 wazero 1.12.0 can lose the quotient of
+`i64.rem_s` when registers run out (its issue 2588, fixed after that release in 2508). `c341dde59` blamed the float conversion
+next to it, which was wrong. `f5296333c` computes a remainder as `a - a / b * b` instead. Proof: with wazero's own fix in a
+copy of the library, the old code gave the right answers.
 
 `vm-parity-compiled`: 392 programs, no outcome changed. One of them first
 timed out in the evaluator while the machine was overloaded, and passed when run again.
@@ -84,7 +86,50 @@ timed out in the evaluator while the machine was overloaded, and passed when run
 - **A list that a tail call leaves alone may have changed in an earlier turn,** so it has to be kept too.
 - **The mark needs no global.** The compiler knows the innermost loop of the function it writes.
 
-**Still on the VM:** `transpose` in `queens`, a local recursive function. In chess, `attackTables` (a function without parameters
+## Phases 1 to 3 result (2026-12-27)
+
+The phases landed as one change, since the spike had already put them together. Measurement and an independent review, by an agent
+that had not written the code, changed these things:
+
+- **The third number cost `blur` 6%.** It calls `at(img, w, h, x, y)` ten times per pixel, and one more argument no longer fits
+  the registers wazero passes them in. `thinOut` now leaves the block out of a call where the function, and all it hands the
+  list to, only read. If compiled code ever read a block that was left out, the compiler would panic.
+- **An empty list of unknown type could own a block** (`acc ++ []` in a fold). Freeing skips such lists, so their header was read
+  after it was freed: a crash, and in one built case a wrong answer. `alloc` now gives them no block.
+- **`::` was not linear across calls and inner loops** when elements hold lists. Step 2 under "`::` in constant time" copied the
+  accumulator once per call: 20,000 rows added through a helper took 9 s, against 8 ms on the VM. A copy must now be paid for by
+  memory allocated since the last one. If it is not, the block grows in place and is **pinned**: marks between it and the end of
+  memory count as the end, so nothing it points to moves, until a collection from a mark below it. 50,000 rows take 38 ms.
+- **Lists that are parts of one another were copied whole, each.** 20,000 tails of one list took 6 GB on the way out. Entry now
+  merges overlapping lists by address and copies each run of storage once; exit copies a block at most twice. It takes 2 MB.
+  This replaces the map from object and position under "Entry and exit".
+- **No remainder instruction,** see above.
+
+Instructions executed, in millions, start-up included. Unlike time, this does not depend on what else the machine does:
+
+| Program | `dev`, compiled | This change | Change |
+|---|---|---|---|
+| Chess, `startCount(4)` | 6,449 | 1,429 | −78% |
+| `blur` | 2,573 | 2,588 | +0.6% |
+| `align` | 1,416 | 1,449 | +2.3% |
+| `nbody` | 669 | 667 | −0.3% |
+| `montecarlo` | 1,887 | 1,886 | −0.1% |
+| `similarity` | 4,492 | 4,494 | 0% |
+| Life by cells | 3,090 | 3,112 | +0.7% |
+| Life in packed rows | 1,583 | 1,599 | +1.0% |
+
+**Times** on the same laptop once it was quiet (load 3), least CPU time of whole programs, VM / compiled on `dev` / this change, in ms:
+chess 599 / 470 / 145 (**4.1×** the VM), `linsolve` 2,003 / 1,913 / 180 (11.1×), `queens` 1,047 / 607 / 136 (7.7×),
+`customer_segments` 1,493 / 447 / 219 (6.8×), `tone_finder` 1,516 / 1,519 / 242 (6.3×), `option_price` 3,378 / 3,389 / 246 (13.8×),
+`factor` 487 / 207 / 105 (4.7×). These replace the Phase 0 table. What must not get slower, medians against `dev`: `align` +0.2%, `blur`
++0.5%, `nbody` +2.9% (32 pairs each), `montecarlo` −1.4%, `similarity` +1.3%, Life +2.3% and +1.0% (6 or 7 pairs).
+
+**Tests.** The review's programs are in `kernels_pressure_test.go` and `kernels_big_test.go`, with random programs whose lists are
+long enough to be freed without the test option, which the earlier ones were not. Each fix was taken out in turn, and a test failed
+every time.
+
+**Still on the VM:** a function that reads an element of a list while only `[]` is known about it, such as a fold from `[]` whose
+step maps over its accumulator before adding to it. `transpose` in `queens`, a local recursive function. In chess, `attackTables` (a function without parameters
 gets one of type unit) and `perftWith` with `countChildren`, which call each other. Both look cheap to add.
 
 ## High-Impact Decisions
@@ -186,10 +231,10 @@ tables, about 256 words.
 - [x] **Phase 0, spike.** Done, see above. Blocks, `::`, `[]` and freeing, with enough of the library for chess and `queens`. **Go** if
       chess is at least 2× faster than the VM, Life and the five frozen programs lose at most 5%, and a list of 1,000,000
       built by `::` takes about 10× as long as one of 100,000. **Otherwise stop** and record the numbers.
-- [ ] **Phase 1.** Names for list types, and the accessors `headOr`, `lastOr`, `nthOr`, `take`, `drop`. No change to memory.
-- [ ] **Phase 2.** Blocks and freeing, behind the same functions as today. No new program compiles. Life and the five must keep their speed.
-- [ ] **Phase 3.** `[]`, `::`, lists in lists, several lists per value, the remaining library functions.
-- [ ] **Phase 4.** Random programs with the new types, and a third round of independent programs.
+- [x] **Phase 1.** Names for list types, and the accessors `headOr`, `lastOr`, `nthOr`, `take`, `drop`. No change to memory.
+- [x] **Phase 2.** Blocks and freeing. Planned to land alone; it landed with Phase 3, and Life and the five were compared as a whole.
+- [x] **Phase 3.** `[]`, `::`, lists in lists, several lists per value, the remaining library functions.
+- [ ] **Phase 4.** Random programs with the new types are done. Left: a third round of independent programs.
 
 Speed is measured on the Mac Studio, or on a machine at rest. The laptop was too busy on 2026-12-27 for speed numbers.
 
@@ -250,10 +295,10 @@ Here `acc` grows in its block and nothing is copied. `g` is passed on unchanged.
 
 ## Success Criteria
 
-- [ ] The speed targets under Goals: TST-KLM-01
-- [ ] `::` is linear and never changes an existing list: TST-KLM-02, TST-KLM-03
-- [ ] Memory stays bounded and freed data is never read: TST-KLM-04, TST-KLM-05
-- [ ] Results and errors equal the VM's: TST-KLM-06, TST-KLM-07
+- [x] The speed targets under Goals: TST-KLM-01
+- [x] `::` is linear and never changes an existing list: TST-KLM-02, TST-KLM-03
+- [x] Memory stays bounded and freed data is never read: TST-KLM-04, TST-KLM-05
+- [x] Results and errors equal the VM's: TST-KLM-06, TST-KLM-07
 
 ## Testing Strategy
 
@@ -271,8 +316,7 @@ TST-KLM-05 matters most. A mistake in freeing would show as a wrong number, not 
 
 ## Deferred Decisions
 
-The agent may choose: the 64 KB and the factor of two, spare room in a copied block, whether an array drops the third number
-where it cannot matter, and the order of the library functions.
+The agent may choose: the 64 KB and the factor of two, spare room in a copied block, and the order of the library functions.
 
 ## Non-Goals
 
@@ -286,7 +330,8 @@ where it cannot matter, and the order of the library functions.
 | Risk | Mitigation |
 |---|---|
 | A freeing mistake gives a wrong answer | TST-KLM-05, and random programs run with it switched on |
-| Three numbers per list slow down Life, which gains most today | Phase 2 lands alone and is measured before anything uses it |
+| Three numbers per list slow down programs that gain today | Compared by instructions executed. It did slow `blur`, which `thinOut` fixed |
+| wazero's optimising compiler has more bugs that give wrong answers | `TestKernelBranchPairs`, `TestKernelRegisterPressure` and random programs compare with the VM. Read its open issues at each upgrade. Reason enough to keep compiling off by default |
 | Copying at entry eats the gain in chess | Measured in Phase 0, before the rest is built |
 | We tune for the programs in the table | They shaped this design, so they are not evidence. Phase 4 needs new ones |
 

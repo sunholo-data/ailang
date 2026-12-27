@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -18,7 +19,8 @@ const (
 	kRec // a record or a tuple, held as its fields one after the other
 	kList
 	kArray
-	kADT // a constructor's position, then its fields
+	kADT     // a constructor's position, then its fields
+	kUnknown // the elements of a [] whose type is not known; there never is one
 )
 
 // maxWidth bounds the numbers in one value, and so the locals a value needs.
@@ -50,9 +52,10 @@ func (t *typ) ctor(tag string) (int, bool) {
 }
 
 var (
-	tInt   = &typ{k: kInt, slots: []byte{i64}}
-	tFloat = &typ{k: kFloat, slots: []byte{f64}}
-	tBool  = &typ{k: kBool, slots: []byte{i32}}
+	tInt     = &typ{k: kInt, slots: []byte{i64}}
+	tFloat   = &typ{k: kFloat, slots: []byte{f64}}
+	tBool    = &typ{k: kBool, slots: []byte{i32}}
+	tUnknown = &typ{k: kUnknown, slots: []byte{i64}}
 )
 
 func (t *typ) elem() *typ    { return t.elems[0] }
@@ -70,6 +73,8 @@ func (t *typ) String() string {
 		return "float"
 	case kBool:
 		return "bool"
+	case kUnknown:
+		return "?"
 	case kList:
 		return "[" + t.elem().String() + "]"
 	case kArray:
@@ -111,7 +116,7 @@ func (ts *typeSet) make(k kind, names []string, elems []*typ) (*typ, error) {
 	if t := ts.made[key]; t != nil {
 		return t, nil
 	}
-	t := &typ{k: k, names: names, elems: elems, seqs: 1, slots: []byte{i32, i32}} // address and length
+	t := &typ{k: k, names: names, elems: elems, seqs: 1, slots: []byte{i32, i32, i32}} // address, length and block
 	if k == kRec {
 		t.seqs, t.slots = 0, nil
 		for _, e := range elems {
@@ -124,16 +129,30 @@ func (ts *typeSet) make(k kind, names []string, elems []*typ) (*typ, error) {
 		return nil, fmt.Errorf("an empty record")
 	case len(t.slots) > maxWidth:
 		return nil, fmt.Errorf("a record of %d numbers (at most %d)", len(t.slots), maxWidth)
-	case t.seqs > 1:
-		return nil, fmt.Errorf("a record or tuple with two lists")
-	case k != kRec && elems[0].seqs > 0:
-		return nil, fmt.Errorf("a list of lists")
 	}
 	ts.made[key] = t
 	return t, nil
 }
 
 func (ts *typeSet) seq(k kind, elem *typ) (*typ, error) { return ts.make(k, nil, []*typ{elem}) }
+
+// join is the type of what may be an a or a b: they differ at most where one is
+// an empty list of unknown type. Such values look the same under either type.
+func (ts *typeSet) join(a, b *typ) *typ {
+	switch {
+	case a == b || b == tUnknown:
+		return a
+	case a == tUnknown:
+		return b
+	case a.k != b.k || a.k == kADT || len(a.elems) != len(b.elems) || len(a.elems) == 0 || !slices.Equal(a.names, b.names):
+		refuse("expected %s, got %s", a, b)
+	}
+	var elems []*typ
+	for i := range a.elems {
+		elems = append(elems, ts.join(a.elems[i], b.elems[i]))
+	}
+	return must(ts.make(a.k, a.names, elems))
+}
 
 func (ts *typeSet) tuple(elems []*typ) (*typ, error) {
 	var names []string
@@ -202,6 +221,9 @@ func (ts *typeSet) resolve(module string, t stmt.ResolvedType, depth int) (*typ,
 		}
 		if d, ok := ts.decls[canon(module, t.Name)].(stmt.ADTDecl); ok {
 			return ts.adt(module, t.Name, d, depth)
+		}
+		if a, ok := ts.decls[canon(module, t.Name)].(stmt.TypeAliasDecl); ok {
+			return ts.resolve(module, a.Target, depth+1)
 		}
 		if r, ok := ts.decls[canon(module, t.Name)].(stmt.RecordDecl); ok {
 			fields := map[string]*typ{}

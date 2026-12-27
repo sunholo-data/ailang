@@ -10,7 +10,7 @@ import (
 // range, map or zip that is not built. Computing an element of one that is not
 // built never fails, so it does not matter when, or whether, that happens.
 type seq struct {
-	kind byte // 'm'emory, 'r'ange, 'f'unction of a, 'z'ip of a and b
+	kind byte // 'm'emory, 'r'ange, 'f'unction of a, 'z'ip of a and b, a re'v'ersed
 	n    int  // i64 local: how many elements
 	lo   int  // i64 local: the first of a range
 	mem  local
@@ -36,6 +36,10 @@ func (c *gen) lazy(e stmt.Expr) *seq {
 func (c *gen) listForm(name string, args []stmt.Expr) *seq {
 	if name == "std/list.zipWith" && len(args) == 3 {
 		return c.mapped(c.lambda(args[0], 2), func() *seq { return c.zip(args[1], args[2]) })
+	}
+	if name == "std/list.reverse" && len(args) == 1 {
+		a := c.seq(args[0])
+		return &seq{kind: 'v', n: a.n, a: a}
 	}
 	if len(args) != 2 {
 		return nil
@@ -180,6 +184,16 @@ func (c *gen) element(q *seq, i int) local {
 		c.load(b)
 		return c.kept(t)
 	}
+	if q.kind == 'v' {
+		j := c.local(i64)
+		c.get(q.n)
+		c.i64c(1)
+		c.op(opI64Sub)
+		c.get(i)
+		c.op(opI64Sub)
+		c.set(j)
+		return c.element(q.a, j)
+	}
 	x := c.element(q.a, i)
 	if len(q.fn.Params) == 2 {
 		return c.inline(q.fn, q.env, x.field("_0"), x.field("_1"))
@@ -192,6 +206,9 @@ var storeOps = map[byte]byte{i64: 0x37, f64: 0x39, i32: 0x36}
 
 // fetch reads the element of l whose index the i64 that index pushes gives.
 func (c *gen) fetch(l local, index func()) local {
+	if l.t.elem() == tUnknown {
+		refuse("an element of a list of unknown type")
+	}
 	at, out := c.local(i32), c.fresh(l.t.elem())
 	c.get(l.i)
 	index()
@@ -225,6 +242,13 @@ func (c *gen) put(at int, v local) {
 // alloc makes room for as many elements as the i64 local n says, and sets the
 // local at to the first one.
 func (c *gen) alloc(n int, t *typ, at int) local {
+	if t.elem() == tUnknown { // it is empty, and seqsIn relies on it having no block
+		c.empty(t)
+		out := c.kept(t)
+		c.i32c(0)
+		c.set(at)
+		return out
+	}
 	c.grew++
 	out, need := c.fresh(t), c.local(i64)
 	stride := t.elem().stride()
@@ -232,28 +256,28 @@ func (c *gen) alloc(n int, t *typ, at int) local {
 	c.i64c(int64((1 << 32) / stride))
 	c.op(opI64GtU)
 	c.fail(trapLimit)
-	c.gget(gHP)
-	c.tee(out.i)
-	c.tee(at)
-	c.op(opI64ExtendU)
 	c.get(n)
 	c.i64c(int64(stride))
-	c.op(opI64Mul, opI64Add)
-	c.tee(need)
-	c.memBytes()
-	c.op(opI64GtU)
-	c.open(opIf, blockVoid)
-	c.get(need)
-	c.memBytes()
-	c.op(opI64Sub)
-	c.i64c(pageBytes - 1)
+	c.op(opI64Mul)
+	c.i64c(hdrSize)
 	c.op(opI64Add)
-	c.i64c(16)
-	c.op(opI64ShrU, opI32Wrap, opMemGrow, 0)
-	c.i32c(-1)
-	c.op(opI32Eq)
-	c.fail(trapLimit)
-	c.end()
+	c.tee(need)
+	c.gget(gAlloc)
+	c.op(opI64Add)
+	c.gset(gAlloc)
+	c.gget(gHP)
+	c.tee(out.i + 2)
+	c.op(opI64ExtendU)
+	c.get(need)
+	c.op(opI64Add)
+	c.set(need)
+	c.ensure(need)
+	c.get(out.i + 2)
+	c.i32c(hdrSize)
+	c.op(opI32Add)
+	c.tee(out.i)
+	c.set(at)
+	c.header(out.i+2, func() { c.get(at) }, func() { c.get(need); c.op(opI32Wrap) }, func() { c.get(at) })
 	c.get(need)
 	c.op(opI32Wrap)
 	c.gset(gHP)
@@ -311,46 +335,47 @@ func (c *gen) build(q *seq, k kind) *typ {
 		c.load(q.mem)
 		return must(c.ts.seq(k, q.mem.t.elem()))
 	}
-	i, at, free := c.local(i64), c.local(i32), c.local(i32)
+	i, at := c.local(i64), c.local(i32)
 	var elem local
-	body, grew := c.aside(func() {
-		elem = c.element(q, i)
+	body, before := c.region(func() {
+		elem = c.kept(c.loaded(c.element(q, i)))
+		c.keepElem(elem)
 		c.put(at, elem)
-	})
+	}, c.reset)
 	t := must(c.ts.seq(k, elem.t))
 	out := c.alloc(q.n, t, at)
-	c.each(q, i, c.freeing(body, free, grew))
+	before()
+	c.each(q, i, body)
 	c.load(out)
 	return t
 }
 
-// freeing sets free to the end of memory before a loop, and gives back after
-// each turn of body what that took.
-func (c *gen) freeing(body []byte, free int, grew bool) []byte {
-	if !grew {
-		return body
-	}
-	c.gget(gHP)
-	c.set(free)
-	var end buf
-	end.get(free)
-	end.gset(gHP)
-	return append(body, end.b...)
-}
-
-func (c *gen) listLit(elems []stmt.Expr) *typ {
+func (c *gen) listLit(e stmt.ListLit, hint *typ) *typ {
+	elems := e.Elems
 	if len(elems) == 0 {
-		refuse("an empty list") // its type is not known here
+		if hint != nil && hint.isSeq() {
+			return c.empty(hint)
+		}
+		t, err := c.ts.resolve(c.f.fd.Module, e.ElemType, 0)
+		if err != nil {
+			t = tUnknown
+		}
+		return c.empty(must(c.ts.seq(kList, t)))
 	}
-	vs := make([]local, len(elems))
+	vs, t := make([]local, len(elems)), tUnknown
 	for i, x := range elems {
+		if i > 0 {
+			c.hint = t
+		} else if hint != nil && hint.isSeq() {
+			c.hint = hint.elem()
+		}
 		vs[i] = c.value(x)
-		c.same(vs[0].t, vs[i].t)
+		t = c.ts.join(t, vs[i].t)
 	}
 	n, at := c.local(i64), c.local(i32)
 	c.i64c(int64(len(vs)))
 	c.set(n)
-	out := c.alloc(n, must(c.ts.seq(kList, vs[0].t)), at)
+	out := c.alloc(n, must(c.ts.seq(kList, t)), at)
 	for _, v := range vs {
 		c.put(at, v)
 	}
@@ -388,29 +413,30 @@ func (c *gen) tail(list, count stmt.Expr) *typ {
 	c.get(l.i + 1)
 	c.i32c(int(k.Value))
 	c.op(opI32Sub)
+	c.get(l.i + 2)
 	return l.t
 }
 
-func (c *gen) fold(step, init, list stmt.Expr) *typ {
+func (c *gen) fold(step, init, list stmt.Expr, hint *typ) *typ {
 	f := c.lambda(step, 2)
+	c.hint = hint
 	acc := c.kept(c.expr(init))
 	q := c.seq(list)
-	i, free := c.local(i64), c.local(i32)
-	body, grew := c.aside(func() {
+	i, limit := c.local(i64), c.local(i32)
+again: // with what the step says about the type of []
+	was := acc.t
+	body, before := c.region(func() {
 		r := c.inline(f, c.env, acc, c.element(q, i))
-		c.same(acc.t, r.t)
+		acc.t = c.ts.join(acc.t, r.t)
 		c.load(r)
 		c.store(acc)
-		if acc.t.seqs > 0 {
-			c.compact(acc.inner(), free)
-		}
-	})
-	if acc.t.seqs > 0 {
-		c.gget(gHP)
-		c.set(free)
-	} else {
-		body = c.freeing(body, free, grew)
+	}, func(mark int) { c.freeLoop(mark, limit, rootsOf(acc)) })
+	if acc.t != was {
+		goto again
 	}
+	c.i32c(freeAfter)
+	c.set(limit)
+	before()
 	c.each(q, i, body)
 	c.load(acc)
 	return acc.t
@@ -419,25 +445,35 @@ func (c *gen) fold(step, init, list stmt.Expr) *typ {
 func (c *gen) mapAccum(step, init, list stmt.Expr) *typ {
 	f := c.lambda(step, 2)
 	st := c.kept(c.expr(init))
-	if st.t.seqs > 0 {
-		refuse("mapAccumL with a list in its state")
-	}
 	q := c.seq(list)
-	i, at, free := c.local(i64), c.local(i32), c.local(i32)
+	i, at, limit := c.local(i64), c.local(i32), c.local(i32)
 	var elem *typ
-	body, grew := c.aside(func() {
+again:
+	was := st.t
+	body, before := c.region(func() {
 		r := c.inline(f, c.env, st, c.element(q, i))
 		if !r.t.isTuple() || len(r.t.elems) != 2 {
 			refuse("a mapAccumL step that returns %s", r.t)
 		}
-		c.same(st.t, r.field("_1").t)
+		st.t = c.ts.join(st.t, r.field("_1").t)
+		x := r.field("_0")
+		elem = x.t
+		if elem.seqs > 0 && st.t.seqs > 0 {
+			refuse("mapAccumL with lists both in its state and in its elements")
+		}
 		c.load(r.field("_1"))
 		c.store(st)
-		elem = r.field("_0").t
-		c.put(at, r.field("_0"))
-	})
+		c.keepElem(x)
+		c.put(at, x)
+	}, func(mark int) { c.freeLoop(mark, limit, rootsOf(st)) })
+	if st.t != was {
+		goto again
+	}
 	out := c.alloc(q.n, must(c.ts.seq(kList, elem)), at)
-	c.each(q, i, c.freeing(body, free, grew))
+	c.i32c(freeAfter)
+	c.set(limit)
+	before()
+	c.each(q, i, body)
 	c.load(out)
 	c.load(st)
 	return must(c.ts.tuple([]*typ{out.t, st.t}))

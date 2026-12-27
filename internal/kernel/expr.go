@@ -9,6 +9,8 @@ import (
 
 // expr leaves the value of e on the stack and returns its type.
 func (c *gen) expr(e stmt.Expr) *typ {
+	hint := c.hint
+	c.hint = nil
 	switch e := e.(type) {
 	case stmt.LitInt:
 		c.i64c(e.Value)
@@ -31,43 +33,51 @@ func (c *gen) expr(e stmt.Expr) *typ {
 		c.load(l)
 		return l.t
 	case stmt.BinOp:
+		if e.Op == stmt.OpConcat {
+			return c.concat(e.Left, e.Right, hint)
+		}
 		return c.binop(e.Op, e.Left, e.Right)
+	case stmt.Cons:
+		return c.cons(e.Head, e.Tail, hint)
 	case stmt.UnOp:
 		return c.unop(e)
 	case stmt.IfExpr:
 		c.want(e.Cond, tBool)
 		c.open(opIf, blockVoid)
+		c.hint = hint
 		out := c.kept(c.expr(e.Then))
 		c.op(opElse)
-		c.want(e.Else, out.t)
+		c.hint = out.t
+		out.t = c.ts.join(out.t, c.expr(e.Else))
 		c.store(out)
 		c.end()
 		c.load(out)
 		return out.t
 	case stmt.Call:
-		return c.call(c.callee(e.Func), e.Args)
+		return c.call(c.callee(e.Func), e.Args, hint)
 	case stmt.BuiltinCall:
-		return c.builtin(e.Name, e.Args)
+		return c.builtin(e.Name, e.Args, hint)
 	case stmt.FieldAccess:
 		l := c.value(e.Record).field(e.Field)
 		c.load(l)
 		return l.t
 	case stmt.RecordLit:
-		return c.record(nil, e.Fields)
+		return c.record(nil, e.Fields, hint)
 	case stmt.RecordUpdate:
 		base := c.value(e.Base)
 		if base.t.k != kRec {
 			refuse("an update of %s", base.t)
 		}
-		return c.record(&base, e.Fields)
+		return c.record(&base, e.Fields, base.t)
 	case stmt.TupleLit:
 		var elems []*typ
-		for _, x := range e.Elems {
+		for i, x := range e.Elems {
+			c.hint = fieldType(hint, fmt.Sprint("_", i))
 			elems = append(elems, c.expr(x))
 		}
 		return must(c.ts.tuple(elems))
 	case stmt.ListLit:
-		return c.listLit(e.Elems)
+		return c.listLit(e, hint)
 	case stmt.ADTTagEq:
 		c.isTag(c.value(e.Value), e.Tag)
 		return tBool
@@ -75,6 +85,17 @@ func (c *gen) expr(e stmt.Expr) *typ {
 		return c.construct(e)
 	}
 	refuse("%s", strings.TrimPrefix(fmt.Sprintf("%T", e), "stmt."))
+	return nil
+}
+
+func fieldType(t *typ, name string) *typ {
+	if t != nil && t.k == kRec {
+		for i, n := range t.names {
+			if n == name {
+				return t.elems[i]
+			}
+		}
+	}
 	return nil
 }
 
@@ -117,6 +138,7 @@ func (c *gen) construct(e stmt.ADTConstructor) *typ {
 func (c *gen) value(e stmt.Expr) local {
 	if v, ok := e.(stmt.VarRef); ok {
 		if l := c.lookup(v.Name); l.seq == nil {
+			c.hint = nil
 			return l
 		}
 	}
@@ -125,7 +147,7 @@ func (c *gen) value(e stmt.Expr) local {
 
 // record makes a record of base's fields, if there is a base, and fields. The
 // fields are computed in the order they are written, and stored by name.
-func (c *gen) record(base *local, fields []stmt.FieldInit) *typ {
+func (c *gen) record(base *local, fields []stmt.FieldInit, hint *typ) *typ {
 	at := map[string]local{}
 	if base != nil {
 		for _, n := range base.t.names {
@@ -133,6 +155,7 @@ func (c *gen) record(base *local, fields []stmt.FieldInit) *typ {
 		}
 	}
 	for _, f := range fields {
+		c.hint = fieldType(hint, f.Name)
 		at[f.Name] = c.value(f.Value)
 	}
 	types := map[string]*typ{}
@@ -341,9 +364,37 @@ func (c *gen) shift(op stmt.BinOpKind, right stmt.Expr) {
 	c.end()
 }
 
+// pass leaves argument i of a call of g on the stack, whose slots start at at,
+// without those that g leaves out. Handing on a parameter does not read it.
+func (c *gen) pass(e stmt.Expr, g *fn, i, at int) {
+	t := g.params[i]
+	var l local
+	if v, ok := e.(stmt.VarRef); ok {
+		l = c.env[v.Name]
+	}
+	if l.t != t || l.seq != nil || l.late != nil {
+		c.want(e, t)
+		if len(g.thin) == 0 {
+			return
+		}
+		l = c.kept(t)
+	}
+	for k := range t.slots {
+		if g.thin[at+k] {
+			continue
+		}
+		if slot, ok := c.paramSlot(l.i + k); ok && !c.f.thin[slot] {
+			c.f.passed = append(c.f.passed, pass{slot, at + k, g.name})
+			c.buf.get(l.i + k)
+			continue
+		}
+		c.get(l.i + k)
+	}
+}
+
 // call writes a call that is not a self tail call.
-func (c *gen) call(name string, args []stmt.Expr) *typ {
-	if t := c.library(name, args); t != nil {
+func (c *gen) call(name string, args []stmt.Expr, hint *typ) *typ {
+	if t := c.library(name, args, hint); t != nil {
 		return t
 	}
 	g, ok := c.all[name]
@@ -351,8 +402,10 @@ func (c *gen) call(name string, args []stmt.Expr) *typ {
 		refuse("calls %s", name)
 	}
 	c.arity(g, args)
+	at := 0
 	for i, a := range args {
-		c.want(a, g.params[i])
+		c.pass(a, g, i, at)
+		at += len(g.params[i].slots)
 	}
 	c.f.calls[name] = true
 	if name == c.f.name {

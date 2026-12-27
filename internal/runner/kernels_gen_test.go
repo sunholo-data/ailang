@@ -22,7 +22,7 @@ type genFunc struct {
 
 type genVar struct{ name, typ string }
 
-var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "G", "S", "[int]", "[P]", "Array[int]", "Array[float]"}
+var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "G", "S", "[int]", "[P]", "Array[int]", "Array[float]", "[[int]]", "([int], [[int]])"}
 
 func (g *programGen) pick(xs ...string) string { return xs[g.r.Intn(len(xs))] }
 
@@ -181,9 +181,45 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		return g.pick("SN", "SA("+sub("int")+")", "SB("+sub("int")+", "+sub("float")+")")
 	case "(int, float)":
 		return "(" + sub("int") + ", " + sub("float") + ")"
+	case "([int], [[int]])":
+		return "(" + sub("[int]") + ", " + sub("[[int]]") + ")"
+	case "[[int]]":
+		if leaf {
+			return g.pick("[]", "[[1, 2], []]", "[[3]]")
+		}
+		switch g.r.Intn(4) {
+		case 0:
+			return "(" + sub("[int]") + " :: " + sub("[[int]]") + ")"
+		case 1:
+			return "(match " + sub("([int], [[int]])") + " { (_, r) => r })"
+		case 2:
+			return "L.reverse(" + sub("[[int]]") + ")"
+		}
+		return mapped("[int]")
 	case "[int]":
 		if leaf {
+			if g.r.Intn(12) == 0 {
+				return "[]"
+			}
 			return fmt.Sprintf("L.range(0, %d)", g.r.Intn(5))
+		}
+		switch g.r.Intn(12) {
+		case 0:
+			return "(" + sub("int") + " :: " + sub("[int]") + ")"
+		case 1:
+			return "L.take(40, " + sub("[int]") + " ++ " + sub("[int]") + ")" // or a loop doubles it each turn
+		case 2:
+			return "L.headOr(" + sub("[[int]]") + ", [])"
+		case 3:
+			return "L." + g.pick("take", "drop") + "(" + sub("int") + ", " + sub("[int]") + ")"
+		case 4:
+			return "L.reverse(" + sub("[int]") + ")"
+		case 5:
+			x := g.name()
+			return fmt.Sprintf("L.filter(\\%s. %s, %s)", x, g.expr("bool", append(env[:len(env):len(env)], genVar{x, "int"}), depth-1), sub("[int]"))
+		case 6:
+			x := g.name()
+			return fmt.Sprintf("L.take(40, L.flatMap(\\%s. %s, %s))", x, g.expr("[int]", append(env[:len(env):len(env)], genVar{x, "int"}), depth-1), sub("[int]"))
 		}
 		if g.r.Intn(3) == 0 {
 			return "A.toList(" + sub("Array[int]") + ")"
