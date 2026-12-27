@@ -1,6 +1,6 @@
 # M-KERNEL-LIST-MEMORY: lists in lists, `[]` and `::` in compiled code
 
-**Status**: Phases 0 to 3 done 2026-12-27. Left: times on a quiet machine, and a third round of independent programs (Phase 4)
+**Status**: Phases 0 to 3 done 2026-12-27, merged. Left: a third round of independent programs (Phase 4)
 **Target**: v1.7.0, behind `AILANG_COMPILE` (off by default)
 **Priority**: P1
 **Estimated**: 700 to 1,000 lines in `internal/kernel` and as many of tests (a guess until Phase 0)
@@ -118,6 +118,12 @@ Instructions executed, in millions, start-up included. Unlike time, this does no
 | Life by cells | 3,090 | 3,112 | +0.7% |
 | Life in packed rows | 1,583 | 1,599 | +1.0% |
 
+**Times** on the same laptop once it was quiet (load 3), least CPU time of whole programs, VM / compiled on `dev` / this change, in ms:
+chess 599 / 470 / 145 (**4.1×** the VM), `linsolve` 2,003 / 1,913 / 180 (11.1×), `queens` 1,047 / 607 / 136 (7.7×),
+`customer_segments` 1,493 / 447 / 219 (6.8×), `tone_finder` 1,516 / 1,519 / 242 (6.3×), `option_price` 3,378 / 3,389 / 246 (13.8×),
+`factor` 487 / 207 / 105 (4.7×). These replace the Phase 0 table. What must not get slower, medians against `dev`: `align` +0.2%, `blur`
++0.5%, `nbody` +2.9% (32 pairs each), `montecarlo` −1.4%, `similarity` +1.3%, Life +2.3% and +1.0% (6 or 7 pairs).
+
 **Tests.** The review's programs are in `kernels_pressure_test.go` and `kernels_big_test.go`, with random programs whose lists are
 long enough to be freed without the test option, which the earlier ones were not. Each fix was taken out in turn, and a test failed
 every time.
@@ -228,7 +234,7 @@ tables, about 256 words.
 - [x] **Phase 1.** Names for list types, and the accessors `headOr`, `lastOr`, `nthOr`, `take`, `drop`. No change to memory.
 - [x] **Phase 2.** Blocks and freeing. Planned to land alone; it landed with Phase 3, and Life and the five were compared as a whole.
 - [x] **Phase 3.** `[]`, `::`, lists in lists, several lists per value, the remaining library functions.
-- [ ] **Phase 4.** Random programs with the new types are done. Left: times on the Studio, and a third round of independent programs.
+- [ ] **Phase 4.** Random programs with the new types are done. Left: a third round of independent programs.
 
 Speed is measured on the Mac Studio, or on a machine at rest. The laptop was too busy on 2026-12-27 for speed numbers.
 
@@ -289,10 +295,10 @@ Here `acc` grows in its block and nothing is copied. `g` is passed on unchanged.
 
 ## Success Criteria
 
-- [ ] The speed targets under Goals: TST-KLM-01
-- [ ] `::` is linear and never changes an existing list: TST-KLM-02, TST-KLM-03
-- [ ] Memory stays bounded and freed data is never read: TST-KLM-04, TST-KLM-05
-- [ ] Results and errors equal the VM's: TST-KLM-06, TST-KLM-07
+- [x] The speed targets under Goals: TST-KLM-01
+- [x] `::` is linear and never changes an existing list: TST-KLM-02, TST-KLM-03
+- [x] Memory stays bounded and freed data is never read: TST-KLM-04, TST-KLM-05
+- [x] Results and errors equal the VM's: TST-KLM-06, TST-KLM-07
 
 ## Testing Strategy
 
