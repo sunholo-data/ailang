@@ -238,25 +238,6 @@ func TestMsgSend_WrongArgCount_ReturnsError(t *testing.T) {
 }
 
 // ============================================================================
-// Behavior-equivalence: this package does NOT modify internal/messaging
-// ============================================================================
-
-// TestMsgEffect_DoesNotModifyMessagingPackage is a structural assertion: the
-// Msg effect must be a SIBLING to the `ailang messages` CLI, not a
-// replacement. CLI behavior remains byte-identical because we add only.
-//
-// This test does nothing dynamic — it's a documentary anchor for the
-// design freeze. The real regression check happens at Day 5-6 when the
-// native handler wraps internal/messaging.Store; a `git diff` over
-// internal/messaging/* should be empty across the M1 sprint.
-func TestMsgEffect_DoesNotModifyMessagingPackage(t *testing.T) {
-	// Intentionally empty — see comment above. The acceptance criterion is
-	// verified at sprint-checkpoint time via `git diff --stat
-	// internal/messaging/`, not by a Go test.
-	t.Log("structural anchor: M-COG-RUNTIME M1 Msg effect must not modify internal/messaging/")
-}
-
-// ============================================================================
 // Result-returning variants
 // ============================================================================
 

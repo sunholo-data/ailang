@@ -22,15 +22,6 @@ import (
 // 0.1.4 + 0.1.5 smoke gate). This sprint moves the gate to compile
 // time so the bug class becomes structurally unshippable.
 func TestTaggedUnionFieldAccess_RejectsResultFieldAccess(t *testing.T) {
-	// PAUSED M-TYPECHECK-NO-AUTO-UNWRAP-RESULT M1: the gate as currently
-	// architected (in inferRecordAccess) fires too early — the receiver
-	// type is still a fresh TVar at constraint-emission time, before the
-	// constraint solver runs. To catch the `let r = step(); r.field`
-	// bug shape we'd need a post-inference walk of the typed AST applying
-	// substitutions, OR hooking into the constraint solver. Both are
-	// architectural changes outside the M1 scope. Skipping pending the
-	// pause-for-review checkpoint.
-	t.Skip("M1 architecture pause: gate fires before constraint resolution; receiver is still TVar. See sprint pause notes.")
 	tempDir, err := os.MkdirTemp("", "ailang-tagged-union-fa-test")
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)

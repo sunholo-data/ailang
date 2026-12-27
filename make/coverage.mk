@@ -11,7 +11,8 @@ COVERAGE_FILE := $(COVERAGE_DIR)/coverage.out
 # Whole-suite profile written by CI's single `go test ./...` pass (ci.yml).
 COVERAGE_RAW := $(COVERAGE_DIR)/raw.out
 COVERAGE_HTML := $(COVERAGE_DIR)/coverage.html
-COVERAGE_THRESHOLD := 29
+# A few points under the measured total (73.3% on 2026-12-25). Raise it as coverage rises.
+COVERAGE_THRESHOLD := 70
 # The packages the coverage % counts. ONE definition: test-coverage tests exactly
 # these, and coverage-from-profile cuts CI's whole-suite profile down to them, so
 # the gate and SonarCloud measure the same set either way.
