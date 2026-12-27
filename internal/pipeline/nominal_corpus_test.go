@@ -32,6 +32,10 @@ func TestNominalIdentity_NoUnqualifiedNominalInCorpus(t *testing.T) {
 		root = parent
 	}
 	t.Chdir(root)
+	// A new, empty cache rather than none: every module is still compiled once,
+	// but not again for each file that imports it (61 s to 22 s). Its importers
+	// then read it from the cache, which also checks the types stored there.
+	t.Setenv("AILANG_CACHE_DIR", t.TempDir())
 
 	var files []string
 	for _, pattern := range []string{"examples/runnable/*.ail", "examples/runnable/*/*.ail", "std/*.ail", "std/*/*.ail"} {
@@ -59,7 +63,7 @@ func TestNominalIdentity_NoUnqualifiedNominalInCorpus(t *testing.T) {
 					panic(r)
 				}
 			}()
-			_, _ = Run(Config{Mode: ModeCheck, NoCache: true, RelaxModules: true}, Source{Filename: f})
+			_, _ = Run(Config{Mode: ModeCheck, RelaxModules: true}, Source{Filename: f})
 		}()
 	}
 	if len(panics) > 0 {

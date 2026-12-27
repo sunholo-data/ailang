@@ -20,6 +20,7 @@ func TestMain(m *testing.M) {
 	// A nominal type that reaches unification without its defining module is a
 	// minting site M-V1-NOMINAL-TYPE-IDENTITY missed: fail loudly (§4.1).
 	types.SetUnqualifiedNominalPanic(true)
+	testutil.ClearTelemetryEnv()
 	removeCache := testutil.IsolateUserCache()
 	code := m.Run()
 	removeCache()

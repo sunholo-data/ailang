@@ -31,14 +31,18 @@ test: build test-pi-extensions ## Run all Go unit tests + the pi extension suite
 	@# Keep in sync with PinnedPythonVersion (pkg/evalsuite/eval_harness/python.go).
 	@if command -v uv >/dev/null 2>&1; then uv python install 3.14; fi
 	@export HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1 GOPROXY=off; rc=0; \
+	unset OTLP_GOOGLE_CLOUD_PROJECT OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP_TRACES_ENDPOINT OTEL_EXPORTER_OTLP_METRICS_ENDPOINT; \
 	$(GOTEST) -v $$($(GOCMD) list ./... | grep -v /scripts | grep -v /examples/agents | grep -vxF $(foreach p,$(SHARDED_PKGS),-e $$($(GOCMD) list $(p)))) || rc=1; \
 	$(SHARD_RUN) || rc=1; \
 	exit $$rc
 
+# The unset: see testutil.ClearTelemetryEnv. A test that needs one sets it itself.
+
 # The packages whose tests change the environment and working directory, so
 # `go test` can only run them one at a time. shardtest splits each across
 # processes and fails if any test does not report a result. On an 8-core laptop
-# the three took 482 s this way and 704 s with plain `go test` (2026-12-27).
+# the three took 482 s this way and 704 s with plain `go test` (2026-12-27), and
+# 209 s once tests stopped exporting telemetry.
 # CI still runs them with plain `go test ./...`.
 SHARDED_PKGS := ./cmd/ailang ./internal/pipeline ./internal/runner
 SHARD_ARGS ?=
