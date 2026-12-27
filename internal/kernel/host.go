@@ -41,6 +41,7 @@ type Options struct {
 	Keep     func(name string) bool // the functions to consider; nil is all
 	All      bool                   // enter functions without a loop too
 	MaxPages int                    // of memory; 0 is maxPages
+	Stress   bool                   // free at every chance and overwrite what was freed, for tests
 	Types    []*bytecode.ADTType    // the image's, for the values compiled code makes; nil makes them anew
 }
 
@@ -52,6 +53,8 @@ type Module struct {
 	rt      wazero.Runtime
 	mem     api.Memory
 	globals [nGlobals]api.MutableGlobal
+	left    uint64                       // words of lists that the current call has given back
+	shared  map[[3]uint32]bytecode.Value // lists in its result, which may share them
 }
 
 // Func is one compiled function.
@@ -77,7 +80,7 @@ var Available = sync.OnceValue(func() (err error) {
 
 // Explain says for every function of p why it is not compiled, "" if it is.
 func Explain(p *stmt.Program) map[string]string {
-	fs, why := selectFuncs(p, func(string) bool { return true }, ownTypes(p))
+	fs, _, why := selectFuncs(p, func(string) bool { return true }, ownTypes(p), false)
 	for _, f := range fs {
 		why[f.name] = ""
 	}
@@ -103,7 +106,7 @@ func Compile(p *stmt.Program, o Options) (*Module, error) {
 			return o.Types[i]
 		}
 	}
-	fs, why := selectFuncs(p, o.Keep, adts)
+	fs, hs, why := selectFuncs(p, o.Keep, adts, o.Stress)
 	m := &Module{Funcs: map[string]*Func{}, Refused: why}
 	enter := false
 	for _, f := range fs {
@@ -117,14 +120,14 @@ func Compile(p *stmt.Program, o Options) (*Module, error) {
 	}
 	ctx := context.Background()
 	m.rt = wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfigCompiler())
-	if err := m.load(ctx, fs, o); err != nil {
+	if err := m.load(ctx, fs, hs.list, o); err != nil {
 		m.Close()
 		return nil, fmt.Errorf("compiling %d functions to machine code: %w", len(fs), err)
 	}
 	return m, nil
 }
 
-func (m *Module) load(ctx context.Context, fs []*fn, o Options) error {
+func (m *Module) load(ctx context.Context, fs []*fn, hs []*helper, o Options) error {
 	host := m.rt.NewHostModuleBuilder("host")
 	for _, h := range hostFuncs {
 		host = host.NewFunctionBuilder().WithGoFunction(api.GoFunc(h.call), h.params, h.results).Export(h.name)
@@ -132,7 +135,7 @@ func (m *Module) load(ctx context.Context, fs []*fn, o Options) error {
 	if _, err := host.Instantiate(ctx); err != nil {
 		return err
 	}
-	inst, err := m.rt.Instantiate(ctx, encode(fs, o.MaxPages))
+	inst, err := m.rt.Instantiate(ctx, encode(fs, hs, o.MaxPages))
 	if err != nil {
 		return err
 	}
@@ -171,7 +174,7 @@ func (f *Func) Call(ctx context.Context, args []bytecode.Value, depth, limit int
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	in := entry{m: m, end: 8, stack: f.stack[:0]}
+	in := entry{m: m, end: 16, stack: f.stack[:0]}
 	for i, t := range f.f.params {
 		if out := in.add(&args[i], t); out != Done {
 			return bytecode.Value{}, out, nil
@@ -196,11 +199,9 @@ func (f *Func) Call(ctx context.Context, args []bytecode.Value, depth, limit int
 		}
 		return bytecode.Value{}, Fault, fmt.Errorf("internal error in compiled code of %s: %w (set AILANG_COMPILE=off, and please report it)", f.f.name, err)
 	}
+	m.left, m.shared = 0, nil
 	v, _ := m.value(f.stack, f.f.res)
-	f.copied += in.end / 8
-	if f.f.res.seqs > 0 {
-		f.copied += uint64(m.globals[gHP].Get()) / 8
-	}
+	f.copied += in.end/8 + m.left
 	f.worked += m.globals[gTick].Get() - before
 	return v, Done, nil
 }
@@ -221,6 +222,7 @@ type entry struct {
 	m     *Module
 	end   uint64 // of the memory used
 	stack []uint64
+	seen  map[listKey][3]uint64
 }
 
 // room is n words of memory. They are valid until memory grows again.
@@ -249,31 +251,21 @@ func words(b []byte) []uint64 {
 	return unsafe.Slice((*uint64)(unsafe.Pointer(unsafe.SliceData(b))), len(b)/8)
 }
 
-func (e *entry) add(v *bytecode.Value, t *typ) Outcome {
-	switch {
-	case t.k == kRec && t.seqs > 0:
-		for i := range t.elems {
-			p := part(v, t, i)
-			if p == nil {
-				return Skipped
-			}
-			if out := e.add(p, t.elems[i]); out != Done {
-				return out
-			}
-		}
-		return Done
-	case t.isSeq():
-		return e.addSeq(v, t)
-	}
-	st, ok := flatten(e.stack, v, t)
-	if !ok {
-		return Skipped
-	}
-	e.stack = st
-	return Done
+// listKey says which list a VM value is: its object and where it starts.
+type listKey struct {
+	obj any
+	at  int64
 }
 
-func (e *entry) addSeq(v *bytecode.Value, t *typ) Outcome {
+func (e *entry) add(v *bytecode.Value, t *typ) Outcome {
+	st, out := e.flatten(e.stack, v, t)
+	e.stack = st
+	return out
+}
+
+// seq copies a list or array to memory and gives its address, length and block.
+func (e *entry) seq(v *bytecode.Value, t *typ) ([3]uint64, Outcome) {
+	none := [3]uint64{}
 	var elems []bytecode.Value
 	var packed []uint64
 	switch {
@@ -287,28 +279,42 @@ func (e *entry) addSeq(v *bytecode.Value, t *typ) Outcome {
 		case a.Floats != nil && t.elem() == tFloat:
 			packed = unsafe.Slice((*uint64)(unsafe.Pointer(unsafe.SliceData(a.Floats))), len(a.Floats))
 		case a.Ints != nil || a.Floats != nil:
-			return Skipped
+			return none, Skipped
 		}
 		elems = a.Elems
 	default:
-		return Skipped
+		return none, Skipped
 	}
 	width, n := len(t.elem().slots), len(elems)
 	if packed != nil {
 		n = len(packed)
 	}
-	dst, at, ok := e.room(n * width)
-	if !ok {
-		return Limit
+	if n == 0 {
+		return none, Done
 	}
+	if t.elem().seqs > 0 { // the inner lists first: memory may move while they are copied
+		for i := range elems {
+			var out Outcome
+			if packed, out = e.flatten(packed, &elems[i], t.elem()); out != Done {
+				return none, out
+			}
+		}
+		elems = nil
+	}
+	dst, block, ok := e.room(n*width + hdrSize/8)
+	if !ok {
+		return none, Limit
+	}
+	at := block + hdrSize
+	dst[0], dst[1] = at|e.end<<32, at
+	dst = dst[hdrSize/8:]
 	copy(dst, packed)
 	for i := range elems {
-		if _, ok := flatten(dst[i*width:i*width:(i+1)*width], &elems[i], t.elem()); !ok {
-			return Skipped
+		if _, out := e.flatten(dst[i*width:i*width:(i+1)*width], &elems[i], t.elem()); out != Done {
+			return none, out
 		}
 	}
-	e.stack = append(e.stack, at, uint64(n))
-	return Done
+	return [3]uint64{at, uint64(n), block}, Done
 }
 
 // part is field i of a record or tuple, or nil if v is not what t says.
@@ -326,46 +332,68 @@ func part(v *bytecode.Value, t *typ, i int) *bytecode.Value {
 	return nil
 }
 
-// flatten appends the numbers of v to dst.
-func flatten(dst []uint64, v *bytecode.Value, t *typ) ([]uint64, bool) {
+// flatten appends the numbers of v to dst. A list met twice in one call is
+// copied once, or a small argument could need any amount of memory.
+func (e *entry) flatten(dst []uint64, v *bytecode.Value, t *typ) ([]uint64, Outcome) {
+	is := func(tag bytecode.ValueTag) Outcome {
+		if v.Tag != tag {
+			return Skipped
+		}
+		return Done
+	}
 	switch t.k {
+	case kList, kArray:
+		key := listKey{v.Obj, v.Int}
+		at, ok := e.seen[key]
+		if !ok {
+			var out Outcome
+			if at, out = e.seq(v, t); out != Done {
+				return dst, out
+			}
+			if e.seen == nil {
+				e.seen = map[listKey][3]uint64{}
+			}
+			e.seen[key] = at
+		}
+		return append(dst, at[:]...), Done
 	case kInt:
-		return append(dst, uint64(v.Int)), v.Tag == bytecode.TagInt
+		return append(dst, uint64(v.Int)), is(bytecode.TagInt)
 	case kFloat:
-		return append(dst, uint64(v.Int)), v.Tag == bytecode.TagFloat
+		return append(dst, uint64(v.Int)), is(bytecode.TagFloat)
 	case kBool:
 		n := uint64(0)
 		if v.Bool {
 			n = 1
 		}
-		return append(dst, n), v.Tag == bytecode.TagBool
+		return append(dst, n), is(bytecode.TagBool)
 	case kADT:
 		o, ok := v.Obj.(*bytecode.ADTObj)
 		if !ok || o.Type == nil || o.Type.Module != t.adt.value.Module || o.Type.Name != t.adt.value.Name ||
 			o.Tag < 0 || o.Tag >= len(t.adt.arity) || len(o.Fields) != t.adt.arity[o.Tag] {
-			return dst, false
+			return dst, Skipped
 		}
 		dst = append(dst, uint64(o.Tag))
-		for i, e := range t.elems {
+		for i, x := range t.elems {
+			var out Outcome
 			if i >= len(o.Fields) {
-				dst = append(dst, make([]uint64, len(e.slots))...)
-			} else if dst, ok = flatten(dst, &o.Fields[i], e); !ok {
-				return dst, false
+				dst = append(dst, make([]uint64, len(x.slots))...)
+			} else if dst, out = e.flatten(dst, &o.Fields[i], x); out != Done {
+				return dst, out
 			}
 		}
-		return dst, true
+		return dst, Done
 	}
-	for i, e := range t.elems {
+	for i, x := range t.elems {
 		p := part(v, t, i)
 		if p == nil {
-			return dst, false
+			return dst, Skipped
 		}
-		var ok bool
-		if dst, ok = flatten(dst, p, e); !ok {
-			return dst, false
+		var out Outcome
+		if dst, out = e.flatten(dst, p, x); out != Done {
+			return dst, out
 		}
 	}
-	return dst, true
+	return dst, Done
 }
 
 // value reads a value of type t off the front of st, and returns the rest.
@@ -402,27 +430,45 @@ func (m *Module) value(st []uint64, t *typ) (bytecode.Value, []uint64) {
 		}
 		return bytecode.Value{Tag: bytecode.TagRecord, Obj: &bytecode.RecordObj{Fields: fields}}, st
 	}
+	key := [3]uint32{uint32(st[0]), uint32(st[1]), uint32(t.k)}
+	if t.elem().seqs == 0 {
+		if v, ok := m.shared[key]; ok {
+			return v, st[3:]
+		}
+	}
+	v := m.list(st, t)
+	if t.elem().seqs == 0 && key[1] > 0 {
+		if m.shared == nil {
+			m.shared = map[[3]uint32]bytecode.Value{}
+		}
+		m.shared[key] = v
+	}
+	return v, st[3:]
+}
+
+func (m *Module) list(st []uint64, t *typ) bytecode.Value {
 	n := int(uint32(st[1]))
+	m.left += uint64(n * len(t.elem().slots))
 	b, _ := m.mem.Read(uint32(st[0]), uint32(n*t.elem().stride()))
-	src, rest := words(b), st[2:]
+	src := words(b)
 	if t.k == kArray && t.elem() == tInt {
 		ints := make([]int64, n)
 		copy(unsafe.Slice((*uint64)(unsafe.Pointer(unsafe.SliceData(ints))), n), src)
-		return bytecode.NewIntArray(ints), rest
+		return bytecode.NewIntArray(ints)
 	}
 	if t.k == kArray && t.elem() == tFloat {
 		floats := make([]float64, n)
 		copy(unsafe.Slice((*uint64)(unsafe.Pointer(unsafe.SliceData(floats))), n), src)
-		return bytecode.NewFloatArray(floats), rest
+		return bytecode.NewFloatArray(floats)
 	}
 	elems, width := make([]bytecode.Value, n), len(t.elem().slots)
 	for i := range elems {
 		elems[i], _ = m.value(src[i*width:(i+1)*width], t.elem())
 	}
 	if t.k == kArray {
-		return bytecode.NewArray(elems), rest
+		return bytecode.NewArray(elems)
 	}
-	return bytecode.NewWholeList(elems), rest
+	return bytecode.NewWholeList(elems)
 }
 
 // ownTypes describes p's types when there is no image to take that from.

@@ -63,6 +63,8 @@ func (c *gen) totalExpr(e stmt.Expr) bool {
 		return c.totalExpr(e.Record)
 	case stmt.TupleLit:
 		return c.totalExprs(e.Elems...)
+	case stmt.Cons:
+		return c.totalExprs(e.Head, e.Tail)
 	case stmt.ListLit:
 		return c.totalExprs(e.Elems...)
 	case stmt.RecordLit:

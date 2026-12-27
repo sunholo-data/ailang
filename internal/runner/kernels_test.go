@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -76,10 +77,13 @@ type engines struct {
 	image           *entryImage
 	plain, compiled *vm.VM
 	free            func()
+	stress          bool // free memory at every chance, and overwrite it
 }
 
-func bothEngines(tb testing.TB, e *entryImage) *engines {
-	b := &engines{image: e, free: func() {}}
+func bothEngines(tb testing.TB, e *entryImage) *engines { return enginesWith(tb, e, false) }
+
+func enginesWith(tb testing.TB, e *entryImage, stress bool) *engines {
+	b := &engines{image: e, free: func() {}, stress: stress}
 	b.renew()
 	tb.Cleanup(func() { b.free() })
 	return b
@@ -91,7 +95,7 @@ func (b *engines) renew() {
 	for _, m := range []*vm.VM{b.plain, b.compiled} {
 		m.Effects = &effects.EffContext{GoCtx: context.Background()}
 	}
-	b.free = attachKernels(b.compiled, b.image, true, kernel.Options{})
+	b.free = attachKernels(b.compiled, b.image, true, kernel.Options{Stress: b.stress})
 }
 
 func sameOnBoth(tb testing.TB, on *engines, fn string, args ...bytecode.Value) (failed bool) {
@@ -285,14 +289,18 @@ export pure func go_deep(n: int, k: int) -> int = deep(n, k)
 `
 
 func TestKernelLists(t *testing.T) {
+	for _, stress := range []bool{false, true} {
+		t.Run(fmt.Sprint("stress=", stress), func(t *testing.T) { kernelListsOn(t, stress) })
+	}
+}
+
+func kernelListsOn(t *testing.T, stress bool) {
 	src := strings.Replace(kernelLists, "import std/list as L\n", "import std/list as L\nimport std/math (intToFloat, floatToInt)\n", 1)
 	e := kernelProgram(t, "lists", src)
 	mustCompile(t, e, "order", "unused", "hidden", "longer", "some", "sum", "step", "walk", "acc", "grow", "nested", "deep",
 		"items", "graded", "partial", "dot", "unasked", "unasked2", "failing", "count", "area", "shape")
-	if why := kernel.Explain(e.Source)["bench/lists.turns"]; !strings.Contains(why, "replaces two lists") {
-		t.Errorf("turns: %q. Compacting one of two changing lists would overwrite the other", why)
-	}
-	on := bothEngines(t, e)
+	mustCompile(t, e, "turns")
+	on := enginesWith(t, e, stress)
 	for _, fn := range []string{"order", "unused", "hidden", "longer", "turns", "some", "sum", "walk", "acc", "grow", "nested", "items", "graded", "partial", "dot", "unasked", "unasked2", "failing", "count"} {
 		for _, n := range []int64{0, 1, 2, 3, 4, 5, 6, 7, 40, 41} {
 			sameOnBoth(t, on, "go_"+fn, bytecode.NewInt(n))
@@ -440,14 +448,25 @@ export pure func go_near(a: Array[int], i: int) -> int = near(a, i)
 // TestKernelRandomPrograms makes programs from a fixed seed and compares every
 // function on random arguments.
 func TestKernelRandomPrograms(t *testing.T) {
+	for _, stress := range []bool{false, true} {
+		t.Run(fmt.Sprint("stress=", stress), func(t *testing.T) {
+			randomPrograms(t, stress)
+		})
+	}
+}
+
+func randomPrograms(t *testing.T, stress bool) {
 	programs := 60
+	if n, err := strconv.Atoi(os.Getenv("KERNEL_PROGRAMS")); err == nil {
+		programs = n
+	}
 	compiled, functions, calls, failed := 0, 0, 0, 0
 	reasons := map[string]int{}
 	for seed := range programs {
 		g := &programGen{r: rand.New(rand.NewSource(int64(seed)))}
 		src := g.program()
 		e := kernelProgram(t, "random", src)
-		on, why := bothEngines(t, e), kernel.Explain(e.Source)
+		on, why := enginesWith(t, e, stress), kernel.Explain(e.Source)
 		for i, f := range g.funcs {
 			functions++
 			if why["bench/random."+f.name] == "" {
@@ -476,5 +495,75 @@ func TestKernelRandomPrograms(t *testing.T) {
 	}
 	if compiled < functions*8/10 || failed == 0 || failed > calls*8/10 {
 		t.Error("the generator no longer covers what it should")
+	}
+}
+
+const kernelNested = `import std/array as A
+import std/list as L
+type Row = [int]
+type Two = {a: [int], b: Array[int], n: int}
+pure func build(n: int, acc: [int]) -> [int] = if n == 0 then acc else build(n - 1, n * n :: acc)
+export pure func go_build(n: int) -> [int] = build(n, [])
+pure func twice(xs: [int], n: int) -> ([int], [int], [int]) = { let a = 1 :: xs; let b = 2 :: xs; (a, 3 :: a, if n > 3 then b else xs) }
+export pure func go_twice(n: int) -> ([int], [int], [int]) = twice(build(n, []), n)
+pure func rows(n: int) -> [Row] = L.map(\i. build(i, [i]), L.range(0, n))
+export pure func go_rows(n: int) -> [Row] = rows(n)
+pure func split(xs: [int]) -> ([int], [int]) = match xs { [] => ([], []), x :: rest => { let (a, b) = split(rest); (x :: b, a) } }
+export pure func go_split(n: int) -> ([int], [int]) = split(build(n, []))
+pure func pivot(best: Row, others: [Row], seen: [Row]) -> (Row, [Row]) = match others {
+  [] => (best, seen),
+  r :: rest => if L.headOr(r, 0) % 5 > L.headOr(best, 0) % 5 then pivot(r, rest, best :: seen) else pivot(best, rest, r :: seen)
+}
+export pure func go_pivot(n: int) -> (Row, [Row]) = pivot([7, n], rows(n), [])
+pure func churn(rs: [Row], n: int) -> [Row] = if n == 0 then rs else churn(L.map(\r. n :: L.take(20, r), L.reverse(rs)), n - 1)
+export pure func go_churn(n: int) -> [Row] = churn(rows(n), n * 9)
+pure func place(n: int, left: int, placed: [int]) -> [[int]] = if left == 0 then [placed] else
+  L.flatMap(\c. place(n, left - 1, c :: placed), L.filter(\c. L.all(\p. p != c && (p + c) % 7 != 3, placed), L.range(0, n)))
+export pure func go_place(n: int) -> [[int]] = place(n % 6, n % 6, [])
+pure func evens(rs: [Row]) -> [Row] = L.filter(\r. L.length(1 :: r) % 2 == 0, L.map(\r. L.map(\x. x + 1, r), rs))
+export pure func go_evens(n: int) -> [Row] = evens(rows(n))
+pure func two(t: Two, k: int) -> Two = if k == 0 then t else two({t | a: k :: t.a, b: A.fromList(t.a), n: t.n + A.length(t.b)}, k - 1)
+export pure func go_two(n: int) -> Two = two({a: [], b: A.fromList([n]), n: 0}, n)
+pure func ends(xs: [int], k: int) -> [int] = [L.headOr(xs, -1), L.lastOr(xs, -2), L.nthOr(xs, k, -3), L.nthOr(xs, -k, -4)] ++ L.drop(k, xs) ++ L.take(k, xs) ++ L.drop(-k, xs) ++ L.take(-k, xs)
+export pure func go_ends(n: int) -> [int] = ends(build(n, []), n / 2)
+pure func early(n: int) -> (bool, bool) = (L.any(\x. 12 / (x - 4) == 6, L.range(0, n)), L.all(\x. 12 / (x - 5) < 0, L.range(0, n)))
+export pure func go_early(n: int) -> (bool, bool) = early(n)
+pure func scan(n: int) -> ([Row], int) = L.mapAccumL(\s i. (build(s % 5, [i]), (s * 3 + 1) % 1000), 1, L.range(0, n))
+export pure func go_scan(n: int) -> ([Row], int) = scan(n)
+pure func carry(n: int) -> ([int], [Row]) = L.mapAccumL(\s i. (L.length(s), build(i, []) :: s), [], L.range(0, n))
+export pure func go_carry(n: int) -> ([int], [Row]) = carry(n)
+pure func gather(n: int) -> [Row] = L.foldl(\acc r. if L.length(r) % 3 == 0 then acc else (n :: r) :: acc, [], rows(n))
+export pure func go_gather(n: int) -> [Row] = gather(n)
+pure func shared(rs: [Row]) -> [[Row]] = L.map(\r. [r, r, L.headOr(rs, [])], rs)
+export pure func go_shared(n: int) -> [[Row]] = shared(rows(n))
+pure func given(rs: [Row], n: int) -> (Row, int) = (L.headOr(L.reverse(rs), []), L.foldl(\s r. s * 3 + L.length(r), n, rs))
+export pure func go_given(n: int) -> (Row, int) = { let r = [n, 2]; given([r, r, [], r], n) }
+pure func both(xs: [int]) -> ([int], Array[int]) = { let a = A.fromList(xs); (A.toList(a), a) }
+export pure func go_both(n: int) -> ([int], Array[int]) = both(build(n, []))
+`
+
+// TestKernelNestedLists covers M-KERNEL-LIST-MEMORY: [], ::, lists in lists,
+// and more than one list in a value.
+func TestKernelNestedLists(t *testing.T) {
+	fns := []string{"build", "twice", "rows", "split", "pivot", "churn", "place", "evens", "two", "ends", "early", "scan", "carry", "gather", "shared", "given", "both"}
+	e := kernelProgram(t, "nested", kernelNested)
+	mustCompile(t, e, fns...)
+	for _, stress := range []bool{false, true} {
+		on := enginesWith(t, e, stress)
+		for _, fn := range fns {
+			for _, n := range []int64{0, 1, 2, 3, 4, 5, 6, 7, 11, 40, 95} {
+				sameOnBoth(t, on, "go_"+fn, bytecode.NewInt(n))
+			}
+		}
+	}
+	// A loop that replaces its lists of lists 30,000 times fits in 256 KB.
+	m, err := kernel.Compile(e.Source, kernel.Options{MaxPages: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	small := bytecode.NewList([]bytecode.Value{bytecode.NewList([]bytecode.Value{bytecode.NewInt(1)}), bytecode.NewList([]bytecode.Value{bytecode.NewInt(2)})})
+	if v, out, err := m.Funcs["bench/nested.churn"].Call(context.Background(), []bytecode.Value{small, bytecode.NewInt(30_000)}, 1, 1000); out != kernel.Done || err != nil || v.ListLen() != 2 {
+		t.Errorf("churn: %v, %v: memory is not given back", out, err)
 	}
 }

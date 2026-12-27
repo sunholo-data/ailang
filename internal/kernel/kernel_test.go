@@ -22,7 +22,7 @@ func TestImports(t *testing.T) {
 			t.Errorf("compiled code can call %q", h.name)
 		}
 	}
-	if n := bytes.Count(encode(nil, 1), []byte("\x04host")); n != len(allowed) {
+	if n := bytes.Count(encode(nil, nil, 1), []byte("\x04host")); n != len(allowed) {
 		t.Errorf("a module has %d imports, want %d", n, len(allowed))
 	}
 }

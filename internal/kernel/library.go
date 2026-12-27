@@ -15,6 +15,9 @@ var intrinsic = map[string]bool{
 	"std/array.get": true, "std/array.length": true, "std/array.fromList": true, "std/array.toList": true,
 	"std/list.length": true, "std/list.range": true, "std/list.map": true, "std/list.zip": true,
 	"std/list.foldl": true, "std/list.mapAccumL": true, "std/list.zipWith": true,
+	"std/list.reverse": true, "std/list.take": true, "std/list.drop": true, "std/list.filter": true,
+	"std/list.any": true, "std/list.all": true, "std/list.flatMap": true, "std/list.concat": true,
+	"std/list.headOr": true, "std/list.lastOr": true, "std/list.nthOr": true,
 }
 
 // builtinNames gives the library function a builtin is the body of.
@@ -24,6 +27,9 @@ var builtinNames = map[string]string{
 	"_len": "std/list.length", "_list_length": "std/list.length", "_list_range": "std/list.range",
 	"_list_map": "std/list.map", "_list_zip": "std/list.zip", "_list_foldl": "std/list.foldl",
 	"_list_mapAccumL": "std/list.mapAccumL", "_list_get": "std/array.get",
+	"_list_reverse": "std/list.reverse", "_list_take": "std/list.take", "_list_drop": "std/list.drop",
+	"_list_filter": "std/list.filter", "_list_any": "std/list.any", "_list_flatMap": "std/list.flatMap",
+	"_concat_List":  "std/list.concat",
 	"_math_abs_Int": "std/math.absInt", "_math_abs_Float": "std/math.absFloat", "_math_sqrt": "std/math.sqrt",
 	"_math_floor": "std/math.floor", "_math_ceil": "std/math.ceil", "_math_round": "std/math.round",
 	"_int_to_float": "std/math.intToFloat", "_float_to_int": "std/math.floatToInt",
@@ -135,13 +141,16 @@ func isMaths(name string) bool {
 }
 
 // library writes a call of a library function, or returns nil for another one.
-func (c *gen) library(name string, args []stmt.Expr) *typ {
+func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 	if q := c.listForm(name, args); q != nil {
 		return c.build(q, kList)
 	}
 	if want, ok := map[string]int{
 		"std/array.get": 2, "std/array.length": 1, "std/list.length": 1, "std/array.fromList": 1,
 		"std/array.toList": 1, "std/list.foldl": 3, "std/list.mapAccumL": 3,
+		"std/list.reverse": 1, "std/list.take": 2, "std/list.drop": 2, "std/list.filter": 2, "std/list.any": 2,
+		"std/list.all": 2, "std/list.flatMap": 2, "std/list.concat": 2, "std/list.headOr": 2, "std/list.lastOr": 2,
+		"std/list.nthOr": 3,
 	}[name]; ok && len(args) != want {
 		refuse("%s with %d arguments", name, len(args))
 	}
@@ -157,9 +166,25 @@ func (c *gen) library(name string, args []stmt.Expr) *typ {
 	case "std/array.toList":
 		return c.build(c.seq(args[0]), kList)
 	case "std/list.foldl":
-		return c.fold(args[0], args[1], args[2])
+		return c.fold(args[0], args[1], args[2], hint)
 	case "std/list.mapAccumL":
 		return c.mapAccum(args[0], args[1], args[2])
+	case "std/list.take", "std/list.drop":
+		return c.slice(args[0], args[1], name == "std/list.drop")
+	case "std/list.filter":
+		return c.filter(args[0], args[1])
+	case "std/list.any", "std/list.all":
+		return c.some(args[0], args[1], name == "std/list.all")
+	case "std/list.flatMap":
+		return c.flatMap(args[0], args[1])
+	case "std/list.concat":
+		return c.concat(args[0], args[1], hint)
+	case "std/list.headOr":
+		return c.pick(args[0], func(local) { c.i64c(0) }, args[1])
+	case "std/list.lastOr":
+		return c.pick(args[0], func(l local) { c.get(l.i + 1); c.op(opI64ExtendU); c.i64c(1); c.op(opI64Sub) }, args[1])
+	case "std/list.nthOr":
+		return c.pick(args[0], func(local) { c.want(args[1], tInt) }, args[2])
 	}
 	if isMaths(name) {
 		return c.maths(strings.TrimPrefix(name, "std/math."), args)
@@ -167,7 +192,7 @@ func (c *gen) library(name string, args []stmt.Expr) *typ {
 	return nil
 }
 
-func (c *gen) builtin(name string, args []stmt.Expr) *typ {
+func (c *gen) builtin(name string, args []stmt.Expr, hint *typ) *typ {
 	if name == "_list_tail" && len(args) == 2 {
 		return c.tail(args[0], args[1])
 	}
@@ -181,7 +206,7 @@ func (c *gen) builtin(name string, args []stmt.Expr) *typ {
 		return c.binop(op, args[0], args[1])
 	}
 	if lib := builtinNames[name]; lib != "" {
-		if t := c.library(lib, args); t != nil {
+		if t := c.library(lib, args, hint); t != nil {
 			return t
 		}
 	}
