@@ -318,6 +318,9 @@ What this shows:
 Turning it on by default would be safe by these programs, but it would not remove slowness as an objection. The rule
 of one list per value should go first.
 
+**Corrected 2026-12-27:** lifting that rule alone frees almost nothing, because the same programs, chess included, then stop at
+`[]`, `::` or a library function. Both are designed together in [M-KERNEL-LIST-MEMORY](../v1_7_0/m-kernel-list-memory.md).
+
 ### Files to Modify/Create
 
 **New files:**
