@@ -2,10 +2,11 @@ package agy
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,19 +19,37 @@ func realKeychainState(t *testing.T) string {
 	return string(a) + string(b)
 }
 
-// showKeychainInfoBounded runs `security show-keychain-info` the way securityRun does,
-// but killed after 20s; a timeout returns context.DeadlineExceeded.
-func showKeychainInfoBounded(home, kc string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+// keychainStatusJS prints a keychain's status bits. SecKeychainGetStatus only reads
+// them. `security show-keychain-info` is no substitute: on a locked keychain it asks for
+// the password, in a dialog on a desktop and on the terminal elsewhere.
+const keychainStatusJS = `
+ObjC.bindFunction('SecKeychainOpen', ['int', ['char *', 'void **']]);
+ObjC.bindFunction('SecKeychainGetStatus', ['int', ['void *', 'unsigned int *']]);
+ObjC.import('Security');
+function run(argv) {
+  var kc = Ref(), status = Ref();
+  var rc = $.SecKeychainOpen(argv[0], kc) || $.SecKeychainGetStatus(kc[0], status);
+  if (rc) throw new Error('Security framework error ' + rc);
+  return String(status[0]);
+}`
+
+// keychainUnlocked reports whether kc is unlocked, without raising a dialog.
+func keychainUnlocked(t *testing.T, home, kc string) bool {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/bin/security", "show-keychain-info", kc)
+	cmd := exec.CommandContext(ctx, "/usr/bin/osascript", "-l", "JavaScript", "-e", keychainStatusJS, kc)
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home}
 	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		return out, context.DeadlineExceeded
+	if err != nil {
+		t.Fatalf("read the status of %s: %v: %s", kc, err, out)
 	}
-	return out, err
+	status, err := strconv.ParseUint(strings.TrimSpace(string(out)), 10, 32)
+	if err != nil {
+		t.Fatalf("status of %s: %q", kc, out)
+	}
+	return status&1 != 0 // kSecUnlockStateStatus
 }
 
 // Against the real `security` tool: the route HOME gets its own locked default keychain,
@@ -53,16 +72,18 @@ func TestEnsureLockedKeychain_Darwin(t *testing.T) {
 	if out, _ := securityRun(home, "default-keychain", "-d", "user"); !strings.Contains(string(out), kc) {
 		t.Fatalf("default keychain under the route HOME = %q, want %s", out, kc)
 	}
-	// Locked: reading its settings is refused without a dialog (exit 36). Outside a
-	// login session (a CI runner) `security` instead waits for the keychain password
-	// on the terminal, which hung macOS CI for the full 15m test timeout, so this probe
-	// is bounded and that case skips: there is no dialog to prevent there anyway.
-	if out, err := showKeychainInfoBounded(home, kc); errors.Is(err, context.DeadlineExceeded) {
-		t.Skipf("show-keychain-info waited for a password (no login session); locked check needs one: %s", out)
-	} else if err == nil {
-		t.Fatalf("keychain is unlocked (show-keychain-info succeeded: %s); agy would write to it", out)
-	} else if ee := (*exec.ExitError)(nil); !errors.As(err, &ee) || ee.ExitCode() != 36 {
-		t.Fatalf("show-keychain-info: want exit 36 (locked), got %v: %s", err, out)
+	if keychainUnlocked(t, home, kc) {
+		t.Fatal("keychain is unlocked; agy would write to it")
+	}
+	// The probe can tell: the same keychain type, unlocked, reads as unlocked.
+	control := filepath.Join(home, "control.keychain-db")
+	for _, args := range [][]string{{"create-keychain", "-p", "x", control}, {"unlock-keychain", "-p", "x", control}} {
+		if out, err := securityRun(home, args...); err != nil {
+			t.Fatalf("control keychain: %v: %s", err, out)
+		}
+	}
+	if !keychainUnlocked(t, home, control) {
+		t.Fatal("an unlocked keychain reads as locked: the check above proves nothing")
 	}
 
 	if err := EnsureLockedKeychain(home); err != nil {
