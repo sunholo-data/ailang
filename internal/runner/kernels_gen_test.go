@@ -198,6 +198,9 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		return mapped("[int]")
 	case "[int]":
 		if leaf {
+			if g.r.Intn(12) == 0 {
+				return "[]"
+			}
 			return fmt.Sprintf("L.range(0, %d)", g.r.Intn(5))
 		}
 		switch g.r.Intn(12) {

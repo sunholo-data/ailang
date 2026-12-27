@@ -242,6 +242,13 @@ func (c *gen) put(at int, v local) {
 // alloc makes room for as many elements as the i64 local n says, and sets the
 // local at to the first one.
 func (c *gen) alloc(n int, t *typ, at int) local {
+	if t.elem() == tUnknown { // it is empty, and seqsIn relies on it having no block
+		c.empty(t)
+		out := c.kept(t)
+		c.i32c(0)
+		c.set(at)
+		return out
+	}
 	c.grew++
 	out, need := c.fresh(t), c.local(i64)
 	stride := t.elem().stride()

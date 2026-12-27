@@ -88,29 +88,42 @@ timed out in the evaluator while the machine was overloaded, and passed when run
 
 ## Phases 1 to 3 result (2026-12-27)
 
-The phases landed as one change, since the spike had already put them together. Review and measurement changed three things:
+The phases landed as one change, since the spike had already put them together. Measurement and an independent review, by an agent
+that had not written the code, changed these things:
 
 - **The third number cost `blur` 6%.** It calls `at(img, w, h, x, y)` ten times per pixel, and one more argument no longer fits
   the registers wazero passes them in. `thinOut` now leaves the block out of a call where the function, and all it hands the
   list to, only read. If compiled code ever read a block that was left out, the compiler would panic.
-- **A shared list of lists was copied out once per use.** A result holding one list of 1,000 rows 1,000 times became a million
-  rows. It is copied once now, as on the VM.
+- **An empty list of unknown type could own a block** (`acc ++ []` in a fold). Freeing skips such lists, so their header was read
+  after it was freed: a crash, and in one built case a wrong answer. `alloc` now gives them no block.
+- **`::` was not linear across calls and inner loops** when elements hold lists. Step 2 under "`::` in constant time" copied the
+  accumulator once per call: 20,000 rows added through a helper took 9 s, against 8 ms on the VM. A copy must now be paid for by
+  memory allocated since the last one. If it is not, the block grows in place and is **pinned**: marks between it and the end of
+  memory count as the end, so nothing it points to moves, until a collection from a mark below it. 50,000 rows take 38 ms.
+- **Lists that are parts of one another were copied whole, each.** 20,000 tails of one list took 6 GB on the way out. Entry now
+  merges overlapping lists by address and copies each run of storage once; exit copies a block at most twice. It takes 2 MB.
+  This replaces the map from object and position under "Entry and exit".
 - **No remainder instruction,** see above.
 
 Instructions executed, in millions, start-up included. Unlike time, this does not depend on what else the machine does:
 
 | Program | `dev`, compiled | This change | Change |
 |---|---|---|---|
-| Chess, `startCount(4)` | 6,494 | 1,430 | −78% |
-| `blur` | 2,613 | 2,628 | +0.6% |
-| `align` | 1,429 | 1,489 | +4.2% |
-| `nbody` | 673 | 678 | +0.7% |
-| `montecarlo` | 1,894 | 1,888 | −0.3% |
-| `similarity` | 4,501 | 4,496 | −0.1% |
-| Life by cells | 3,111 | 3,114 | +0.1% |
-| Life in packed rows | 1,589 | 1,595 | +0.4% |
+| Chess, `startCount(4)` | 6,449 | 1,429 | −78% |
+| `blur` | 2,573 | 2,588 | +0.6% |
+| `align` | 1,416 | 1,449 | +2.3% |
+| `nbody` | 669 | 667 | −0.3% |
+| `montecarlo` | 1,887 | 1,886 | −0.1% |
+| `similarity` | 4,492 | 4,494 | 0% |
+| Life by cells | 3,090 | 3,112 | +0.7% |
+| Life in packed rows | 1,583 | 1,599 | +1.0% |
 
-**Still on the VM:** `transpose` in `queens`, a local recursive function. In chess, `attackTables` (a function without parameters
+**Tests.** The review's programs are in `kernels_pressure_test.go` and `kernels_big_test.go`, with random programs whose lists are
+long enough to be freed without the test option, which the earlier ones were not. Each fix was taken out in turn, and a test failed
+every time.
+
+**Still on the VM:** a function that reads an element of a list while only `[]` is known about it, such as a fold from `[]` whose
+step maps over its accumulator before adding to it. `transpose` in `queens`, a local recursive function. In chess, `attackTables` (a function without parameters
 gets one of type unit) and `perftWith` with `countChildren`, which call each other. Both look cheap to add.
 
 ## High-Impact Decisions

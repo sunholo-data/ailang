@@ -150,7 +150,9 @@ func selectFuncs(p *stmt.Program, keep func(name string) bool, adts func(module,
 		}
 	}
 	thinOut(all)
+	pins := hs.pins
 	hs = newHelpers(len(hostFuncs)+len(fs), stress)
+	hs.pins = pins
 	for _, f := range fs {
 		if err := compileFunc(ts, hs, all, f); err != nil {
 			panic(fmt.Sprintf("kernel: %s compiled once and then not: %v", f.name, err))

@@ -109,14 +109,17 @@ func (b *buf) section(id byte, body buf) {
 
 // The globals of every module.
 const (
-	gHP    = iota // the first free byte of memory
-	gDepth        // live frames, the VM's below this call included
-	gLimit        // the most live frames
-	gCode         // why the code trapped, see fail
-	gSite         // the source line where
-	gTick         // loop turns and calls so far
-	gAlloc        // bytes of memory taken so far, see freeReturn
-	gDue          // the gAlloc from which a return may free again
+	gHP     = iota // the first free byte of memory
+	gDepth         // live frames, the VM's below this call included
+	gLimit         // the most live frames
+	gCode          // why the code trapped, see fail
+	gSite          // the source line where
+	gPinLow        // see pin
+	gPinHigh
+	gTick  // loop turns and calls so far
+	gAlloc // bytes of memory taken so far, see freeReturn
+	gDue   // the gAlloc from which a return may free again
+	gPaid  // the gAlloc up to which copies by cons are paid for
 	nGlobals
 )
 

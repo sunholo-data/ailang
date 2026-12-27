@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"unsafe"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
@@ -53,8 +52,6 @@ type Module struct {
 	rt      wazero.Runtime
 	mem     api.Memory
 	globals [nGlobals]api.MutableGlobal
-	left    uint64                    // words of lists that the current call has given back
-	shared  map[listAt]bytecode.Value // lists in its result, which may share them
 }
 
 // Func is one compiled function.
@@ -174,15 +171,20 @@ func (f *Func) Call(ctx context.Context, args []bytecode.Value, depth, limit int
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	in := entry{m: m, end: 16, stack: f.stack[:0]}
+	in := entry{m: m, end: hdrSize}
+	if out := in.lists(args, f.f.params); out != Done {
+		return bytecode.Value{}, out, nil
+	}
+	st := f.stack[:0]
 	for i, t := range f.f.params {
-		if out := in.add(&args[i], t); out != Done {
-			return bytecode.Value{}, out, nil
+		var ok bool
+		if st, ok = in.flatten(st, &args[i], t); !ok {
+			return bytecode.Value{}, Skipped, nil
 		}
 	}
 	if len(f.f.thin) > 0 {
 		n := 0
-		for slot, x := range in.stack {
+		for slot, x := range st {
 			if !f.f.thin[slot] {
 				f.stack[n] = x
 				n++
@@ -190,6 +192,8 @@ func (f *Func) Call(ctx context.Context, args []bytecode.Value, depth, limit int
 		}
 	}
 	m.globals[gHP].Set(uint64(in.end))
+	m.globals[gPinLow].Set(math.MaxUint32)
+	m.globals[gPinHigh].Set(0)
 	m.globals[gDepth].Set(uint64(depth))
 	m.globals[gLimit].Set(uint64(uint32(limit)))
 	m.globals[gCode].Set(0)
@@ -208,9 +212,9 @@ func (f *Func) Call(ctx context.Context, args []bytecode.Value, depth, limit int
 		}
 		return bytecode.Value{}, Fault, fmt.Errorf("internal error in compiled code of %s: %w (set AILANG_COMPILE=off, and please report it)", f.f.name, err)
 	}
-	m.left, m.shared = 0, nil
-	v, _ := m.value(f.stack, f.f.res)
-	f.copied += in.end/8 + m.left
+	res := exit{m: m}
+	v, _ := res.value(f.stack, f.f.res)
+	f.copied += in.end/8 + res.words
 	f.worked += m.globals[gTick].Get() - before
 	return v, Done, nil
 }
@@ -225,265 +229,6 @@ func (f *Func) Worthwhile() bool { return f.copied < 1<<20+16*f.worked }
 
 // Work is the loop turns and calls so far, of all functions.
 func (m *Module) Work() uint64 { return m.globals[gTick].Get() }
-
-// entry puts the arguments of one call in place.
-type entry struct {
-	m     *Module
-	end   uint64 // of the memory used
-	stack []uint64
-	seen  map[listKey][3]uint64
-}
-
-// room is n words of memory. They are valid until memory grows again.
-func (e *entry) room(n int) ([]uint64, uint64, bool) {
-	at := e.end
-	if n > maxPages*pageBytes/8 {
-		return nil, 0, false
-	}
-	need := at + uint64(n)*8
-	if size := uint64(e.m.mem.Size()); need > size {
-		if _, ok := e.m.mem.Grow(uint32((need - size + pageBytes - 1) / pageBytes)); !ok {
-			return nil, 0, false
-		}
-	}
-	e.end = need
-	b, ok := e.m.mem.Read(uint32(at), uint32(n)*8)
-	return words(b), at, ok
-}
-
-// words views memory as numbers. Every platform with a wazero compiler is
-// little-endian, as WebAssembly is.
-func words(b []byte) []uint64 {
-	if len(b) == 0 {
-		return nil
-	}
-	return unsafe.Slice((*uint64)(unsafe.Pointer(unsafe.SliceData(b))), len(b)/8)
-}
-
-// listKey says which list a VM value is: its object and where it starts.
-type listKey struct {
-	obj any
-	at  int64
-	t   *typ
-}
-
-// listAt says which list in memory a result holds.
-type listAt struct {
-	at, n uint32
-	t     *typ
-}
-
-func (e *entry) add(v *bytecode.Value, t *typ) Outcome {
-	st, out := e.flatten(e.stack, v, t)
-	e.stack = st
-	return out
-}
-
-// seq copies a list or array to memory and gives its address, length and block.
-func (e *entry) seq(v *bytecode.Value, t *typ) ([3]uint64, Outcome) {
-	none := [3]uint64{}
-	var elems []bytecode.Value
-	var packed []uint64
-	switch {
-	case t.k == kList && v.Tag == bytecode.TagList:
-		elems = v.AsList()
-	case t.k == kArray && v.Tag == bytecode.TagArray:
-		a := v.AsArray()
-		switch {
-		case a.Ints != nil && t.elem() == tInt:
-			packed = unsafe.Slice((*uint64)(unsafe.Pointer(unsafe.SliceData(a.Ints))), len(a.Ints))
-		case a.Floats != nil && t.elem() == tFloat:
-			packed = unsafe.Slice((*uint64)(unsafe.Pointer(unsafe.SliceData(a.Floats))), len(a.Floats))
-		case a.Ints != nil || a.Floats != nil:
-			return none, Skipped
-		}
-		elems = a.Elems
-	default:
-		return none, Skipped
-	}
-	width, n := len(t.elem().slots), len(elems)
-	if packed != nil {
-		n = len(packed)
-	}
-	if n == 0 {
-		return none, Done
-	}
-	if t.elem().seqs > 0 { // the inner lists first: memory may move while they are copied
-		for i := range elems {
-			var out Outcome
-			if packed, out = e.flatten(packed, &elems[i], t.elem()); out != Done {
-				return none, out
-			}
-		}
-		elems = nil
-	}
-	dst, block, ok := e.room(n*width + hdrSize/8)
-	if !ok {
-		return none, Limit
-	}
-	at := block + hdrSize
-	dst[0], dst[1] = at|e.end<<32, at
-	dst = dst[hdrSize/8:]
-	copy(dst, packed)
-	for i := range elems {
-		if _, out := e.flatten(dst[i*width:i*width:(i+1)*width], &elems[i], t.elem()); out != Done {
-			return none, out
-		}
-	}
-	return [3]uint64{at, uint64(n), block}, Done
-}
-
-// part is field i of a record or tuple, or nil if v is not what t says.
-func part(v *bytecode.Value, t *typ, i int) *bytecode.Value {
-	switch o := v.Obj.(type) {
-	case *bytecode.RecordObj:
-		if len(o.Fields) == len(t.names) && o.Fields[i].Name == t.names[i] {
-			return &o.Fields[i].Value
-		}
-	case *bytecode.TupleObj:
-		if t.isTuple() && len(o.Elems) == len(t.elems) {
-			return &o.Elems[i]
-		}
-	}
-	return nil
-}
-
-// flatten appends the numbers of v to dst. A list met twice in one call is
-// copied once, or a small argument could need any amount of memory.
-func (e *entry) flatten(dst []uint64, v *bytecode.Value, t *typ) ([]uint64, Outcome) {
-	is := func(tag bytecode.ValueTag) Outcome {
-		if v.Tag != tag {
-			return Skipped
-		}
-		return Done
-	}
-	switch t.k {
-	case kList, kArray:
-		key := listKey{v.Obj, v.Int, t}
-		at, ok := e.seen[key]
-		if !ok {
-			var out Outcome
-			if at, out = e.seq(v, t); out != Done {
-				return dst, out
-			}
-			if e.seen == nil {
-				e.seen = map[listKey][3]uint64{}
-			}
-			e.seen[key] = at
-		}
-		return append(dst, at[:]...), Done
-	case kInt:
-		return append(dst, uint64(v.Int)), is(bytecode.TagInt)
-	case kFloat:
-		return append(dst, uint64(v.Int)), is(bytecode.TagFloat)
-	case kBool:
-		n := uint64(0)
-		if v.Bool {
-			n = 1
-		}
-		return append(dst, n), is(bytecode.TagBool)
-	case kADT:
-		o, ok := v.Obj.(*bytecode.ADTObj)
-		if !ok || o.Type == nil || o.Type.Module != t.adt.value.Module || o.Type.Name != t.adt.value.Name ||
-			o.Tag < 0 || o.Tag >= len(t.adt.arity) || len(o.Fields) != t.adt.arity[o.Tag] {
-			return dst, Skipped
-		}
-		dst = append(dst, uint64(o.Tag))
-		for i, x := range t.elems {
-			var out Outcome
-			if i >= len(o.Fields) {
-				dst = append(dst, make([]uint64, len(x.slots))...)
-			} else if dst, out = e.flatten(dst, &o.Fields[i], x); out != Done {
-				return dst, out
-			}
-		}
-		return dst, Done
-	}
-	for i, x := range t.elems {
-		p := part(v, t, i)
-		if p == nil {
-			return dst, Skipped
-		}
-		var out Outcome
-		if dst, out = e.flatten(dst, p, x); out != Done {
-			return dst, out
-		}
-	}
-	return dst, Done
-}
-
-// value reads a value of type t off the front of st, and returns the rest.
-func (m *Module) value(st []uint64, t *typ) (bytecode.Value, []uint64) {
-	switch t.k {
-	case kInt:
-		return bytecode.NewInt(int64(st[0])), st[1:]
-	case kFloat:
-		return bytecode.NewFloat(math.Float64frombits(st[0])), st[1:]
-	case kBool:
-		return bytecode.NewBool(uint32(st[0]) != 0), st[1:]
-	case kADT:
-		tag := int(uint32(st[0]))
-		st = st[1:]
-		var vs []bytecode.Value
-		for i, e := range t.elems {
-			var v bytecode.Value
-			if v, st = m.value(st, e); i < t.adt.arity[tag] {
-				vs = append(vs, v)
-			}
-		}
-		return bytecode.NewADT(t.adt.value, tag, vs...), st
-	case kRec:
-		vs := make([]bytecode.Value, len(t.elems))
-		for i, e := range t.elems {
-			vs[i], st = m.value(st, e)
-		}
-		if t.isTuple() {
-			return bytecode.Value{Tag: bytecode.TagTuple, Obj: &bytecode.TupleObj{Elems: vs}}, st
-		}
-		fields := make([]bytecode.RecordField, len(vs))
-		for i := range vs {
-			fields[i] = bytecode.RecordField{Name: t.names[i], Value: vs[i]}
-		}
-		return bytecode.Value{Tag: bytecode.TagRecord, Obj: &bytecode.RecordObj{Fields: fields}}, st
-	}
-	key := listAt{uint32(st[0]), uint32(st[1]), t}
-	v, ok := m.shared[key]
-	if !ok {
-		v = m.list(st, t)
-		if key.n > 0 {
-			if m.shared == nil {
-				m.shared = map[listAt]bytecode.Value{}
-			}
-			m.shared[key] = v
-		}
-	}
-	return v, st[3:]
-}
-
-func (m *Module) list(st []uint64, t *typ) bytecode.Value {
-	n := int(uint32(st[1]))
-	m.left += uint64(n * len(t.elem().slots))
-	b, _ := m.mem.Read(uint32(st[0]), uint32(n*t.elem().stride()))
-	src := words(b)
-	if t.k == kArray && t.elem() == tInt {
-		ints := make([]int64, n)
-		copy(unsafe.Slice((*uint64)(unsafe.Pointer(unsafe.SliceData(ints))), n), src)
-		return bytecode.NewIntArray(ints)
-	}
-	if t.k == kArray && t.elem() == tFloat {
-		floats := make([]float64, n)
-		copy(unsafe.Slice((*uint64)(unsafe.Pointer(unsafe.SliceData(floats))), n), src)
-		return bytecode.NewFloatArray(floats)
-	}
-	elems, width := make([]bytecode.Value, n), len(t.elem().slots)
-	for i := range elems {
-		elems[i], _ = m.value(src[i*width:(i+1)*width], t.elem())
-	}
-	if t.k == kArray {
-		return bytecode.NewArray(elems)
-	}
-	return bytecode.NewWholeList(elems)
-}
 
 // ownTypes describes p's types when there is no image to take that from.
 func ownTypes(p *stmt.Program) func(module, name string) *bytecode.ADTType {

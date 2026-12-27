@@ -10,7 +10,8 @@ import (
 // the block's end. A value is the address of its first element, its length and
 // its block, so that a view (the tail of a list) finds the header.
 //
-// A block never points to a younger region than its own: see cons and build.
+// A block does not point to younger memory that a collection could move without
+// seeing the block: see cons, pin and keepElem.
 const (
 	hLow    = 0  // the lowest element in use
 	hEnd    = 4  // after the last element
@@ -32,6 +33,7 @@ type helper struct {
 type helpers struct {
 	base   int // the index of the first
 	stress bool
+	pins   bool // some function may call pin
 	list   []*helper
 	index  map[string]int
 }
@@ -101,6 +103,7 @@ func (c *gen) header(b int, low, end, start func()) {
 
 // reset frees everything from the address in mark on.
 func (c *gen) reset(mark int) {
+	c.settle(mark, true)
 	if c.hs.stress {
 		c.get(mark)
 		c.i32c(0xd5)
@@ -142,6 +145,7 @@ func rootsOf(ls ...local) []local {
 // moves down to mark. The roots are changed to the new addresses.
 func (c *gen) collect(mark int, roots []local) {
 	top, delta, size := c.local(i32), c.local(i32), c.local(i32)
+	c.settle(mark, true)
 	c.gget(gHP)
 	c.tee(top)
 	c.get(mark)
@@ -310,6 +314,51 @@ func (c *gen) mover(elem *typ) int {
 	})
 }
 
+// pin makes a block, which is older than the innermost mark, safe to point to
+// any memory in use now. A mark between the two would free or move that memory
+// without seeing the block, so such marks count as the end of it from now on.
+// What is not freed for that waits for a collection from a mark below the block.
+func (c *gen) pin(block int) {
+	c.get(block)
+	c.gget(gPinLow)
+	c.get(block)
+	c.gget(gPinLow)
+	c.op(opI32LtU, opSelect)
+	c.gset(gPinLow)
+	c.gget(gHP)
+	c.gset(gPinHigh)
+}
+
+// settle moves the mark past pinned memory. When the caller goes on to free
+// from a mark below the pinned block, all it points to is seen: the pin ends.
+func (c *gen) settle(mark int, frees bool) {
+	if !c.hs.pins {
+		return
+	}
+	c.gget(gPinHigh)
+	c.open(opIf, blockVoid)
+	c.get(mark)
+	c.gget(gPinLow)
+	c.op(opI32GtU)
+	c.open(opIf, blockVoid)
+	c.get(mark)
+	c.gget(gPinHigh)
+	c.op(opI32LtU)
+	c.open(opIf, blockVoid)
+	c.gget(gPinHigh)
+	c.set(mark)
+	c.end()
+	if frees {
+		c.op(opElse)
+		c.i32c(-1)
+		c.gset(gPinLow)
+		c.i32c(0)
+		c.gset(gPinHigh)
+	}
+	c.end()
+	c.end()
+}
+
 // used leaves on the stack how much memory lies above mark.
 func (c *gen) used(mark int) {
 	c.gget(gHP)
@@ -326,6 +375,7 @@ func (c *gen) freeLoop(mark, limit int, roots []local) {
 		return
 	}
 	if !c.hs.stress {
+		c.settle(mark, false)
 		c.used(mark)
 		c.get(limit)
 		c.op(opI32GtU)
@@ -353,6 +403,7 @@ func (c *gen) freeLoop(mark, limit int, roots []local) {
 // as much as has been allocated.
 func (c *gen) freeReturn(mark int, roots []local) {
 	if !c.hs.stress {
+		c.settle(mark, false)
 		c.used(mark)
 		c.i32c(freeAfter)
 		c.op(opI32GtU)
@@ -397,11 +448,7 @@ func (c *gen) cons(head, tail stmt.Expr, hint *typ) *typ {
 	c.i32c(stride)
 	c.op(opI32GeU, 0x71)
 	if t.elem().seqs > 0 {
-		// An older block must not point to memory that a collection from the
-		// mark on would move.
-		c.get(l.i + 2)
-		c.get(c.mark)
-		c.op(opI32GeU, 0x71)
+		c.olderBlock(l, stride)
 	}
 	c.op(opI32Eqz)
 	c.open(opIf, blockVoid)
@@ -412,6 +459,10 @@ func (c *gen) cons(head, tail stmt.Expr, hint *typ) *typ {
 	c.u(c.roomier())
 	c.set(l.i + 2)
 	c.set(l.i)
+	if t.elem().seqs > 0 {
+		c.gget(gAlloc)
+		c.gset(gPaid)
+	}
 	c.end()
 	c.get(l.i)
 	c.i32c(stride)
@@ -430,6 +481,37 @@ func (c *gen) cons(head, tail stmt.Expr, hint *typ) *typ {
 	c.set(l.i + 1)
 	c.load(l)
 	return t
+}
+
+// olderBlock decides what :: does with elements that hold lists when the block
+// has room but is older than the innermost mark. It takes whether there is room
+// off the stack and leaves whether to grow in place. A copy to new memory lets
+// the garbage since the mark be freed, but costs the length of the list, so it
+// must be paid for by what was allocated since the last. If not, pin the block.
+func (c *gen) olderBlock(l local, stride int) {
+	c.hs.pins = true
+	room := c.kept(tBool)
+	c.settle(c.mark, false)
+	c.get(room.i)
+	c.get(l.i + 2)
+	c.get(c.mark)
+	c.op(opI32LtU, 0x71)
+	c.open(opIf, blockVoid)
+	c.gget(gAlloc)
+	c.gget(gPaid)
+	c.op(opI64Sub)
+	c.get(l.i + 1)
+	c.op(opI64ExtendU)
+	c.i64c(int64(stride))
+	c.op(opI64Mul, opI64GeS)
+	c.open(opIf, blockVoid)
+	c.i32c(0)
+	c.set(room.i)
+	c.op(opElse)
+	c.pin(l.i + 2)
+	c.end()
+	c.end()
+	c.get(room.i)
 }
 
 // roomier is the function (address, length, stride) -> (address, block), which

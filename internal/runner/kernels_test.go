@@ -77,7 +77,9 @@ type engines struct {
 	image           *entryImage
 	plain, compiled *vm.VM
 	free            func()
-	stress          bool // free memory at every chance, and overwrite it
+	stress          bool          // free memory at every chance, and overwrite it
+	patience        time.Duration // if not 0, skip a call that takes the VM longer
+	skipped         int
 }
 
 func bothEngines(tb testing.TB, e *entryImage) *engines { return enginesWith(tb, e, false) }
@@ -106,7 +108,17 @@ func sameOnBoth(tb testing.TB, on *engines, fn string, args ...bytecode.Value) (
 	if i < 0 {
 		tb.Fatalf("no function %s", fn)
 	}
+	if on.patience > 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), on.patience)
+		defer cancel()
+		on.plain.Effects = &effects.EffContext{GoCtx: ctx}
+	}
 	a, errA := on.plain.Run(on.image.Image.Prototypes[i], args)
+	if on.patience > 0 && errA != nil && strings.Contains(errA.Error(), context.DeadlineExceeded.Error()) {
+		on.skipped++
+		on.renew()
+		return false
+	}
 	b, errB := on.compiled.Run(on.image.Image.Prototypes[i], args)
 	if errA != nil || errB != nil {
 		on.renew()
@@ -460,7 +472,7 @@ func randomPrograms(t *testing.T, stress bool) {
 	if n, err := strconv.Atoi(os.Getenv("KERNEL_PROGRAMS")); err == nil {
 		programs = n
 	}
-	compiled, functions, calls, failed := 0, 0, 0, 0
+	compiled, functions, calls, failed, skipped := 0, 0, 0, 0, 0
 	reasons := map[string]int{}
 	first, _ := strconv.Atoi(os.Getenv("KERNEL_SEED"))
 	for seed := first; seed < first+programs; seed++ {
@@ -471,6 +483,7 @@ func randomPrograms(t *testing.T, stress bool) {
 			fmt.Fprintln(os.Stderr, "seed", seed)
 		}
 		on, why := enginesWith(t, e, stress), kernel.Explain(e.Source)
+		on.patience = 2 * time.Second
 		for i, f := range g.funcs {
 			functions++
 			if why["bench/random."+f.name] == "" {
@@ -492,14 +505,15 @@ func randomPrograms(t *testing.T, stress bool) {
 				}()
 			}
 		}
+		skipped += on.skipped
 		on.free() // not at the end of the test: hundreds of engines fill the machine
 		on.free = func() {}
 	}
-	t.Logf("%d of %d functions compiled, %d calls, %d of them errors", compiled, functions, calls, failed)
+	t.Logf("%d of %d functions compiled, %d calls, %d of them errors, %d too slow on the VM", compiled, functions, calls, failed, skipped)
 	for r, n := range reasons {
 		t.Logf("%3d %s", n, r)
 	}
-	if compiled < functions*8/10 || failed == 0 || failed > calls*8/10 {
+	if compiled < functions*8/10 || failed == 0 || failed > calls*8/10 || skipped > calls/10 {
 		t.Error("the generator no longer covers what it should")
 	}
 }
@@ -571,7 +585,7 @@ func TestKernelNestedLists(t *testing.T) {
 	}
 	defer many.Close()
 	v, out, err := many.Funcs["bench/nested.repeat"].Call(context.Background(), []bytecode.Value{bytecode.NewInt(1000)}, 1, 1000)
-	if out != kernel.Done || err != nil || v.ListLen() != 1000 || v.AsList()[0].Obj != v.AsList()[999].Obj {
+	if out != kernel.Done || err != nil || v.ListLen() != 1000 || &v.AsList()[0].AsList()[0] != &v.AsList()[999].AsList()[0] {
 		t.Errorf("repeat: %v, %v: a shared list of lists was copied out more than once", out, err)
 	}
 	// A loop that replaces its lists of lists 30,000 times fits in 256 KB.
