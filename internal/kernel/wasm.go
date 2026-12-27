@@ -149,9 +149,11 @@ func encode(fs []*fn, hs []*helper, maxPages int) []byte {
 	exports.u(len(fs) + nGlobals + 1)
 	for i, f := range fs {
 		var params []byte
-		for _, p := range f.params {
-			params = append(params, p.slots...)
-		}
+		f.each(func(_, slot int, wasm byte, _ bool) {
+			if !f.thin[slot] {
+				params = append(params, wasm)
+			}
+		})
 		types.op(0x60)
 		types.types(params)
 		types.types(f.res.slots)

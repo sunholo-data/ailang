@@ -180,6 +180,15 @@ func (f *Func) Call(ctx context.Context, args []bytecode.Value, depth, limit int
 			return bytecode.Value{}, out, nil
 		}
 	}
+	if len(f.f.thin) > 0 {
+		n := 0
+		for slot, x := range in.stack {
+			if !f.f.thin[slot] {
+				f.stack[n] = x
+				n++
+			}
+		}
+	}
 	m.globals[gHP].Set(uint64(in.end))
 	m.globals[gDepth].Set(uint64(depth))
 	m.globals[gLimit].Set(uint64(uint32(limit)))

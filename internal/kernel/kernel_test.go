@@ -61,3 +61,32 @@ func TestFunctionArgumentWithBudgetIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// TestThinOut: a list's block is left out of a call only where nobody needs it.
+func TestThinOut(t *testing.T) {
+	list := stmt.SliceType{Elem: stmt.PrimitiveType{Kind: stmt.PrimInt}, Of: stmt.SliceList}
+	num, xs := stmt.PrimitiveType{Kind: stmt.PrimInt}, stmt.VarRef{Name: "xs"}
+	call := func(m, name string, args ...stmt.Expr) stmt.Expr {
+		return stmt.Call{Func: stmt.GlobalRef{Module: m, Name: name}, Args: args}
+	}
+	p := &stmt.Program{}
+	add := func(name string, res stmt.ResolvedType, e stmt.Expr) {
+		p.FuncDecls = append(p.FuncDecls, stmt.FuncDecl{Module: "m", Name: name, ReturnType: res,
+			Params: []stmt.Param{{Name: "xs", Type: list}}, Return: e})
+	}
+	add("size", num, call("std/list", "length", xs))
+	add("same", list, xs)
+	add("viaSize", num, call("m", "size", xs))
+	add("viaSame", num, call("std/list", "length", call("m", "same", xs)))
+	add("viaVia", num, call("m", "viaSame", xs))
+	fs, _, why := selectFuncs(p, func(string) bool { return true }, ownTypes(p), false)
+	if len(fs) != 5 {
+		t.Fatalf("not all compiled: %v", why)
+	}
+	want := map[string]bool{"m.size": true, "m.viaSize": true}
+	for _, f := range fs {
+		if (len(f.thin) == 1) != want[f.name] {
+			t.Errorf("%s leaves out %v", f.name, f.thin)
+		}
+	}
+}

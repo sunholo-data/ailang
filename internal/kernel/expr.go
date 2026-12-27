@@ -364,6 +364,34 @@ func (c *gen) shift(op stmt.BinOpKind, right stmt.Expr) {
 	c.end()
 }
 
+// pass leaves argument i of a call of g on the stack, whose slots start at at,
+// without those that g leaves out. Handing on a parameter does not read it.
+func (c *gen) pass(e stmt.Expr, g *fn, i, at int) {
+	t := g.params[i]
+	var l local
+	if v, ok := e.(stmt.VarRef); ok {
+		l = c.env[v.Name]
+	}
+	if l.t != t || l.seq != nil || l.late != nil {
+		c.want(e, t)
+		if len(g.thin) == 0 {
+			return
+		}
+		l = c.kept(t)
+	}
+	for k := range t.slots {
+		if g.thin[at+k] {
+			continue
+		}
+		if slot, ok := c.paramSlot(l.i + k); ok && !c.f.thin[slot] {
+			c.f.passed = append(c.f.passed, pass{slot, at + k, g.name})
+			c.buf.get(l.i + k)
+			continue
+		}
+		c.get(l.i + k)
+	}
+}
+
 // call writes a call that is not a self tail call.
 func (c *gen) call(name string, args []stmt.Expr, hint *typ) *typ {
 	if t := c.library(name, args, hint); t != nil {
@@ -374,8 +402,10 @@ func (c *gen) call(name string, args []stmt.Expr, hint *typ) *typ {
 		refuse("calls %s", name)
 	}
 	c.arity(g, args)
+	at := 0
 	for i, a := range args {
-		c.want(a, g.params[i])
+		c.pass(a, g, i, at)
+		at += len(g.params[i].slots)
 	}
 	c.f.calls[name] = true
 	if name == c.f.name {
