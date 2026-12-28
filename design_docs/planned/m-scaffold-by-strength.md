@@ -267,7 +267,9 @@ Rules for the full experiment:
   model, finds an 11-point effect 75% of the time from a 10% starting score, and a 9-point effect 59% of the time from 45%.
   Two trials raise those to 97% and 90%. Effects near 5 points stay out of reach (37% at best). Leave-one-out, on the same
   budget, finds the same effects 28% and 9% of the time.
-- **Hooks, tools, skills and the design/sprint process need agent runs**, so they form a second, smaller experiment.
+- **Agent runs come first** (Mark, 2026-12-28). The single-answer results above only show that the method works. What each scaffold
+  is, and which have a switch, is in the [inventory](m-scaffold-inventory.md). The design/sprint process needs long,
+  multi-step tasks, so it is measured separately from prompt, tools and hooks.
 
 **Order of remedies.** A gap is fixed at the most general level that works: the language or its error messages, then automatic
 fixes and retries for every model, then help for one model. A per-model note is the last resort.
