@@ -1,10 +1,10 @@
 ---
 sidebar_position: 2
-reviewed: 2026-12-23
-reviewBy: 2027-03-23
+reviewed: 2026-12-28
+reviewBy: 2027-03-28
 ---
 
-import Icon, { CheckIcon } from '@site/src/components/Icon';
+import Icon from '@site/src/components/Icon';
 
 # AI Prompt Guide: Teaching AILANG to Language Models
 
@@ -14,95 +14,32 @@ Run `ailang prompt` to get your compiler’s teaching prompt. The [online prompt
 
 ## <Icon name="info" inline /> Quick Reference
 
-**Core Features**:
-- <CheckIcon inline size={14} /> Module execution with effects
-- <CheckIcon inline size={14} /> Recursion (self-recursive and mutually-recursive)
-- <CheckIcon inline size={14} /> Block expressions (`{ stmt1; stmt2; result }`)
-- <CheckIcon inline size={14} /> Records (literals + field access + updates)
-- <CheckIcon inline size={14} /> Multi-line ADTs `type Tree = | Leaf | Node`
-- <CheckIcon inline size={14} /> Record update syntax `{base | field: value}`
-- <CheckIcon inline size={14} /> Auto-import std/prelude - No imports needed for comparisons
-- <CheckIcon inline size={14} /> Syntactic sugar: `::` cons, `->` function types, `f()` zero-arg calls
-- <CheckIcon inline size={14} /> Effects: IO, FS, Clock, Net, Env, AI, SharedMem, SharedIndex
-- <CheckIcon inline size={14} /> Type classes, ADTs, pattern matching
-- <CheckIcon inline size={14} /> REPL with full type checking
-
-**Known Limitations**:
-- See [Implementation Status](/docs/reference/implementation-status) for current limitations
-- See [LIMITATIONS.md](https://github.com/sunholo-data/ailang/blob/main/docs/LIMITATIONS.md) for workarounds
-
-**For complete syntax guide**, see the [Current Teaching Prompt](/docs/prompts/current) or use `ailang prompt`
-
----
+Use `ailang prompt --compact` for a smaller context window. To check a specific snapshot, run `ailang prompt --version v0.16.20 --info`. For syntax and limitations, see the [Language Reference](/docs/reference/language-syntax) and [Implementation Status](/docs/reference/implementation-status).
 
 ## <Icon name="code" inline /> Using the Prompt
 
 ### For AI Code Generation
 
-When asking an AI model (Claude, GPT, Gemini) to write AILANG code, provide the full prompt from `ailang prompt`.
-
-**Example usage**:
-```
-I need you to write AILANG code to solve this problem: [problem description]
-
-First, read this AILANG syntax guide:
-[paste output from: ailang prompt]
-
-Now write the code.
-```
+Paste the prompt into the model’s context with a task and the expected output. See the [example request](/docs/prompts#example-request-to-ai).
 
 ### For Eval Benchmarks
 
-The eval harness automatically loads the correct prompt version from `prompts/versions.json`:
+The teaching prompt explains AILANG. A benchmark’s `task_prompt` describes the problem for each language. See [fizzbuzz.yml](https://github.com/sunholo-data/ailang/blob/dev/benchmarks/fizzbuzz.yml) for a complete example with the `IO` capability and the exact lines to compare against in `expected_stdout`.
 
-```yaml
-# benchmarks/example.yml
-id: example_task
-languages: ["ailang", "python"]
-# Prompt version is auto-resolved from prompts/versions.json
-task_prompt: |
-  Write a program that [task description]
-```
-
-See [benchmarks/README.md](https://github.com/sunholo-data/ailang/tree/main/benchmarks) for details.
-
----
+The language CLI delegates `ailang eval-suite` to the private `ailang-ops` companion. With [the companion installed](./agent-messaging.md), run `ailang eval-suite --help` to check the options available in your version.
 
 ## <Icon name="target" inline /> Eval Results
 
-**Current success rates**:
-- See [Benchmark Dashboard](/docs/benchmarks/performance) for latest per-model metrics and rankings
-- Results updated after each release
-
-**Key Insights**:
-- Teaching prompt quality directly impacts AI success rates
-- Multi-model testing reveals universal vs model-specific patterns
-- Iterative prompt improvements correlate with better code generation
-
----
+Use the [Benchmark Dashboard](/docs/benchmarks/performance) to compare models. To measure a prompt change, keep the model and tasks fixed and record the prompt ID for each run.
 
 ## <Icon name="wrench" inline /> Contributing Improvements
 
-If you find ways to improve the AILANG teaching prompt:
-
-1. **Test your changes** with the eval harness:
-   ```bash
-   ailang eval-suite --models gpt5-mini,claude-haiku-4-5
-   ```
-
-2. **Measure impact** by comparing success rates
-
-3. **Create new prompt version** in `prompts/` following the versioning system
-
-4. **Document changes** with SHA-256 hash and notes in `prompts/versions.json`
-
-5. **Update active version** in `prompts/versions.json` when ready
-
----
+1. Save a new snapshot in `prompts/`. Leave frozen versions unchanged.
+2. Register its file, SHA-256 hash and notes in `prompts/versions.json`. Mirror the snapshot and registry in `cmd/ailang/prompts/` and run `make check-prompt-freeze` from the repository root.
+3. Compare the candidate with the active prompt on the same benchmarks before changing `active`.
+4. When promoting the candidate, update both registries and run `make check-prompt-freeze` again. Use `make sync-prompts` to regenerate the [current prompt](/docs/prompts/current).
 
 ## See Also
 
-- **[CLAUDE.md](https://github.com/sunholo-data/ailang/blob/main/CLAUDE.md)** - Instructions for AI assistants working on AILANG development
-- **[examples/](https://github.com/sunholo-data/ailang/tree/main/examples)** - Working AILANG code examples
-- **[Language Reference](/docs/reference/language-syntax)** - Complete AILANG syntax guide
-- **[benchmarks/](https://github.com/sunholo-data/ailang/tree/main/benchmarks)** - Eval harness benchmark suite
+- [Working examples](https://github.com/sunholo-data/ailang/tree/dev/examples/runnable)
+- [Benchmark suite](https://github.com/sunholo-data/ailang/tree/dev/benchmarks)
