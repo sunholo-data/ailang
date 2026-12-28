@@ -90,11 +90,11 @@ Constraints found while checking:
 
 ---
 
+## STATUS 2026-12-28 — Iteration 7: Completed Queue Item 9(d) `$0` Cloud Run GPU vs. Mac Studio Executor paper cost/latency audit ([m-symbiosis-ai-contract-linter-cost-audit.md](planned/v1_1_0/m-symbiosis-ai-contract-linter-cost-audit.md)), grounding `/publish` deterministic CPU caps in `cmd/registry-validator/` and PoC yields (`7/12 = 58.3%`, `10.6–36 s`/fn, `8.5 GB` Metal RAM) while flagging Cloud Run `1× L4` SKU/cold-start numbers as UNMEASURED/modeled. Reality check on Queue Item 9(a) (`D-6` port of `ai_contract_linter.py`) uncovered a post-ADR-003 Stage 3C-2 (`2026-12-24`, `v1.6.0`) repo boundary block: `tools/finetune/` (all Python reference oracles), `tools/symbiosis_*`, and `internal/ops/` were pruned from public `sunholo-data/ailang` into private `sunholo-data/ailang-ops` (`TestNoOpsTreesInPublicRepo` passes and forbids `tools/finetune/`; `workspace-exec py-test-finetune` fails with `No such file or directory`). Opened `[DECISION]` **`D-8`** in the decision ledger for Mark to rule on migrating `symbiosis-mission` (schedule, charter, `D-6` AILANG ports) to `sunholo-data/ailang-ops` (Option A, recommended per ADR-003 Bucket 4) vs. splitting public contract-lint tooling here (Option B). Next: await `D-8` (and `[ATTENDED-RUN]` / `[GPU-NEEDED]` runs from `sunholo-data/ailang-ops`).
+
 ## STATUS 2026-12-23 — Iteration 6: Landed Queue Item 7 World episode labelled-data spec (`m-symbiosis-world-episode-data-source.md`, Clauses 2 & 3), Z3-verified `D-6` AILANG row-eligibility/privacy/held-out module (`tools/symbiosis_world_data/*.ail`, `1/1` Z3 proved, `15/15` AILANG + Go tests passing), and uniform World ACP `session/update` transcript support in `tools/finetune/error_recovery_rate.py` (`--acp-glob`, streaming `tool_call_update` coalescing, attended `launch-*` quarantine, and fix for World `ailang-check` `ok:true` vs `passed:false`/`errors` JSON unpacking; `17/17` Python tests passing). Verified live in World that PR #1024 tools (`episode-summary`, `workspace-checkpoint*`) and `AILANG v1.5.0` interpreter are now active on the daemon. Host ACP transcript recovery rates UNMEASURED in World (`D-5`) — awaiting `[ATTENDED-RUN]` (or `mission-world` preset-scoped `Workspace.Read` in `episodes:preset=...`). Next: queue item 9a (`[NEXT]` — port `ai_contract_linter.py` to AILANG under `D-6` against committed fixtures).
 
 ## STATUS 2026-12-18 — Iteration 5: Landed Clause 5 untrained base-model watch manifest (`symbiosis_base_candidates.json`), controlled Motoko/standard untrained registry lanes (`motoko-local-inkling-2-mini`, `ollama-inkling-2-mini`, `motoko-local-gemma4-12b` in `models.yml`), pure-AILANG 4-gate entry & `anchor_v1` anchored-ELO analyzer (`tools/symbiosis_base_watch/*.ail`, `D-6`; matches Go `FitFromTrialsAnchored` within `< 0.1` ELO, closing `eval-elo`'s unanchored `--agent` gap), and durable rig runner (`base_model_entry_gate.sh`, `4/4` Python + Go tests passing). Hardware fit/shape verified from banked specs (`GREEN`: `~22 GB <= 50 GB`, `3.4B <= 8B` active); live Ollama prefix-cache re-probe, MLX looped-MoE LoRA check, and solo Motoko Held-Out Core ELO delta UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run. Next: queue item 7 (`[NEXT]` — World episodes as a labelled data source + ACP transcript parser).
-
-## STATUS 2026-12-18 — Iteration 4: Landed Clause 1 three-version release manifest (`ailang_12b_releases.json` + `build_model_card.py` + `publish_ailang_12b.sh`), durable non-`/tmp` motoko session archival + `chains import-motoko` (`staleness_gate.sh`, `run_g2d_motoko.sh`), and AILANG path-filtered staleness gate (`tools/symbiosis_staleness/*.ail`, `D-6`; Go + 8 new Python tests passing; `internal/embed` base-path bug filed to `ailang-core-triage`). Paired staleness delta UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run on `v1.0.0...origin/dev`. Next: queue item 4 (`[NEXT]` — clause 5 Inkling 2 Mini untrained entry check).
 
 ## Background: what has been measured (2026-12-15)
 
@@ -223,9 +223,12 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 | D-5 | RESOLVED | How should `symbiosis-mission` run non-GPU measurement and tooling steps (clauses 1 and 3)? Preset `ailang-docs-agy` has `read_fence: true`, `network: none`, and only 6 docs exec commands (`docs-sync`, `docs-test-benchmarks`, `docusaurus-build`, `grep`, `ls`, `verify-examples`), so it cannot run `python3`/`go test` or read existing host eval transcripts (`eval_results/finetune-pilot5/`, `~/.claude/projects/`, `~/.pi/agent/sessions/`, `~/dev/mk-*/.motoko/logfile/`, `~/.ailang/state/observatory.db`). Recommendation: **(A)** add a `symbiosis-agy` World preset (based on `go-compiler` + `python3 -m unittest` + a read-only profiled transcript-stats command or host-exported summary); alternative **(B)** keep `ailang-docs-agy` for charter/spec iterations and run transcript/code steps attended on the host.  **ANSWERED — RESOLVED by Mark (attended 2026-12-15): narrower variant of (A). New World exec profile ailang-symbiosis (go-test/go-vet/gofmt-l, py-test-file, py-test-finetune, ls, grep; pinned ailang v1.0.0) and presets ailang-symbiosis-agy (primary) / ailang-symbiosis (Claude fallback). The loop writes and unit-tests tools against in-repo fixtures; it gets NO read access to host transcripts (~/.claude/projects holds every Claude Code session, not just evals). Running a tool over host transcripts is an attended step: the loop writes the exact command into the charter and flags [ATTENDED-RUN].** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| Verified in World episode `sched-20261215t110458z-7dc6a25e` (2026-12-15): `ailang-cli` refuses `op: "chains"`, `.gitignore` excludes raw `eval_results/` (newest committed baseline is `v0.13.0`), and `workspace-exec` admits only the 6 `ailang-docs` commands.  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
 | D-6 | RESOLVED | Which language are this mission's data and analysis tools written in?  **ANSWERED — RESOLVED by Mark (attended 2026-12-15): 'this is part of the job'. Mission data/analysis tools are written in AILANG; Python only for MLX training/inference, Hugging Face tokenizers and chat templates. Port each Python tool with its Python output as the reference oracle, and file every porting friction to the AILANG-fix lane.** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| Mark, attended 2026-12-15: "this is part of the job".  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
 | D-7 | RESOLVED | Adopt the naming rule for a model on a new base (Guardrails, "Naming for a new base")? Recommendation: adopt it as the draft rule now; it takes effect only when a base switch is approved under D-3, and the concrete name is re-confirmed then.  **ANSWERED — ADOPTED as the draft rule (Mark, attended 2026-12-16: 'yes add that recommendation'). Display name stays AILANG <size>, total-A-active for MoE or looped bases; the base brand only in slug and base_model, with its trademark notice; versions per line. Takes effect at the first base switch approved under D-3; Mark re-confirms the concrete name then.** (Mark Edmondson, attended 2026-12-16, recorded directly in this ledger.)| Mark asked 2026-12-16 whether there is precedent for a naming switch. Internal precedent D-FT-23 (display name vs slug split). External: Nous Hermes / Dolphin cross-base lines, Qwen total-A-active MoE naming. Mark's post publicly promises "AILANG 24B and AILANG 70B", which favours size names over tier names.  **Attended ruling 2026-12-16** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
+| D-8 | OPEN | `[DECISION]` Where should `symbiosis-mission` (charter, World schedule, `D-6` AILANG ports of `ai_contract_linter.py` / `error_recovery_rate.py` / staleness & base-watch gates, and async post-publish executor wiring) live now that ADR-003 Stage 3C-2 (`2026-12-24`, `v1.6.0`) pruned `tools/finetune/`, `internal/ops/`, `cmd/ailang-ops/`, `deploy/`, `docker/`, and `tools/symbiosis_*` from public `sunholo-data/ailang` into private `sunholo-data/ailang-ops`? **Option A (Recommended — matches ADR-003 Bucket 4):** Migrate `symbiosis-mission` (World schedule `symbiosis-mission`, `symbiosis-mission*.md`, and `D-6` AILANG tooling + `py-test-finetune` exec profile) to private `sunholo-data/ailang-ops` where the Python reference oracles (`tools/finetune/*`) and executor runtime now live, routing only public language-fix backlog items back to `sunholo-data/ailang`. **Option B (Split):** Keep a public language/DX semantic contract linter (Z3 non-vacuity verifier + contract-lint core, zero SFT/finetune dependencies) in `sunholo-data/ailang` while moving `tools/finetune/`-coupled items (items 1–4, 6–7, 9c, 9e) to `sunholo-data/ailang-ops` and updating the `ailang-symbiosis` World exec profile (removing broken `py-test-finetune`). | Verified in World episode `sched-20261228t102129z-7a5b3469` on `409aab7` (`v1.6.4`, 2026-12-28): `tools/finetune/` does not exist (`internal/diag/ops_boundary_test.go::TestNoOpsTreesInPublicRepo` passes and explicitly forbids `tools/finetune/` in `sunholo-data/ailang`), `tools/symbiosis_{staleness,base_watch,world_data}/` and `tools/ci/symbiosis_staleness_advisory.sh` are absent from `tools/`, `workspace-exec py-test-finetune` exits `1` (`cd: tools/finetune: No such file or directory`), and `ADR-003` Bucket 4 classifies `symbiosis-mission*.md` and `tools/finetune/` under private `sunholo-data/ailang-ops`. Queue item 9a (`ai_contract_linter.py` `D-6` port) cannot verify byte-identical JSON against its Python reference oracle inside `sunholo-data/ailang`. |
 <!-- decision-ledger:end -->
 
 ## Queue (top = next)
+
+> **Post-ADR-003 Stage 3C-2 note (2026-12-28, Iteration 7):** `tools/finetune/` (and `internal/ops/`, `cmd/ailang-ops/`, `tools/symbiosis_*`) were extracted from public `sunholo-data/ailang` to private `sunholo-data/ailang-ops` in `v1.6.0` (`2026-12-24`; enforced by `TestNoOpsTreesInPublicRepo`). Attended host/rig commands below that invoke `tools/finetune/*` now run from the `sunholo-data/ailang-ops` checkout. All remaining unattended coding items (`2`, `9a`, `9c`) are blocked on **`D-8`** (and all other queue items are `[GPU-NEEDED]` or `[ATTENDED-RUN]`); no further unattended coding sprint can land in `sunholo-data/ailang` until Mark resolves `D-8` (or pauses/migrates the `symbiosis-mission` World schedule).
 
 1. `[ATTENDED-RUN]` `[GPU-NEEDED]` **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
    Opus eval transcripts (`ailang chains`, motoko session JSONL). Output: a ranked table, and the
@@ -535,8 +538,8 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
    harness versions with each result (clause 1). Then replay the same plan with a second worker model
    for a paired comparison. Starting the swarm on the live daemon is attended *(2026-12-23 note:
    daemon upgrade to `v1.5.0` + PR #1024 tools confirmed live in `sched-20261223t132318z-ae284306`)*.
-9. [NEXT] **Compiler- & Z3-refereed semantic contract linter (`ai_contract_linter`)**: clauses 2 and 4,
-   medium *(non-GPU sub-item `(a)` `D-6` AILANG port against committed fixtures is next in World; live `:nvfp4` eval uplift `(b)` is `[GPU-NEEDED]`)*. `AILANG 12B` (`marked/ailang-gemma-4-12b:nvfp4`, `Best-of-2`) proposes `requires`/`ensures`
+9. `[BLOCKED: D-8]` `[GPU-NEEDED]` **Compiler- & Z3-refereed semantic contract linter (`ai_contract_linter`)**: clauses 2 and 4,
+   medium *(sub-item `(d)` DONE 2026-12-28 Iteration 7; sub-items `(a)` and `(c)` `[BLOCKED: D-8]` — `tools/finetune/ai_contract_linter.py` and executor runtime moved to private `sunholo-data/ailang-ops` in ADR-003 Stage 3C-2; live `:nvfp4` eval uplift `(b)` is `[GPU-NEEDED]`)*. `AILANG 12B` (`marked/ailang-gemma-4-12b:nvfp4`, `Best-of-2`) proposes `requires`/`ensures`
    contracts and boundary `tests [...]` for uncontracted exported pure functions; `ailang check --verify`
    (Z3), `ailang test`, and a Z3 body-mutation non-vacuity check filter proposals to `0%` false-positive
    noise.
@@ -546,29 +549,47 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
      `stapledons-godot/sim`, `Best-of-2` `:nvfp4` yielded **7/12 (`58.3%`) non-vacuous verified specs**
      (`8/12` raw; `6` Z3-proved `ensures` contracts, `4` passing boundary `tests [...]`, `0` false
      positives, `10.6–36 s`/fn co-resident alongside `qwen3.8:27b`).
+   - *2026-12-28 (Iteration 7)*: Verified post-ADR-003 Stage 3C-2 (`2026-12-24`, `v1.6.0`) that
+     `tools/finetune/ai_contract_linter.py` and `test_ai_contract_linter.py` moved to private
+     `sunholo-data/ailang-ops` (`TestNoOpsTreesInPublicRepo` forbids `tools/finetune/` in
+     `sunholo-data/ailang`), blocking `(a)`'s byte-identical JSON verification here until **`D-8`** is
+     resolved. Completed `(d)` (`$0` paper cost/latency audit) in
+     [m-symbiosis-ai-contract-linter-cost-audit.md](planned/v1_1_0/m-symbiosis-ai-contract-linter-cost-audit.md):
+     grounded `/publish` deterministic CPU caps in `cmd/registry-validator/{main,validate,bounded}.go`
+     and banked PoC yields; modeled Cloud Run `1× L4` (`UNMEASURED` on GCP) showing `~$0.002/pkg` holds
+     only in warm/batched bursts (`k >= 10`) while sporadic isolated publishes pay `~$0.010–$0.012/pkg`
+     with no latency win over Studio (`~10–60 s`, `0 s` cold start, `$0/mo`); `min-instances = 1`
+     (`~$631–$867/mo`) is not justified below `~6,000 pkgs/day`; and defined concrete switch-over triggers
+     (`T1`: `> 150 pkgs/day` or Studio `p95 > 10 min` under `rig.lock`; `T2`: untrusted third-party
+     publishers needing GCP container isolation via `min-instances = 0`, `max-instances = 2` at
+     `$3–$30/mo`).
    - *Deployment ruling & investigation roadmap (Mark, attended 2026-12-17)*:
      - **No Cloud Run GPUs by default (cost discipline)**: keep `registry-validator` Cloud Run
        (`cmd/registry-validator/main.go`, `POST /publish`) 100% deterministic, CPU-only, and `<2 s`
        (never put LLM inference in the synchronous `/publish` path, and do not provision Cloud Run GPUs
        without an approved cost/volume case).
-     - **(a) Port `ai_contract_linter.py` to AILANG (`D-6`)**: `! {FS, Process, Net}`, verified against
-       the Python reference JSON on committed fixtures.
-     - **(b) Measure bigger-model eval uplift (`motoko-ext-ailang-lint`)**: wire as an opt-in
-       `SolverJudge` / post-edit pass so larger coding models (Haiku, Sonnet, Opus, `Qwen 3.8 27B`) get
-       fast local `12B :nvfp4` Z3 contract + adversarial boundary-test synthesis before finishing, and
+     - **(a) `[BLOCKED: D-8]` Port `ai_contract_linter.py` to AILANG (`D-6`)**: `! {FS, Process, Net}`,
+       verified against the Python reference JSON on committed fixtures (reference oracle now lives in
+       `sunholo-data/ailang-ops` per ADR-003 Stage 3C-2).
+     - **(b) `[GPU-NEEDED]` Measure bigger-model eval uplift (`motoko-ext-ailang-lint`)**: wire as an
+       opt-in `SolverJudge` / post-edit pass so larger coding models (Haiku, Sonnet, Opus, `Qwen 3.8 27B`)
+       get fast local `12B :nvfp4` Z3 contract + adversarial boundary-test synthesis before finishing, and
        measure paired eval uplift (`ailang eval-paired`) on `logic_error` benchmarks — plus downstream
        uplift when imported packages expose proved `requires`/`ensures` in `ailang iface` / `ailang pkg docs`
        (activating `uncontracted_requires_violations` in `ai_check.go`).
-     - **(c) Async post-publish Studio Executor worker (`$0`, `0 s` cold start)**: design & trial an
-       executor job consuming Pub/Sub `ailang-cascade` events after `ailang publish`, running `4×`
-       parallel co-resident `12B :nvfp4` (`8.5 GB` Metal RAM) on the Mac Studio (`~10–18 s`/package) to
-       attach verified contract/test PRs or registry quality cards at zero cloud GPU spend.
-     - **(d) Cloud Run GPU vs. Executor paper cost/latency audit (design-only, `$0`)**: document the
-       exact break-even external traffic, scale-to-zero cold-start (`~18–25 s` on `1× L4` + GCS volume
-       mount vs `~3–5 s` warm batched vLLM), and per-package cost (`~$0.002`/pkg) so we know precisely
-       when (if ever) an external `ailang-ai-linter` cloud service is justified over Studio executors.
-     - **(e) Clause 2 self-training flywheel**: bank every non-vacuous Z3-proved `(function, contract, tests)`
-       triple into the compiler-graded self-training pool for future `12B` and `27B` rounds.
+     - **(c) `[BLOCKED: D-8]` Async post-publish Studio Executor worker (`$0`, `0 s` cold start)**: design
+       & trial an executor job (in `sunholo-data/ailang-ops`) consuming Pub/Sub `ailang-cascade` events
+       after `ailang publish`, running `4×` parallel co-resident `12B :nvfp4` (`8.5 GB` Metal RAM) on the
+       Mac Studio (`~10–18 s`/package) to attach verified contract/test PRs or registry quality cards at
+       zero cloud GPU spend.
+     - **(d) DONE (2026-12-28, Iteration 7) Cloud Run GPU vs. Executor paper cost/latency audit
+       (design-only, `$0`)**: landed in
+       [m-symbiosis-ai-contract-linter-cost-audit.md](planned/v1_1_0/m-symbiosis-ai-contract-linter-cost-audit.md)
+       with exact break-even equations, cold-start vs. warm-batch amortization, and explicit `T0`–`T3`
+       switch-over triggers.
+     - **(e) `[GPU-NEEDED]` Clause 2 self-training flywheel**: bank every non-vacuous Z3-proved
+       `(function, contract, tests)` triple into the compiler-graded self-training pool for future `12B`
+       and `27B` rounds.
 
 ---
 **Document created**: 2026-12-15 (attended draft). Iteration 0 ratifies it with Mark before any
