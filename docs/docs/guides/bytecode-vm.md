@@ -94,13 +94,9 @@ If the compiler ever meets a function it cannot compile, the function is marked 
 a normal run hands it to the evaluator, `--bytecode` names it on stderr, and `--strict-bytecode`
 fails with [`BC001`](/docs/reference/errors/bc001).
 
-Two things run only on the evaluator:
-
-- **Runtime contracts.** `--verify-contracts` runs the program on the evaluator, and with `--bytecode` is refused with `CTR004`
-  (exit 2). Static verification with `ailang check --verify` is
-  not affected.
-- **Files without a `module` line.** `--bytecode` says so on stderr; `--strict-bytecode`
-  refuses them.
+One thing runs only on the evaluator: **runtime contracts.** `--verify-contracts` runs the program on the
+evaluator, and with `--bytecode` is refused with `CTR004` (exit 2). Static verification with
+`ailang check --verify` is not affected.
 
 Error messages are the same on both engines. Where the evaluator gives no position, the VM adds
 the function and line, and `--verbose` also names the instruction. A trace says which engine ran

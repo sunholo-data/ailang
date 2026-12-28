@@ -20,13 +20,17 @@
   "exit": 0,
   "stdout": [
    "42"
-  ]
+  ],
+  "trace": "058608c6c8b3ac90",
+  "depth": 1
  },
  "examples/runnable/adt_simple.ail": {
   "exit": 0,
   "stdout": [
    "42"
-  ]
+  ],
+  "trace": "d48fe2faa5147134",
+  "depth": 1
  },
  "examples/runnable/adt_tree.ail": {
   "exit": 0,
@@ -1194,7 +1198,9 @@
   "exit": 0,
   "stdout": [
    "positive"
-  ]
+  ],
+  "trace": "741c85285dbecbc0",
+  "depth": 1
  },
  "examples/runnable/guards_module.ail": {
   "exit": 0,
@@ -1712,7 +1718,9 @@
   "exit": 0,
   "stdout": [
    "(15, 5)"
-  ]
+  ],
+  "trace": "61a1b76886de6bed",
+  "depth": 6
  },
  "examples/runnable/local_letrec_loop.ail": {
   "exit": 0,
@@ -2077,7 +2085,9 @@
   "exit": 0,
   "stdout": [
    "3"
-  ]
+  ],
+  "trace": "55cd4bb049715df5",
+  "depth": 1
  },
  "examples/runnable/pipe_operator.ail": {
   "exit": 0,
@@ -2127,13 +2137,17 @@
   "exit": 0,
   "stdout": [
    "{float: 3.14, int: 42, string: \"world\"}"
-  ]
+  ],
+  "trace": "debdd49363a1d589",
+  "depth": 1
  },
  "examples/runnable/polymorphic_lambdas_phase1.ail": {
   "exit": 0,
   "stdout": [
    "{arithmetic_broken: \"See comments for Phase 2 status\", comparison_works: {floats: {max: 3.14, min: 2.71}, ints: {max: 42, min: 17}, strings: {max: \"world\", min: \"hello\"}}}"
-  ]
+  ],
+  "trace": "cc3beb9d59a0967a",
+  "depth": 1
  },
  "examples/runnable/process_cancel.ail": {
   "exit": 0,
@@ -2283,7 +2297,9 @@
   "exit": 0,
   "stdout": [
    "Alice"
-  ]
+  ],
+  "trace": "0284d398e15b0001",
+  "depth": 1
  },
  "examples/runnable/record_update.ail": {
   "exit": 0,
@@ -2320,7 +2336,9 @@
   "exit": 0,
   "stdout": [
    "{age: 30, name: \"Alice\"}"
-  ]
+  ],
+  "trace": "03badecb0079f072",
+  "depth": 1
  },
  "examples/runnable/recursion_factorial.ail": {
   "exit": 0,
@@ -2569,7 +2587,9 @@
   "exit": 0,
   "stdout": [
    "10"
-  ]
+  ],
+  "trace": "17994380ee7ddba0",
+  "depth": 1
  },
  "examples/runnable/simple_func_match.ail": {
   "exit": 0,
@@ -3117,7 +3137,9 @@
   "exit": 0,
   "stdout": [
    "matched with guard"
-  ]
+  ],
+  "trace": "9d3277ba47eb8662",
+  "depth": 1
  },
  "examples/runnable/test_import_func.ail": {
   "exit": 0,
@@ -3183,7 +3205,9 @@
   "exit": 0,
   "stdout": [
    "7"
-  ]
+  ],
+  "trace": "2fd582374c916f6b",
+  "depth": 1
  },
  "examples/runnable/url_encode.ail": {
   "exit": 0,

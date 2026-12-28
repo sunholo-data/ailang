@@ -18,7 +18,6 @@ type ModuleLinker struct {
 	values        map[core.GlobalRef]eval.Value   // Cached evaluated exports
 	loader        ModuleLoader                    // Interface to load modules
 	loadedModules map[string]*loader.LoadedModule // Modules loaded for TopoSort
-	resolver      *Resolver                       // Cached resolver instance
 }
 
 // ModuleLoader is the interface for loading and evaluating modules
@@ -34,7 +33,6 @@ func NewModuleLinker(loader ModuleLoader) *ModuleLinker {
 		values: make(map[core.GlobalRef]eval.Value),
 		loader: loader,
 	}
-	ml.resolver = NewResolver(ml)
 	return ml
 }
 
@@ -159,11 +157,6 @@ func (ml *ModuleLinker) BuildGlobalEnv(imports []*ast.ImportDecl) (GlobalEnv, *L
 	}
 
 	return env, diag, nil
-}
-
-// Resolver returns a GlobalResolver for the evaluator
-func (ml *ModuleLinker) Resolver() *Resolver {
-	return ml.resolver
 }
 
 // RegisterIface registers a module interface

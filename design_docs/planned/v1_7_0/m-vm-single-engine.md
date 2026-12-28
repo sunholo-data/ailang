@@ -1,6 +1,6 @@
 # M-VM-SINGLE-ENGINE: one engine for users, the evaluator for tests
 
-**Status**: Planned. Phases 1, 2 and 3b are done, and Phase 0 except for library tests and generated programs. Later phases are free until marked here
+**Status**: Planned. Phases 1, 2, 3b and 3c are done, and Phase 0 except for library tests and generated programs. Later phases are free until marked here
 **Target**: v1.7.0 for Phases 1, 2 and 3b, v1.8.0 for the other moves. The evaluator leaves the shipped binary in v1.8.0 at the earliest
 **Priority**: P1
 **Estimated**: 26 to 41 agent-days, plus about 7 for runtime contracts, which has its own document. All estimates here are guesses, not measurements
@@ -242,7 +242,9 @@ Estimates are agent-days. Every phase ships alone, and every phase ends with the
   - [x] **3b traces (2 to 3).** The compiler notes each call's name and labels beside the code
         (`internal/bytecode/trace_sites.go`), and a traced run uses a copy of the program that records them
         (`internal/vm/trace.go`). *Exit:* `vmTraceGuard` is deleted (TST-ONEENG-05).
-  - [ ] **3c scripts without a module line (1 to 2).** *Exit:* `ModeEval` is deleted, and the scripts among
+  - [x] **3c scripts without a module line (1 to 2).** Done 2026-12-28. The first expression of a script is the body
+        of a function that no program can name, and runs like any entry function (`internal/runner/script.go`).
+        `ModeEval` no longer runs files; `embed.Eval` still uses it, until 5a. *Exit:* `ModeEval` is deleted, and the scripts among
         the examples leave the exceptions list.
 - [ ] **Phase 4: `ailang test` (4 to 6).** This is Phase 5 of M-VM-DEFAULT. First the default for named
       tests, which ships alone. Then inline rows and properties. Then contract properties and `verify`

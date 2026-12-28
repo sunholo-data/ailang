@@ -29,6 +29,7 @@ package pipeline
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
@@ -50,7 +51,7 @@ type Mode int
 
 const (
 	ModeCheck Mode = iota // Parse + type + elaborate + build interface (NO evaluation)
-	ModeEval              // Include evaluation (REPL only)
+	ModeEval              // Include evaluation; for code without a file only
 )
 
 // Config contains pipeline configuration options
@@ -200,6 +201,9 @@ func RunWithContext(ctx context.Context, cfg Config, src Source) (Result, error)
 	// For simple expressions/REPL, use the original single-file pipeline
 	if src.IsREPL || src.Filename == "" || src.Filename == "<repl>" {
 		result, err = runSingleWithContext(ctx, cfg, src)
+	} else if cfg.Mode == ModeEval {
+		// Its value would be missing without a word.
+		return Result{}, fmt.Errorf("the pipeline does not run files (%s): ModeEval is for code without a file name", src.Filename)
 	} else {
 		// For files with potential imports, use the module pipeline
 		result, err = runModuleWithContext(ctx, cfg, src)

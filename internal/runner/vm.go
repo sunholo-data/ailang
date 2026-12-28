@@ -180,7 +180,7 @@ func runWithBridge(rt *runtime.ModuleRuntime, params ModuleExecParams, compiled 
 	recordEngine(rt, EngineEvaluator, compiled.proto.EvalReason)
 	result, err := runtime.CallEntrypoint(rt, inst, entry.name, entry.args)
 	if err != nil {
-		return true, fmt.Errorf("execution failed: %w", err)
+		return true, &executionError{err}
 	}
 	if !params.NoPrint && params.Print && result != nil && result.Type() != "unit" {
 		fmt.Println(eval.Show(result))
@@ -247,7 +247,7 @@ func runEntryOnVM(rt *runtime.ModuleRuntime, params ModuleExecParams, compiled *
 		if !params.Quiet && errors.As(err, &trap) {
 			fmt.Fprintln(os.Stderr, trap.Detail())
 		}
-		return true, fmt.Errorf("execution failed: %w", err)
+		return true, &executionError{err}
 	}
 	printVMResult(result, params)
 	return true, nil

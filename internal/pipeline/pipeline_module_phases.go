@@ -51,7 +51,6 @@ type modulePipelineState struct {
 	callerEnv       bool // the caller filled in TypeEnv or InstEnv
 	rootTypeChecker *types.CoreTypeChecker
 	rootDebugSink   *types.VerboseDebugSink
-	resolver        *link.Resolver
 }
 
 // newModulePipelineState initializes the per-call state for a module run.
@@ -132,10 +131,7 @@ func (st *modulePipelineState) run() (Result, error) {
 	if err := st.compileAllAndFinalize(); err != nil {
 		return *st.result, err
 	}
-	if err := st.registerResolver(); err != nil {
-		return *st.result, err
-	}
-	if err := st.evaluateAndAssemble(); err != nil {
+	if err := st.assembleResult(); err != nil {
 		return *st.result, err
 	}
 	return *st.result, nil
@@ -476,31 +472,9 @@ func (st *modulePipelineState) compileFreshModule(mod *loader.LoadedModule, modI
 	return nil
 }
 
-// registerResolver registers all compiled modules with the shared resolver and
-// wires the provided builtin lookup onto it.
-func (st *modulePipelineState) registerResolver() error {
-	resolver := st.modLinker.Resolver()
-	st.resolver = resolver
-	for modID, unit := range st.compiledUnits {
-		resolver.RegisterCompiledModule(modID, unit)
-	}
-	if st.cfg.GlobalResolver != nil {
-		resolver.SetBuiltinLookup(func(name string) (eval.Value, bool) {
-			ref := core.GlobalRef{Module: "$builtin", Name: name}
-			val, err := st.cfg.GlobalResolver.ResolveValue(ref)
-			if err != nil || val == nil {
-				return nil, false
-			}
-			return val, true
-		})
-	}
-	return nil
-}
-
-// evaluateAndAssemble locates the root (canonical ID first, original filename
-// fallback), configures the evaluator, evaluates the first declaration ONLY in
-// ModeEval, and assembles the result.
-func (st *modulePipelineState) evaluateAndAssemble() error {
+// assembleResult locates the root (canonical ID first, original filename
+// fallback) and assembles the result.
+func (st *modulePipelineState) assembleResult() error {
 	start := time.Now()
 	rootKey := st.rootCanonical
 	rootUnit := st.compiledUnits[rootKey]
@@ -513,23 +487,6 @@ func (st *modulePipelineState) evaluateAndAssemble() error {
 	}
 	st.result.RootModuleKey = rootKey
 
-	if st.cfg.Mode == ModeEval {
-		coreEval := eval.NewCoreEvaluator()
-		coreEval.SetGlobalResolver(st.resolver)
-		if rootUnit != nil && rootUnit.CoreTI != nil {
-			coreEval.SetCoreTypeInfo(rootUnit.CoreTI)
-		}
-		if st.cfg.ExperimentalBinopShim && !st.cfg.RequireLowering && !st.cfg.FailOnShim {
-			coreEval.SetExperimentalBinopShim(true)
-		}
-		if len(rootUnit.Core.Decls) > 0 {
-			value, err := coreEval.Eval(rootUnit.Core.Decls[0])
-			if err != nil {
-				return fmt.Errorf("evaluation error: %w", err)
-			}
-			st.result.Value = value
-		}
-	}
 	st.result.PhaseTimings["evaluate"] = time.Since(start).Milliseconds()
 
 	st.result.Artifacts.AST = rootUnit.Surface

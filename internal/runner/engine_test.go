@@ -65,36 +65,6 @@ export func inFold(n: int) -> int ! {IO} = foldl(\a x. a + x % n, 0, [1])
 export func badContract(n: int) -> int ! {IO} = fact(0 - 1)
 `
 
-// A script without a module line only runs on the evaluator. --bytecode says so
-// and --strict-bytecode refuses; both used to say nothing.
-func TestScriptWithoutModuleNamesItsEngine(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "script.ail")
-	if err := os.WriteFile(file, []byte("1 + 41\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		name        string
-		opts        Options
-		code        int
-		out, errOut string
-	}{
-		{"default", Options{}, 0, "42\n", ""},
-		{"--bytecode", Options{BytecodeMode: true}, 0, "42\n", "falling back to evaluator"},
-		{"--strict-bytecode", Options{BytecodeMode: true, StrictBytecode: true}, 1, "", "without a module line"},
-	} {
-		tc.opts.Filename, tc.opts.Entry, tc.opts.Quiet = file, "main", true
-		report := filepath.Join(t.TempDir(), "engine")
-		t.Setenv("AILANG_ENGINE_REPORT", report)
-		r := runWithDefault(t, true, tc.opts)
-		if ran, _ := os.ReadFile(report); r.code == 0 && string(ran) != EngineEvaluator {
-			t.Errorf("%s: reported engine %q", tc.name, ran)
-		}
-		if r.code != tc.code || r.out != tc.out || !strings.Contains(r.errOut, tc.errOut) || tc.errOut == "" && strings.Contains(r.errOut, "evaluator") {
-			t.Errorf("%s: %+v, want exit %d, output %q, stderr with %q", tc.name, r, tc.code, tc.out, tc.errOut)
-		}
-	}
-}
-
 type engineRun struct {
 	code        int
 	out, errOut string

@@ -242,7 +242,7 @@ func TestShowNormalize_ValueEquivalence(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			// A BARE EXPRESSION (no module header) routes through runSingle and is
+			// An expression without a file routes through runSingle and is
 			// actually evaluated, so this also exercises the pipeline_single.go
 			// wiring — the module path is covered by the Core-shape tests above.
 			src := `let s = "hi" in
@@ -258,11 +258,6 @@ let iz = 0 in
 let fl = 3.5 in
 ` + tc.expr + `
 `
-			dir := t.TempDir()
-			p := filepath.Join(dir, "valeq.ail")
-			if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
-				t.Fatalf("write: %v", err)
-			}
 			// The bare-expression path needs a global resolver for $builtin
 			// references, exactly as the CLI wires one (main_run_exec.go:197).
 			// Without it a surviving `show` — i.e. the float case — cannot be
@@ -274,7 +269,7 @@ let fl = 3.5 in
 				NoCache:        true,
 				Mode:           ModeEval,
 				GlobalResolver: runtime.NewBuiltinOnlyResolver(runtime.NewBuiltinRegistry(evaluator)),
-			}, Source{Code: src, Filename: p})
+			}, Source{Code: src})
 			if err != nil {
 				t.Fatalf("run: %v", err)
 			}

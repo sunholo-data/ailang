@@ -23,7 +23,7 @@ func evalAndStrictBytecode(t *testing.T, dir, name, src string) (string, string)
 		t.Fatal(err)
 	}
 	res, err := pipeline.Run(pipeline.Config{
-		Mode:         pipeline.ModeEval,
+		Mode:         pipeline.ModeCheck,
 		RelaxModules: true,
 		NoCache:      true,
 	}, pipeline.Source{
