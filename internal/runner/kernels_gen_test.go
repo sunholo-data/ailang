@@ -23,7 +23,7 @@ type genFunc struct {
 
 type genVar struct{ name, typ string }
 
-var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "G", "S", "[int]", "[P]", "Array[int]", "Array[float]", "[[int]]", "([int], [[int]])", "O.Option[int]", "O.Option[P]", "R[float, int]", "string", "[string]", "O.Option[string]", "(string, P)"}
+var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "G", "S", "[int]", "[P]", "Array[int]", "Array[float]", "Array[P]", "Array[[int]]", "[[int]]", "([int], [[int]])", "O.Option[int]", "O.Option[P]", "R[float, int]", "string", "[string]", "O.Option[string]", "(string, P)"}
 
 func (g *programGen) pick(xs ...string) string { return xs[g.r.Intn(len(xs))] }
 
@@ -139,6 +139,20 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		// Mostly not an ordering: compiled code must ask for the VM's pairs.
 		x, y, elem := g.name(), g.name(), strings.TrimSuffix(elem, "]")
 		return fmt.Sprintf("L.sortBy(\\%s %s. %s, %s)", x, y, g.expr("int", append(env[:len(env):len(env)], genVar{x, elem}, genVar{y, elem}), depth-1), sub(typ))
+	}
+	if elem, ok := strings.CutPrefix(typ, "Array["); ok && !leaf && g.r.Intn(2) == 0 {
+		elem = strings.TrimSuffix(elem, "]")
+		switch g.r.Intn(4) {
+		case 0:
+			return fmt.Sprintf("A.make(%s %% 9, %s)", g.pick("4", "6", sub("int")), sub(elem))
+		case 1:
+			return fmt.Sprintf("A.set(%s, %s, %s)", sub(typ), g.pick("0", "1", sub("int")), sub(elem))
+		default: // most writes hit, in no order
+			x, t, a := g.name(), g.pick("int", "P"), g.name()
+			inner := append(env[:len(env):len(env)], genVar{x, t})
+			return fmt.Sprintf("{ let %s = %s; A.updateMany(%s, L.map(\\%s. (absInt(%s) %% (A.length(%s) + %s), %s), %s)) }",
+				a, sub(typ), a, x, g.expr("int", inner, depth-1), a, g.pick("0", "0", "1"), g.expr(elem, inner, depth-1), sub("["+t+"]"))
+		}
 	}
 	switch typ {
 	case "int":
@@ -302,8 +316,8 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 			return fmt.Sprintf("[%s]", sub("P"))
 		}
 		return mapped("P")
-	case "Array[int]":
-		return "A.fromList(" + sub("[int]") + ")"
+	case "Array[int]", "Array[P]", "Array[[int]]":
+		return "A.fromList(" + sub(strings.TrimPrefix(typ, "Array")) + ")"
 	default: // Array[float]
 		if leaf {
 			return "A.fromList([" + sub("float") + "])"

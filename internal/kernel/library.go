@@ -13,6 +13,7 @@ import (
 // from their AILANG source, which is polymorphic.
 var intrinsic = map[string]bool{
 	"std/array.get": true, "std/array.length": true, "std/array.fromList": true, "std/array.toList": true,
+	"std/array.make": true, "std/array.set": true, "std/array.updateMany": true,
 	"std/array.sum": true, "std/array.dot": true, "std/array.argmax": true,
 	"std/array.scale": true, "std/array.add": true, "std/array.sub": true, "std/array.mul": true,
 	"std/array.axpy": true, "std/array.matvec": true, "std/array.matmul": true,
@@ -30,6 +31,7 @@ var intrinsic = map[string]bool{
 var builtinNames = map[string]string{
 	"_array_get": "std/array.get", "_array_length": "std/array.length",
 	"_array_from_list": "std/array.fromList", "_array_to_list": "std/array.toList",
+	"_array_make": "std/array.make", "_array_set": "std/array.set", "_array_update_many": "std/array.updateMany",
 	"__array_f_sum": "std/array.sum", "__array_f_dot": "std/array.dot", "__array_f_argmax": "std/array.argmax",
 	"__array_f_scale": "std/array.scale", "__array_f_add": "std/array.add", "__array_f_sub": "std/array.sub",
 	"__array_f_mul": "std/array.mul", "__array_f_axpy": "std/array.axpy",
@@ -191,6 +193,7 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 	}
 	if want, ok := map[string]int{
 		"std/array.get": 2, "std/array.length": 1, "std/list.length": 1, "std/array.fromList": 1,
+		"std/array.make": 2, "std/array.set": 3, "std/array.updateMany": 2,
 		"std/array.toList": 1, "std/array.sum": 1, "std/array.dot": 2, "std/array.argmax": 1,
 		"std/array.scale": 2, "std/array.add": 2, "std/array.sub": 2, "std/array.mul": 2,
 		"std/array.axpy": 3, "std/array.matvec": 4, "std/array.matmul": 5,
@@ -214,6 +217,12 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 		return c.build(c.seq(args[0]), kArray)
 	case "std/array.toList":
 		return c.build(c.seq(args[0]), kList)
+	case "std/array.make":
+		return c.arrayMake(args[0], args[1], hint)
+	case "std/array.set":
+		return c.arraySet(args[0], args[1], args[2])
+	case "std/array.updateMany":
+		return c.arrayUpdateMany(args[0], args[1])
 	case "std/array.sum":
 		return c.arrayFloatSum(args[0])
 	case "std/array.dot":
