@@ -1,6 +1,6 @@
 # M-REGISTRY-LICENCE-PROVENANCE: licences, sources and withdrawal in the package registry
 
-**Status**: Phases 0 to 2 done 2026-12-28. Phase 3 built 2026-12-28, waits for the private bucket and a release. Phase 4 waits for a date
+**Status**: Phases 0 to 2 done 2026-12-28. Phase 3 live since v1.8.0, 2026-12-28. Phase 4 waits for a date
 **Target**: v1.8.0
 **Priority**: P1
 **Estimated**: 4 phases, each shipped separately
@@ -188,8 +188,8 @@ Latest version of the 140 published packages, 2026-12-28:
 - [x] Hide, restore and remove: server, command, index, package pages
 - [x] Warnings for locked versions; clear error for removed ones
 - [x] Guide and report page
-- [ ] Private bucket: change prepared in the deployment repository, for Mark to review
-- [ ] After the release: decide about the versions deleted earlier (V15)
+- [x] Private bucket, live since 2026-12-28
+- [x] The 120 versions deleted earlier (V15) removed under the new rules on 2026-12-28 and checked: no public generation left, record and private copy present
 
 **Phase 4: blocking** (needs Mark's date, after our packages pass)
 
