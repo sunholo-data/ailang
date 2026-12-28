@@ -271,6 +271,15 @@ Rules for the full experiment:
   is, and which have a switch, is in the [inventory](m-scaffold-inventory.md). The design/sprint process needs long,
   multi-step tasks, so it is measured separately from prompt, tools and hooks.
 
+**ELO is the unit, not the switch.** One rating cannot say what kind of help is needed, and today's ratings were earned with our
+scaffolding on, so there is no rule of the form "2000 needs this". Instead:
+
+- rate each model **unaided**, then report each scaffold as the ELO points it adds, per type of work and per environment;
+- pick tasks rated near the model, since ones it always passes or fails show nothing;
+- use the **gap** between model and task to choose the starting rung: on the standard scale, about 380 points above the task
+  means about a 90% chance of passing, so start lean. New tasks have no rating, so theirs is estimated from similar ones;
+- failed checks always override the estimate.
+
 **Order of remedies.** A gap is fixed at the most general level that works: the language or its error messages, then automatic
 fixes and retries for every model, then help for one model. A per-model note is the last resort.
 
