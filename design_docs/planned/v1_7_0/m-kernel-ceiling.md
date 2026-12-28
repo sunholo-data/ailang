@@ -1,6 +1,6 @@
 # M-KERNEL-CEILING: what each missing feature of compiled code could gain
 
-**Status**: Measured 2026-12-28. Recommendation: build none of the features, and do not turn compiled code on by default yet. The next step it names is done: [M-KERNEL-HOT-ONLY](m-kernel-hot-only.md)
+**Status**: Measured 2026-12-28. Recommendation: build none of the features, and do not turn compiled code on by default yet. The next step it names is done: [M-KERNEL-HOT-ONLY](../../implemented/v1_8_0/m-kernel-hot-only.md)
 **Target**: v1.7.0 (a measurement, no code)
 **Priority**: P1
 **Estimated**: done

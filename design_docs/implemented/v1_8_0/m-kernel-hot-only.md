@@ -4,7 +4,7 @@
 **Target**: v1.8.0, behind `AILANG_COMPILE`
 **Priority**: P1
 **Estimated**: done
-**Dependencies**: [M-KERNEL-CEILING](m-kernel-ceiling.md), which asked for this step
+**Dependencies**: [M-KERNEL-CEILING](../../planned/v1_7_0/m-kernel-ceiling.md), which asked for this step
 **Planner-Lane**: opus-required
 
 ## Problem
@@ -35,7 +35,7 @@ over 100 functions, takes about 0.7 to 0.8 s instead of 0.6 s for it, against 7 
 
 ## On against off
 
-Same method and groups as [M-KERNEL-CEILING](m-kernel-ceiling.md), with the packages added: alternating pairs, medians, one program at a
+Same method and groups as [M-KERNEL-CEILING](../../planned/v1_7_0/m-kernel-ceiling.md), with the packages added: alternating pairs, medians, one program at a
 time. "Same" is within 3% or 2 ms, or not confirmed by the fastest runs. CPU time. Numeric programs and most package benchmarks: 5 pairs, some
 while other sessions used the machine. All other rows, and every numeric program near the bar: 9 pairs on a quieter machine.
 
