@@ -280,6 +280,8 @@ func (e *entry) flatten(dst []uint64, v *bytecode.Value, t *typ) ([]uint64, bool
 			n = 1
 		}
 		return append(dst, n), v.Tag == bytecode.TagBool
+	case kUnit:
+		return dst, v.Tag == bytecode.TagUnit
 	case kADT:
 		o, ok := v.Obj.(*bytecode.ADTObj)
 		if !ok || o.Type == nil || o.Type.Module != t.adt.value.Module || o.Type.Name != t.adt.value.Name ||

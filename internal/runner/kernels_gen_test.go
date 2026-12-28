@@ -43,14 +43,14 @@ func (g *programGen) program() string {
 	b.WriteString("pure func hasP(xs: [P], x: P) -> bool = L.contains(xs, x)\npure func hasO(xs: [O.Option[P]], x: O.Option[P]) -> bool = L.contains(xs, x)\npure func hasT(xs: [(string, P)], x: (string, P)) -> bool = L.contains(xs, x)\n")
 	for i := range 6 {
 		f := genFunc{name: fmt.Sprint("f", i), res: g.pick(genTypes...)}
-		for j := range 1 + g.r.Intn(3) {
-			f.params = append(f.params, genVar{fmt.Sprint("p", j), g.pick(genTypes...)})
+		for j := range g.r.Intn(4) { // or none
+			f.params = append(f.params, genVar{fmt.Sprint("p", j), g.pick(append(genTypes, "()", "()")...)})
 		}
 		var ps []string
 		for _, p := range f.params {
 			ps = append(ps, p.name+": "+p.typ)
 		}
-		if g.r.Intn(2) == 0 { // a loop as a self tail call
+		if len(ps) > 0 && g.r.Intn(2) == 0 { // a loop as a self tail call
 			loop := genVar{"n", "int"}
 			f.params = append(f.params, loop)
 			var next []string
@@ -82,6 +82,9 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 	}
 	if len(vars) > 0 && (depth <= 0 || g.r.Intn(4) == 0) {
 		return g.pick(vars...)
+	}
+	if typ == "()" {
+		return g.pick(append(vars, "()")...)
 	}
 	sub := func(t string) string { return g.expr(t, env, depth-1) }
 	if depth > 0 {

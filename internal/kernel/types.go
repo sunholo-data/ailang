@@ -21,6 +21,7 @@ const (
 	kArray
 	kADT     // a constructor's position, then its fields
 	kString  // its place in Module.strs: compiled code hands strings on and does not look inside
+	kUnit    // (), which takes no place; only as an argument, not inside another type
 	kUnknown // the elements of a [], or a type argument, that is not known; there never is a value
 )
 
@@ -76,6 +77,7 @@ var (
 	tFloat   = &typ{k: kFloat, slots: []byte{f64}}
 	tBool    = &typ{k: kBool, slots: []byte{i32}}
 	tString  = &typ{k: kString, slots: []byte{i64}}
+	tUnit    = &typ{k: kUnit}
 	tUnknown = &typ{k: kUnknown, slots: []byte{i64}}
 )
 
@@ -96,6 +98,8 @@ func (t *typ) String() string {
 		return "bool"
 	case kString:
 		return "string"
+	case kUnit:
+		return "()"
 	case kUnknown:
 		return "?"
 	case kList:
@@ -150,6 +154,9 @@ func newTypeSet(p *stmt.Program, adts func(module, name string) *bytecode.ADTTyp
 func canon(module, name string) string { return module + "." + name }
 
 func (ts *typeSet) make(k kind, names []string, elems []*typ) (*typ, error) {
+	if slices.Contains(elems, tUnit) {
+		return nil, fmt.Errorf("a list or record of ()")
+	}
 	key := fmt.Sprintf("%d %q", k, names)
 	for _, e := range elems {
 		key += fmt.Sprintf(" %p", e)
@@ -311,6 +318,9 @@ func (ts *typeSet) resolve(module string, t stmt.ResolvedType, depth int) (*typ,
 func (ts *typeSet) adt(module, name string, d stmt.ADTDecl, args []*typ, depth int) (*typ, error) {
 	if len(args) != d.Params {
 		return nil, fmt.Errorf("%s of an unknown type", name)
+	}
+	if slices.Contains(args, tUnit) {
+		return nil, fmt.Errorf("%s of ()", name)
 	}
 	key := "adt " + canon(module, name)
 	for _, a := range args {

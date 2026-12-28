@@ -211,6 +211,9 @@ func (f *fn) signature(ts *typeSet) (err error) {
 	width := 0
 	for _, p := range fd.Params {
 		t, err := ts.resolve(fd.Module, p.Type, 0)
+		if p.Type == (stmt.PrimitiveType{Kind: stmt.PrimUnit}) {
+			t, err = tUnit, nil
+		}
 		if err != nil {
 			return fmt.Errorf("parameter %s is %w", p.Name, err)
 		}

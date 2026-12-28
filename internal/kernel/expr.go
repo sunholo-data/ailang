@@ -29,6 +29,8 @@ func (c *gen) expr(e stmt.Expr) *typ {
 			c.i32c(0)
 		}
 		return tBool
+	case stmt.LitUnit:
+		return tUnit
 	case stmt.VarRef:
 		l := c.lookup(e.Name)
 		if l.seq != nil {

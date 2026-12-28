@@ -235,6 +235,31 @@ and `sudoku` do not change: `bestPlan` still needs maps, `nextStep` a list in a 
 
 Random programs now sort with arbitrary comparisons and search lists of nine element types: 112,500 calls, no difference.
 
+### Functions without arguments
+
+`func f() -> T` has one parameter of type `()`, and a call passes a `()`. In compiled code `()` is a type that takes no place: no
+WebAssembly parameter, no local and no memory. The VM may enter such a function directly, and must then pass a `()`. A call
+counts for the recursion limit and as work, like any other.
+
+`()` is accepted only as an argument. A list, record or constructor that holds one is refused, because a list of elements without a
+size has no layout; so is a function that returns one, and `let u = ()`. A top-level `let` value stays refused too.
+
+Measured 2026-12-28, whole process, CPU time in ms (minimum of 5 alternating runs; the machine was in light use):
+
+| Program | VM | compiled, before | compiled, after | plain Python 3.14.5 |
+|---|---|---|---|---|
+| `distributions`: 20,000 × cdf of four distributions | 211 | 201 | 64 | 131 |
+| `distributions`: quantiles | 311 | 255 | 75 | 187 |
+| `survival` | 301 | 265 | 127 | 108 |
+| `glm` | 6716 | 1510 | 1520 | 81 |
+
+`glm` gains nothing from this step. Most of it is `linalg`'s `qrLoop`, which stays on the VM because it calls
+`std/array.updateMany`. In each step it calls the compiled `applyQRows` (1.07 s in all), which returns a list of 4 million
+`(index, value)` pairs. A test of that call alone, at the same size, took 1.11 s when the list went back to the VM and 0.36 s when
+compiled code used it up: about 0.75 s is copying. With `updateMany` compiled, that copying and the 0.12 s of `updateMany` on the VM
+should go (an estimate; `updateMany` itself will cost something). The Python version does the Householder steps without forming the
+full m × m matrix Q, so that row compares algorithms and not only languages.
+
 ### Names for list types
 
 `type Row = [float]` reaches the kernel as a `NamedType` whose declaration is a `TypeAliasDecl`. `typeSet.resolve` looks only at
