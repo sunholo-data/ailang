@@ -59,7 +59,7 @@ func kernelCall(tb testing.TB, e *entryImage, o *kernel.Options, ctx context.Con
 	machine := vm.NewVM(e.Image)
 	machine.Effects = &effects.EffContext{GoCtx: ctx}
 	if o != nil {
-		defer attachKernels(machine, e, true, *o)()
+		defer attachKernels(machine, e, nil, *o).close()
 	}
 	for _, p := range e.Image.Prototypes {
 		if strings.HasSuffix(p.Name, "."+fn) && strings.HasPrefix(p.Name, "bench/") {
@@ -77,9 +77,11 @@ type engines struct {
 	image           *entryImage
 	plain, compiled *vm.VM
 	free            func()
+	heat            *vm.Heat      // nil: compile everything at once
 	stress          bool          // free memory at every chance, and overwrite it
 	patience        time.Duration // if not 0, skip a call that takes the VM longer
 	skipped         int
+	modules         int // compiled so far, up to the last renew
 }
 
 func bothEngines(tb testing.TB, e *entryImage) *engines { return enginesWith(tb, e, false) }
@@ -97,7 +99,8 @@ func (b *engines) renew() {
 	for _, m := range []*vm.VM{b.plain, b.compiled} {
 		m.Effects = &effects.EffContext{GoCtx: context.Background()}
 	}
-	b.free = attachKernels(b.compiled, b.image, true, kernel.Options{Stress: b.stress})
+	k := attachKernels(b.compiled, b.image, b.heat, kernel.Options{Stress: b.stress})
+	b.free = func() { b.modules += len(k.modules); k.close() }
 }
 
 func sameOnBoth(tb testing.TB, on *engines, fn string, args ...bytecode.Value) (failed bool) {
@@ -475,17 +478,19 @@ pure func rowIs(rows: Array[[int]], i: int) -> bool = L.contains(A.toList(rows),
 func TestKernelRandomPrograms(t *testing.T) {
 	for _, stress := range []bool{false, true} {
 		t.Run(fmt.Sprint("stress=", stress), func(t *testing.T) {
-			randomPrograms(t, stress)
+			randomPrograms(t, stress, false)
 		})
 	}
+	// Results and errors do not depend on when something is compiled.
+	t.Run("hot", func(t *testing.T) { randomPrograms(t, false, true) })
 }
 
-func randomPrograms(t *testing.T, stress bool) {
+func randomPrograms(t *testing.T, stress, hot bool) {
 	programs := 60
 	if n, err := strconv.Atoi(os.Getenv("KERNEL_PROGRAMS")); err == nil {
 		programs = n
 	}
-	compiled, functions, calls, failed, skipped := 0, 0, 0, 0, 0
+	compiled, functions, calls, failed, skipped, modules := 0, 0, 0, 0, 0, 0
 	reasons := map[string]int{}
 	first, _ := strconv.Atoi(os.Getenv("KERNEL_SEED"))
 	for seed := first; seed < first+programs; seed++ {
@@ -497,6 +502,10 @@ func randomPrograms(t *testing.T, stress bool) {
 		}
 		on, why := enginesWith(t, e, stress), kernel.Explain(e.Source)
 		on.patience = 2 * time.Second
+		if hot { // compile at another moment in each program
+			on.heat = &vm.Heat{From: seed % 7, Every: 1 + seed%5, Due: 1 + seed%4, Max: 1 + seed%3}
+			on.renew()
+		}
 		for i, f := range g.funcs {
 			functions++
 			if why["bench/random."+f.name] == "" {
@@ -521,12 +530,13 @@ func randomPrograms(t *testing.T, stress bool) {
 		skipped += on.skipped
 		on.free() // not at the end of the test: hundreds of engines fill the machine
 		on.free = func() {}
+		modules += on.modules
 	}
-	t.Logf("%d of %d functions compiled, %d calls, %d of them errors, %d too slow on the VM", compiled, functions, calls, failed, skipped)
+	t.Logf("%d of %d functions compiled, %d calls, %d of them errors, %d too slow on the VM, %d modules", compiled, functions, calls, failed, skipped, modules)
 	for r, n := range reasons {
 		t.Logf("%3d %s", n, r)
 	}
-	if compiled < functions*8/10 || failed == 0 || failed > calls*8/10 || skipped > calls/10 {
+	if compiled < functions*8/10 || failed == 0 || failed > calls*8/10 || skipped > calls/10 || modules < programs {
 		t.Error("the generator no longer covers what it should")
 	}
 }

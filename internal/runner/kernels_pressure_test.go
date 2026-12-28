@@ -135,3 +135,24 @@ func TestKernelSharedListsAreLinear(t *testing.T) {
 	none := bytecode.NewList(nil)
 	call("sums", 0, views, none, none, bytecode.NewIntArray(nil))
 }
+
+// TestKernelFirstElement: wazero 1.12.0 on amd64 gets 0 >= (x & mask) wrong for
+// unsigned numbers (wazero issue 2620), and the check of an index is such a
+// comparison. Here the index is 0 and the length comes from a mask.
+func TestKernelFirstElement(t *testing.T) {
+	e := kernelProgram(t, "first", `import std/array as A
+import std/list as L
+pure func made(n: int) -> int = { let a = A.fromList(L.range(7, 7 + (n & 255))); L.foldl(\s i. s + A.get(a, 0), 0, L.range(0, 3)) }
+export pure func go_made(n: int) -> int = made(n)
+pure func given(a: Array[int], n: int) -> int = L.foldl(\s i. s * 3 + A.get(a, 0) + A.get(A.set(a, 0, i), 0), 0, L.range(0, n))
+export pure func go_given(a: Array[int], n: int) -> int = given(a, n)
+`)
+	mustCompile(t, e, "made", "given")
+	on := bothEngines(t, e)
+	for _, n := range []int64{5, 1, 255, 256, 0, 261, -1} {
+		sameOnBoth(t, on, "go_made", bytecode.NewInt(n))
+	}
+	for _, a := range []bytecode.Value{intArray(4), intArray(4, 5, 6, 7, 8), intArray()} {
+		sameOnBoth(t, on, "go_given", a, bytecode.NewInt(4))
+	}
+}

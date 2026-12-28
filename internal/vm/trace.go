@@ -81,7 +81,7 @@ func (vm *VM) startTrace(proto *bytecode.FuncPrototype) (*bytecode.FuncPrototype
 	level := hidesLabels
 	if t.calls = vm.Effects.RecordsFunctionCalls(); t.calls {
 		level = showsCalls
-		vm.compileAt = never // machine code records no calls
+		vm.compileNothing() // machine code records no calls
 	}
 	// A loader changes the image while functions are not defined yet.
 	if t.source != vm.Image || t.level != level || vm.load.isWaiting() {

@@ -57,7 +57,7 @@ func NewVM(img *bytecode.BytecodeImage) *VM {
 	return &VM{
 		Image:         img,
 		MaxStack:      DefaultMaxStack,
-		compiledState: compiledState{compileAt: never},
+		compiledState: compiledState{compileAt: never, sampleAt: never},
 	}
 }
 
@@ -531,7 +531,7 @@ loop:
 			if err != nil {
 				return bytecode.Value{}, err
 			}
-			if calleeProto.EvalOnly || vm.calls > vm.compileAt {
+			if calleeProto.EvalOnly || vm.calls > vm.compileAt && vm.elsewhere(frame.Proto.NestedProtos[inst.C()]) {
 				if result, done, err := vm.callElsewhere(frame, calleeProto, inst, false); err != nil {
 					return bytecode.Value{}, err
 				} else if done {
@@ -561,7 +561,7 @@ loop:
 			if err != nil {
 				return bytecode.Value{}, err
 			}
-			if calleeProto.EvalOnly || vm.calls > vm.compileAt {
+			if calleeProto.EvalOnly || vm.calls > vm.compileAt && vm.elsewhere(frame.Proto.NestedProtos[inst.C()]) {
 				if result, done, err := vm.callElsewhere(frame, calleeProto, inst, true); err != nil {
 					return bytecode.Value{}, err
 				} else if done {

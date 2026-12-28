@@ -3,10 +3,8 @@ package kernel
 import (
 	"fmt"
 	"maps"
-	"sort"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
 )
 
@@ -91,110 +89,6 @@ func must(t *typ, err error) *typ {
 	return t
 }
 
-// selectFuncs compiles every eligible function of p that keep accepts, sorted by
-// name, and says why the others are not eligible.
-func selectFuncs(p *stmt.Program, keep func(name string) bool, adts func(module, name string) *bytecode.ADTType, stress bool) ([]*fn, *helpers, []string, map[string]string) {
-	ts, all, why := newTypeSet(p, adts), map[string]*fn{}, map[string]string{}
-	hs := newHelpers(0, stress)
-	for i := range p.FuncDecls {
-		fd := &p.FuncDecls[i]
-		name := canon(fd.Module, fd.Name)
-		if !keep(name) || intrinsic[name] || isMaths(name) {
-			continue
-		}
-		f := &fn{name: name, fd: fd, moved: map[int]bool{}}
-		if err := f.signature(ts); err != nil {
-			why[name] = err.Error()
-			continue
-		}
-		all[name] = f
-	}
-	drop := func(f *fn, err error) {
-		why[f.name] = err.Error()
-		delete(all, f.name)
-	}
-	for _, f := range sorted(all) {
-		if err := compileFunc(ts, hs, all, f); err != nil {
-			drop(f, err)
-		}
-	}
-	// What calls a refused function is refused. So is a tail call that can come
-	// back: the VM replaces the frame, and a WebAssembly call would add one.
-	for changed := true; changed; {
-		changed = false
-		for _, f := range sorted(all) {
-			for _, callee := range sortedKeys(f.calls) {
-				if all[callee] == nil {
-					drop(f, fmt.Errorf("line %d: calls %s", f.fd.Line, callee))
-				} else if f.tails[callee] && reaches(all, callee, f.name, map[string]bool{}) {
-					drop(f, fmt.Errorf("line %d: %s and %s call each other in tail position", f.fd.Line, f.name, callee))
-				} else {
-					continue
-				}
-				changed = true
-				break
-			}
-		}
-	}
-	fs := sorted(all)
-	for i, f := range fs {
-		f.idx, f.heavy = i, f.loops
-		f.plain = !f.grows && f.res.seqs == 0
-	}
-	for changed := true; changed; {
-		changed = false
-		for _, f := range fs {
-			for callee := range f.calls {
-				if all[callee].heavy && !f.heavy {
-					f.heavy, changed = true, true
-				}
-			}
-		}
-	}
-	thinOut(all)
-	pins := hs.pins
-	hs = newHelpers(len(hostFuncs)+len(fs), stress)
-	hs.pins = pins
-	for _, f := range fs {
-		if err := compileFunc(ts, hs, all, f); err != nil {
-			panic(fmt.Sprintf("kernel: %s compiled once and then not: %v", f.name, err))
-		}
-	}
-	return fs, hs, ts.texts, why
-}
-
-func sorted(all map[string]*fn) []*fn {
-	fs := make([]*fn, 0, len(all))
-	for _, f := range all {
-		fs = append(fs, f)
-	}
-	sort.Slice(fs, func(i, j int) bool { return fs[i].name < fs[j].name })
-	return fs
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	var ks []string
-	for k := range m {
-		ks = append(ks, k)
-	}
-	sort.Strings(ks)
-	return ks
-}
-
-func reaches(all map[string]*fn, from, to string, seen map[string]bool) bool {
-	f := all[from]
-	if from == to || f == nil || seen[from] {
-		return from == to
-	}
-	seen[from] = true
-	for callee := range f.calls {
-		if reaches(all, callee, to, seen) {
-			return true
-		}
-	}
-	return false
-}
-
 func (f *fn) signature(ts *typeSet) (err error) {
 	fd := f.fd
 	switch {
@@ -261,10 +155,10 @@ type gen struct {
 	buf
 	ts      *typeSet
 	hs      *helpers
-	hint    *typ // what the next expression is wanted as, if known: [] needs it
-	mark    int  // local: where the memory of the innermost loop, or this call, begins
-	limit   int  // local: see freeLoop
-	all     map[string]*fn
+	hint    *typ                  // what the next expression is wanted as, if known: [] needs it
+	mark    int                   // local: where the memory of the innermost loop, or this call, begins
+	limit   int                   // local: see freeLoop
+	find    func(name string) *fn // the function a call goes to, nil if it is refused
 	f       *fn
 	env     map[string]local
 	locals  []byte // types of the locals after the parameters
@@ -284,9 +178,9 @@ type gen struct {
 // maxRewrites bounds how often one function is written again for a type.
 const maxRewrites = 64
 
-func compileFunc(ts *typeSet, hs *helpers, all map[string]*fn, f *fn) error {
+func compileFunc(ts *typeSet, hs *helpers, find func(string) *fn, f *fn) error {
 	for range maxRewrites {
-		l, err := writeFunc(ts, hs, all, f)
+		l, err := writeFunc(ts, hs, find, f)
 		if l == nil {
 			return err
 		}
@@ -301,8 +195,8 @@ func compileFunc(ts *typeSet, hs *helpers, all map[string]*fn, f *fn) error {
 }
 
 // writeFunc writes the code of f, or says what it learned that changes it.
-func writeFunc(ts *typeSet, hs *helpers, all map[string]*fn, f *fn) (l *learned, err error) {
-	c := &gen{ts: ts, hs: hs, all: all, f: f, env: map[string]local{}, line: f.fd.Line}
+func writeFunc(ts *typeSet, hs *helpers, find func(string) *fn, f *fn) (l *learned, err error) {
+	c := &gen{ts: ts, hs: hs, find: find, f: f, env: map[string]local{}, line: f.fd.Line}
 	defer func() {
 		if r := recover(); r != nil {
 			switch r := r.(type) {

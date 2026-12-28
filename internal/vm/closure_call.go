@@ -96,7 +96,9 @@ func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (byteco
 	}
 	// Counted here and not in a wrapper: this runs once per list element.
 	vm.callbacks++
-	vm.calls++
+	if vm.calls++; vm.calls > vm.sampleAt {
+		vm.sample(nil)
+	}
 	if vm.stackFull() {
 		vm.callbacks--
 		return bytecode.Value{}, vm.recursionLimit()

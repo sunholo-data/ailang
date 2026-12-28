@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -79,46 +80,68 @@ var Available = sync.OnceValue(func() (err error) {
 
 // Explain says for every function of p why it is not compiled, "" if it is.
 func Explain(p *stmt.Program) map[string]string {
-	fs, _, _, why := selectFuncs(p, func(string) bool { return true }, ownTypes(p), false)
-	for _, f := range fs {
-		why[f.name] = ""
+	c := NewCompiler(p, Options{})
+	names := slices.Collect(maps.Keys(c.a.decls))
+	for _, f := range c.a.choose(names) {
+		c.a.why[f.name] = ""
 	}
-	return why
+	return c.a.why
 }
+
+// Compiler compiles functions of one program when they are asked for. It keeps
+// what it learned about a function for the next time.
+type Compiler struct {
+	a *analysis
+	o Options
+}
+
+// NewCompiler returns a Compiler for p. It looks at no function yet.
+func NewCompiler(p *stmt.Program, o Options) *Compiler {
+	if o.MaxPages == 0 {
+		o.MaxPages = maxPages
+	}
+	return &Compiler{analyse(p, o), o}
+}
+
+// Worth reports whether Compile would make a function that is worth entering
+// from the VM. It makes no machine code.
+func (c *Compiler) Worth(name string) bool {
+	return slices.ContainsFunc(c.a.choose([]string{name}), func(f *fn) bool {
+		return f.name == name && (f.heavy || c.o.All)
+	})
+}
+
+// Size is how many functions Compile would compile for names.
+func (c *Compiler) Size(names []string) int { return len(c.a.choose(names)) }
+
+// Refused is why the functions looked at so far are not compiled.
+func (c *Compiler) Refused() map[string]string { return c.a.why }
 
 // Compile compiles what it can of p. A program with nothing to compile gives a
 // Module without functions.
 func Compile(p *stmt.Program, o Options) (*Module, error) {
-	if o.Keep == nil {
-		o.Keep = func(string) bool { return true }
-	}
-	if o.MaxPages == 0 {
-		o.MaxPages = maxPages
-	}
-	adts := ownTypes(p)
-	if o.Types != nil {
-		adts = func(module, name string) *bytecode.ADTType {
-			i := slices.IndexFunc(o.Types, func(t *bytecode.ADTType) bool { return t.Module == module && t.Name == name })
-			if i < 0 {
-				return nil
-			}
-			return o.Types[i]
-		}
-	}
-	fs, hs, texts, why := selectFuncs(p, o.Keep, adts, o.Stress)
-	m := &Module{Funcs: map[string]*Func{}, Refused: why, texts: len(texts)}
-	for _, s := range texts {
-		m.strs = append(m.strs, bytecode.NewString(s))
-	}
-	enter := false
-	for _, f := range fs {
-		enter = enter || f.heavy || o.All
-	}
-	if !enter {
+	return NewCompiler(p, o).CompileAll()
+}
+
+// CompileAll compiles every function that it can.
+func (c *Compiler) CompileAll() (*Module, error) {
+	return c.Compile(slices.Collect(maps.Keys(c.a.decls)))
+}
+
+// Compile compiles those of names that it can, with the functions they call.
+func (c *Compiler) Compile(names []string) (*Module, error) {
+	fs, o := c.a.choose(names), c.o
+	m := &Module{Funcs: map[string]*Func{}, Refused: c.a.why}
+	if !slices.ContainsFunc(fs, func(f *fn) bool { return f.heavy || o.All }) {
 		return m, nil
 	}
 	if err := Available(); err != nil {
 		return nil, err
+	}
+	hs := c.a.write(fs, o.Stress)
+	m.texts = len(c.a.ts.texts)
+	for _, s := range c.a.ts.texts {
+		m.strs = append(m.strs, bytecode.NewString(s))
 	}
 	ctx := context.Background()
 	m.rt = wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfigCompiler())

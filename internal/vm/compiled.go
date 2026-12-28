@@ -3,7 +3,6 @@ package vm
 import (
 	"context"
 	"fmt"
-	"math"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/core"
@@ -27,25 +26,6 @@ const (
 	CompiledStopped                 // the run's context is done
 )
 
-// never is a number of calls that no run reaches.
-const never = math.MaxInt
-
-// compiledState is what a VM needs to move over to compiled code.
-type compiledState struct {
-	// calls counts direct calls and callbacks. Past compileAt the VM looks for
-	// compiled functions; without a compiler compileAt is out of reach.
-	calls, compileAt int
-	compile          func() ([]CompiledFunc, error)
-	compiled         []CompiledFunc // by prototype index; nil for none
-}
-
-// CompileAfter makes the VM call compile once, after that many calls, and use
-// the functions it returns. They are indexed like Image.Prototypes. Compiling
-// costs about as much as 20,000 calls, so a short program should not pay it.
-func (vm *VM) CompileAfter(calls int, compile func() ([]CompiledFunc, error)) {
-	vm.compileAt, vm.compile = vm.calls+calls-1, compile
-}
-
 // callElsewhere makes a direct call that may not be for the dispatch loop: to
 // an evaluator-only function, or to one in machine code. done is false when the
 // dispatch loop must make the call.
@@ -54,19 +34,14 @@ func (vm *VM) callElsewhere(frame *Frame, proto *bytecode.FuncPrototype, inst by
 		v, err = vm.callForeign(frame, &bytecode.ClosureObj{Proto: proto}, inst)
 		return v, true, err
 	}
-	if vm.compile != nil {
-		vm.compiled, err = vm.compile()
-		vm.compile = nil
-		if err != nil {
-			return v, true, vm.errWrap(frame, "", err, inst)
-		}
-		if vm.compiled == nil {
-			vm.compileAt = never
-			return v, false, nil
-		}
-	}
 	idx := frame.Proto.NestedProtos[inst.C()]
-	f := vm.compiled[idx]
+	if vm.calls > vm.sampleAt {
+		vm.sample(proto)
+	}
+	f, err := vm.compiledFor(idx)
+	if err != nil {
+		return v, true, vm.errWrap(frame, "", err, inst)
+	}
 	if f == nil || !tail && vm.stackFull() {
 		return v, false, nil
 	}
@@ -81,7 +56,7 @@ func (vm *VM) callElsewhere(frame *Frame, proto *bytecode.FuncPrototype, inst by
 	args := frame.Regs[int(inst.A())+1 : int(inst.A())+1+int(inst.B())]
 	v, outcome, err := f.Call(ctx, args, depth, vm.MaxStack)
 	if outcome != CompiledDone {
-		vm.compiled[idx] = nil
+		vm.leaveCompiled(idx)
 	}
 	switch {
 	case err != nil:

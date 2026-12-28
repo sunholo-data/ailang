@@ -498,8 +498,8 @@ func (c *gen) call(name string, args []stmt.Expr, hint *typ) *typ {
 	if t := c.library(name, args, hint); t != nil {
 		return t
 	}
-	g, ok := c.all[name]
-	if !ok {
+	g := c.find(name)
+	if g == nil {
 		refuse("calls %s", name)
 	}
 	c.arity(g, args)

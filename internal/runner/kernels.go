@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 
@@ -13,10 +14,6 @@ import (
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/vm"
 )
-
-// hotCalls is how many calls a program makes before its functions over numbers
-// are compiled to machine code. Compiling takes one to a few milliseconds.
-const hotCalls = 20_000
 
 // envCompileTrace enables stderr logging of per-function kernel compilation
 // decisions (compiled vs refused: <reason>) when set to "1".
@@ -50,7 +47,8 @@ func writeKernelTrace(w io.Writer, m *kernel.Module, err error) {
 }
 
 // compileHot lets machine move over to machine code while it runs, unless
-// AILANG_COMPILE is off. The function it returns frees that code.
+// AILANG_COMPILE is off: the functions in which the time goes, or with "always"
+// everything at once, for tests. The function it returns frees that code.
 func compileHot(machine *vm.VM, e *entryImage) (func(), error) {
 	mode, err := config.Compile()
 	if err != nil || mode == "off" {
@@ -59,39 +57,110 @@ func compileHot(machine *vm.VM, e *entryImage) (func(), error) {
 	if err := kernel.Available(); err != nil {
 		return nil, err
 	}
-	return attachKernels(machine, e, mode == "always", kernel.Options{}), nil
+	heat := &vm.UsualHeat
+	if mode == "always" {
+		heat = nil
+	}
+	return attachKernels(machine, e, heat, kernel.Options{}).close, nil
 }
 
-func attachKernels(machine *vm.VM, e *entryImage, always bool, o kernel.Options) func() {
-	var m *kernel.Module
-	calls := hotCalls
-	if always {
-		calls, o.All = 0, true
+// attachKernels makes machine compile what is hot, or at once everything if heat
+// is nil.
+func attachKernels(machine *vm.VM, e *entryImage, heat *vm.Heat, o kernel.Options) *kernels {
+	k := &kernels{image: e, o: o, always: heat == nil, told: map[string]bool{}}
+	if k.always {
+		k.o.All = true
+		machine.CompileAll(k)
+	} else {
+		machine.CompileHot(k, *heat)
 	}
-	machine.CompileAfter(calls, func() ([]vm.CompiledFunc, error) {
-		names := map[string]bool{}
-		for _, p := range e.Image.Prototypes {
-			names[p.Name] = true
+	return k
+}
+
+// kernels compiles functions of one program for one VM.
+type kernels struct {
+	image   *entryImage
+	o       kernel.Options
+	always  bool
+	c       *kernel.Compiler // nil until the first question
+	index   map[string]int   // of the image's functions, by name
+	modules []*kernel.Module
+	told    map[string]bool // refusals that trace has written
+}
+
+func (k *kernels) compiler() *kernel.Compiler {
+	if k.c == nil {
+		k.index = make(map[string]int, len(k.image.Image.Prototypes))
+		for i, p := range k.image.Image.Prototypes {
+			k.index[p.Name] = i
 		}
-		o.Types = e.Image.ADTTypes
-		o.Keep = func(name string) bool { return names[name] }
-		var err error
-		m, err = kernel.Compile(e.Source, o)
-		if config.CompileTrace() {
-			writeKernelTrace(os.Stderr, m, err)
+		k.o.Types = k.image.Image.ADTTypes
+		k.o.Keep = func(name string) bool { _, ok := k.index[name]; return ok }
+		k.c = kernel.NewCompiler(k.image.Source, k.o)
+	}
+	return k.c
+}
+
+func (k *kernels) Worth(proto int) bool {
+	worth := k.compiler().Worth(k.image.Image.Prototypes[proto].Name)
+	k.trace(&kernel.Module{Refused: k.c.Refused()}, nil)
+	return worth
+}
+
+func (k *kernels) names(protos []int) []string {
+	var names []string
+	for _, i := range protos {
+		names = append(names, k.image.Image.Prototypes[i].Name)
+	}
+	return names
+}
+
+func (k *kernels) Size(protos []int) int { return k.compiler().Size(k.names(protos)) }
+
+func (k *kernels) Compile(protos []int) (map[int]vm.CompiledFunc, error) {
+	c := k.compiler()
+	var m *kernel.Module
+	var err error
+	if protos == nil {
+		m, err = c.CompileAll()
+	} else {
+		m, err = c.Compile(k.names(protos))
+	}
+	k.trace(m, err)
+	if err != nil {
+		return nil, err
+	}
+	k.modules = append(k.modules, m)
+	fs := map[int]vm.CompiledFunc{}
+	for name, f := range m.Funcs {
+		if i := k.index[name]; int(k.image.Image.Prototypes[i].NumParams) == f.Params() {
+			fs[i] = compiledFunc{f, k.always}
 		}
-		if err != nil || len(m.Funcs) == 0 {
-			return nil, err
+	}
+	return fs, nil
+}
+
+// trace writes what is new in m to stderr, if AILANG_COMPILE_TRACE asks for it.
+func (k *kernels) trace(m *kernel.Module, err error) {
+	if !config.CompileTrace() {
+		return
+	}
+	if err == nil {
+		told := func(name string, _ string) bool { return k.told[name] }
+		refused := maps.Clone(m.Refused)
+		maps.DeleteFunc(refused, told)
+		for name := range refused {
+			k.told[name] = true
 		}
-		fs := make([]vm.CompiledFunc, len(e.Image.Prototypes))
-		for i, p := range e.Image.Prototypes {
-			if f := m.Funcs[p.Name]; f != nil && int(p.NumParams) == f.Params() {
-				fs[i] = compiledFunc{f, always}
-			}
-		}
-		return fs, nil
-	})
-	return func() { m.Close() }
+		m = &kernel.Module{Funcs: m.Funcs, Refused: refused}
+	}
+	writeKernelTrace(os.Stderr, m, err)
+}
+
+func (k *kernels) close() {
+	for _, m := range k.modules {
+		m.Close()
+	}
 }
 
 // compiledFunc is a kernel.Func as the VM knows it.

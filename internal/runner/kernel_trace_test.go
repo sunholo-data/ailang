@@ -91,4 +91,21 @@ export pure func greet(s: string) -> string = s
 			t.Fatalf("expected sumN to be logged as compiled, got:\n%s", out)
 		}
 	})
+
+	t.Run("each_function_once", func(t *testing.T) {
+		t.Setenv(envCompileTrace, "1")
+		out := captureStderr(t, func() { hotRun(t, kernelProgram(t, "hot", kernelHot), "callsOften", 3000) })
+		lines := strings.Split(strings.TrimSpace(out), "\n")
+		seen := map[string]bool{}
+		for _, line := range lines {
+			if name := strings.Split(line, ": ")[1]; seen[name] && strings.Contains(line, "refused") {
+				t.Errorf("twice: %s", line)
+			} else {
+				seen[name] = true
+			}
+		}
+		if !seen["bench/hot.callsOften"] || !seen["bench/hot.outer"] {
+			t.Errorf("a busy function is missing:\n%s", out)
+		}
+	})
 }

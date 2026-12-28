@@ -80,10 +80,12 @@ func TestThinOut(t *testing.T) {
 	add("viaSize", num, call("m", "size", xs))
 	add("viaSame", num, call("std/list", "length", call("m", "same", xs)))
 	add("viaVia", num, call("m", "viaSame", xs))
-	fs, _, _, why := selectFuncs(p, func(string) bool { return true }, ownTypes(p), false)
+	a := analyse(p, Options{})
+	fs := a.choose(sortedKeys(a.decls))
 	if len(fs) != 5 {
-		t.Fatalf("not all compiled: %v", why)
+		t.Fatalf("not all compiled: %v", a.why)
 	}
+	a.write(fs, false)
 	want := map[string]bool{"m.size": true, "m.viaSize": true}
 	for _, f := range fs {
 		if (len(f.thin) == 1) != want[f.name] {
@@ -123,6 +125,39 @@ func TestArrayFloatIntrinsicsCompile(t *testing.T) {
 	for name, reason := range why {
 		if reason != "" {
 			t.Errorf("%s refused: %s", name, reason)
+		}
+	}
+}
+
+// TestCyclesOfCalls: a function is refused if something in a cycle of calls with
+// it is, in whatever order they are looked at, and so is a tail call that can
+// come back.
+func TestCyclesOfCalls(t *testing.T) {
+	num := stmt.PrimitiveType{Kind: stmt.PrimInt}
+	n := stmt.VarRef{Name: "n"}
+	call := func(name string) stmt.Expr {
+		return stmt.Call{Func: stmt.GlobalRef{Module: "m", Name: name}, Args: []stmt.Expr{n}}
+	}
+	plus := func(a, b stmt.Expr) stmt.Expr { return stmt.BinOp{Op: stmt.OpAdd, Left: a, Right: b} }
+	p := &stmt.Program{}
+	add := func(name string, e stmt.Expr) {
+		p.FuncDecls = append(p.FuncDecls, stmt.FuncDecl{Module: "m", Name: name, ReturnType: num,
+			Params: []stmt.Param{{Name: "n", Type: num}}, Return: e})
+	}
+	add("a", plus(call("b"), call("c")))
+	add("b", plus(call("a"), n))
+	add("c", call("nowhere"))
+	add("ping", call("pong"))
+	add("pong", call("ping"))
+	add("x", plus(call("y"), n))
+	add("y", plus(call("x"), call("y"))) // calls itself, so it is worth entering
+	for _, first := range []string{"a", "b", "c", "ping", "pong", "x", "y"} {
+		c := NewCompiler(p, Options{})
+		c.Worth("m." + first)
+		for name, want := range map[string]bool{"a": false, "b": false, "c": false, "ping": false, "pong": false, "x": true, "y": true} {
+			if got := c.Worth("m." + name); got != want {
+				t.Errorf("after %s, %s: worth %v, want %v (%s)", first, name, got, want, c.Refused()["m."+name])
+			}
 		}
 	}
 }
