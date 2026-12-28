@@ -56,3 +56,23 @@ export pure func deflate(input: string, level: int) -> Result[string, string] = 
 -- Level: 0 (no compression) to 9 (best). Use -1 for default (level 6).
 -- Returns Ok(base64 of zlib-wrapped bytes) or Err(message).
 export pure func deflateZlib(input: string, level: int) -> Result[string, string] = _deflate_deflateZlib(input, level)
+
+-- ============================================================================
+-- Bytes-native pure deflate & zlib (Core-3, v1.8.0)
+-- ============================================================================
+
+-- Compress raw bytes to a raw deflate (RFC 1951) stream at level (0..9, or -1 for default).
+@experimental
+export pure func compressBytes(data: bytes, level: int) -> Result[bytes, string] = _deflate_compress_bytes(data, level)
+
+-- Inflate a raw deflate (RFC 1951) byte slice. Rejects decompressed output > 100MB.
+@experimental
+export pure func decompressBytes(data: bytes) -> Result[bytes, string] = _deflate_decompress_bytes(data)
+
+-- Compress raw bytes to a zlib (RFC 1950) stream (PNG IDAT, PDF FlateDecode, HTTP) at level (0..9, or -1).
+@experimental
+export pure func zlibCompressBytes(data: bytes, level: int) -> Result[bytes, string] = _deflate_zlib_compress_bytes(data, level)
+
+-- Inflate a zlib (RFC 1950) byte slice (PNG IDAT, PDF FlateDecode, HTTP). Rejects decompressed output > 100MB.
+@experimental
+export pure func zlibDecompressBytes(data: bytes) -> Result[bytes, string] = _deflate_zlib_decompress_bytes(data)

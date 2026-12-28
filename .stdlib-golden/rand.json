@@ -170,6 +170,41 @@
       "ifc": {
         "params": [
           {
+            "name": "n",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "randomBytes",
+      "type": "(int)-\u003eResult[bytes,string]!{Rand}",
+      "effects": [
+        "Rand"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
             "name": "_",
             "label": {
               "constants": [],

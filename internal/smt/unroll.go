@@ -70,6 +70,39 @@ func UnrollRecursiveFunction(cfg UnrollConfig) (*UnrollResult, error) {
 		result.Declarations = append(result.Declarations, declareFun)
 	}
 
+	// Register each level name (funcName_0 .. funcName_(depth-1)) as a resolved
+	// callee with its non-unit parameter sorts so recursive calls like
+	// `helper_0(xs, [])` or ANF-hoisted `let $t = [] in helper_0(xs, $t)`
+	// inherit the parameter's list sort instead of defaulting to (Seq Int).
+	// Matches ReplaceSelfCalls dropping unit args on rewritten self-calls.
+	levelParamSorts := make([]string, 0, len(paramSorts))
+	for i, p := range cfg.Params {
+		if !isUnitFunctionParam(p) {
+			levelParamSorts = append(levelParamSorts, paramSorts[i])
+		}
+	}
+	prevSorts := activeUserParamSorts
+	localSorts := make(map[string][]string, len(prevSorts)+cfg.Depth)
+	for k, v := range prevSorts {
+		localSorts[k] = v
+	}
+	prevResolved := activeResolvedCallees
+	localResolved := make(map[string]bool, len(prevResolved)+cfg.Depth)
+	for k, v := range prevResolved {
+		localResolved[k] = v
+	}
+	for k := 0; k < cfg.Depth; k++ {
+		lvl := fmt.Sprintf("%s_%d", cfg.FuncName, k)
+		localSorts[lvl] = levelParamSorts
+		localResolved[lvl] = true
+	}
+	activeUserParamSorts = localSorts
+	activeResolvedCallees = localResolved
+	defer func() {
+		activeUserParamSorts = prevSorts
+		activeResolvedCallees = prevResolved
+	}()
+
 	// Levels 1..N: define-fun with self-calls replaced
 	for k := 1; k <= cfg.Depth; k++ {
 		levelName := fmt.Sprintf("%s_%d", cfg.FuncName, k)

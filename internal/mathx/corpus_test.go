@@ -90,6 +90,49 @@ func sweepInputs() map[string][]float64 {
 	}
 	gen("log", 2, logDraw)
 	gen("log10", 3, logDraw)
+	gen("log2", 12, logDraw)
+	gen("cbrt", 13, func(r *splitmix) float64 {
+		switch r.next() % 3 {
+		case 0:
+			return r.anyFinite()
+		case 1:
+			return r.span(-1000, 1000)
+		default:
+			return r.span(-1e-300, 1e-300)
+		}
+	})
+	gen("erf", 14, func(r *splitmix) float64 {
+		switch r.next() % 3 {
+		case 0:
+			return r.span(-1.5, 1.5)
+		case 1:
+			return r.span(-8, 8)
+		default:
+			return r.span(-1e-6, 1e-6)
+		}
+	})
+	gen("erfc", 15, func(r *splitmix) float64 {
+		switch r.next() % 3 {
+		case 0:
+			return r.span(-1.5, 1.5)
+		case 1:
+			return r.span(-8, 30)
+		default:
+			return r.span(-1e-6, 1e-6)
+		}
+	})
+	gen("lgamma", 16, func(r *splitmix) float64 {
+		switch r.next() % 4 {
+		case 0:
+			return r.span(0, 10)
+		case 1:
+			return r.span(-10, 0)
+		case 2:
+			return r.span(8, 1e6)
+		default:
+			return r.anyFinite()
+		}
+	})
 	trigDraw := func(r *splitmix) float64 {
 		switch r.next() % 4 {
 		case 0:
@@ -145,6 +188,18 @@ func sweepPairs(name string) [][2]float64 {
 				out = append(out, [2]float64{r.span(0.9, 1.1), r.span(-2000, 2000)})
 			default:
 				out = append(out, [2]float64{math.Abs(r.anyFinite()), r.span(-3, 3)})
+			}
+		}
+	case "hypot":
+		r := &splitmix{s: 17}
+		for i := 0; i < sweepN; i++ {
+			switch r.next() % 3 {
+			case 0:
+				out = append(out, [2]float64{r.span(-100, 100), r.span(-100, 100)})
+			case 1:
+				out = append(out, [2]float64{r.span(-1e200, 1e200), r.span(-1e200, 1e200)})
+			default:
+				out = append(out, [2]float64{r.anyFinite(), r.anyFinite()})
 			}
 		}
 	}

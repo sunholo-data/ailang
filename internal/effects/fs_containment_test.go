@@ -209,6 +209,33 @@ var fsContainmentShapes = map[string]containmentShape{
 	// pkgAssetPath resolves into ~/.ailang/cache, which is outside every
 	// sandbox by construction: under a sandbox it is Err before resolving.
 	"pkgAssetPath": {args: func(p string) []eval.Value { return []eval.Value{sv("vendor/name"), sv("asset.txt")} }, denied: deniedByErr},
+	// Core-4 (v1.8.0): metadata, copy, glob, temp files, and bounded streaming folds.
+	"stat":     {args: func(p string) []eval.Value { return []eval.Value{sv(p)} }, denied: deniedByErr},
+	"copyFile": {args: func(p string) []eval.Value { return []eval.Value{sv(p), sv("stolen.txt")} }, denied: deniedByErr},
+	"glob":     {args: func(p string) []eval.Value { return []eval.Value{sv(p)} }, denied: deniedByErr},
+	"tempDir": {
+		args: func(p string) []eval.Value { return []eval.Value{&eval.UnitValue{}} },
+		denied: func(t *testing.T, sentinel string, result eval.Value, err error) bool {
+			t.Helper()
+			if err != nil {
+				t.Errorf("tempDir must not error under sandbox, got %v", err)
+				return false
+			}
+			s, ok := result.(*eval.StringValue)
+			if !ok || s.Value == "" || strings.Contains(s.Value, sentinel) {
+				t.Errorf("tempDir must return sandbox root string, got %v", result)
+				return false
+			}
+			return true
+		},
+	},
+	"createTemp": {args: func(p string) []eval.Value { return []eval.Value{sv(p), sv("x")} }, dirTarget: true, denied: deniedByErr},
+	"foldLinesStep": {args: func(p string) []eval.Value {
+		return []eval.Value{sv(p), &eval.IntValue{Value: 0}, &eval.BuiltinFunction{Name: "noop"}}
+	}, denied: deniedByErr},
+	"foldChunksStep": {args: func(p string) []eval.Value {
+		return []eval.Value{sv(p), &eval.IntValue{Value: 8}, &eval.IntValue{Value: 0}, &eval.BuiltinFunction{Name: "noop"}}
+	}, denied: deniedByErr},
 }
 
 // containmentTargets are the routes out. file is a file target, dir a

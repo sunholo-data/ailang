@@ -405,6 +405,10 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 		HasAgentDoc:      strutil.FileExists(filepath.Join(tempDir, "AGENT.md")),
 		Attested:         decodeAttested(r.FormValue(pkg.AttestedFormField), publishedBy),
 		ReleaseGatesHard: pkg.ReleaseGatesHard(getAilangVersion()),
+		StrictBytecode:   runAilangStrictBytecode(tempDir),
+	}
+	if vac, vacErr := pkg.AuditVacuousContractsDir(tempDir); vacErr == nil {
+		qualityInputs.VacuousContracts = vac
 	}
 	if agentDoc, readErr := os.ReadFile(filepath.Join(tempDir, "AGENT.md")); readErr == nil {
 		qualityInputs.AgentDocContent = string(agentDoc)

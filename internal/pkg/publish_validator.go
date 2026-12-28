@@ -74,7 +74,7 @@ func RunSmokeInTempDir(packageDir, ailangBin string, timeout time.Duration) (*Sm
 	}
 	defer os.RemoveAll(tmpDir)
 
-	if err := stagePublishedPackage(packageDir, tmpDir); err != nil {
+	if err := stageSmokePackage(packageDir, tmpDir); err != nil {
 		return nil, fmt.Errorf("failed to stage smoke workspace: %w", err)
 	}
 

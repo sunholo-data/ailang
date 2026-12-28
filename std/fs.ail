@@ -8,7 +8,12 @@
 module std/fs
 import std/list (sortBy, filter, flatMapE)
 import std/result (Result, Ok, Err)
+import std/iter (FoldStep)
 import std/string (compare, endsWith, lines, unlines)
+
+-- Metadata returned by stat (Core-4, since v1.8.0).
+-- mode holds Unix permission bits (info.Mode().Perm()).
+export type FileInfo = { size: int, modTimeMs: int, isDir: bool, isRegular: bool, mode: int }
 
 -- Effect marker
 -- export effect FS  -- Will be added when effect declarations are supported
@@ -254,3 +259,58 @@ export func readLinesResult(path: string) -> Result[[string], string] ! {FS} =
 -- @sandbox Respects AILANG_FS_SANDBOX
 export func writeLinesResult(path: string, xs: [string]) -> Result[(), string] ! {FS} =
   writeFileResult(path, unlines(xs))
+
+-- ============================================================================
+-- Metadata, Copy, Glob, Temp Files & Streaming Folds (Core-4, since v1.8.0)
+-- ============================================================================
+
+-- stat: Inspect file or directory metadata (follows symlinks inside sandbox).
+-- mode holds Unix permission bits (e.g. 420 for 0644, 493 for 0755).
+-- @requires FS capability
+-- @sandbox Respects AILANG_FS_SANDBOX
+@experimental
+export func stat(path: string) -> Result[FileInfo, string] ! {FS} = _fs_stat(path)
+
+-- copyFile: Stream-copy a regular file from src to dst, returning bytes copied.
+-- Uses a 32 KiB buffer without loading the entire file into memory.
+-- @requires FS capability
+-- @sandbox Respects AILANG_FS_SANDBOX — BOTH paths must stay inside the sandbox
+@experimental
+export func copyFile(src: string, dst: string) -> Result[int, string] ! {FS} = _fs_copyFile(src, dst)
+
+-- matchGlob: Find paths matching a pattern (*, ?, [...]; no **), sorted deterministically.
+-- Sandboxed calls walk the confined root handle so symlinks cannot escape.
+-- @requires FS capability
+-- @sandbox Respects AILANG_FS_SANDBOX
+@experimental
+export func matchGlob(pattern: string) -> Result[[string], string] ! {FS} = _fs_glob(pattern)
+
+-- tempDir: Return the sandbox root when AILANG_FS_SANDBOX is active, else os.TempDir().
+-- @requires FS capability
+-- @sandbox Respects AILANG_FS_SANDBOX
+@experimental
+export func tempDir() -> string ! {FS} = _fs_tempDir()
+
+-- createTemp: Create a unique 0600 temp file in dir (empty uses tempDir()) and return its path.
+-- An optional '*' in prefix is replaced with random hex; otherwise it is appended.
+-- @requires FS capability
+-- @sandbox Respects AILANG_FS_SANDBOX
+@experimental
+export func createTemp(dir: string, prefix: string) -> Result[string, string] ! {FS} = _fs_createTemp(dir, prefix)
+
+-- foldLinesStep: Stream a file line-by-line with early termination via FoldStep[a].
+-- Uses bufio.Reader (no 64 KiB scanner limit), strips \n/\r, replaces invalid UTF-8
+-- with U+FFFD, and closes the file immediately when step returns Stop(acc).
+-- @requires FS capability
+-- @sandbox Respects AILANG_FS_SANDBOX
+@experimental
+export func foldLinesStep[a](path: string, init: a, step: (a, string) -> FoldStep[a]) -> Result[a, string] ! {FS} =
+  _fs_foldLinesStep(path, init, step)
+
+-- foldChunksStep: Stream a file in fixed-size byte chunks (1..64 MiB) with early
+-- termination via FoldStep[a]. Closes the file immediately on Stop(acc).
+-- @requires FS capability
+-- @sandbox Respects AILANG_FS_SANDBOX
+@experimental
+export func foldChunksStep[a](path: string, chunkSize: int, init: a, step: (a, bytes) -> FoldStep[a]) -> Result[a, string] ! {FS} =
+  _fs_foldChunksStep(path, chunkSize, init, step)

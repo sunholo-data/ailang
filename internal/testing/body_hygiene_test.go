@@ -135,3 +135,39 @@ func TestPrintAILANGSource_EscapesDollar(t *testing.T) {
 		}
 	}
 }
+
+// TestPrintAILANGSource_EscapesControlBytes: NUL and other control/non-graphic
+// bytes must be emitted as \u{X} escapes rather than raw bytes in generated
+// __namedtest_entry() source, and round-trip back to the original string.
+func TestPrintAILANGSource_EscapesControlBytes(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{"nul", "\x00", `"\u{0}"`},
+		{"nul_embedded", "a\x00b", `"a\u{0}b"`},
+		{"c0_and_del", "\x01\x1b\x7f", `"\u{1}\u{1B}\u{7F}"`},
+		{"c1_and_zwsp", "\u0085\u200b", `"\u{85}\u{200B}"`},
+		{"keeps_common_escapes", "a\nb\tc\rd", `"a\nb\tc\rd"`},
+		{"invalid_utf8", "x\xffy", `"x\xFFy"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := PrintAILANGSource(&ast.Literal{Kind: ast.StringLit, Value: tc.raw})
+			if got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+			if strings.ContainsRune(got, 0) {
+				t.Fatalf("serialized source contains raw NUL byte: %q", got)
+			}
+			if tc.name != "invalid_utf8" {
+				reparsed := parseTestBodyExpr(t, got)
+				lit, ok := reparsed.(*ast.Literal)
+				if !ok || lit.Kind != ast.StringLit || lit.Value != tc.raw {
+					t.Fatalf("round-trip failed: got %#v, want %q", reparsed, tc.raw)
+				}
+			}
+		})
+	}
+}

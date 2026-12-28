@@ -2,6 +2,10 @@ package runner
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"os"
+	"slices"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/config"
@@ -13,6 +17,37 @@ import (
 // hotCalls is how many calls a program makes before its functions over numbers
 // are compiled to machine code. Compiling takes one to a few milliseconds.
 const hotCalls = 20_000
+
+// envCompileTrace enables stderr logging of per-function kernel compilation
+// decisions (compiled vs refused: <reason>) when set to "1".
+const envCompileTrace = config.EnvCompileTrace
+
+func writeKernelTrace(w io.Writer, m *kernel.Module, err error) {
+	if err != nil {
+		fmt.Fprintf(w, "compile-trace: error: %v\n", err)
+		return
+	}
+	if m == nil {
+		return
+	}
+	names := make([]string, 0, len(m.Funcs)+len(m.Refused))
+	for name := range m.Funcs {
+		names = append(names, name)
+	}
+	for name := range m.Refused {
+		if _, ok := m.Funcs[name]; !ok {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		if _, ok := m.Funcs[name]; ok {
+			fmt.Fprintf(w, "compile-trace: %s: compiled\n", name)
+		} else {
+			fmt.Fprintf(w, "compile-trace: %s: refused: %s\n", name, m.Refused[name])
+		}
+	}
+}
 
 // compileHot lets machine move over to machine code while it runs, unless
 // AILANG_COMPILE is off. The function it returns frees that code.
@@ -41,7 +76,11 @@ func attachKernels(machine *vm.VM, e *entryImage, always bool, o kernel.Options)
 		o.Types = e.Image.ADTTypes
 		o.Keep = func(name string) bool { return names[name] }
 		var err error
-		if m, err = kernel.Compile(e.Source, o); err != nil || len(m.Funcs) == 0 {
+		m, err = kernel.Compile(e.Source, o)
+		if config.CompileTrace() {
+			writeKernelTrace(os.Stderr, m, err)
+		}
+		if err != nil || len(m.Funcs) == 0 {
 			return nil, err
 		}
 		fs := make([]vm.CompiledFunc, len(e.Image.Prototypes))

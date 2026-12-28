@@ -357,6 +357,7 @@ func encodeUserFunctionCall(funcName string, args []core.CoreExpr) (string, erro
 		encodedArgs = append(encodedArgs, encoded)
 	}
 	addDefinitionObligations(funcName, encodedArgs)
+	addLevelRequires(funcName, encodedArgs)
 	if len(encodedArgs) == 0 {
 		return funcName, nil
 	}

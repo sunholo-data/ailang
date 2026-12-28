@@ -48,6 +48,90 @@ func TestArrayFloatKernelsReadBoxedStore(t *testing.T) {
 	}
 }
 
+func TestArrayMatvecAndMatmulErrorsAndZeroDims(t *testing.T) {
+	matvec := lookupImpl(t, "_array_f_matvec")
+	matmul := lookupImpl(t, "_array_f_matmul")
+
+	// Valid matvec & matmul.
+	mv, err := matvec(nil, []eval.Value{
+		eval.NewFloatArray([]float64{1, 2, 3, 4, 5, 6}),
+		&eval.IntValue{Value: 2}, &eval.IntValue{Value: 3},
+		eval.NewFloatArray([]float64{10, 20, 30}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertFloatArrayPacked(t, mv, 140, 320)
+
+	mm, err := matmul(nil, []eval.Value{
+		eval.NewFloatArray([]float64{1, 2, 3, 4, 5, 6}),
+		&eval.IntValue{Value: 2}, &eval.IntValue{Value: 3},
+		eval.NewFloatArray([]float64{7, 8, 9, 10, 11, 12}),
+		&eval.IntValue{Value: 2},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertFloatArrayPacked(t, mm, 58, 64, 139, 154)
+
+	// k == 0 returns m*n zeros.
+	zmm, err := matmul(nil, []eval.Value{
+		eval.NewFloatArray(nil),
+		&eval.IntValue{Value: 2}, &eval.IntValue{Value: 0},
+		eval.NewFloatArray(nil),
+		&eval.IntValue{Value: 3},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertFloatArrayPacked(t, zmm, 0, 0, 0, 0, 0, 0)
+
+	// Shape / negative / overflow errors.
+	badMatvec := []struct {
+		a          []float64
+		rows, cols int
+		x          []float64
+	}{
+		{[]float64{1, 2}, -1, 2, []float64{1, 2}},
+		{[]float64{1, 2}, 1, -2, []float64{1}},
+		{[]float64{1, 2, 3}, 2, 2, []float64{1, 2}},
+		{[]float64{1, 2}, 1, 2, []float64{1}},
+		{nil, math.MaxInt, 2, nil},
+	}
+	for _, tc := range badMatvec {
+		if _, err := matvec(nil, []eval.Value{
+			eval.NewFloatArray(tc.a),
+			&eval.IntValue{Value: tc.rows}, &eval.IntValue{Value: tc.cols},
+			eval.NewFloatArray(tc.x),
+		}); err == nil {
+			t.Errorf("matvec(%dx%d, lenA=%d, lenX=%d): expected error", tc.rows, tc.cols, len(tc.a), len(tc.x))
+		}
+	}
+
+	badMatmul := []struct {
+		a       []float64
+		m, k, n int
+		b       []float64
+	}{
+		{nil, -1, 0, 0, nil},
+		{nil, 0, -1, 0, nil},
+		{nil, 0, 0, -1, nil},
+		{[]float64{1, 2}, 2, 2, 1, []float64{1, 2}},
+		{[]float64{1, 2}, 1, 2, 2, []float64{1, 2}},
+		{nil, math.MaxInt, 0, 2, nil},
+	}
+	for _, tc := range badMatmul {
+		if _, err := matmul(nil, []eval.Value{
+			eval.NewFloatArray(tc.a),
+			&eval.IntValue{Value: tc.m}, &eval.IntValue{Value: tc.k},
+			eval.NewFloatArray(tc.b),
+			&eval.IntValue{Value: tc.n},
+		}); err == nil {
+			t.Errorf("matmul(%dx%dx%d): expected error", tc.m, tc.k, tc.n)
+		}
+	}
+}
+
 func lookupImpl(t *testing.T, name string) func(ctx any, args []eval.Value) (eval.Value, error) {
 	t.Helper()
 	spec, ok := GetSpec(name)

@@ -629,6 +629,30 @@
     },
     {
       "module": "std/array",
+      "name": "encodeI64LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/array",
+      "name": "encodeU32LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/array",
+      "name": "filter",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/array",
+      "name": "foldl",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/array",
       "name": "fromList",
       "kind": "pure",
       "introduced": "v0.4.10"
@@ -659,6 +683,24 @@
     },
     {
       "module": "std/array",
+      "name": "map",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/array",
+      "name": "matmul",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/array",
+      "name": "matvec",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/array",
       "name": "mul",
       "kind": "pure",
       "introduced": "v0.47.0"
@@ -680,6 +722,18 @@
       "name": "set",
       "kind": "pure",
       "introduced": "v0.4.10"
+    },
+    {
+      "module": "std/array",
+      "name": "slice",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/array",
+      "name": "sortBy",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/array",
@@ -859,6 +913,12 @@
     },
     {
       "module": "std/bytes",
+      "name": "fromHex",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
       "name": "fromInts",
       "kind": "pure",
       "introduced": "v0.8.1"
@@ -874,6 +934,78 @@
       "name": "length",
       "kind": "pure",
       "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/bytes",
+      "name": "readF32BE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "readF32LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "readF64BE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "readF64LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "readI32BE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "readI32LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "readI64BE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "readI64LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "readU16BE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "readU16LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "readU32BE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "readU32LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/bytes",
@@ -918,6 +1050,78 @@
       "name": "toString",
       "kind": "pure",
       "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/bytes",
+      "name": "writeF32BE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "writeF32LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "writeF64BE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "writeF64LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "writeI32BE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "writeI32LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "writeI64BE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "writeI64LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "writeU16BE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "writeU16LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "writeU32BE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "writeU32LE",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/clock",
@@ -969,9 +1173,45 @@
     },
     {
       "module": "std/crypto",
+      "name": "aesGcmDecrypt",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "aesGcmEncrypt",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/crypto",
       "name": "constantTimeEqual",
       "kind": "pure",
       "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "ed25519FromSeed",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "ed25519Sign",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "ed25519Verify",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "hkdfSha256",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/crypto",
@@ -984,6 +1224,24 @@
       "name": "hmacSha256Bytes",
       "kind": "pure",
       "introduced": "v1.1.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "hmacSha512",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "hmacSha512Bytes",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "pbkdf2Sha256",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/crypto",
@@ -1014,6 +1272,18 @@
       "name": "sha256Raw",
       "kind": "pure",
       "introduced": "v1.1.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "sha512Bytes",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "sha512Hex",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/datetime",
@@ -1053,6 +1323,12 @@
     },
     {
       "module": "std/datetime",
+      "name": "formatInTimezone",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/datetime",
       "name": "formatMonthShort",
       "kind": "pure",
       "introduced": "v0.7.0"
@@ -1071,9 +1347,21 @@
     },
     {
       "module": "std/datetime",
+      "name": "formatWith",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/datetime",
       "name": "hour",
       "kind": "pure",
       "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "localComponentsInTz",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/datetime",
@@ -1101,9 +1389,21 @@
     },
     {
       "module": "std/datetime",
+      "name": "parseFormat",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/datetime",
       "name": "parseISODate",
       "kind": "pure",
       "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "parseInTimezone",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/datetime",
@@ -1137,6 +1437,18 @@
     },
     {
       "module": "std/datetime",
+      "name": "tzAbbrev",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "tzOffsetMs",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/datetime",
       "name": "weekday",
       "kind": "pure",
       "introduced": "v0.7.0"
@@ -1161,6 +1473,18 @@
     },
     {
       "module": "std/deflate",
+      "name": "compressBytes",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/deflate",
+      "name": "decompressBytes",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/deflate",
       "name": "deflate",
       "kind": "pure",
       "introduced": "v0.16.0"
@@ -1182,6 +1506,18 @@
       "name": "inflateZlib",
       "kind": "pure",
       "introduced": "v0.16.0"
+    },
+    {
+      "module": "std/deflate",
+      "name": "zlibCompressBytes",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/deflate",
+      "name": "zlibDecompressBytes",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/dom",
@@ -1395,6 +1731,12 @@
     },
     {
       "module": "std/fs",
+      "name": "FileInfo",
+      "kind": "type",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/fs",
       "name": "appendFile",
       "kind": "func",
       "introduced": "v0.8.1"
@@ -1413,6 +1755,18 @@
     },
     {
       "module": "std/fs",
+      "name": "copyFile",
+      "kind": "func",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "createTemp",
+      "kind": "func",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/fs",
       "name": "exists",
       "kind": "func",
       "introduced": "v0.3.20",
@@ -1423,6 +1777,18 @@
       "name": "fileExists",
       "kind": "func",
       "introduced": "v0.4.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "foldChunksStep",
+      "kind": "func",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "foldLinesStep",
+      "kind": "func",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/fs",
@@ -1449,6 +1815,12 @@
       "name": "listDir",
       "kind": "func",
       "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/fs",
+      "name": "matchGlob",
+      "kind": "func",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/fs",
@@ -1550,6 +1922,18 @@
     },
     {
       "module": "std/fs",
+      "name": "stat",
+      "kind": "func",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "tempDir",
+      "kind": "func",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/fs",
       "name": "walk",
       "kind": "func",
       "introduced": "v0.39.0"
@@ -1622,9 +2006,21 @@
     },
     {
       "module": "std/gzip",
+      "name": "compressBytes",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/gzip",
       "name": "decompress",
       "kind": "pure",
       "introduced": "v0.12.0"
+    },
+    {
+      "module": "std/gzip",
+      "name": "decompressBytes",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/gzip",
@@ -1843,6 +2239,12 @@
       "name": "decodeFloatArray",
       "kind": "pure",
       "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/json",
+      "name": "decodeStrict",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/json",
@@ -2626,6 +3028,12 @@
     },
     {
       "module": "std/math",
+      "name": "cbrt",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/math",
       "name": "ceil",
       "kind": "pure",
       "introduced": "v0.5.9"
@@ -2638,6 +3046,12 @@
     },
     {
       "module": "std/math",
+      "name": "copysign",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/math",
       "name": "cos",
       "kind": "pure",
       "introduced": "v0.5.9"
@@ -2647,6 +3061,18 @@
       "name": "cosh",
       "kind": "pure",
       "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/math",
+      "name": "erf",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/math",
+      "name": "erfc",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/math",
@@ -2674,15 +3100,39 @@
     },
     {
       "module": "std/math",
+      "name": "hypot",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/math",
       "name": "intToFloat",
       "kind": "pure",
       "introduced": "v0.7.0"
     },
     {
       "module": "std/math",
+      "name": "isFinite",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/math",
+      "name": "isInf",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/math",
       "name": "isNaN",
       "kind": "pure",
       "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/math",
+      "name": "lgamma",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/math",
@@ -2701,6 +3151,12 @@
       "name": "log1p",
       "kind": "pure",
       "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/math",
+      "name": "log2",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/math",
@@ -3243,6 +3699,12 @@
       "introduced": "v0.5.0",
       "removed": "v0.64.0",
       "replacement": "randSeed"
+    },
+    {
+      "module": "std/rand",
+      "name": "randomBytes",
+      "kind": "func",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/rand",
@@ -5042,6 +5504,12 @@
     },
     {
       "module": "std/zip",
+      "name": "createArchiveBytes",
+      "kind": "pure",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/zip",
       "name": "createArchiveWithBytes",
       "kind": "func",
       "introduced": "v0.10.0"
@@ -5057,6 +5525,12 @@
       "name": "listEntriesBytes",
       "kind": "pure",
       "introduced": "v1.6.3"
+    },
+    {
+      "module": "std/zip",
+      "name": "listEntriesFromBytes",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/zip",
@@ -5081,6 +5555,12 @@
       "name": "readEntryFrom",
       "kind": "pure",
       "introduced": "v1.6.3"
+    },
+    {
+      "module": "std/zip",
+      "name": "readEntryFromBytes",
+      "kind": "pure",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/zip",

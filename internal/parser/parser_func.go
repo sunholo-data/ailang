@@ -455,12 +455,12 @@ func (p *Parser) peekStartsNewlineBlockStatement() bool {
 // a newline (M-SYNTAX-ERGONOMICS-V1 E3):
 //   - `(` / `()` — parseInfixTail breaks on newline LPAREN/UNIT, so a new-line
 //     `(a, b)`, `(a + b) * c`, or `()` is unambiguously a new statement.
-//   - `{` / `[` — neither is an infix operator in AILANG, so a new-line record
-//     literal `{a: 1}`, record update `{r | a: x}`, block, or list `[1, 2]`
-//     unambiguously starts a new statement.
+//   - `{` / `[` / `#[` — none is an infix operator in AILANG, so a new-line
+//     record literal `{a: 1}`, record update `{r | a: x}`, block, list `[1, 2]`,
+//     or array literal `#[1, 2]` unambiguously starts a new statement.
 func (p *Parser) peekIsDelimiterStatementStart() bool {
 	switch p.peekToken.Type {
-	case lexer.LPAREN, lexer.UNIT, lexer.LBRACE, lexer.LBRACKET:
+	case lexer.LPAREN, lexer.UNIT, lexer.LBRACE, lexer.LBRACKET, lexer.HASH:
 		return true
 	default:
 		return false

@@ -170,11 +170,15 @@ func TestKernelOperators(t *testing.T) {
 		{"fge", "a: float, b: float) -> bool", "a >= b"},
 		{"toint", "a: float, b: float) -> int", "floatToInt(a) + floatToInt(b)"},
 		{"fmath2", "a: float, b: float) -> float", "pow(a, b) + atan2(a, b) + asin(a) + acos(b) + sinh(a) + cosh(b) + asinh(a) + acosh(b) + atanh(a) + expm1(b) + log1p(a) + tanh(b)"},
+		{"fspec1", "a: float, b: float) -> float", "lgamma(a) + erf(a) + erfc(b) + log2(a) + cbrt(b)"},
+		{"fspec2", "a: float, b: float) -> float", "hypot(a, b) + copysign(a, b)"},
+		{"fisinf", "a: float, b: float) -> bool", "isInf(a) || isInf(b)"},
+		{"fisfin", "a: float, b: float) -> bool", "isFinite(a) && isFinite(b)"},
 		{"fpow", "a: float, b: float) -> float", "pow(a, b)"},
 		{"fatan2", "a: float, b: float) -> float", "atan2(a, b)"},
 		{"fmath", "a: float, b: float) -> float", "sqrt(a) + sin(b) + exp(a) * log(b) + floor(a) + round(b) + absFloat(a)"},
 	}
-	src := "import std/math (bitwiseOr, absInt, floatToInt, sqrt, sin, exp, log, floor, round, absFloat, pow, atan2, asin, acos, sinh, cosh, asinh, acosh, atanh, expm1, log1p, tanh)\n"
+	src := "import std/math (bitwiseOr, absInt, floatToInt, sqrt, sin, exp, log, floor, round, absFloat, pow, atan2, asin, acos, sinh, cosh, asinh, acosh, atanh, expm1, log1p, tanh, lgamma, erf, erfc, log2, cbrt, hypot, copysign, isInf, isFinite)\n"
 	var names []string
 	for _, o := range ops {
 		src += fmt.Sprintf("pure func %s(%s = %s\nexport pure func go_%s(%s = %s(a, b)\n", o.name, o.sig, o.body, o.name, o.sig, o.name)
@@ -621,5 +625,103 @@ export pure func go_f(a: int) -> int = f(a)
 	on := bothEngines(t, e)
 	for _, a := range []int64{5, 5, 5, 5, 100, 100, 3, 3} {
 		sameOnBoth(t, on, "go_f", bytecode.NewInt(a))
+	}
+}
+
+// TestKernelArrayFloatOps verifies VM-vs-WASM parity for all 10 std/array float kernels,
+// including empty arrays, NaNs, anti-FMA cancellation, shape mismatches, and zero dims.
+func TestKernelArrayFloatOps(t *testing.T) {
+	e := kernelProgram(t, "arrfloat", `import std/array as A
+pure func k_sum(a: Array[float]) -> float = A.sum(a)
+export pure func go_sum(a: Array[float]) -> float = k_sum(a)
+pure func k_dot(a: Array[float], b: Array[float]) -> float = A.dot(a, b)
+export pure func go_dot(a: Array[float], b: Array[float]) -> float = k_dot(a, b)
+pure func k_argmax(a: Array[float]) -> int = A.argmax(a)
+export pure func go_argmax(a: Array[float]) -> int = k_argmax(a)
+pure func k_scale(s: float, a: Array[float]) -> Array[float] = A.scale(s, a)
+export pure func go_scale(s: float, a: Array[float]) -> Array[float] = k_scale(s, a)
+pure func k_add(a: Array[float], b: Array[float]) -> Array[float] = A.add(a, b)
+export pure func go_add(a: Array[float], b: Array[float]) -> Array[float] = k_add(a, b)
+pure func k_sub(a: Array[float], b: Array[float]) -> Array[float] = A.sub(a, b)
+export pure func go_sub(a: Array[float], b: Array[float]) -> Array[float] = k_sub(a, b)
+pure func k_mul(a: Array[float], b: Array[float]) -> Array[float] = A.mul(a, b)
+export pure func go_mul(a: Array[float], b: Array[float]) -> Array[float] = k_mul(a, b)
+pure func k_axpy(s: float, x: Array[float], y: Array[float]) -> Array[float] = A.axpy(s, x, y)
+export pure func go_axpy(s: float, x: Array[float], y: Array[float]) -> Array[float] = k_axpy(s, x, y)
+pure func k_matvec(a: Array[float], r: int, c: int, x: Array[float]) -> Array[float] = A.matvec(a, r, c, x)
+export pure func go_matvec(a: Array[float], r: int, c: int, x: Array[float]) -> Array[float] = k_matvec(a, r, c, x)
+pure func k_matmul(a: Array[float], m: int, k: int, b: Array[float], n: int) -> Array[float] = A.matmul(a, m, k, b, n)
+export pure func go_matmul(a: Array[float], m: int, k: int, b: Array[float], n: int) -> Array[float] = k_matmul(a, m, k, b, n)
+`)
+	mustCompile(t, e, "k_sum", "k_dot", "k_argmax", "k_scale", "k_add", "k_sub", "k_mul", "k_axpy", "k_matvec", "k_matmul")
+	on := bothEngines(t, e)
+	fa := func(xs ...float64) bytecode.Value { return bytecode.NewFloatArray(xs) }
+	eps := math.Ldexp(1, -27)
+	empty := bytecode.NewArray(nil)
+
+	// Reductions & NaN / anti-FMA edge cases
+	vecs := []bytecode.Value{
+		empty,
+		fa(),
+		fa(0, math.Copysign(0, -1)),
+		fa(1, 2, 3, 4),
+		fa(math.NaN(), math.NaN()),
+		fa(math.NaN(), -math.Inf(1), 1.5, math.NaN(), 1.5),
+		fa(5.0, math.NaN(), 5.0),
+		fa(1, 1+eps),
+		fa(-1, 1-eps),
+	}
+	for _, v := range vecs {
+		sameOnBoth(t, on, "go_sum", v)
+		sameOnBoth(t, on, "go_argmax", v)
+		sameOnBoth(t, on, "go_scale", bytecode.NewFloat(-2.5), v)
+		for _, w := range vecs {
+			sameOnBoth(t, on, "go_dot", v, w)
+			sameOnBoth(t, on, "go_add", v, w)
+			sameOnBoth(t, on, "go_sub", v, w)
+			sameOnBoth(t, on, "go_mul", v, w)
+			sameOnBoth(t, on, "go_axpy", bytecode.NewFloat(1+eps), v, w)
+		}
+	}
+
+	// matvec parity (valid, zero dims, anti-FMA, mismatches, negatives)
+	mvCases := []struct {
+		a          bytecode.Value
+		rows, cols int64
+		x          bytecode.Value
+	}{
+		{fa(1, 2, 3, 4, 5, 6), 2, 3, fa(10, 20, 30)},
+		{fa(1, 1+eps), 1, 2, fa(-1, 1-eps)},
+		{empty, 2, 0, empty},
+		{empty, 0, 2, fa(1, 2)},
+		{empty, 0, 0, empty},
+		{fa(1, 2, 3), 2, 2, fa(1, 2)},
+		{fa(1, 2), 1, 2, fa(1)},
+		{fa(1, 2), -1, 2, fa(1, 2)},
+		{fa(1, 2), 1, -2, fa(1)},
+		{empty, math.MaxInt64, 2, empty},
+	}
+	for _, tc := range mvCases {
+		sameOnBoth(t, on, "go_matvec", tc.a, bytecode.NewInt(tc.rows), bytecode.NewInt(tc.cols), tc.x)
+	}
+
+	// matmul parity (valid, k==0, m==0, n==0, anti-FMA, mismatches, negatives)
+	mmCases := []struct {
+		a       bytecode.Value
+		m, k, n int64
+		b       bytecode.Value
+	}{
+		{fa(1, 2, 3, 4, 5, 6), 2, 3, 2, fa(7, 8, 9, 10, 11, 12)},
+		{fa(1, 1+eps), 1, 2, 1, fa(-1, 1-eps)},
+		{empty, 2, 0, 3, empty},
+		{empty, 0, 2, 3, fa(1, 2, 3, 4, 5, 6)},
+		{fa(1, 2, 3, 4), 2, 2, 0, empty},
+		{fa(1, 2, 3), 2, 2, 1, fa(1, 2)},
+		{fa(1, 2), 1, 2, 2, fa(1, 2)},
+		{empty, -1, 0, 0, empty},
+		{empty, math.MaxInt64, 0, 2, empty},
+	}
+	for _, tc := range mmCases {
+		sameOnBoth(t, on, "go_matmul", tc.a, bytecode.NewInt(tc.m), bytecode.NewInt(tc.k), tc.b, bytecode.NewInt(tc.n))
 	}
 }

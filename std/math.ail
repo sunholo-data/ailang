@@ -131,6 +131,80 @@ export pure func E() -> float = _math_E()
 -- the one value for which x != x. Use isNaN rather than == to test for NaN.
 export pure func isNaN(x: float) -> bool = x != x
 
+-- isInf: true when x is +Inf or -Inf (false for finite values and NaN).
+@experimental
+export pure func isInf(x: float) -> bool
+tests [((0.0), false), ((42.0), false), ((-3.5), false)] {
+  _math_isInf(x)
+}
+
+-- isFinite: true when x is neither NaN nor ±Inf.
+@experimental
+export pure func isFinite(x: float) -> bool
+tests [((42.0), true), ((0.0), true), ((-3.5), true)] {
+  _math_isFinite(x)
+}
+
+-- copysign: return a float with the magnitude of x and the sign bit of y.
+@experimental
+export pure func copysign(x: float, y: float) -> float
+tests [((3.0, -1.0), -3.0), ((-3.0, 1.0), 3.0), ((-5.0, -2.0), -5.0)] {
+  _math_copysign(x, y)
+}
+
+-- ============================================================================
+-- Special Functions (Experimental, Core-1)
+-- ============================================================================
+
+-- lgamma: natural logarithm of |Gamma(x)|.
+-- Bit-exact across architectures via internal/mathx.
+-- Matches Go's math.Lgamma special cases (note: lgamma(-Inf) == -Inf).
+@experimental
+export pure func lgamma(x: float) -> float
+tests [((1.0), 0.0), ((2.0), 0.0)] {
+  _math_lgamma(x)
+}
+
+-- erf: error function erf(x).
+-- Bit-exact across architectures via internal/mathx.
+@experimental
+export pure func erf(x: float) -> float
+tests [((0.0), 0.0)] {
+  _math_erf(x)
+}
+
+-- erfc: complementary error function erfc(x) = 1 - erf(x).
+-- Bit-exact across architectures via internal/mathx.
+@experimental
+export pure func erfc(x: float) -> float
+tests [((0.0), 1.0)] {
+  _math_erfc(x)
+}
+
+-- log2: base-2 logarithm.
+-- Bit-exact across architectures via internal/mathx; exact for powers of 2.
+@experimental
+export pure func log2(x: float) -> float
+tests [((1.0), 0.0), ((2.0), 1.0), ((8.0), 3.0), ((0.5), -1.0)] {
+  _math_log2(x)
+}
+
+-- cbrt: cube root of x (handles negative inputs and ±0).
+-- Bit-exact across architectures via internal/mathx.
+@experimental
+export pure func cbrt(x: float) -> float
+tests [((0.0), 0.0), ((8.0), 2.0), ((-27.0), -3.0)] {
+  _math_cbrt(x)
+}
+
+-- hypot: sqrt(x*x + y*y) without undue overflow or underflow.
+-- Bit-exact across architectures via internal/mathx.
+@experimental
+export pure func hypot(x: float, y: float) -> float
+tests [((0.0, 0.0), 0.0), ((3.0, 4.0), 5.0), ((-3.0, 4.0), 5.0)] {
+  _math_hypot(x, y)
+}
+
 -- ============================================================================
 -- Bitwise Functions
 -- ============================================================================
@@ -198,4 +272,13 @@ requires { lo <= hi }
 ensures { result >= lo, result <= hi }
 tests [((5, 0, 10), 5), ((-3, 0, 10), 0), ((15, 0, 10), 10), ((7, 7, 7), 7)] {
   if x < lo then lo else if x > hi then hi else x
+}
+
+test "isInf and isFinite handle Inf and NaN" {
+  isInf(1.0 / 0.0) &&
+  isInf(-1.0 / 0.0) &&
+  !isInf(0.0 / 0.0) &&
+  !isFinite(1.0 / 0.0) &&
+  !isFinite(-1.0 / 0.0) &&
+  !isFinite(0.0 / 0.0)
 }

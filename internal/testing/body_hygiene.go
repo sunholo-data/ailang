@@ -2,11 +2,14 @@ package testing
 
 import (
 	"errors"
+	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	ailerrors "github.com/sunholo-data/ailang/internal/errors"
 	"github.com/sunholo-data/ailang/internal/lexer"
+	"github.com/sunholo-data/ailang/internal/strutil"
 )
 
 // body_hygiene.go: what the harness must do because it prints a named test
@@ -31,7 +34,13 @@ import (
 // literal (or as interpolation text): the inverse of the lexer's escapes.
 func escapeStringContent(s string) string {
 	var buf strings.Builder
-	for _, ch := range s {
+	for i := 0; i < len(s); {
+		ch, size := utf8.DecodeRuneInString(s[i:])
+		if ch == utf8.RuneError && size == 1 {
+			fmt.Fprintf(&buf, `\x%02X`, s[i])
+			i++
+			continue
+		}
 		switch ch {
 		case '\\':
 			buf.WriteString(`\\`)
@@ -48,8 +57,13 @@ func escapeStringContent(s string) string {
 		case '\r':
 			buf.WriteString(`\r`)
 		default:
-			buf.WriteRune(ch)
+			if !strutil.IsPrintableRune(ch) {
+				fmt.Fprintf(&buf, `\u{%X}`, ch)
+			} else {
+				buf.WriteRune(ch)
+			}
 		}
+		i += size
 	}
 	return buf.String()
 }

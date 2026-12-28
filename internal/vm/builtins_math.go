@@ -80,6 +80,27 @@ func builtinMathRound(args []bytecode.Value) (bytecode.Value, error) {
 func builtinMathAbsFloat(args []bytecode.Value) (bytecode.Value, error) {
 	return unaryFloat("__math_abs_Float", math.Abs, args)
 }
+func builtinMathIsInf(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloatBool("__math_isInf", func(x float64) bool { return math.IsInf(x, 0) }, args)
+}
+func builtinMathIsFinite(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloatBool("__math_isFinite", func(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) }, args)
+}
+func builtinMathLgamma(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_lgamma", mathx.Lgamma, args)
+}
+func builtinMathErf(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_erf", mathx.Erf, args)
+}
+func builtinMathErfc(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_erfc", mathx.Erfc, args)
+}
+func builtinMathLog2(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_log2", mathx.Log2, args)
+}
+func builtinMathCbrt(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_cbrt", mathx.Cbrt, args)
+}
 
 // --- Binary float→float math functions ---------------------------------------
 
@@ -88,6 +109,12 @@ func builtinMathAtan2(args []bytecode.Value) (bytecode.Value, error) {
 }
 func builtinMathPow(args []bytecode.Value) (bytecode.Value, error) {
 	return binaryFloat("__math_pow", mathx.Pow, args)
+}
+func builtinMathCopysign(args []bytecode.Value) (bytecode.Value, error) {
+	return binaryFloat("__math_copysign", math.Copysign, args)
+}
+func builtinMathHypot(args []bytecode.Value) (bytecode.Value, error) {
+	return binaryFloat("__math_hypot", mathx.Hypot, args)
 }
 
 // --- Integer math ------------------------------------------------------------
@@ -179,6 +206,16 @@ func unaryFloat(name string, fn func(float64) float64, args []bytecode.Value) (b
 		return bytecode.Value{}, fmt.Errorf("%s: expected float", name)
 	}
 	return bytecode.NewFloat(fn(args[0].Float())), nil
+}
+
+func unaryFloatBool(name string, fn func(float64) bool, args []bytecode.Value) (bytecode.Value, error) {
+	if len(args) != 1 {
+		return bytecode.Value{}, fmt.Errorf("%s: expected 1 arg, got %d", name, len(args))
+	}
+	if args[0].Tag != bytecode.TagFloat {
+		return bytecode.Value{}, fmt.Errorf("%s: expected float", name)
+	}
+	return bytecode.NewBool(fn(args[0].Float())), nil
 }
 
 func binaryFloat(name string, fn func(float64, float64) float64, args []bytecode.Value) (bytecode.Value, error) {

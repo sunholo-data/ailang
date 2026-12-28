@@ -61,6 +61,12 @@ func TestPolyArrayBuiltinsMatchEvaluator(t *testing.T) {
 		{"__array_update_many", []bytecode.Value{boxed(1, 2), bytecode.NewList([]bytecode.Value{pair(2, i64(9))})}},
 		{"__array_update_many", []bytecode.Value{boxed(1, 2), bytecode.NewList(nil)}},
 		{"__array_update_many", []bytecode.Value{boxed(1, 2), bytecode.NewList([]bytecode.Value{pair(-1, i64(9))})}},
+		{"__array_slice", []bytecode.Value{boxed(10, 20, 30, 40), i64(1), i64(3)}},
+		{"__array_slice", []bytecode.Value{boxed(10, 20, 30, 40), i64(-5), i64(2)}},
+		{"__array_slice", []bytecode.Value{boxed(10, 20, 30, 40), i64(2), i64(99)}},
+		{"__array_slice", []bytecode.Value{boxed(10, 20, 30, 40), i64(3), i64(1)}},
+		{"__array_slice", []bytecode.Value{floats(1.5, 2.5, 3.5), i64(1), i64(3)}},
+		{"__array_slice", []bytecode.Value{floats(1.5, 2.5, 3.5), i64(2), i64(2)}},
 	}
 	// Every int case runs again with its array packed (TST-INTARR-01).
 	for _, c := range cases {
@@ -162,6 +168,60 @@ func TestPackLeavesMixedElementsBoxed(t *testing.T) {
 	for _, elems := range [][]bytecode.Value{{i64(1), f64(2)}, {f64(1), i64(2)}, {i64(1), bytecode.NewBool(true)}} {
 		if a := packedOrBoxed(elems).AsArray(); a.Ints != nil || a.Floats != nil || a.Len() != 2 {
 			t.Errorf("%v was packed", elems)
+		}
+	}
+}
+
+func TestHOFArrayBuiltins(t *testing.T) {
+	arr := bytecode.NewIntArray([]int64{3, 1, 4, 1, 5})
+	// map
+	double := mockCaller(func(args []bytecode.Value) (bytecode.Value, error) {
+		return bytecode.NewInt(args[0].Int * 2), nil
+	})
+	mapped, err := hofBuiltinArrayMap(double, []bytecode.Value{dummyClosure, arr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mapped.AsArray().Ints == nil || !runtimeEq(mapped, bytecode.NewIntArray([]int64{6, 2, 8, 2, 10})) {
+		t.Fatalf("array map = %s", Show(mapped))
+	}
+
+	// foldl
+	accFn := mockCaller(func(args []bytecode.Value) (bytecode.Value, error) {
+		return bytecode.NewInt(args[0].Int*10 + args[1].Int), nil
+	})
+	folded, err := hofBuiltinArrayFoldl(accFn, []bytecode.Value{dummyClosure, i64(0), arr})
+	if err != nil || folded.Int != 31415 {
+		t.Fatalf("array foldl = %v, err=%v", folded, err)
+	}
+
+	// filter
+	ge3 := mockCaller(func(args []bytecode.Value) (bytecode.Value, error) {
+		return bytecode.NewBool(args[0].Int >= 3), nil
+	})
+	filtered, err := hofBuiltinArrayFilter(ge3, []bytecode.Value{dummyClosure, arr})
+	if err != nil || filtered.AsArray().Ints == nil || !runtimeEq(filtered, bytecode.NewIntArray([]int64{3, 4, 5})) {
+		t.Fatalf("array filter = %s, err=%v", Show(filtered), err)
+	}
+
+	// sortBy (stability check)
+	items := bytecode.NewArray([]bytecode.Value{
+		pair(2, bytecode.NewString("a")),
+		pair(1, bytecode.NewString("b")),
+		pair(2, bytecode.NewString("c")),
+		pair(1, bytecode.NewString("d")),
+	})
+	cmp := mockCaller(func(args []bytecode.Value) (bytecode.Value, error) {
+		return bytecode.NewInt(args[0].AsTuple()[0].Int - args[1].AsTuple()[0].Int), nil
+	})
+	sorted, err := hofBuiltinArraySortBy(cmp, []bytecode.Value{dummyClosure, items})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTags := []string{"b", "d", "a", "c"}
+	for i, wt := range wantTags {
+		if got := sorted.AsArray().At(i).AsTuple()[1].AsString(); got != wt {
+			t.Errorf("array sortBy[%d] = %q, want %q", i, got, wt)
 		}
 	}
 }

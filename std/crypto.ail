@@ -128,3 +128,68 @@ export pure func rsaVerifyPKCS1v15(message: bytes, signature: bytes, publicKeyPE
 --   Result[bool, string] - Ok(true) if valid, Ok(false) if invalid, Err if key error
 export pure func rsaVerifyPKCS1v15JWK(message: bytes, signature: bytes, nB64Url: string, eB64Url: string) -> Result[bool, string] =
   _crypto_rsa_verify_jwk(message, signature, nB64Url, eB64Url)
+
+-- ============================================================================
+-- SHA-512, HMAC-SHA512, AES-GCM AEAD, Ed25519 Signatures, and KDFs (v1.8.0)
+-- ============================================================================
+-- All functions below are pure and deterministic: nonces, salts, and seeds are
+-- passed explicitly (zero hidden RNG). Use std/rand.randomBytes under ! {Rand}
+-- when generating fresh random keys, nonces, or salts.
+
+-- SHA-512 hash of a string, returned as 128-character lowercase hex.
+@experimental
+export pure func sha512Hex(input: string) -> string = _crypto_sha512hex(input)
+
+-- SHA-512 hash of raw bytes, returned as raw 64-byte digest.
+@experimental
+export pure func sha512Bytes(data: bytes) -> bytes = _crypto_sha512bytes(data)
+
+-- HMAC-SHA512 returning a 128-character lowercase hex digest.
+@experimental
+export pure func hmacSha512(message: string, key: string) -> string = _crypto_hmacsha512(message, key)
+
+-- Byte-oriented HMAC-SHA512 returning the raw 64-byte MAC.
+@experimental
+export pure func hmacSha512Bytes(data: bytes, key: bytes) -> bytes = _crypto_hmacsha512bytes(data, key)
+
+-- AES-128/192/256-GCM authenticated encryption with explicit 12-byte nonce.
+-- Returns Ok(ciphertext || 16-byte tag), or Err on invalid key/nonce length.
+@experimental
+export pure func aesGcmEncrypt(key: bytes, nonce: bytes, plaintext: bytes, aad: bytes) -> Result[bytes, string] =
+  _crypto_aes_gcm_encrypt(key, nonce, plaintext, aad)
+
+-- AES-128/192/256-GCM authenticated decryption with explicit 12-byte nonce.
+-- Returns Ok(plaintext), or Err on invalid key/nonce length or failed authentication.
+@experimental
+export pure func aesGcmDecrypt(key: bytes, nonce: bytes, ciphertext: bytes, aad: bytes) -> Result[bytes, string] =
+  _crypto_aes_gcm_decrypt(key, nonce, ciphertext, aad)
+
+-- Deterministically derive an Ed25519 keypair from an explicit 32-byte seed.
+-- Returns Ok({ publicKey: 32 bytes, privateKey: 64 bytes }), or Err if seed length != 32.
+@experimental
+export pure func ed25519FromSeed(seed32: bytes) -> Result[{ publicKey: bytes, privateKey: bytes }, string] =
+  _crypto_ed25519_from_seed(seed32)
+
+-- Sign a message with a 64-byte Ed25519 private key.
+-- Returns Ok(64-byte deterministic signature), or Err if private key length != 64.
+@experimental
+export pure func ed25519Sign(privateKey: bytes, message: bytes) -> Result[bytes, string] =
+  _crypto_ed25519_sign(privateKey, message)
+
+-- Verify a 64-byte Ed25519 signature against a 32-byte public key.
+-- Returns false for invalid signatures or malformed key/signature lengths.
+@experimental
+export pure func ed25519Verify(publicKey: bytes, message: bytes, signature: bytes) -> bool =
+  _crypto_ed25519_verify(publicKey, message, signature)
+
+-- RFC 5869 HKDF-SHA256 key derivation.
+-- Length must be in [0, 8160] (255 * 32).
+@experimental
+export pure func hkdfSha256(secret: bytes, salt: bytes, info: bytes, length: int) -> Result[bytes, string] =
+  _crypto_hkdf_sha256(secret, salt, info, length)
+
+-- PBKDF2-HMAC-SHA256 password-based key derivation.
+-- Requires iterations in [1, 10000000] and keyLen in [1, 1024].
+@experimental
+export pure func pbkdf2Sha256(password: bytes, salt: bytes, iterations: int, keyLen: int) -> Result[bytes, string] =
+  _crypto_pbkdf2_sha256(password, salt, iterations, keyLen)

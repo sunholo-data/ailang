@@ -102,6 +102,34 @@ type QualityInputs struct {
 	// declared [package] ailang floor (AuditStdlibFloor, #2685). Any → PUB027.
 	StdlibFloorViolations []stdlibhistory.Violation
 	StdlibFloorErr        string
+
+	// VacuousContracts are tautological `ensures` clauses detected on exported
+	// functions (AuditVacuousContracts). Any → PUB029 (warn).
+	VacuousContracts []VacuousContract
+
+	// StrictBytecode is the optional --strict-bytecode (BC001) coverage check
+	// result. Nil means not checked. Failures → PUB030 (warn).
+	StrictBytecode *StrictBytecodeResult
+
+	// KernelEligibility is optional WASM numeric kernel eligibility data.
+	// Nil (or Total == 0) means skipped with zero overhead. Present → PUB032 (info).
+	KernelEligibility *KernelEligibility
+}
+
+// StrictBytecodeResult records the outcome of checking package modules under
+// --strict-bytecode (BC001).
+type StrictBytecodeResult struct {
+	Checked bool     `json:"checked"`
+	OK      bool     `json:"ok"`
+	Issues  []string `json:"issues,omitempty"`
+	Error   string   `json:"error,omitempty"`
+}
+
+// KernelEligibility records optional WASM numeric kernel eligibility counts.
+type KernelEligibility struct {
+	Eligible int      `json:"eligible"`
+	Total    int      `json:"total"`
+	Reasons  []string `json:"reasons,omitempty"`
 }
 
 // AttestedBlock is what the publisher executed and vouches for.
@@ -113,23 +141,25 @@ type AttestedBlock struct {
 
 // QualityReport is the assembled document.
 type QualityReport struct {
-	Schema      string              `json:"schema"`
-	Package     string              `json:"package"`
-	Version     string              `json:"version"`
-	Stability   string              `json:"stability"`
-	Mode        string              `json:"mode"`
-	Compile     CompileSection      `json:"compile"`
-	Contracts   ContractsSection    `json:"contracts"`
-	Tests       *TestsSection       `json:"tests,omitempty"`
-	Smoke       *SmokeSection       `json:"smoke,omitempty"`
-	Interface   InterfaceSection    `json:"interface"`
-	Effects     EffectsSection      `json:"effects"`
-	Release     ReleaseSection      `json:"release"`
-	Docs        DocsSection         `json:"docs"`
-	Style       StyleSection        `json:"style"`
-	StdlibFloor *StdlibFloorSection `json:"stdlib_floor,omitempty"`
-	Gates       []Finding           `json:"gates"`
-	Badges      []Finding           `json:"badges"`
+	Schema         string                 `json:"schema"`
+	Package        string                 `json:"package"`
+	Version        string                 `json:"version"`
+	Stability      string                 `json:"stability"`
+	Mode           string                 `json:"mode"`
+	Compile        CompileSection         `json:"compile"`
+	Contracts      ContractsSection       `json:"contracts"`
+	Tests          *TestsSection          `json:"tests,omitempty"`
+	Smoke          *SmokeSection          `json:"smoke,omitempty"`
+	Interface      InterfaceSection       `json:"interface"`
+	Effects        EffectsSection         `json:"effects"`
+	Release        ReleaseSection         `json:"release"`
+	Docs           DocsSection            `json:"docs"`
+	Style          StyleSection           `json:"style"`
+	StdlibFloor    *StdlibFloorSection    `json:"stdlib_floor,omitempty"`
+	StrictBytecode *StrictBytecodeSection `json:"strict_bytecode,omitempty"`
+	Kernels        *KernelsSection        `json:"kernels,omitempty"`
+	Gates          []Finding              `json:"gates"`
+	Badges         []Finding              `json:"badges"`
 }
 
 // Finding is one PUBnnn observation.
@@ -157,6 +187,8 @@ type ContractsSection struct {
 	Skipped             int                             `json:"skipped"`
 	Errors              int                             `json:"errors"`
 	UncontractedExports int                             `json:"uncontracted_exports"`
+	ProofTier           string                          `json:"proof_tier,omitempty"`
+	VacuousContracts    []VacuousContract               `json:"vacuous_contracts,omitempty"`
 	WallSeconds         float64                         `json:"wall_seconds,omitempty"`
 	Error               string                          `json:"error,omitempty"`
 }
@@ -218,6 +250,21 @@ type DocsSection struct {
 	AgentDocExportsCovered int      `json:"agent_doc_exports_covered,omitempty"`
 	ExportOverlap          []string `json:"export_overlap,omitempty"`
 	ExportOverlapError     string   `json:"export_overlap_error,omitempty"`
+	InspiredBy             []string `json:"inspired_by,omitempty"`
+}
+
+type StrictBytecodeSection struct {
+	Source string   `json:"source"`
+	OK     bool     `json:"ok"`
+	Issues []string `json:"issues,omitempty"`
+	Error  string   `json:"error,omitempty"`
+}
+
+type KernelsSection struct {
+	Source   string   `json:"source"`
+	Eligible int      `json:"eligible"`
+	Total    int      `json:"total"`
+	Reasons  []string `json:"reasons,omitempty"`
 }
 
 type StyleSection struct {
@@ -301,25 +348,41 @@ func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, 
 	}
 
 	// stdlib floor (server, #2685): every stdlib import must exist across the
-	// entire release range admitted by [package] ailang.
-	if m.Package.AILANG != "" || len(in.StdlibFloorViolations) > 0 || in.StdlibFloorErr != "" {
+	// entire release range admitted by [package] ailang. When AILANG_DEV_STDLIB=1
+	// is set, unreleased symbols present in the installed binary's embedded std/
+	// are reported as a non-blocking info badge instead of blocking PUB027.
+	floorViolations := in.StdlibFloorViolations
+	var devOverlayViolations []stdlibhistory.Violation
+	if in.StdlibFloorErr == "" && len(floorViolations) > 0 && DevStdlibOverlayEnabled() {
+		floorViolations, devOverlayViolations = FilterDevStdlibViolations(floorViolations)
+	}
+	if m.Package.AILANG != "" || len(floorViolations) > 0 || in.StdlibFloorErr != "" {
 		r.StdlibFloor = &StdlibFloorSection{
 			Source:         SourceServer,
 			DeclaredFloor:  m.Package.AILANG,
-			SuggestedFloor: stdlibhistory.MaxSuggestedFloor(in.StdlibFloorViolations),
-			Violations:     in.StdlibFloorViolations,
+			SuggestedFloor: stdlibhistory.MaxSuggestedFloor(floorViolations),
+			Violations:     floorViolations,
 			Error:          in.StdlibFloorErr,
 		}
 	}
+	if len(devOverlayViolations) > 0 {
+		var syms []string
+		for _, v := range devOverlayViolations {
+			syms = append(syms, v.Module+"."+v.Name)
+		}
+		sort.Strings(syms)
+		r.badge("PUB027", "info", fmt.Sprintf("allowed %d unreleased stdlib symbol(s) from embedded std/ via %s=1: %s",
+			len(devOverlayViolations), DevStdlibOverlayEnv, strings.Join(syms, ", ")))
+	}
 	if in.StdlibFloorErr != "" {
 		r.gate("PUB027", "stdlib floor audit failed: "+firstLine(in.StdlibFloorErr))
-	} else if len(in.StdlibFloorViolations) > 0 {
+	} else if len(floorViolations) > 0 {
 		var lines []string
-		for _, v := range in.StdlibFloorViolations {
+		for _, v := range floorViolations {
 			lines = append(lines, stdlibhistory.FormatViolation(v))
 		}
 		r.gate("PUB027", fmt.Sprintf("stdlib import below declared floor (%d violation(s)):\n    %s",
-			len(in.StdlibFloorViolations), strings.Join(lines, "\n    ")))
+			len(floorViolations), strings.Join(lines, "\n    ")))
 	}
 
 	// root [overrides] check (#2687): local/git overrides are never reproducible
@@ -362,6 +425,7 @@ func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, 
 		r.Contracts.Skipped = in.Verify.Skipped
 		r.Contracts.Errors = in.Verify.Errors
 		r.Contracts.UncontractedExports = in.Verify.Uncontracted
+		r.Contracts.ProofTier = ContractProofTier(in.Verify.Verified, in.Verify.Total)
 		r.Contracts.WallSeconds = in.Verify.WallSeconds
 		if in.Verify.Counterexample > 0 {
 			r.gate("PUB006", fmt.Sprintf("%d contract(s) refuted by Z3", in.Verify.Counterexample))
@@ -375,8 +439,65 @@ func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, 
 			r.finding("PUB011", hard && m.Stability.Level == "frozen", "warn",
 				fmt.Sprintf("%d exported function(s) carry no contract", in.Verify.Uncontracted))
 		}
+		// PUB031: pure packages ([effects] max = []) should not leave
+		// missing_postcondition or verifier_error outcomes unresolved.
+		// Legitimate unsupported_encoding (Array/Map) skips remain PUB016 info.
+		if m.Effects.Max != nil && len(m.Effects.Max) == 0 {
+			missingPost := in.Verify.ReasonCounts[verification.MissingPostcondition]
+			verifierErr := in.Verify.ReasonCounts[verification.VerifierError]
+			if missingPost > 0 || verifierErr > 0 {
+				var parts []string
+				if missingPost > 0 {
+					parts = append(parts, fmt.Sprintf("missing_postcondition=%d", missingPost))
+				}
+				if verifierErr > 0 {
+					parts = append(parts, fmt.Sprintf("verifier_error=%d", verifierErr))
+				}
+				r.badge("PUB031", "warn", fmt.Sprintf("pure package has %s — add meaningful ensures clauses or fix verifier errors (`ailang verify --package .`); encoding skips stay PUB016 info", strings.Join(parts, ", ")))
+			}
+		}
 	} else if in.CompileOK {
 		r.badge("PUB011", "warn", "contract verification did not run: "+firstLine(in.VerifyErr))
+	}
+	if len(in.VacuousContracts) > 0 {
+		r.Contracts.VacuousContracts = append([]VacuousContract{}, in.VacuousContracts...)
+		locs := make([]string, 0, len(in.VacuousContracts))
+		for _, v := range in.VacuousContracts {
+			locs = append(locs, v.String())
+		}
+		r.badge("PUB029", "warn", fmt.Sprintf("%d vacuous ensures contract(s) on exported function(s): %s", len(in.VacuousContracts), strings.Join(locs, "; ")))
+	}
+
+	// strict-bytecode (server, PUB030)
+	if in.StrictBytecode != nil && in.StrictBytecode.Checked {
+		sb := in.StrictBytecode
+		r.StrictBytecode = &StrictBytecodeSection{
+			Source: SourceServer,
+			OK:     sb.OK && sb.Error == "" && len(sb.Issues) == 0,
+			Issues: append([]string{}, sb.Issues...),
+			Error:  sb.Error,
+		}
+		if sb.Error != "" {
+			r.badge("PUB030", "warn", "strict-bytecode check failed: "+firstLine(sb.Error))
+		} else if !sb.OK || len(sb.Issues) > 0 {
+			msg := "strict-bytecode check failed"
+			if len(sb.Issues) > 0 {
+				msg = fmt.Sprintf("%d module/function(s) failed --strict-bytecode: %s", len(sb.Issues), strings.Join(sb.Issues, "; "))
+			}
+			r.badge("PUB030", "warn", msg)
+		}
+	}
+
+	// kernels (server, PUB032 — optional, zero overhead when skipped)
+	if in.KernelEligibility != nil && in.KernelEligibility.Total > 0 {
+		k := in.KernelEligibility
+		r.Kernels = &KernelsSection{
+			Source:   SourceServer,
+			Eligible: k.Eligible,
+			Total:    k.Total,
+			Reasons:  append([]string{}, k.Reasons...),
+		}
+		r.badge("PUB032", "info", fmt.Sprintf("WASM numeric kernels: %d/%d function(s) eligible", k.Eligible, k.Total))
 	}
 
 	// interface (server)
@@ -409,7 +530,8 @@ func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, 
 	// docs
 	_, hasSummary := m.Metadata["ai_summary"]
 	covered := agentDocExportsCovered(in.AgentDocContent, m.Exports.Modules)
-	r.Docs = DocsSection{AgentMD: in.HasAgentDoc, AISummary: hasSummary, AgentDocExportsCovered: covered, ExportOverlap: append([]string{}, in.Overlap...), ExportOverlapError: in.OverlapErr}
+	inspiredBy := MetadataStringSlice(m.Metadata, "inspired_by")
+	r.Docs = DocsSection{AgentMD: in.HasAgentDoc, AISummary: hasSummary, AgentDocExportsCovered: covered, ExportOverlap: append([]string{}, in.Overlap...), ExportOverlapError: in.OverlapErr, InspiredBy: inspiredBy}
 	sort.Strings(r.Docs.ExportOverlap)
 	if len(r.Docs.ExportOverlap) > 5 {
 		r.Docs.ExportOverlap = r.Docs.ExportOverlap[:5]
@@ -561,4 +683,50 @@ func orNotRun(s string) string {
 		return "not run"
 	}
 	return s
+}
+
+// ContractProofTier summarizes Z3 verification coverage for ContractsSection.
+func ContractProofTier(verified, total int) string {
+	switch {
+	case total > 0 && verified == total:
+		return "proved"
+	case verified > 0:
+		return "partial"
+	default:
+		return "runtime-only"
+	}
+}
+
+// MetadataStringSlice reads a non-empty list of trimmed strings from a manifest
+// [metadata] map (e.g. "inspired_by"). Handles []interface{} (TOML decode) and
+// []string (Go callers).
+func MetadataStringSlice(meta map[string]interface{}, key string) []string {
+	if meta == nil {
+		return nil
+	}
+	raw, ok := meta[key]
+	if !ok {
+		return nil
+	}
+	var out []string
+	switch v := raw.(type) {
+	case []string:
+		for _, s := range v {
+			if t := strings.TrimSpace(s); t != "" {
+				out = append(out, t)
+			}
+		}
+	case []interface{}:
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				if t := strings.TrimSpace(s); t != "" {
+					out = append(out, t)
+				}
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }

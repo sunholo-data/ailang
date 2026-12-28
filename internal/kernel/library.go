@@ -13,6 +13,9 @@ import (
 // from their AILANG source, which is polymorphic.
 var intrinsic = map[string]bool{
 	"std/array.get": true, "std/array.length": true, "std/array.fromList": true, "std/array.toList": true,
+	"std/array.sum": true, "std/array.dot": true, "std/array.argmax": true,
+	"std/array.scale": true, "std/array.add": true, "std/array.sub": true, "std/array.mul": true,
+	"std/array.axpy": true, "std/array.matvec": true, "std/array.matmul": true,
 	"std/list.length": true, "std/list.range": true, "std/list.map": true, "std/list.zip": true,
 	"std/list.foldl": true, "std/list.mapAccumL": true, "std/list.zipWith": true,
 	"std/list.reverse": true, "std/list.take": true, "std/list.drop": true, "std/list.filter": true, "std/list.partition": true,
@@ -27,6 +30,10 @@ var intrinsic = map[string]bool{
 var builtinNames = map[string]string{
 	"_array_get": "std/array.get", "_array_length": "std/array.length",
 	"_array_from_list": "std/array.fromList", "_array_to_list": "std/array.toList",
+	"__array_f_sum": "std/array.sum", "__array_f_dot": "std/array.dot", "__array_f_argmax": "std/array.argmax",
+	"__array_f_scale": "std/array.scale", "__array_f_add": "std/array.add", "__array_f_sub": "std/array.sub",
+	"__array_f_mul": "std/array.mul", "__array_f_axpy": "std/array.axpy",
+	"__array_f_matvec": "std/array.matvec", "__array_f_matmul": "std/array.matmul",
 	"_len": "std/list.length", "_list_length": "std/list.length", "_list_range": "std/list.range",
 	"_list_map": "std/list.map", "_list_zip": "std/list.zip", "_list_foldl": "std/list.foldl",
 	"_list_mapAccumL": "std/list.mapAccumL", "_list_get": "std/array.get",
@@ -37,6 +44,11 @@ var builtinNames = map[string]string{
 	"_math_abs_Int": "std/math.absInt", "_math_abs_Float": "std/math.absFloat", "_math_sqrt": "std/math.sqrt",
 	"_math_floor": "std/math.floor", "_math_ceil": "std/math.ceil", "_math_round": "std/math.round",
 	"_int_to_float": "std/math.intToFloat", "_float_to_int": "std/math.floatToInt",
+	"_math_isInf": "std/math.isInf", "_math_isFinite": "std/math.isFinite",
+	"_math_copysign": "std/math.copysign", "_math_lgamma": "std/math.lgamma",
+	"_math_erf": "std/math.erf", "_math_erfc": "std/math.erfc",
+	"_math_log2": "std/math.log2", "_math_cbrt": "std/math.cbrt",
+	"_math_hypot": "std/math.hypot",
 }
 
 var bitwise = map[string]stmt.BinOpKind{
@@ -87,18 +99,41 @@ var hostFuncs = append([]hostFunc{
 	}},
 	{"sameString", []byte{i64, i64}, []byte{i32}, nil},      // Module.sameString
 	{"findString", []byte{i32, i32, i64}, []byte{i32}, nil}, // Module.findString
-}, maths(mathFuncs, mathFuncs2)...)
+}, append(preds(mathPreds), maths(mathFuncs, mathFuncs2)...)...)
 
 // mathFuncs are the functions the VM calls: internal/mathx, not math, whose
 // results depend on the processor.
 var mathFuncs = map[string]func(float64) float64{
-	"round": math.Round, "exp": mathx.Exp, "log": mathx.Log, "log10": mathx.Log10, "tanh": mathx.Tanh,
+	"round": math.Round, "exp": mathx.Exp, "log": mathx.Log, "log10": mathx.Log10, "log2": mathx.Log2, "tanh": mathx.Tanh,
 	"sin": mathx.Sin, "cos": mathx.Cos, "tan": mathx.Tan, "atan": mathx.Atan,
 	"asin": mathx.Asin, "acos": mathx.Acos, "sinh": mathx.Sinh, "cosh": mathx.Cosh, "asinh": mathx.Asinh,
 	"acosh": mathx.Acosh, "atanh": mathx.Atanh, "expm1": mathx.Expm1, "log1p": mathx.Log1p,
+	"lgamma": mathx.Lgamma, "erf": mathx.Erf, "erfc": mathx.Erfc, "cbrt": mathx.Cbrt,
 }
 
-var mathFuncs2 = map[string]func(a, b float64) float64{"pow": mathx.Pow, "atan2": mathx.Atan2}
+var mathFuncs2 = map[string]func(a, b float64) float64{
+	"pow": mathx.Pow, "atan2": mathx.Atan2, "hypot": mathx.Hypot, "copysign": math.Copysign,
+}
+
+var mathPreds = map[string]func(float64) bool{
+	"isInf":    func(x float64) bool { return math.IsInf(x, 0) },
+	"isFinite": func(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) },
+}
+
+func preds(one map[string]func(float64) bool) []hostFunc {
+	var out []hostFunc
+	for _, n := range sortedKeys(one) {
+		f := one[n]
+		out = append(out, hostFunc{n, []byte{f64}, []byte{i32}, func(_ context.Context, stack []uint64) {
+			x := math.Float64frombits(stack[0])
+			stack[0] = 0
+			if f(x) {
+				stack[0] = 1
+			}
+		}})
+	}
+	return out
+}
 
 func maths(one map[string]func(float64) float64, two map[string]func(a, b float64) float64) []hostFunc {
 	var out []hostFunc
@@ -156,7 +191,10 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 	}
 	if want, ok := map[string]int{
 		"std/array.get": 2, "std/array.length": 1, "std/list.length": 1, "std/array.fromList": 1,
-		"std/array.toList": 1, "std/list.foldl": 3, "std/list.mapAccumL": 3,
+		"std/array.toList": 1, "std/array.sum": 1, "std/array.dot": 2, "std/array.argmax": 1,
+		"std/array.scale": 2, "std/array.add": 2, "std/array.sub": 2, "std/array.mul": 2,
+		"std/array.axpy": 3, "std/array.matvec": 4, "std/array.matmul": 5,
+		"std/list.foldl": 3, "std/list.mapAccumL": 3,
 		"std/list.reverse": 1, "std/list.take": 2, "std/list.drop": 2, "std/list.filter": 2, "std/list.partition": 2, "std/list.any": 2,
 		"std/list.all": 2, "std/list.flatMap": 2, "std/list.concat": 2, "std/list.headOr": 2, "std/list.lastOr": 2,
 		"std/list.nthOr": 3, "std/list.head": 1, "std/list.last": 1, "std/list.nth": 2, "std/array.getOpt": 2,
@@ -176,6 +214,26 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 		return c.build(c.seq(args[0]), kArray)
 	case "std/array.toList":
 		return c.build(c.seq(args[0]), kList)
+	case "std/array.sum":
+		return c.arrayFloatSum(args[0])
+	case "std/array.dot":
+		return c.arrayFloatDot(args[0], args[1])
+	case "std/array.argmax":
+		return c.arrayFloatArgmax(args[0])
+	case "std/array.scale":
+		return c.arrayFloatScale(args[0], args[1])
+	case "std/array.add":
+		return c.arrayFloatBinary(args[0], args[1], opF64Add)
+	case "std/array.sub":
+		return c.arrayFloatBinary(args[0], args[1], opF64Sub)
+	case "std/array.mul":
+		return c.arrayFloatBinary(args[0], args[1], opF64Mul)
+	case "std/array.axpy":
+		return c.arrayFloatAxpy(args[0], args[1], args[2])
+	case "std/array.matvec":
+		return c.arrayFloatMatvec(args[0], args[1], args[2], args[3])
+	case "std/array.matmul":
+		return c.arrayFloatMatmul(args[0], args[1], args[2], args[3], args[4])
 	case "std/list.foldl":
 		return c.fold(args[0], args[1], args[2], hint)
 	case "std/list.mapAccumL":
@@ -298,6 +356,11 @@ func (c *gen) maths(name string, args []stmt.Expr) *typ {
 		c.host("toInt")
 		c.end()
 		return tInt
+	}
+	if mathPreds[name] != nil {
+		c.want(args[0], tFloat)
+		c.host(name)
+		return tBool
 	}
 	c.want(args[0], tFloat)
 	c.host(name)

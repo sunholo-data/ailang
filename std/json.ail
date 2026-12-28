@@ -357,3 +357,11 @@ export func getNumberArrayOrEmpty(obj: Json, key: string) -> [float] {
 --   decodeFloatArray("[1.5, 2]")  -- Ok(#[1.5, 2.0])
 @experimental
 export pure func decodeFloatArray(s: string) -> Result[Array[float], string] = _json_decode_float_array(s)
+
+-- decodeStrict: strict RFC 8259 JSON decoder that rejects duplicate object keys
+-- at any nesting depth (reporting the offending JSON path), rejects trailing
+-- non-whitespace bytes, invalid UTF-8, unescaped control bytes, lone UTF-16
+-- surrogates, invalid number syntax, and trailing commas, while preserving exact
+-- int64 numbers as JInt.
+@experimental
+export pure func decodeStrict(input: string) -> Result[Json, string] = _json_decode_strict(input)

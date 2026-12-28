@@ -30,3 +30,15 @@ export pure func compress(input: string, level: int) -> Result[string, string] =
 -- @requires FS capability
 -- @sandbox Respects AILANG_FS_SANDBOX
 export func decompressFile(path: string) -> Result[string, string] ! {FS} = _gzip_decompressFile(path)
+
+-- ============================================================================
+-- Bytes-native pure gzip compression/decompression (Core-3, v1.8.0)
+-- ============================================================================
+
+-- Gzip-compress raw bytes at the given level (0..9, or -1 for default).
+@experimental
+export pure func compressBytes(data: bytes, level: int) -> Result[bytes, string] = _gzip_compress_bytes(data, level)
+
+-- Decompress raw gzip bytes. Rejects streams whose decompressed size exceeds 100MB.
+@experimental
+export pure func decompressBytes(data: bytes) -> Result[bytes, string] = _gzip_decompress_bytes(data)

@@ -10,6 +10,7 @@
 
 module std/bytes
 import std/option (Option, Some, None)
+import std/result (Result)
 
 -- Convert a UTF-8 string to bytes
 -- Example: fromString("hello") returns 5 bytes
@@ -119,3 +120,89 @@ export pure func toInts(b: bytes) -> [int] {
 export pure func toHex(b: bytes) -> string {
   _bytes_to_hex(b)
 }
+
+-- ============================================================================
+-- Hex decoding & fixed-width scalar endian readers/writers (Core-3, v1.8.0)
+-- ============================================================================
+
+-- Decode an even-length hexadecimal string (lowercase or uppercase) to bytes.
+-- Returns Err on odd length or invalid hex characters.
+@experimental
+export pure func fromHex(s: string) -> Result[bytes, string] = _bytes_from_hex(s)
+
+-- Scalar fixed-width readers. Return None if offset < 0 or fewer than width bytes remain.
+
+@experimental
+export pure func readU16LE(b: bytes, offset: int) -> Option[int] = _bytes_read_u16le(b, offset)
+
+@experimental
+export pure func readU16BE(b: bytes, offset: int) -> Option[int] = _bytes_read_u16be(b, offset)
+
+@experimental
+export pure func readI32LE(b: bytes, offset: int) -> Option[int] = _bytes_read_i32le(b, offset)
+
+@experimental
+export pure func readI32BE(b: bytes, offset: int) -> Option[int] = _bytes_read_i32be(b, offset)
+
+@experimental
+export pure func readU32LE(b: bytes, offset: int) -> Option[int] = _bytes_read_u32le(b, offset)
+
+@experimental
+export pure func readU32BE(b: bytes, offset: int) -> Option[int] = _bytes_read_u32be(b, offset)
+
+@experimental
+export pure func readI64LE(b: bytes, offset: int) -> Option[int] = _bytes_read_i64le(b, offset)
+
+@experimental
+export pure func readI64BE(b: bytes, offset: int) -> Option[int] = _bytes_read_i64be(b, offset)
+
+@experimental
+export pure func readF32LE(b: bytes, offset: int) -> Option[float] = _bytes_read_f32le(b, offset)
+
+@experimental
+export pure func readF32BE(b: bytes, offset: int) -> Option[float] = _bytes_read_f32be(b, offset)
+
+@experimental
+export pure func readF64LE(b: bytes, offset: int) -> Option[float] = _bytes_read_f64le(b, offset)
+
+@experimental
+export pure func readF64BE(b: bytes, offset: int) -> Option[float] = _bytes_read_f64be(b, offset)
+
+-- Scalar fixed-width writers. Integer writers truncate to the low bits of the
+-- target width (two's complement); float32 writers round float64 to binary32.
+
+@experimental
+export pure func writeU16LE(v: int) -> bytes = _bytes_write_u16le(v)
+
+@experimental
+export pure func writeU16BE(v: int) -> bytes = _bytes_write_u16be(v)
+
+@experimental
+export pure func writeI32LE(v: int) -> bytes = _bytes_write_i32le(v)
+
+@experimental
+export pure func writeI32BE(v: int) -> bytes = _bytes_write_i32be(v)
+
+@experimental
+export pure func writeU32LE(v: int) -> bytes = _bytes_write_u32le(v)
+
+@experimental
+export pure func writeU32BE(v: int) -> bytes = _bytes_write_u32be(v)
+
+@experimental
+export pure func writeI64LE(v: int) -> bytes = _bytes_write_i64le(v)
+
+@experimental
+export pure func writeI64BE(v: int) -> bytes = _bytes_write_i64be(v)
+
+@experimental
+export pure func writeF32LE(v: float) -> bytes = _bytes_write_f32le(v)
+
+@experimental
+export pure func writeF32BE(v: float) -> bytes = _bytes_write_f32be(v)
+
+@experimental
+export pure func writeF64LE(v: float) -> bytes = _bytes_write_f64le(v)
+
+@experimental
+export pure func writeF64BE(v: float) -> bytes = _bytes_write_f64be(v)

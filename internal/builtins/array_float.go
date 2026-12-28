@@ -31,6 +31,8 @@ func init() {
 	registerArrayFloatBinary("_array_f_mul", "Elementwise a * b of two float arrays of equal length", func(x, y float64) float64 { return x * y })
 	registerArrayFloatScale()
 	registerArrayFloatAxpy()
+	registerArrayFloatMatvec()
+	registerArrayFloatMatmul()
 	registerArrayUpdateMany()
 	registerArrayScatterAdd()
 }
@@ -68,7 +70,7 @@ func sameLength(name string, a, b []float64) error {
 	return nil
 }
 
-func registerArrayBuiltin(name, desc string, nargs int, typ func() types.Type, impl func(*effects.EffContext, []eval.Value) (eval.Value, error)) {
+func registerArrayBuiltinSince(name, desc, since string, nargs int, typ func() types.Type, impl func(*effects.EffContext, []eval.Value) (eval.Value, error)) {
 	err := RegisterEffectBuiltin(BuiltinSpec{
 		Module:  "std/array",
 		Name:    name,
@@ -79,7 +81,7 @@ func registerArrayBuiltin(name, desc string, nargs int, typ func() types.Type, i
 		Impl:    impl,
 		Metadata: &BuiltinMetadata{
 			Description: desc,
-			Since:       "v0.47.0",
+			Since:       since,
 			Stability:   StabilityExperimental,
 			Tags:        []string{"array", "float", "numeric"},
 			Category:    "array",
@@ -88,6 +90,10 @@ func registerArrayBuiltin(name, desc string, nargs int, typ func() types.Type, i
 	if err != nil {
 		panic(fmt.Sprintf("failed to register %s: %v", name, err))
 	}
+}
+
+func registerArrayBuiltin(name, desc string, nargs int, typ func() types.Type, impl func(*effects.EffContext, []eval.Value) (eval.Value, error)) {
+	registerArrayBuiltinSince(name, desc, "v0.47.0", nargs, typ, impl)
 }
 
 // publicName strips the builtin prefix for error messages ("_array_f_dot" -> "dot").
@@ -243,6 +249,122 @@ func registerArrayFloatAxpy() {
 			for i := range y {
 				// float64(...) forbids FMA fusion so arm64 and amd64 agree bit-for-bit (#1465).
 				out[i] = y[i] + float64(a.Value*x[i])
+			}
+			return eval.NewFloatArray(out), nil
+		})
+}
+
+func validateMatrixDims(name, label string, rows, cols, dataLen int) error {
+	if rows < 0 || cols < 0 {
+		return fmt.Errorf("%s: %s dimensions must be non-negative, got %dx%d", name, label, rows, cols)
+	}
+	if rows > 0 && cols > 0 && rows > math.MaxInt/cols {
+		return fmt.Errorf("%s: %s dimensions %dx%d overflow int", name, label, rows, cols)
+	}
+	if rows*cols != dataLen {
+		return fmt.Errorf("%s: %s has %d elements, expected %d (%dx%d)", name, label, dataLen, rows*cols, rows, cols)
+	}
+	return nil
+}
+
+// _array_f_matvec: flat row-major (rows x cols) matrix-vector product y = A * x.
+// Accumulation runs in strict ascending column order with anti-FMA barriers (#1465).
+func registerArrayFloatMatvec() {
+	registerArrayBuiltinSince("_array_f_matvec", "Flat row-major matrix-vector multiply y = A * x on Array[float]", "v1.7.0", 4,
+		func() types.Type {
+			T := types.NewBuilder()
+			return T.Func(floatArrayType(), T.Int(), T.Int(), floatArrayType()).Returns(floatArrayType()).Build()
+		},
+		func(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
+			a, err := arrayFloats("matvec", args[0], 0)
+			if err != nil {
+				return nil, err
+			}
+			rowsVal, ok := args[1].(*eval.IntValue)
+			if !ok {
+				return nil, fmt.Errorf("matvec: arg 1 (rows) must be int, got %T", args[1])
+			}
+			colsVal, ok := args[2].(*eval.IntValue)
+			if !ok {
+				return nil, fmt.Errorf("matvec: arg 2 (cols) must be int, got %T", args[2])
+			}
+			x, err := arrayFloats("matvec", args[3], 3)
+			if err != nil {
+				return nil, err
+			}
+			rows, cols := rowsVal.Value, colsVal.Value
+			if err := validateMatrixDims("matvec", "matrix a", rows, cols, len(a)); err != nil {
+				return nil, err
+			}
+			if len(x) != cols {
+				return nil, fmt.Errorf("matvec: vector x has %d elements, expected %d", len(x), cols)
+			}
+			out := make([]float64, rows)
+			for i := 0; i < rows; i++ {
+				rowOff := i * cols
+				acc := 0.0
+				for j := 0; j < cols; j++ {
+					// float64(...) forbids FMA fusion so arm64 and amd64 agree bit-for-bit (#1465).
+					acc += float64(a[rowOff+j] * x[j])
+				}
+				out[i] = acc
+			}
+			return eval.NewFloatArray(out), nil
+		})
+}
+
+// _array_f_matmul: flat row-major (m x k) * (k x n) -> (m x n) matrix product.
+// Accumulation runs in strict ascending p order per output cell with anti-FMA barriers (#1465).
+func registerArrayFloatMatmul() {
+	registerArrayBuiltinSince("_array_f_matmul", "Flat row-major matrix-matrix multiply C = A * B on Array[float]", "v1.7.0", 5,
+		func() types.Type {
+			T := types.NewBuilder()
+			return T.Func(floatArrayType(), T.Int(), T.Int(), floatArrayType(), T.Int()).Returns(floatArrayType()).Build()
+		},
+		func(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
+			a, err := arrayFloats("matmul", args[0], 0)
+			if err != nil {
+				return nil, err
+			}
+			mVal, ok := args[1].(*eval.IntValue)
+			if !ok {
+				return nil, fmt.Errorf("matmul: arg 1 (m) must be int, got %T", args[1])
+			}
+			kVal, ok := args[2].(*eval.IntValue)
+			if !ok {
+				return nil, fmt.Errorf("matmul: arg 2 (k) must be int, got %T", args[2])
+			}
+			b, err := arrayFloats("matmul", args[3], 3)
+			if err != nil {
+				return nil, err
+			}
+			nVal, ok := args[4].(*eval.IntValue)
+			if !ok {
+				return nil, fmt.Errorf("matmul: arg 4 (n) must be int, got %T", args[4])
+			}
+			m, k, n := mVal.Value, kVal.Value, nVal.Value
+			if err := validateMatrixDims("matmul", "matrix a", m, k, len(a)); err != nil {
+				return nil, err
+			}
+			if err := validateMatrixDims("matmul", "matrix b", k, n, len(b)); err != nil {
+				return nil, err
+			}
+			if m > 0 && n > 0 && m > math.MaxInt/n {
+				return nil, fmt.Errorf("matmul: output dimensions %dx%d overflow int", m, n)
+			}
+			out := make([]float64, m*n)
+			for i := 0; i < m; i++ {
+				aRow := i * k
+				cRow := i * n
+				// p runs strictly ascending 0..k-1 so each cell out[cRow+j] accumulates in exact index order.
+				for p := 0; p < k; p++ {
+					aip := a[aRow+p]
+					bRow := p * n
+					for j := 0; j < n; j++ {
+						// float64(...) forbids FMA fusion so arm64 and amd64 agree bit-for-bit (#1465).
+						out[cRow+j] += float64(aip * b[bRow+j])
+					}
+				}
 			}
 			return eval.NewFloatArray(out), nil
 		})

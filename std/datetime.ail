@@ -12,6 +12,7 @@
 -- - Uses Go time.AddDate semantics for month boundary edge cases
 
 module std/datetime
+import std/result (Result)
 
 -- =============================================================================
 -- DATE EXTRACTION
@@ -144,3 +145,39 @@ export pure func parseISODate(s: string) -> Option[int] = _dt_parseISODate(s)
 -- Parse RFC 3339: "2024-01-15T14:30:45Z" -> Some(timestamp) or None
 -- Also accepts timezone offsets (e.g., +02:00), converts to UTC
 export pure func parseRFC3339(s: string) -> Option[int] = _dt_parseRFC3339(s)
+
+-- =============================================================================
+-- STRFTIME / STRPTIME & IANA TIMEZONES (v1.8.0, @experimental)
+-- Uses Go's embedded time/tzdata database for deterministic cross-host behavior.
+-- Empty timezone names and "Local" are rejected.
+-- =============================================================================
+
+-- Format UTC timestamp using strftime directives:
+-- %Y %m %d %H %M %S %f %Z %z %A %a %B %b %%
+@experimental
+export pure func formatWith(tsMs: int, pattern: string) -> Result[string, string] = _dt_formatWith(tsMs, pattern)
+
+-- Parse timestamp string in UTC using strftime directives to Unix milliseconds
+@experimental
+export pure func parseFormat(input: string, pattern: string) -> Result[int, string] = _dt_parseFormat(input, pattern)
+
+-- Format timestamp in an IANA timezone (e.g., "America/New_York", "Europe/Copenhagen", "UTC")
+@experimental
+export pure func formatInTimezone(tsMs: int, tzName: string, pattern: string) -> Result[string, string] = _dt_formatInTimezone(tsMs, tzName, pattern)
+
+-- DST-aware UTC offset in milliseconds at instant tsMs in tzName (east positive, west negative)
+@experimental
+export pure func tzOffsetMs(tsMs: int, tzName: string) -> Result[int, string] = _dt_tzOffsetMs(tsMs, tzName)
+
+-- Timezone abbreviation at instant tsMs in tzName (e.g., "EST"/"EDT", "CET"/"CEST")
+@experimental
+export pure func tzAbbrev(tsMs: int, tzName: string) -> Result[string, string] = _dt_tzAbbrev(tsMs, tzName)
+
+-- Local wall-clock components and UTC offsetMs at instant tsMs in tzName
+@experimental
+export pure func localComponentsInTz(tsMs: int, tzName: string) -> Result[{ year: int, month: int, day: int, hour: int, minute: int, second: int, offsetMs: int }, string] = _dt_localComponentsInTz(tsMs, tzName)
+
+-- Parse timestamp string interpreted in tzName using strftime directives to UTC milliseconds
+-- An explicit %z offset in input overrides tzName's default offset.
+@experimental
+export pure func parseInTimezone(input: string, pattern: string, tzName: string) -> Result[int, string] = _dt_parseInTimezone(input, pattern, tzName)

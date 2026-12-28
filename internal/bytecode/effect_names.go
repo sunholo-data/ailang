@@ -91,4 +91,9 @@ var EffectBuiltinNames = []string{
 	// M-AI-PACKAGE-BACKED-PROVIDERS (M1/M2): append-only.
 	"__stream_select_events_fold",
 	"__ai_transport_post_json", "__ai_transport_post_sse_fold", "__ai_transport_report_usage",
+	// Core-4: std/fs metadata, copy, glob, temp files & streaming folds
+	"__fs_stat", "__fs_copyFile", "__fs_glob", "__fs_tempDir",
+	"__fs_createTemp", "__fs_foldLinesStep", "__fs_foldChunksStep",
+	// Core-6: std/rand.randomBytes
+	"__rand_bytes",
 }
