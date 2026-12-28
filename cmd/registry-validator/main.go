@@ -406,6 +406,9 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 		Attested:         decodeAttested(r.FormValue(pkg.AttestedFormField), publishedBy),
 		ReleaseGatesHard: pkg.ReleaseGatesHard(getAilangVersion()),
 		StrictBytecode:   runAilangStrictBytecode(tempDir),
+		// After the compile check: it resolved the dependencies and wrote the lock.
+		Licence:              pkg.MeasureLicences(tempDir, manifest),
+		AttributionGatesHard: pkg.AttributionGatesHard(getAilangVersion()),
 	}
 	if vac, vacErr := pkg.AuditVacuousContractsDir(tempDir); vacErr == nil {
 		qualityInputs.VacuousContracts = vac
@@ -450,6 +453,7 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 		InterfaceSignatures: v2Sigs,
 		InterfaceV2Error:    errString(v2Err),
 		Quality:             report,
+		LicenseFiles:        qualityInputs.Licence.Files,
 		Manifest: pkg.MetadataManifest{
 			Edition:     manifest.Package.Edition,
 			AILANG:      manifest.Package.AILANG,
@@ -461,6 +465,8 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 			Repository:  getMetaString(manifest.Metadata, "repository"),
 			Homepage:    getMetaString(manifest.Metadata, "homepage"),
 			LicenseURL:  getMetaString(manifest.Metadata, "license_url"),
+			License:     manifest.Package.License,
+			Attribution: manifest.Attribution,
 		},
 	}
 
@@ -611,6 +617,7 @@ func (v *validator) tryUpdateIndex(ctx context.Context, manifest *pkg.PackageMan
 			index.Packages[i].Repository = meta.Manifest.Repository
 			index.Packages[i].Homepage = meta.Manifest.Homepage
 			index.Packages[i].LicenseURL = meta.Manifest.LicenseURL
+			declareLicence(&index.Packages[i], &meta.Manifest)
 			// Update metadata fields that may change between versions
 			index.Packages[i].AISummary = getMetaString(manifest.Metadata, "ai_summary")
 			index.Packages[i].Tags = getMetaStringSlice(manifest.Metadata, "tags")
@@ -625,7 +632,7 @@ func (v *validator) tryUpdateIndex(ctx context.Context, manifest *pkg.PackageMan
 
 	if !found {
 		tags := getMetaStringSlice(manifest.Metadata, "tags")
-		index.Packages = append(index.Packages, pkg.IndexEntry{
+		entry := pkg.IndexEntry{
 			Name:              manifest.Package.Name,
 			Latest:            manifest.Package.Version,
 			Versions:          []string{manifest.Package.Version},
@@ -644,7 +651,9 @@ func (v *validator) tryUpdateIndex(ctx context.Context, manifest *pkg.PackageMan
 			Repository:        meta.Manifest.Repository,
 			Homepage:          meta.Manifest.Homepage,
 			LicenseURL:        meta.Manifest.LicenseURL,
-		})
+		}
+		declareLicence(&entry, &meta.Manifest)
+		index.Packages = append(index.Packages, entry)
 	}
 
 	index.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
@@ -669,6 +678,14 @@ func (v *validator) tryUpdateIndex(ctx context.Context, manifest *pkg.PackageMan
 		return fmt.Errorf("write index.json: %w", err)
 	}
 	return writer.Close()
+}
+
+// declareLicence copies what the author of the latest version declared into its
+// index entry. Every writer of an entry calls it, so an update and a rebuild
+// agree, and an older version's statement never stays behind.
+func declareLicence(entry *pkg.IndexEntry, m *pkg.MetadataManifest) {
+	entry.License = m.License
+	entry.Attribution = m.Attribution.Summary()
 }
 
 // errString is the omitempty-friendly spelling of an optional error.

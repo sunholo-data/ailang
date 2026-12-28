@@ -26,6 +26,8 @@ export default function PackageDetail({ packageName, staticData }) {
       {/* Source / Docs / License links */}
       <PackageLinks detail={liveDetail} staticData={staticData} />
 
+      <DeclaredLicence index={liveDetail?.index} />
+
       <AgentGuide packageName={packageName} hasAgentDoc={staticData?.has_agent_doc} />
 
       <div className={styles.detailGrid}>
@@ -113,6 +115,23 @@ function AgentGuide({ packageName, hasAgentDoc }) {
         {expanded && <pre className={styles.agentDocPanel}>{content}</pre>}
       </>}
     </div>
+  );
+}
+
+// The licence and sources of the latest version, always as the author's statement.
+// Hidden until the registry has a declared licence for the package.
+function DeclaredLicence({ index }) {
+  if (!index?.license) return null;
+  const { attribution } = index;
+  const relations = Object.entries(attribution?.relations || {});
+  let sources = 'not declared';
+  if (relations.length > 0) sources = relations.map(([relation, count]) => `${relation} ${count}`).join(', ');
+  else if (attribution?.sources === 'none') sources = 'none';
+  return (
+    <p style={{ fontSize: '0.85rem' }}>
+      Declared by the author: licence {index.license}; sources: {sources}
+      {attribution?.ai ? `; AI: ${attribution.ai}` : ''}
+    </p>
   );
 }
 

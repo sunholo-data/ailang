@@ -172,6 +172,8 @@ func measurePackageQuality(dir string, opts qualityMeasureOptions) (*pkg.Package
 	in.ChangelogNotes, in.HasChangelogSection = pkg.ChangelogSection(absDir, manifest.Package.Version)
 	in.ReleaseGatesHard = pkg.ReleaseGatesHard(Version)
 	in.ReleaseKindGatesHard = pkg.ReleaseKindGatesHard(Version)
+	in.Licence = pkg.MeasureLicences(absDir, manifest)
+	in.AttributionGatesHard = pkg.AttributionGatesHard(Version)
 
 	if opts.RunAttested {
 		in.Attested = runAttestedChecks(absDir, manifest)
@@ -343,6 +345,7 @@ func printQualityHuman(r *pkg.QualityReport) {
 	if len(r.Docs.InspiredBy) > 0 {
 		fmt.Printf("  inspired:  %s\n", strings.Join(r.Docs.InspiredBy, ", "))
 	}
+	printLicences(os.Stdout, r.Licence)
 	if r.StrictBytecode != nil {
 		if r.StrictBytecode.Error != "" {
 			fmt.Printf("  bytecode:  %s strict-bytecode error — %s\n", yellow("⚠"), r.StrictBytecode.Error)

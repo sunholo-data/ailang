@@ -173,6 +173,7 @@ func printAgentDoc(w io.Writer, agentDoc []byte, pkgDir string) {
 		}
 		fmt.Fprintln(w)
 	}
+	printAttribution(w, m)
 	if len(m.Exports.Modules) == 0 {
 		return
 	}

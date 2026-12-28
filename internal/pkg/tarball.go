@@ -29,57 +29,10 @@ func CreateTarball(packageDir string) ([]byte, error) {
 		return nil, fmt.Errorf("failed to resolve path: %w", err)
 	}
 
-	// Collect files to include
-	var files []string
-	err = filepath.Walk(packageDir, SkipVanished(packageDir, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-
-		rel, err := filepath.Rel(packageDir, path)
-		if err != nil {
-			return err
-		}
-
-		// Skip directories and excluded paths
-		if info.IsDir() {
-			if skipPackageDir(path, packageDir) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-
-		// Defense-in-depth: never include a path with ".." segments, even via symlink games.
-		clean := filepath.Clean(rel)
-		if strings.HasPrefix(clean, "..") || strings.Contains(clean, "../") {
-			return fmt.Errorf("invalid relative path in package: %q", rel)
-		}
-
-		// Include: ailang.toml, *.ail, AGENT.md, anything under assets/.
-		// Use forward slashes so the tarball entry name is stable cross-platform.
-		relForward := filepath.ToSlash(rel)
-		switch {
-		case IsNamedTestBodyFile(filepath.Base(rel)):
-			// A leftover `ailang test` body copy (#1502) is never package
-			// content; quality refuses it (PUB024) and this keeps the tarball
-			// identical to the clean tree's if that gate is ever bypassed.
-		case rel == ManifestFile,
-			strings.HasSuffix(rel, ".ail"),
-			rel == "AGENT.md",
-			rel == ChangelogFile, // M-PKG-QUALITY-LADDER M4
-			strings.HasPrefix(relForward, AssetsDir+"/"),
-			packableLicenceFile(packageDir, relForward):
-			files = append(files, relForward)
-		}
-
-		return nil
-	}))
+	files, err := packagedFiles(packageDir)
 	if err != nil {
-		return nil, fmt.Errorf("failed to walk package dir: %w", err)
+		return nil, err
 	}
-
-	// Sort for determinism
-	sort.Strings(files)
 
 	// Create tar.gz
 	var buf bytes.Buffer
@@ -118,10 +71,60 @@ func CreateTarball(packageDir string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// skipPackageDir reports whether a directory is never part of the package in root.
-func skipPackageDir(path, root string) bool {
-	base := filepath.Base(path)
-	return base == ".git" || base == "tests" || base == "test" || IsNestedPackageRoot(path, root)
+// packagedFiles lists the files of a package that are published, as sorted
+// slash-separated paths. packageDir is absolute.
+func packagedFiles(packageDir string) ([]string, error) {
+	var files []string
+	err := filepath.Walk(packageDir, SkipVanished(packageDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+
+		rel, err := filepath.Rel(packageDir, path)
+		if err != nil {
+			return err
+		}
+
+		// Skip directories and excluded paths
+		if info.IsDir() {
+			base := filepath.Base(path)
+			if base == ".git" || base == "tests" || base == "test" || IsNestedPackageRoot(path, packageDir) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+
+		// Defense-in-depth: never include a path with ".." segments, even via symlink games.
+		clean := filepath.Clean(rel)
+		if strings.HasPrefix(clean, "..") || strings.Contains(clean, "../") {
+			return fmt.Errorf("invalid relative path in package: %q", rel)
+		}
+
+		// Include: ailang.toml, *.ail, AGENT.md, anything under assets/.
+		// Use forward slashes so the tarball entry name is stable cross-platform.
+		relForward := filepath.ToSlash(rel)
+		switch {
+		case IsNamedTestBodyFile(filepath.Base(rel)):
+			// A leftover `ailang test` body copy (#1502) is never package
+			// content; quality refuses it (PUB024) and this keeps the tarball
+			// identical to the clean tree's if that gate is ever bypassed.
+		case rel == ManifestFile,
+			strings.HasSuffix(rel, ".ail"),
+			rel == "AGENT.md",
+			rel == ChangelogFile, // M-PKG-QUALITY-LADDER M4
+			strings.HasPrefix(relForward, AssetsDir+"/"),
+			packableLicenceFile(packageDir, relForward):
+			files = append(files, relForward)
+		}
+
+		return nil
+	}))
+	if err != nil {
+		return nil, fmt.Errorf("failed to walk package dir: %w", err)
+	}
+
+	sort.Strings(files) // for determinism
+	return files, nil
 }
 
 // isTarPathTraversal reports whether a tar entry name is unsafe to extract:

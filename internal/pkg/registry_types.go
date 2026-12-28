@@ -28,6 +28,10 @@ type IndexEntry struct {
 	Repository        string   `json:"repository,omitempty"`     // Source code URL (M-PKG-METADATA-URLS)
 	Homepage          string   `json:"homepage,omitempty"`       // Documentation/project homepage
 	LicenseURL        string   `json:"license_url,omitempty"`    // Full license text URL
+	// Latest version, as declared by its author (M-REGISTRY-LICENCE-PROVENANCE).
+	// Absent attribution means "not declared".
+	License     string              `json:"license,omitempty"`
+	Attribution *AttributionSummary `json:"attribution,omitempty"`
 }
 
 // PackageMetadata is the per-version metadata.json from the registry.
@@ -55,6 +59,8 @@ type PackageMetadata struct {
 	// Quality is the server-assembled quality report (M3): server-sourced
 	// sections recomputed here, attested sections as the publisher sent them.
 	Quality *QualityReport `json:"quality,omitempty"`
+	// LicenseFiles are the licence and notice files in the tarball, with hashes.
+	LicenseFiles []LicenceFile `json:"license_files,omitempty"`
 }
 
 // PackageMetadataSchemaV1 is the pre-ladder metadata schema tag; V2 adds the
@@ -110,6 +116,9 @@ type MetadataManifest struct {
 	Repository  string   `json:"repository,omitempty"`  // Source code URL (M-PKG-METADATA-URLS)
 	Homepage    string   `json:"homepage,omitempty"`    // Documentation/project homepage
 	LicenseURL  string   `json:"license_url,omitempty"` // Full license text URL
+	// As declared by the author (M-REGISTRY-LICENCE-PROVENANCE).
+	License     string       `json:"license,omitempty"`
+	Attribution *Attribution `json:"attribution,omitempty"`
 }
 
 // ProvenanceInfo records who/what triggered a package version and the approval chain.

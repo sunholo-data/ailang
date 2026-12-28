@@ -81,6 +81,9 @@ func pkgInfoCommand(args []string) error {
 			Homepage    string   `json:"homepage"`
 			LicenseURL  string   `json:"license_url"`
 			ReleaseKind string   `json:"release_kind"`
+			License     string   `json:"license"`
+
+			Attribution *pkg.AttributionSummary `json:"attribution"`
 		} `json:"index"`
 		Versions []struct {
 			Version  string `json:"version"`
@@ -133,9 +136,10 @@ func pkgInfoCommand(args []string) error {
 	if idx.Homepage != "" {
 		fmt.Printf("  Homepage:   %s\n", idx.Homepage)
 	}
-	if idx.LicenseURL != "" {
-		fmt.Printf("  License:    %s\n", idx.LicenseURL)
+	if license := strings.TrimSpace(idx.License + " " + idx.LicenseURL); license != "" {
+		fmt.Printf("  License:    %s\n", license)
 	}
+	fmt.Printf("  Sources:    %s\n", idx.Attribution)
 	fmt.Println()
 
 	// Exports

@@ -31,6 +31,7 @@ type PackageManifest struct {
 	Smoke        SmokeConfig             `toml:"smoke"`       // M-EXT-PORTABILITY-GATE follow-up (v0.19.1)
 	Release      ReleaseConfig           `toml:"release"`     // M-PKG-QUALITY-LADDER M4 (design D2)
 	Bin          map[string]BinSpec      `toml:"bin"`         // M-PKG-BIN-ENTRYPOINTS (v0.40.0); see internal/pkg/bin.go
+	Attribution  *Attribution            `toml:"attribution"` // M-REGISTRY-LICENCE-PROVENANCE; nil = not declared; see attribution.go
 	// WorkspaceResolution is the [workspace-resolution] table (M-PKG-PARALLEL-AGENTS C2); see manifest_resolve.go.
 	WorkspaceResolution WorkspaceResolution `toml:"workspace-resolution"`
 }
@@ -592,7 +593,7 @@ level = %q
 
 [release]
 kind = "feature"   # security | fix | feature | breaking — what THIS version changes
-`, name, ailangLine, moduleBase+"/core", stability)
+%s`, name, ailangLine, moduleBase+"/core", stability, attributionTemplate)
 
 	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 		return err

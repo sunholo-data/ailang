@@ -1,0 +1,9 @@
+module test/ported/fit
+
+-- Ported from example-stats 2.1.0, clamp.py.
+export pure func clamp(x: int, top: int) -> int
+  requires { top >= 0 }
+  ensures { result <= top }
+{
+  if x > top then top else x
+}

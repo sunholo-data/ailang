@@ -44,6 +44,26 @@ test_* is not a native test declaration. Report actual totals, failures and skip
 zero discovered tests does not validate behavior. Use `ailang verify --help` for
 SMT verification and report proved/unknown/skipped outcomes separately.
 
+## Licence and sources
+
+Record sources **as you work**: when you open a project, paper, standard or data
+table, add it to `[attribution]` in `ailang.toml` then, with its version, link,
+licence and `relation`. Do not rebuild the list from memory at the end.
+
+- Unknown stays unknown: leave `[attribution]` out ("not declared") or use
+  `license = "NOASSERTION"`. Never fill in a plausible source, version or licence.
+- `checked-against` means the program was really run. Values you worked out
+  yourself go in `expected_values`.
+- `close-to` is for code that is close to a known implementation although it was
+  not opened; say so rather than leaving it out.
+- Code you ported: put the project's name, copyright line and licence text in
+  `THIRD_PARTY_NOTICES.md`. Add the package's own `LICENSE`. Both are published.
+- Do not write "clean-room", "original" or "zero copied code". Say which sources
+  were read and what was written from them.
+
+`PUB033` to `PUB039` in `ailang pkg quality` report gaps. Fields and relations:
+`docs/docs/guides/package-publishing.md`, "Licence and Sources".
+
 ## Quick Reference
 
 ### Create a Package

@@ -114,6 +114,11 @@ type QualityInputs struct {
 	// KernelEligibility is optional WASM numeric kernel eligibility data.
 	// Nil (or Total == 0) means skipped with zero overhead. Present → PUB032 (info).
 	KernelEligibility *KernelEligibility
+
+	// Licence is what PUB033 to PUB039 read (MeasureLicences); nil = not measured.
+	Licence *LicenceInputs
+	// AttributionGatesHard: PUB033 to PUB037 block (see AttributionGateHardFrom).
+	AttributionGatesHard bool
 }
 
 // StrictBytecodeResult records the outcome of checking package modules under
@@ -158,6 +163,7 @@ type QualityReport struct {
 	StdlibFloor    *StdlibFloorSection    `json:"stdlib_floor,omitempty"`
 	StrictBytecode *StrictBytecodeSection `json:"strict_bytecode,omitempty"`
 	Kernels        *KernelsSection        `json:"kernels,omitempty"`
+	Licence        *LicenceSection        `json:"licensing,omitempty"`
 	Gates          []Finding              `json:"gates"`
 	Badges         []Finding              `json:"badges"`
 }
@@ -167,6 +173,8 @@ type Finding struct {
 	Code  string `json:"code"`
 	Level string `json:"level"` // "gate" | "warn" | "info"
 	Msg   string `json:"msg"`
+
+	advisory bool // stays a badge under --strict
 }
 
 type CompileSection struct {
@@ -321,7 +329,7 @@ func StabilityGates(level string) bool {
 }
 
 // BuildQualityReport assembles the report from measurements. strict promotes
-// every badge to a gate (the publisher-local `--strict`).
+// every warn-level badge except advice to a gate (the publisher-local `--strict`).
 func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, strict bool) *QualityReport {
 	r := &QualityReport{
 		Schema:    QualitySchema,
@@ -543,6 +551,7 @@ func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, 
 	if strings.TrimSpace(licenseURL) == "" {
 		r.badge("PUB008", "info", "[metadata] license_url is missing — registry consumers cannot inspect the package license")
 	}
+	licenceFindings(r, m, mode, in.Licence, in.AttributionGatesHard)
 	if !in.HasAgentDoc {
 		r.badge("PUB020", "info", "no AGENT.md — agents get no usage guidance for this package")
 	} else if len(m.Exports.Modules) > 0 && covered == 0 {
@@ -608,10 +617,10 @@ func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, 
 		}
 	}
 	if strict {
-		// --strict: every warn-level badge blocks; info stays informational.
+		// --strict: every warn-level badge blocks, except advice; info stays informational.
 		kept := r.Badges[:0]
 		for _, b := range r.Badges {
-			if b.Level == "warn" {
+			if b.Level == "warn" && !b.advisory {
 				r.gate(b.Code, b.Msg)
 				continue
 			}
@@ -641,6 +650,11 @@ func (r *QualityReport) gate(code, msg string) {
 }
 func (r *QualityReport) badge(code, level, msg string) {
 	r.Badges = append(r.Badges, Finding{Code: code, Level: level, Msg: msg})
+}
+
+// advice is a warning that no setting turns into a gate: it asks a person to look.
+func (r *QualityReport) advice(code, msg string) {
+	r.Badges = append(r.Badges, Finding{Code: code, Level: "warn", Msg: msg, advisory: true})
 }
 
 // finding routes to gates when hard, else to badges at the given level.

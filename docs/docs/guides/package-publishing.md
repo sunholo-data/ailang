@@ -1,8 +1,8 @@
 ---
 sidebar_position: 7
 title: Publishing Your Package
-reviewed: 2026-11-26
-reviewBy: 2027-02-26
+reviewed: 2026-12-28
+reviewBy: 2027-03-28
 ---
 
 # Publishing Your Package
@@ -60,6 +60,72 @@ kind = "fix"
 - **Nested `ailang.toml` packages:** Subdirectories containing their own `ailang.toml` are separate packages — excluded from the parent's compilation, content hash, and tarball so a monorepo can publish a dependency-free core alongside higher-level packages.
 - **Path-dep rewriting:** During `ailang publish`, `{ path = "../dep" }` entries are rewritten to exact published registry versions inside the uploaded tarball (leaves must be published before dependents).
 - **Consumer docs:** `ailang pkg docs <vendor/name>` prints the package's `AGENT.md` and `pkg/<vendor>/<name>/...` import paths.
+
+## Licence and Sources
+
+A package states its licence, carries the licence text, and lists what it is based on:
+
+```toml
+[package]
+license = "Apache-2.0"          # an SPDX expression: https://spdx.org/licenses/
+
+[attribution]
+sources = "listed"              # "none" if there are no outside sources
+ai = "generated"                # optional: none | assisted | generated
+ai_note = "Written by coding agents from the papers listed; reviewed by the maintainers."
+expected_values = "worked out by hand"   # optional: where test values come from
+
+[[attribution.source]]
+name = "example-stats"
+version = "2.1.0"               # a release, a commit, or the date it was read
+url = "https://example.org/example-stats"
+authors = "The example-stats developers"
+license = "BSD-3-Clause"        # NOASSERTION when none is stated
+relation = "ported-from"
+what = "the fitting routine"
+files = ["fit.ail"]             # optional
+changes = "Rewritten in AILANG."  # optional
+
+[[attribution.source]]
+citation = "Author, A. (2001). A method. Journal of Examples 1(1), 1-2."
+url = "https://doi.org/..."
+relation = "method-from"
+```
+
+An entry has a `name` (a project) or a `citation` (a publication). List a source once for each relation it has:
+
+| `relation` | Meaning |
+|---|---|
+| `ported-from` | Code was translated or adapted |
+| `close-to` | The code is close to this implementation, however it came to be written |
+| `data-from` | Tables, constants or test data |
+| `method-from` | A published method was followed, not code |
+| `specification` | A standard or format was implemented |
+| `interface-from` | Names or behaviour are modelled on it |
+| `checked-against` | Its results were really run and compared |
+| `inspired-by` | General inspiration |
+
+The first three also need `license`, and `what` or `files`; for a project, `version` and `url` too.
+
+**Record sources while you work, not from memory afterwards.** If you do not know, leave `[attribution]` out: the package is then shown as "not declared", which is better than a guess.
+
+**Files.** `LICENSE`, `LICENSE.txt`, `LICENSE.md`, `NOTICE`, `THIRD_PARTY_NOTICES.md` and the `LICENSES/` folder at the package root are published with the code. Most permissive licences ask for their notice to travel with it: put the project's name, copyright line and licence text in `THIRD_PARTY_NOTICES.md`.
+
+| Code | Reports |
+|---|---|
+| `PUB033` | `license` is missing or not an SPDX expression |
+| `PUB034` | No licence text in the package |
+| `PUB035` | `[attribution]` is missing, incomplete or contradicts itself |
+| `PUB036` | No notice found for a `ported-from` or `close-to` project |
+| `PUB037` | The licence conflicts with that of a source or dependency, or needs a person to look |
+| `PUB038` | A comment or data file names a source that is not listed |
+| `PUB039` | Wording such as "clean-room" that a reader cannot check |
+
+All seven are warnings and none blocks a publish. `ailang pkg quality --strict` fails on `PUB033` to `PUB037`, except where `PUB037` only asks for a review.
+
+- **What this shows and what it does not.** Everything here is declared by the author. The checks compare statements with each other and with the files. They cannot tell whether a source was left out, and they are not legal advice. `PUB037` uses a small table; any pair of licences it does not cover needs review.
+- **Dependencies.** The registry resolves dependencies itself and checks the versions it gets. The list from `ailang pkg quality` is a preview and names its versions, so you can compare.
+- `ailang pkg info` and `ailang pkg docs` show the licence and the sources. `[metadata] inspired_by` still works and is shown beside them.
 
 ## Scoped Publish Keys & CI
 

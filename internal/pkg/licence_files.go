@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
@@ -63,45 +62,23 @@ func (f LicenceFile) isOwnText() bool {
 	return f.Path != "NOTICE" && f.Path != ThirdPartyNoticesFile && strings.TrimSpace(f.text) != ""
 }
 
-// ReadLicenceFiles returns the licence and notice files that CreateTarball
-// packs from dir, sorted by path.
-func ReadLicenceFiles(dir string) ([]LicenceFile, error) {
+// readLicenceFiles reads the licence and notice files among packaged, which are
+// paths relative to dir as packagedFiles lists them.
+func readLicenceFiles(dir string, packaged []string) ([]LicenceFile, error) {
 	var out []LicenceFile
-	add := func(rel string) error {
-		if !packableLicenceFile(dir, rel) {
-			return nil
+	for _, rel := range packaged {
+		if !isLicenceFile(rel) {
+			continue
 		}
 		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		sum := sha256.Sum256(data)
 		out = append(out, LicenceFile{
 			Path: rel, SHA256: "sha256:" + hex.EncodeToString(sum[:]),
 			text: string(bytes.ToValidUTF8(data, nil)),
 		})
-		return nil
 	}
-	err := filepath.Walk(dir, SkipVanished(dir, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-		if !info.IsDir() {
-			return add(rel)
-		}
-		if rel == "." || rel == LicencesDir {
-			return nil
-		}
-		if skipPackageDir(path, dir) || !strings.HasPrefix(rel, LicencesDir+"/") {
-			return filepath.SkipDir
-		}
-		return nil
-	}))
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
-	return out, err
+	return out, nil
 }

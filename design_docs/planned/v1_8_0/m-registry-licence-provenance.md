@@ -1,6 +1,6 @@
 # M-REGISTRY-LICENCE-PROVENANCE: licences, sources and withdrawal in the package registry
 
-**Status**: Planned
+**Status**: Phases 0 to 2 done 2026-12-28. Phase 3 waits for D5, Phase 4 for a date
 **Target**: v1.8.0
 **Priority**: P1
 **Estimated**: 4 phases, each shipped separately
@@ -11,7 +11,7 @@
 A package can be published with no usable licence and no record of what it was based on. Checked on v1.7.0, 2026-12-28 (rows V1 to V8 below):
 
 - `license = "NotALicence-9"` passes `ailang pkg quality` without a finding. The only licence check, `PUB008`, notes a missing `license_url`.
-- 125 packages in `ailang-packages` link to a `LICENSE` file that returns 404.
+- 125 manifests in `ailang-packages` link to a `LICENSE` file that returns 404.
 - **A published package cannot contain its licence.** `CreateTarball` packs the manifest, `.ail` files, `AGENT.md`, `CHANGELOG.md` and `assets/`. A `LICENSE` or notice file is left out silently. Most permissive licences require the notice to travel with the code, so porting MIT or BSD code correctly is not possible today without putting the notice under `assets/`.
 - `inspired_by` is a list of strings. It does not separate code that was ported from a method that was followed or a program that was only used to check answers.
 - `ailang unpublish` deletes every object of a version. Nothing remains to show what was published or when, and the version number can then be used again for different code, because the immutability check looks for the deleted `metadata.json`.
@@ -41,7 +41,7 @@ A package can be published with no usable licence and no record of what it was b
 
 ### Design Freeze
 
-- [x] D1: format as below. Phase 0 may adjust field names before anything ships
+- [x] D1: format as below. Field names settled in Phase 0 against the public source lists of 64 packages (169 projects, 104 publications)
 - [x] D2: warnings first
 - [ ] D5: what a hidden version does for projects that already lock it, who may hide or remove one, how long withdrawn files are kept privately, and the contact address for reports. **Needed before Phase 3. Phases 0 to 2 do not depend on it.**
 - [ ] The version at which checks start to block. **Not part of this work: the code ships with no date set.**
@@ -60,7 +60,10 @@ A package can be published with no usable licence and no record of what it was b
 | V8 | A dated way to start blocking exists | Read `gatesHardFrom` and `ReleaseKindGateHardFrom` | Confirmed: reuse it |
 | V9 | Both sides have every dependency's manifest on disk when the report is built, and it has `license` | Read `cmd/registry-validator/validate.go` (`pkg.ResolveDependencies` downloads all transitive dependencies to the cache before compiling), `PackageInfo.License` in `manifest.go`, `RegistryCacheDir` and `PackageDir` in `registry.go` | Confirmed by reading. The registry resolves for itself and does not use the publisher's lock, so versions can differ, and the publisher cannot tell: see "Dependencies". `MetadataManifest` and `IndexEntry` hold `license_url` but not `license`, so showing it needs a new field |
 | V10 | `provenance` is already a metadata field with another meaning (who triggered an update) | Same file, `ProvenanceInfo` | Confirmed: hence the name `attribution` |
-| V11 | How clients download tarballs, and whether the bucket is publicly readable | | **Pending**: check before Phase 3. It decides whether hiding a version can work in the validator alone |
+| V11 | How clients download tarballs, and whether the bucket is publicly readable | Downloaded `index.json` and all 140 latest tarballs from `storage.googleapis.com/ailang-registry` with `curl` and no key | The bucket is public and clients read it directly (`FetchIndex`, `FetchPackage`). Hiding a version cannot work in the validator alone: the index and the objects have to change |
+| V12 | An empty blocking version means never | Read `gatesHardFrom`; test with the guard removed | It blocked at every readable version. Fixed: empty returns false first |
+| V13 | Dependencies are at hand when the report is built | Read `NewPackageLoader`, `lockedRegistryDir`; test with two versions | Confirmed for registry and git dependencies, through `ailang.lock`. A path dependency's working copy is not what consumers get, so it counts only if its published version is in the cache |
+| V14 | `rebuild-index` keeps the newest version as latest | Read `handleRebuildIndex` | **No**: it takes the last object listed, so 0.9.0 comes after 0.10.0. Existing behaviour, not changed here; fix it with Phase 3 |
 
 ## Solution Design
 
@@ -74,32 +77,36 @@ license = "Apache-2.0"          # an SPDX expression
 sources = "listed"              # "listed" or "none"
 ai = "generated"                # "none", "assisted" or "generated"
 ai_note = "Written by coding agents from the papers listed; reviewed by the maintainers."
+expected_values = "worked out by hand"   # where the values in the tests come from
 
 [[attribution.source]]
-project = "example-stats"
-version = "2.1.0"               # or a commit
+name = "example-stats"
+version = "2.1.0"               # or a commit, or the date it was read
 url = "https://example.org/example-stats"
 authors = "The example-stats developers"
 license = "BSD-3-Clause"
-relation = "ported-from"        # ported-from | method-from | checked-against | data-from
+license_url = "https://example.org/example-stats/LICENSE"
+relation = "ported-from"
+what = "the fitting routine"
 files = ["fit.ail"]
 changes = "Rewritten in AILANG; arrays replace data frames."
 
 [[attribution.source]]
-title = "A paper describing the method"
-authors = "A. Author"
+citation = "Author, A. (2001). A paper describing the method. Journal 1(1), 1-2."
 url = "https://doi.org/..."
 relation = "method-from"
 ```
 
-- `ported-from`: code was translated or adapted. `method-from`: a published method was followed, not code. `checked-against`: a program's results were used as a reference. `data-from`: tables, constants or test data.
-- `project` or `title` is required. `ported-from` and `data-from` also require `version`, `url`, `license` and `files`. A paper needs no licence.
+- `ported-from`: code was translated or adapted. `method-from`: a published method was followed, not code. `checked-against`: a program's results were used as a reference. `data-from`: tables, constants or test data. Four more were added in Phase 0, because most real entries fitted none of these: `interface-from` (names or behaviour), `specification`, `inspired-by`, and `close-to` (code is close to an implementation, however it was written).
+- `name` or `citation` is required, not both. The same source may be listed once per relation. `ported-from`, `close-to` and `data-from` also require `license`, and `what` or `files`; for a project, `version` and `url` as well. `what` was recorded for every entry in the review and `files` for none, so `files` is optional.
+- `license` is an SPDX expression, `NOASSERTION` when none is stated, or `LicenseRef-<name>` for terms without an identifier.
+- A table of the wrong shape is a `PUB035` finding, never a load error.
 - `sources = "none"` is a statement by the author. Leaving `[attribution]` out means "not declared", and is shown that way.
 - `inspired_by` stays valid and is shown beside the new data. It is not converted automatically: only the author knows which relationship applies.
 
 ### Files in the package
 
-`LICENSE`, `LICENSE.txt`, `LICENSE.md`, `NOTICE`, `THIRD_PARTY_NOTICES.md` and a `LICENSES/` folder at the package root are packed, and covered by `tarball_hash`. The content hash stays as it is, because locks depend on it.
+`LICENSE`, `LICENSE.txt`, `LICENSE.md`, `NOTICE`, `THIRD_PARTY_NOTICES.md` and a `LICENSES/` folder at the package root are packed, and covered by `tarball_hash`. The content hash stays as it is, because locks depend on it. A link to a directory or to nothing, and hidden files, are left out.
 
 ### Checks
 
@@ -110,21 +117,22 @@ All are static and assembled in `BuildQualityReport`, used by client and registr
 | `PUB033` | `license` missing, or not a valid SPDX expression of known names | warn, may block |
 | `PUB034` | No licence text in the package | warn, may block |
 | `PUB035` | `[attribution]` missing, or an entry incomplete or contradictory (`none` with entries listed, a file that does not exist) | warn, may block |
-| `PUB036` | A `ported-from` source whose notice is not in `THIRD_PARTY_NOTICES.md` or `LICENSES/` | warn, may block |
+| `PUB036` | A `ported-from` or `close-to` project whose notice is not in `THIRD_PARTY_NOTICES.md`, `LICENSES/`, or a section of `AGENT.md` headed "notices" | warn, may block |
 | `PUB037` | The package's licence conflicts with a source or dependency, or needs review | conflict: warn, may block. Review: warn only |
 | `PUB038` | A comment or data file names a source that is not declared | warn only, never blocks |
 | `PUB039` | A claim such as "clean-room" or "zero copied code" | warn only, never blocks. Suggests plain wording |
 
-- **`PUB037`** uses a small table in the repository covering the licences we meet: MIT, BSD, ISC, Apache-2.0, MPL-2.0, LGPL, GPL and AGPL families, CC0, CC-BY, PSF. It considers only `ported-from` and `data-from` sources and dependencies: following a method or comparing answers creates no conflict here. Every other combination is "needs review". Each row cites where the rule comes from.
+- **Advice** (`PUB038`, `PUB039`, and "needs review") is a warning that `--strict` does not turn into a failure either.
+- **`PUB037`** uses a small table in the repository covering the licences we meet: MIT, BSD, ISC, Apache-2.0, MPL-2.0, LGPL, GPL and AGPL families, CC0, CC-BY, PSF. It considers only `ported-from`, `close-to` and `data-from` sources and dependencies: following a method or comparing answers creates no conflict here. `close-to` records a likeness, not that anything was taken, so it is never a conflict, only a review. The answer depends on the use: a licence can allow use as a separate package and still govern code taken into this one, so rows say which they cover. Every other combination is "needs review". Each row cites where the rule comes from.
 - **Dependencies:** `license` is read from each resolved dependency's own `ailang.toml`, in the extracted package. Publisher and registry both already resolve and extract all dependencies to compile (V9), so the check fetches nothing of its own. Each finding names the dependency and its exact version.
 - **The publisher's result is a preview.** The publisher cannot see which versions the registry will resolve, so it does not try to detect a difference. It checks the versions it has, lists them, and says the registry decides. The registry checks the versions it compiled, lists them in its answer, and **only its dependency finding may block**. A difference then shows by comparing the two lists.
-- A dependency that declares no licence is "unknown", shown as review, not as compatible. A local path dependency without its published version at hand is "not checked" in the preview.
-- **`PUB036`** looks for the project name and its licence text. It cannot tell whether the notice is complete, and says so.
+- A dependency that declares no licence is "unknown", shown as review, not as compatible. A local path dependency without its published version at hand is "not checked" in the preview, and is listed without a warning.
+- **`PUB036`** looks for the project name and its licence text. `AGENT.md` counts because it was the only text file that was published until now, so existing packages keep their notices there. It cannot tell whether the notice is complete, and says so.
 - **Names and licence list:** a fixed copy of the SPDX identifiers is kept in the repository with its version. No fetching.
 
 ### Record for each version
 
-`metadata.json` already holds the time, the publisher and the hashes. It gains the licence, the declared attribution and the hash of each licence file. The index gains `license` and a short attribution summary, so search and package pages can show "Declared by the author: ported from 1 project, methods from 2". This shows what we published and when. It does not show who wrote something first.
+`metadata.json` already holds the time, the publisher and the hashes. It gains `license` and `attribution` under `manifest`, and `license_files` with the hash of each licence file. The quality report gains `licensing`, which lists the dependency versions that were checked. The index gains `license` and a short attribution summary, so search and package pages can show "Declared by the author: ported from 1 project, methods from 2". This shows what we published and when. It does not show who wrote something first.
 
 ### Withdrawal (Phase 3, after D5)
 
@@ -142,19 +150,31 @@ All are static and assembled in `BuildQualityReport`, used by client and registr
 ### Implementation Plan
 
 **Phase 0: settle the format**
-- [ ] Take what the review of the 64 packages found practical to record, and try the format on five of them, including one with ported code, one with only papers and one with data tables
-- [ ] Adjust field names here before writing code
+- [x] Take what the review of the 64 packages found practical to record, and try the format on five of them, including one with ported code, one with only papers and one with data tables
+- [x] Adjust field names here before writing code. All 64 were converted, with no `PUB035` finding
 
 **Phase 1: carry the licence and the sources**
-- [ ] Pack the licence files; manifest types and parsing; metadata and index fields
-- [ ] `ailang pkg quality`, `pkg info` and `pkg docs` show them; JSON fields are additions only
-- [ ] `ailang pkg init` or its nearest equivalent writes a starting `[attribution]`
+- [x] Pack the licence files; manifest types and parsing; metadata and index fields
+- [x] `ailang pkg quality`, `pkg info` and `pkg docs` show them; JSON fields are additions only
+- [x] `ailang init package` writes a starting `[attribution]` as a comment: a filled default would be a statement nobody made
 
 **Phase 2: checks**
-- [ ] `PUB033` to `PUB039`, all as warnings, in client and registry
-- [ ] `--strict` treats `PUB033` to `PUB037` as failures, except "needs review"
-- [ ] Publishing guide, CLI reference, changelog; the `ailang-packages` skill tells agents to record sources as they work
-- [ ] Report over all published packages: how many would fail each check
+- [x] `PUB033` to `PUB039`, all as warnings, in client and registry
+- [x] `--strict` treats `PUB033` to `PUB037` as failures, except "needs review"
+- [x] Publishing guide, changelog; the `ailang-packages` skill tells agents to record sources as they work
+- [x] Report over all published packages: how many would fail each check
+
+Latest version of the 140 published packages, 2026-12-28:
+
+| Check | Packages |
+|---|---|
+| `PUB033` | 1 (no `license`) |
+| `PUB034` | 140 (licence files could not be published until now) |
+| `PUB035` | 140 (the table is new) |
+| `PUB036` | 0 (nothing is declared yet) |
+| `PUB037` | 0 conflicts; 2 need review, each for a dependency |
+| `PUB038` | 1 |
+| `PUB039` | 64 |
 
 **Phase 3: withdrawal and reporting** (needs D5 and V11)
 
@@ -164,7 +184,10 @@ All are static and assembled in `BuildQualityReport`, used by client and registr
 
 **New files:**
 - `internal/pkg/attribution.go` - types, parsing and completeness rules
-- `internal/pkg/licence.go` - SPDX names, expressions and the compatibility table
+- `internal/pkg/licence.go` - SPDX names and expressions; `internal/pkg/spdx/identifiers.txt` - list 3.29.0
+- `internal/pkg/licence_compat.go` - the compatibility table
+- `internal/pkg/licence_files.go`, `licence_measure.go` - reading the package and its dependencies
+- `cmd/ailang/pkg_licence.go` - showing them
 - `internal/pkg/quality_licence.go` - `PUB033` to `PUB039`
 - `internal/pkg/testdata/licence/` - example packages
 
@@ -194,14 +217,14 @@ Must still work: publishing a package with no `[attribution]`; installing any pa
 
 ## Success Criteria
 
-- [ ] A package's `LICENSE` and notices arrive on the installing machine (`TST-LIC-01`)
-- [ ] Packages without such files pack to identical bytes (`TST-LIC-02`)
-- [ ] Each check has a package that triggers it and a near miss that does not (`TST-LIC-03`)
-- [ ] Client and registry give the same findings for the same resolved versions, and only the registry's dependency finding can block (`TST-LIC-04`)
-- [ ] With no blocking version set, nothing new blocks (`TST-LIC-05`)
-- [ ] An unknown licence or dependency never comes out as compatible (`TST-LIC-06`)
-- [ ] v1.7.0 can read and install a package that uses `[attribution]` (`TST-LIC-07`)
-- [ ] No output claims that a licence was verified or that code is original (`TST-LIC-08`)
+- [x] A package's `LICENSE` and notices arrive on the installing machine (`TST-LIC-01`)
+- [x] Packages without such files pack to identical bytes (`TST-LIC-02`)
+- [x] Each check has a package that triggers it and a near miss that does not (`TST-LIC-03`)
+- [x] Client and registry give the same findings for the same resolved versions, and only the registry's dependency finding can block (`TST-LIC-04`)
+- [x] With no blocking version set, nothing new blocks (`TST-LIC-05`)
+- [x] An unknown licence or dependency never comes out as compatible (`TST-LIC-06`)
+- [x] v1.7.0 can read and install a package that uses `[attribution]` (`TST-LIC-07`, run by hand on 2026-12-28 against a local file server)
+- [x] No output claims that a licence was verified or that code is original (`TST-LIC-08`)
 - [ ] Phase 3: a removed number cannot be published again, and its record survives `rebuild-index` (`TST-LIC-09`)
 
 ## Testing Strategy
@@ -220,7 +243,7 @@ Must still work: publishing a package with no `[attribution]`; installing any pa
 
 ## Deferred Decisions
 
-- Which other data files `PUB038` reads - agent may choose, preferring few false warnings
+- Which other data files `PUB038` reads: the first 4 KB of text files under `assets/`, and only for a phrase such as "copied from Name", because links in data are data
 - Layout of the package page on the site - agent may choose
 - Automatic fixes, such as writing a `LICENSE` for a declared licence - agent may propose; must never invent a copyright holder
 
@@ -262,7 +285,7 @@ Must still work: publishing a package with no `[attribution]`; installing any pa
 
 ## Review
 
-`ailang design-quorum`, two rounds on 2026-12-28. One reviewer of three seats answered (`gpt-6.3-astra`); the others were unreachable. It rejected both rounds, each time on how dependency licences are obtained. Both objections were accepted: the check now reads extracted manifests, and the publisher's result is only a preview. The final text has not been reviewed again.
+`ailang design-quorum`, two rounds on 2026-12-28. One reviewer of three seats answered (`gpt-6.3-astra`); the others were unreachable. It rejected both rounds, each time on how dependency licences are obtained. Both objections were accepted: the check now reads extracted manifests, and the publisher's result is only a preview. The final text has not been reviewed again. Dependency licences, the part that was challenged, were checked against the code and tested while building: V13 and `TestDependencyLicencesFollowTheResolvedVersion`.
 
 ## Related Documents
 

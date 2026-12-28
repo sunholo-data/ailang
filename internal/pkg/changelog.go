@@ -108,8 +108,12 @@ func ReleaseGatesHard(ailangVersion string) bool {
 }
 
 // gatesHardFrom reports whether ailangVersion is at or past hardFrom; a
-// version with no x.y.z token is in the grace window.
+// version with no x.y.z token is in the grace window. An empty hardFrom means no
+// version has been set, so nothing blocks.
 func gatesHardFrom(ailangVersion, hardFrom string) bool {
+	if hardFrom == "" {
+		return false
+	}
 	m := semverToken.FindStringSubmatch(ailangVersion)
 	if m == nil {
 		return false

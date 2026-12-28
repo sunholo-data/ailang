@@ -10,7 +10,7 @@
 | `ailang` | No | Minimum AILANG version (e.g., `">=0.9.5"`). Auto-set by `ailang init package` |
 | `module_prefix` | No | Maps existing module paths to package namespace. Single segment, no slashes |
 | `description` | No | Human-readable description |
-| `license` | No | SPDX license identifier (e.g., `Apache-2.0`) |
+| `license` | No (`PUB033` warns) | SPDX licence expression (e.g., `Apache-2.0`, `MIT OR Apache-2.0`) |
 
 ### module_prefix
 

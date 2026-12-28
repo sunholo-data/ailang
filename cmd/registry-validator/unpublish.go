@@ -89,13 +89,14 @@ func (v *validator) handleRebuildIndex(w http.ResponseWriter, r *http.Request) {
 				// Update latest to highest version
 				index.Packages[i].Latest = meta.Version
 				index.Packages[i].ContractsVerified = meta.Validation.ContractsVerified
+				declareLicence(&index.Packages[i], &meta.Manifest)
 				found = true
 				break
 			}
 		}
 
 		if !found {
-			index.Packages = append(index.Packages, pkg.IndexEntry{
+			entry := pkg.IndexEntry{
 				Name:              meta.Name,
 				Latest:            meta.Version,
 				Versions:          []string{meta.Version},
@@ -108,7 +109,9 @@ func (v *validator) handleRebuildIndex(w http.ResponseWriter, r *http.Request) {
 				Repository:        meta.Manifest.Repository,
 				Homepage:          meta.Manifest.Homepage,
 				LicenseURL:        meta.Manifest.LicenseURL,
-			})
+			}
+			declareLicence(&entry, &meta.Manifest)
+			index.Packages = append(index.Packages, entry)
 		}
 	}
 

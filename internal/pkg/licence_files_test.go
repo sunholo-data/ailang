@@ -41,6 +41,14 @@ func packAndExtract(t *testing.T, dir string) string {
 	return dest
 }
 
+func licenceFilesIn(dir string) ([]LicenceFile, error) {
+	packaged, err := packagedFiles(dir)
+	if err != nil {
+		return nil, err
+	}
+	return readLicenceFiles(dir, packaged)
+}
+
 const minimalManifest = "[package]\nname = \"test/lic\"\nversion = \"0.1.0\"\nedition = \"1\"\n"
 
 // TST-LIC-01: licence and notice files arrive with the same bytes.
@@ -78,7 +86,7 @@ func TestLicenceFilesTravelWithThePackage(t *testing.T) {
 
 	// The list the checks use is the list that was packed, on both sides.
 	for _, root := range []string{dir, dest} {
-		list, err := ReadLicenceFiles(root)
+		list, err := licenceFilesIn(root)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,11 +95,11 @@ func TestLicenceFilesTravelWithThePackage(t *testing.T) {
 			paths = append(paths, f.Path)
 		}
 		if len(paths) != len(packed) {
-			t.Fatalf("ReadLicenceFiles = %v, want %v", paths, packed)
+			t.Fatalf("licence files = %v, want %v", paths, packed)
 		}
 		for i := range packed {
 			if paths[i] != packed[i] {
-				t.Errorf("ReadLicenceFiles = %v, want %v", paths, packed)
+				t.Errorf("licence files = %v, want %v", paths, packed)
 				break
 			}
 		}
@@ -143,7 +151,7 @@ func TestUnreadableLicenceLinksAreLeftOut(t *testing.T) {
 		}
 	}
 	dest := packAndExtract(t, dir)
-	list, err := ReadLicenceFiles(dest)
+	list, err := licenceFilesIn(dest)
 	if err != nil || len(list) != 1 || list[0].Path != "LICENSES/ISC.txt" {
 		t.Errorf("licence files = %v, %v; want LICENSES/ISC.txt only", list, err)
 	}

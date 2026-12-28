@@ -1,0 +1,39 @@
+[package]
+name = "test/ported"
+version = "0.1.0"
+edition = "1"
+description = "Fixture with a licence, a notice and declared sources; every project in it is invented (M-REGISTRY-LICENCE-PROVENANCE)"
+license = "Apache-2.0"
+
+[exports]
+modules = ["test/ported/fit"]
+
+[effects]
+max = []
+
+[stability]
+level = "experimental"
+
+[release]
+kind = "feature"
+
+[attribution]
+sources = "listed"
+ai = "generated"
+ai_note = "Written by coding agents; reviewed by the maintainers."
+expected_values = "worked out by hand"
+
+[[attribution.source]]
+name = "example-stats"
+version = "2.1.0"
+url = "https://example.org/example-stats"
+authors = "The example-stats developers"
+license = "BSD-3-Clause"
+relation = "ported-from"
+what = "the clamping rule"
+files = ["fit.ail"]
+changes = "Rewritten in AILANG."
+
+[[attribution.source]]
+citation = "Author, A. (2001). A made-up method. Journal of Examples 1(1), 1-2."
+relation = "method-from"
