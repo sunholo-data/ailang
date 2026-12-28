@@ -397,6 +397,7 @@ func named(r: Box) -> int = r.z
 export func top(n: int) -> (Box -> int) = named
 export func rec(n: int) -> (Box -> int) = letrec go = \r. if r.w > 0 then go({r | w: 0}) else r.z in go
 export func half(n: int) -> (float -> float) = \x. x / 2.0
+export func plus(n) = \x. x + n
 export func nested(n: int) -> ([(string, Box)] -> int) = \ps. match ps { (_, b) :: _ => b.z, [] => n }
 `}, func(t *testing.T, e *Engine, dir string) {
 		call := func(name string, arg interface{}) (eval.Value, error) {
@@ -428,6 +429,14 @@ export func nested(n: int) -> ([(string, Box)] -> int) = \ps. match ps { (_, b) 
 		}
 		if got, err := call("half", 2.5); err != nil || got.String() != "1.25" {
 			t.Errorf("half(2.5) = %v, %v", got, err)
+		}
+		// Its number may be of either type. The compiler takes int if no use says so.
+		f, err := e.Call("app/h", "plus", 1.25)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := e.GetCallValueN()(f, []eval.Value{&eval.FloatValue{Value: 2.5}}); err != nil || got.String() != "3.75" {
+			t.Errorf("plus(1.25)(2.5) = %v, %v", got, err)
 		}
 	})
 }

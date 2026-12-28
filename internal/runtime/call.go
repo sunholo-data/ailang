@@ -37,7 +37,7 @@ func (p *Program) Call(ctx *effects.EffContext, maxDepth int, name string, args 
 		for i := range in {
 			arg := args[i]
 			if i < len(params) {
-				if arg, err = (hostTypes{p}).value(arg, params[i], fmt.Sprintf("argument %d", i+1)); err != nil {
+				if arg, err = (hostTypes{program: p}).value(arg, params[i], fmt.Sprintf("argument %d", i+1)); err != nil {
 					return nil, err
 				}
 			}
@@ -71,7 +71,7 @@ func (p *Program) onVM(ctx *effects.EffContext, maxDepth int, prepare func(effCt
 		m.Later = func(run func(*vm.VM) (eval.Value, error)) (eval.Value, error) {
 			return p.onVM(ctx, maxDepth, nil, run)
 		}
-		m.CheckArg = hostTypes{p}.value
+		m.CheckArg = hostTypes{program: p, inferred: true}.value
 		return f(m)
 	})
 }

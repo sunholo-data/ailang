@@ -11,7 +11,13 @@ import (
 // Compiled code relies on them: it finds a record field by its position and a
 // constructor by its number, so with a value of another type it would compute
 // something wrong, and not fail as the evaluator does.
-type hostTypes struct{ program *Program }
+type hostTypes struct {
+	program *Program
+	// inferred says that the types are those the compiler inferred, not declared
+	// ones. It takes int for a number that may be of either type, and compiled code
+	// asks the number itself, so a float will do for int.
+	inferred bool
+}
 
 // value returns v as a value of type t. A whole number is a float where t is
 // one, because JSON does not tell them apart, and a record loses the fields that
@@ -96,6 +102,9 @@ func (h hostTypes) value(v eval.Value, t types.Type, where string) (eval.Value, 
 		}
 		if n, isInt := v.(*eval.IntValue); isInt && (t.Name == "float" || t.Name == "Float") {
 			return &eval.FloatValue{Value: float64(n.Value)}, nil
+		}
+		if _, isFloat := v.(*eval.FloatValue); isFloat && h.inferred && (t.Name == "int" || t.Name == "Int") {
+			return v, nil
 		}
 		if !h.named(v, t) {
 			return as(false)
