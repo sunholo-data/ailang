@@ -113,10 +113,10 @@ func TestSolveOutcomeExhaustive(t *testing.T) {
 // TestTally_EveryStatusHasOneCounter covers the non-solver statuses Verify
 // emits directly, so the partition holds for every result row.
 func TestTally_EveryStatusHasOneCounter(t *testing.T) {
-	for _, status := range []string{"verified", "counterexample", "inconclusive", "skipped", "error", "unknown", "uncontracted"} {
+	for _, status := range []string{"verified", "counterexample", "contradicted", "inconclusive", "skipped", "error", "unknown", "uncontracted"} {
 		r := &VerifyReport{}
 		r.tally(VerifyResult{Function: "f", Status: status})
-		sum := r.Verified + r.Counterexample + r.Inconclusive + r.Skipped + r.Errors + r.Uncontracted
+		sum := r.Verified + r.Counterexample + r.Contradicted + r.Inconclusive + r.Skipped + r.Errors + r.Uncontracted
 		if sum != 1 {
 			t.Fatalf("status %q moved %d counters, want 1", status, sum)
 		}

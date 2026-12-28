@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -54,6 +53,20 @@ type VerifyResult struct {
 	// contract for every input ("structural on xs"); empty for every other
 	// result (induction.go, D-T1).
 	Induction string `json:"induction,omitempty"`
+	// Exercise holds the runtime agreement check for a VERIFIED function when
+	// `ailang verify --exercise` runs (M-VERIFY-RUNTIME-AGREEMENT M3).
+	Exercise *ExerciseResult `json:"exercise,omitempty"`
+}
+
+// ExerciseResult records the outcome of running a VERIFIED function's contract
+// on concrete inputs (`ailang verify --exercise`, M-VERIFY-RUNTIME-AGREEMENT M3).
+type ExerciseResult struct {
+	Status string `json:"status"`           // "exercised", "not_exercised", "contradicted"
+	Inputs int    `json:"inputs,omitempty"` // accepted in-contract inputs executed
+	Source string `json:"source,omitempty"` // "random", "z3", "random+z3"
+	Engine string `json:"engine,omitempty"` // "vm", "evaluator", "vm+evaluator"
+	Reason string `json:"reason,omitempty"` // why not_exercised, or failure detail
+	Input  string `json:"input,omitempty"`  // failing input when contradicted
 }
 
 // VerifyModule is one imported module as the verifier needs it: its surface
@@ -99,6 +112,9 @@ type VerifyReport struct {
 	Results        []VerifyResult
 	Verified       int
 	Counterexample int
+	// Contradicted counts functions proved by Z3 whose ensures clause returned
+	// false when exercised at runtime (`ailang verify --exercise`).
+	Contradicted int
 	// Inconclusive counts obligations attempted but undecided: a sat found
 	// under bounded recursion unrolling (see solverVerifyResult). Not a
 	// violation, not a proof.
@@ -108,6 +124,9 @@ type VerifyReport struct {
 	// Uncontracted counts exported functions that carry no contract at all;
 	// they appear in Results with Status "uncontracted".
 	Uncontracted int
+	// ExerciseEngine names the runtime engine used by `--exercise`
+	// ("vm", "evaluator", or "vm+evaluator"); empty when not exercised.
+	ExerciseEngine string
 }
 
 // Obligations is the number of proof obligations the run examined: every
@@ -157,6 +176,8 @@ func TallyResults(results []VerifyResult) verification.Tally {
 			t.Verified++
 		case "counterexample":
 			t.Counterexample++
+		case "contradicted":
+			t.Contradicted++
 		case "inconclusive":
 			t.Inconclusive++
 		case "skipped":
@@ -221,141 +242,10 @@ func CountObligations(coreProg *core.Program) int {
 // install it.
 func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]VerifyModule, opts VerifyOptions) *VerifyReport {
 	report := &VerifyReport{Evidence: verification.EncodedEvidenceFor(opts.IntModel)}
-
-	// ADT types, record type aliases, and inline record types, from the
-	// Surface AST and the imported modules (record_names.go).
 	defer func() { activeRecordNameConflicts = nil }()
-	vt := extractVerifyTypes(surfaceAST, modules)
-	owner := surfaceAST.Path
-	if surfaceAST.Module != nil {
-		owner = surfaceAST.Module.Path
-	}
-	adtTypes, adtParams := vt.adts, vt.params // addTupleDatatypes extends vt.adts in place
-	adtRecordDecls, recordAliases := vt.recordDecls, vt.aliases
-	tupleShadowed := addTupleDatatypes(adtTypes, adtParams)
-
-	// Build Surface AST function lookup for param extraction (with nullary
-	// type alias chains resolved so `type Q = P` maps to P's SMT sort).
-	surfaceFuncs := make(map[string]*ast.FuncDecl)
-	for _, f := range surfaceAST.Funcs {
-		surfaceFuncs[f.Name] = resolveFuncDeclAliases(f, vt.astAliases)
-	}
-
-	// Solver configuration
-	solverCfg := SolverConfig{
-		Timeout: opts.Timeout,
-	}
-
-	// Keep SMT admission separate from purity metadata. Key by metadata identity
-	// so imported functions with the same name retain their own declaration.
-	declarations := make(map[*core.DeclMeta]*ast.FuncDecl)
-	for name, fd := range surfaceFuncs {
-		if meta := coreProg.Meta[name]; meta != nil {
-			declarations[meta] = fd
-		}
-	}
-
-	// Build surface params and return sorts for all functions (for cross-function call resolution)
-	allSurfaceParams := make(map[string][]FunctionParam)
-	allSurfaceReturnSorts := make(map[string]string)
-	for funcName, fd := range surfaceFuncs {
-		allSurfaceParams[funcName] = SurfaceFunctionParams(fd)
-		if fd.ReturnType != nil {
-			allSurfaceReturnSorts[funcName] = ASTTypeToSMTSort(fd.ReturnType)
-		}
-	}
-
-	// Build imported programs map and extend surface params/sorts from imported modules.
-	// Iterate in sorted path order: every bare-name map below is first-wins, and must
-	// agree with findFuncBodyInAnyProg (root, then sorted imports) — see callee_identity.go.
-	modulePaths := make([]string, 0, len(modules))
-	for modPath := range modules {
-		modulePaths = append(modulePaths, modPath)
-	}
-	sort.Strings(modulePaths)
-	importedPrograms := make(map[string]*core.Program)
-	for _, modPath := range modulePaths {
-		mod := modules[modPath]
-		if mod.Core != nil {
-			importedPrograms[modPath] = mod.Core
-			if mod.File != nil {
-				for _, fd := range mod.File.Funcs {
-					if meta := mod.Core.Meta[fd.Name]; meta != nil {
-						declarations[meta] = resolveFuncDeclAliases(fd, vt.astAliases)
-					}
-				}
-			}
-		}
-		// Include imported module functions in surface params/sorts so the
-		// callee resolver can build correct define-fun signatures for them.
-		if mod.File != nil {
-			for _, fd := range mod.File.Funcs {
-				if _, exists := allSurfaceParams[fd.Name]; exists {
-					continue // current module takes priority
-				}
-				resolvedFD := resolveFuncDeclAliases(fd, vt.astAliases)
-				allSurfaceParams[fd.Name] = SurfaceFunctionParams(resolvedFD)
-				if resolvedFD.ReturnType != nil {
-					allSurfaceReturnSorts[fd.Name] = ASTTypeToSMTSort(resolvedFD.ReturnType)
-				}
-			}
-		}
-	}
-
-	importedTI := make(map[string]types.CoreTypeInfo)
-	for path, mod := range modules {
-		importedTI[path] = mod.CoreTI
-	}
-	encOpts := EncodeFunctionOpts{
-		CoreTI:              opts.CoreTI,
-		ImportedCoreTI:      importedTI,
-		ADTTypeParams:       adtParams,
-		SurfaceDeclarations: declarations,
-		Program:             coreProg,
-		SurfaceParams:       allSurfaceParams,
-		SurfaceReturnSorts:  allSurfaceReturnSorts,
-		ExtraDeclarations:   adtRecordDecls,
-		RecordTypeAliases:   recordAliases,
-		ImportedPrograms:    importedPrograms,
-	}
-
-	// Build the callee-sort gate inputs. The gate rejects a contracted function whose
-	// cross-function callee has an unencodable signature *type* (a type variable, a
-	// tuple, a parametric ADT at a non-concrete instance) with a structured
-	// UNENCODABLE_TYPE reason, instead of leaking an undeclared sort into the SMT
-	// script and crashing Z3. See M-SMT-CALLEE-SORT-GATE.
-	//
-	// We inspect the surface AST types (not the flattened SMT sort strings): the AST
-	// distinguishes a monomorphic enum (SimpleType) from a parametric application
-	// (TypeApp with args) and a type variable.
-	calleeASTFuncs := make(map[string]*ast.FuncDecl)
-	for name, fd := range surfaceFuncs {
-		calleeASTFuncs[name] = fd
-	}
-	allTypeFiles := []*ast.File{surfaceAST}
-	for _, modPath := range modulePaths {
-		mod := modules[modPath]
-		if mod.File == nil {
-			continue
-		}
-		allTypeFiles = append(allTypeFiles, mod.File)
-		for _, fd := range mod.File.Funcs {
-			if _, exists := calleeASTFuncs[fd.Name]; !exists {
-				calleeASTFuncs[fd.Name] = resolveFuncDeclAliases(fd, vt.astAliases)
-			}
-		}
-	}
-	// declarableADTs: every declared ADT/record name and its type-parameter
-	// count; a parametric one is admitted only at a concrete instance.
-	declarableADTs := CollectDeclarableTypes(allTypeFiles)
-	encOpts.UnencodableSignatures = UnencodableSignatures(calleeASTFuncs, declarableADTs)
-	encOpts.SurfaceReturnTypes = SurfaceReturnTypes(calleeASTFuncs)
-
-	env := &verifyEnv{
-		prog: coreProg, imported: importedPrograms, surfaceFuncs: surfaceFuncs,
-		calleeASTFuncs: calleeASTFuncs, declarable: declarableADTs, owner: owner,
-		opts: opts, encOpts: encOpts, vt: vt, tupleShadowed: tupleShadowed,
-	}
+	env := newVerifyEnv(coreProg, surfaceAST, modules, opts)
+	solverCfg := SolverConfig{Timeout: opts.Timeout}
+	importedPrograms := env.imported
 
 	// Report contracted functions by name, followed by uncontracted exports in source order.
 	for _, funcName := range slices.Sorted(maps.Keys(coreProg.Meta)) {
@@ -512,6 +402,8 @@ func (r *VerifyReport) tally(vr VerifyResult) {
 		r.Verified++
 	case "counterexample":
 		r.Counterexample++
+	case "contradicted":
+		r.Contradicted++
 	case "inconclusive":
 		r.Inconclusive++
 	case "skipped":

@@ -30,6 +30,7 @@ func verifyCommand() {
 	mutantsFlag := fs.String("mutants", "", "Run contract mutation gate against one or more JSON manifest files (M-VERIFY-MUTATION-GATE)")
 	wallCapFlag := fs.Duration("wall-cap", 0, "With --package-dir / --package: whole-package time cap (0 = unbounded)")
 	intModelFlag := fs.String("int-model", verification.IntModelUnbounded, intModelFlagHelp)
+	exerciseFlag := fs.Bool("exercise", false, "Run verified contracts on generated (and Z3-found) inputs to check agreement with runtime")
 
 	parseInterspersed(fs, os.Args[2:])
 	packageDirSet, packageLegacySet := false, false
@@ -51,6 +52,10 @@ func verifyCommand() {
 	intModel := validIntModel(*intModelFlag)
 
 	if *mutantsFlag != "" {
+		if *exerciseFlag {
+			fmt.Fprintf(os.Stderr, "%s: --exercise cannot be combined with --mutants\n", red("Error"))
+			os.Exit(2)
+		}
 		manifests := append([]string{*mutantsFlag}, fs.Args()...)
 		verifyMutantsCommand(manifests, verifyMutantsOptions{
 			Timeout:        *timeoutFlag,
@@ -64,6 +69,10 @@ func verifyCommand() {
 	}
 
 	if pkgDir != "" {
+		if *exerciseFlag {
+			fmt.Fprintf(os.Stderr, "%s: --exercise is only supported for single-file verification, not --package-dir/--package\n", red("Error"))
+			os.Exit(2)
+		}
 		verifyPackageCommand(pkgDir, verifyPackageOptions{
 			Timeout:        *timeoutFlag,
 			RecursiveDepth: *recursiveDepthFlag,
@@ -92,6 +101,7 @@ func verifyCommand() {
 		fmt.Println("  --mutants <file>  Run contract mutation gate against manifest JSON file(s)")
 		fmt.Println("  --wall-cap        With --package-dir / --package: whole-package time cap (default: unbounded)")
 		fmt.Println("  --int-model       " + intModelFlagHelp)
+		fmt.Println("  --exercise        Run verified contracts on generated inputs to check agreement with runtime")
 		fmt.Println()
 		fmt.Println("Verifies requires/ensures contracts using Z3 SMT solver.")
 		fmt.Println("Exit 0: every contract proved, or some proved + some skipped (skips listed on stderr), or no ensures to prove.")
@@ -177,7 +187,7 @@ func verifyCommand() {
 		os.Exit(0)
 	}
 
-	report := smt.Verify(coreProg, surfaceAST, verifyModulesFromPipeline(result), smt.VerifyOptions{
+	verifyOpts := smt.VerifyOptions{
 		CoreTI:         result.Artifacts.CoreTI,
 		Timeout:        *timeoutFlag,
 		RecursiveDepth: *recursiveDepthFlag,
@@ -187,7 +197,11 @@ func verifyCommand() {
 		// --strict: a call that may break its callee's requires in a function
 		// with no ensures is a violation, not an advisory caveat.
 		EnforceCallerRequires: policy.Strict,
-	})
+	}
+	report := smt.Verify(coreProg, surfaceAST, verifyModulesFromPipeline(result), verifyOpts)
+	if *exerciseFlag {
+		exerciseVerifiedReport(report, filename, result, verifyOpts)
+	}
 	t := report.Tally()
 
 	// Output results

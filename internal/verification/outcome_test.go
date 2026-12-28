@@ -56,6 +56,9 @@ func TestExitCode_Table(t *testing.T) {
 		{"error", ok(func(t *Tally) { t.Obligations, t.Errors = 1, 1 }), ExitPolicy{}, OutcomeError, 1},
 		{"error outranks inconclusive", ok(func(t *Tally) { t.Obligations, t.Errors, t.Inconclusive = 2, 1, 1 }), allow, OutcomeError, 1},
 		{"counterexample outranks error", ok(func(t *Tally) { t.Obligations, t.Errors, t.Counterexample = 2, 1, 1 }), ExitPolicy{}, OutcomeCounterexample, 1},
+		{"contradicted", ok(func(t *Tally) { t.Obligations, t.Contradicted = 1, 1 }), ExitPolicy{}, OutcomeContradicted, 1},
+		{"contradicted outranks counterexample and allow-inconclusive",
+			ok(func(t *Tally) { t.Obligations, t.Contradicted, t.Counterexample, t.Inconclusive = 3, 1, 1, 1 }), allow, OutcomeContradicted, 1},
 		// ai-check --no-verify: type check only, nothing attempted, so nothing
 		// fails — with or without a solver.
 		{"not requested", Tally{CheckPassed: true, NotRequested: true, Obligations: 2}, ExitPolicy{}, OutcomeNotRequested, 0},

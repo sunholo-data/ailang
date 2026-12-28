@@ -1,6 +1,6 @@
 # M-VERIFY-RUNTIME-AGREEMENT: check what `ailang verify` proves against what the VM does
 
-**Status**: In progress. M1, M2 and M4 done 2026-12-28; M3 planned
+**Status**: Implemented (M1, M2, M3, and M4 done 2026-12-28; CI workflow wiring for `--exercise` remains a follow-up)
 **Target**: v1.7.0 for M1 and M2, v1.8.0 for M3. M4 landed after the v1.7.0 release commit
 **Priority**: P0 for M1 (a false VERIFIED), P1 for the rest
 **Estimated**: M1 half a day, M2 2 days, M3 2 days, M4 2 days. These are guesses, not measurements
@@ -274,7 +274,7 @@ substring("abc", -1, 1): the VM returns "a", the verifier disagrees (counterexam
 - [x] Every encoded builtin has a row or a reason: TST-VRA-03
 - [x] The gate can fail: TST-VRA-04. The original #2741 and M1 bugs were also put back by hand, and it caught both
 - [x] A runtime error is never a proved value, except in the rows marked for it (`a % 0`, `charAt`): TST-VRA-05
-- [ ] `--exercise` reports all three rows and exits 1 on a contradiction: TST-VRA-06, TST-VRA-07
+- [x] `--exercise` reports all three rows and exits 1 on a contradiction: TST-VRA-06, TST-VRA-07
 - [x] Generated programs agree on a fixed seed: TST-VRA-08
 - [x] Verdicts on the contracts corpus do not change: TST-VRA-09 (58 example and stdlib files compared before and after M1, no difference)
 - [x] M2 adds at most 60 seconds to CI: none to the test step (609 s, 623 s before). Its package takes 74 s longer, but runs beside slower ones

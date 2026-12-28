@@ -20,30 +20,48 @@ import (
 // printVerifyHuman prints human-readable verification results.
 func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 	results := report.Results
-	verified, counterexample, inconclusive := report.Verified, report.Counterexample, report.Inconclusive
+	verified, counterexample, contradicted, inconclusive := report.Verified, report.Counterexample, report.Contradicted, report.Inconclusive
 	skipped, errCount, uncontracted := report.Skipped, report.Errors, report.Uncontracted
-	total := verified + counterexample + inconclusive + skipped + errCount + uncontracted
+	total := verified + counterexample + contradicted + inconclusive + skipped + errCount + uncontracted
 
 	fmt.Printf("\n%s Verifying contracts in %s\n", cyan("→"), filename)
 	if z3ver := smt.Z3Version(); z3ver != "" {
 		fmt.Printf("  Solver: %s\n", z3ver)
 	}
 	fmt.Printf("  Scope: verifier reported verified under the encoded model; %s\n", reportEvidence(report).Summary())
+	if report.ExerciseEngine != "" {
+		fmt.Printf("  Exercise engine: %s\n", report.ExerciseEngine)
+	}
 	fmt.Println()
 
 	hasBounded := false
 	for _, r := range results {
 		switch r.Status {
 		case "verified":
-			if r.Induction != "" {
-				fmt.Printf("  %s %s  %s\n", green(fmt.Sprintf("✓ VERIFIED (inductive: %s)", r.Induction)), bold(r.Function), dim(r.Duration.String()))
-			} else if r.BoundedDepth > 0 {
-				fmt.Printf("  %s %s  %s\n", green(fmt.Sprintf("✓ VERIFIED (bounded: depth %d)", r.BoundedDepth)), bold(r.Function), dim(r.Duration.String()))
+			label := verifiedRowLabel(r)
+			if r.BoundedDepth > 0 && r.Induction == "" {
 				hasBounded = true
-			} else {
-				fmt.Printf("  %s %s  %s\n", green("✓ VERIFIED"), bold(r.Function), dim(r.Duration.String()))
 			}
+			fmt.Printf("  %s %s  %s\n", green(label), bold(r.Function), dim(r.Duration.String()))
 			printCaveats(r.Caveats)
+		case "contradicted":
+			fmt.Printf("  %s %s\n", red("✗ CONTRADICTED"), bold(r.Function))
+			engine := report.ExerciseEngine
+			if r.Exercise != nil && r.Exercise.Engine != "" {
+				engine = r.Exercise.Engine
+			}
+			if engine != "" {
+				fmt.Printf("    This is a bug in AILANG: the verifier proved this contract, but it was false at runtime (%s).\n", engine)
+			} else {
+				fmt.Printf("    This is a bug in AILANG: the verifier proved this contract, but it was false at runtime.\n")
+			}
+			if r.Exercise != nil && r.Exercise.Input != "" {
+				fmt.Printf("    Input: %s\n", r.Exercise.Input)
+			}
+			if r.Exercise != nil && r.Exercise.Reason != "" {
+				fmt.Printf("    Detail: %s\n", r.Exercise.Reason)
+			}
+			fmt.Printf("    Please report this at https://github.com/sunholo-data/ailang/issues\n")
 		case "counterexample":
 			fmt.Printf("  %s %s\n", red("✗ VIOLATION"), bold(r.Function))
 			if r.Reason != "" {
@@ -151,6 +169,9 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 	if verified > 0 {
 		parts = append(parts, green(fmt.Sprintf("%d verified", verified)))
 	}
+	if contradicted > 0 {
+		parts = append(parts, red(fmt.Sprintf("%d contradicted", contradicted)))
+	}
 	if counterexample > 0 {
 		parts = append(parts, red(fmt.Sprintf("%d violations", counterexample)))
 	}
@@ -199,7 +220,7 @@ func printVerifyJSONWith(report *smt.VerifyReport, filename string, t verificati
 	if results == nil {
 		results = []smt.VerifyResult{}
 	}
-	verified, counterexample, inconclusive := report.Verified, report.Counterexample, report.Inconclusive
+	verified, counterexample, contradicted, inconclusive := report.Verified, report.Counterexample, report.Contradicted, report.Inconclusive
 	skipped, errCount, uncontracted := report.Skipped, report.Errors, report.Uncontracted
 	output := struct {
 		verification.Evidence
@@ -209,11 +230,13 @@ func printVerifyJSONWith(report *smt.VerifyReport, filename string, t verificati
 		Available      bool                 `json:"available"`
 		Verified       int                  `json:"verified"`
 		Counterexample int                  `json:"counterexample"`
+		Contradicted   int                  `json:"contradicted,omitempty"`
 		Inconclusive   int                  `json:"inconclusive"`
 		Skipped        int                  `json:"skipped"`
 		Errors         int                  `json:"errors"`
 		Uncontracted   int                  `json:"uncontracted"`
 		TotalExported  int                  `json:"total_exported"`
+		ExerciseEngine string               `json:"exercise_engine,omitempty"`
 		Results        []smt.VerifyResult   `json:"results"`
 		CompileErrors  []string             `json:"compile_errors,omitempty"`
 		Imported       []string             `json:"imported_contracts_unverified,omitempty"`
@@ -227,11 +250,13 @@ func printVerifyJSONWith(report *smt.VerifyReport, filename string, t verificati
 		Available:      t.SolverAvailable,
 		Verified:       verified,
 		Counterexample: counterexample,
+		Contradicted:   contradicted,
 		Inconclusive:   inconclusive,
 		Skipped:        skipped,
 		Errors:         errCount,
 		Uncontracted:   uncontracted,
-		TotalExported:  verified + counterexample + inconclusive + skipped + errCount + uncontracted,
+		TotalExported:  verified + counterexample + contradicted + inconclusive + skipped + errCount + uncontracted,
+		ExerciseEngine: report.ExerciseEngine,
 		Results:        results,
 	}
 
@@ -264,4 +289,35 @@ func printCaveats(cs []smt.Caveat) {
 			fmt.Printf("      %s: %s = %s\n", b.Name, b.Sort, b.Value)
 		}
 	}
+}
+
+// verifiedRowLabel formats the ✓ VERIFIED prefix, combining inductive/bounded
+// annotations with `--exercise` status when present.
+func verifiedRowLabel(r smt.VerifyResult) string {
+	var quals []string
+	if r.Induction != "" {
+		quals = append(quals, fmt.Sprintf("inductive: %s", r.Induction))
+	} else if r.BoundedDepth > 0 {
+		quals = append(quals, fmt.Sprintf("bounded: depth %d", r.BoundedDepth))
+	}
+	if r.Exercise != nil {
+		switch r.Exercise.Status {
+		case "exercised":
+			unit := "inputs"
+			if r.Exercise.Inputs == 1 {
+				unit = "input"
+			}
+			quals = append(quals, fmt.Sprintf("exercised: %d %s", r.Exercise.Inputs, unit))
+		case "not_exercised":
+			reason := r.Exercise.Reason
+			if reason == "" {
+				reason = "no inputs executed"
+			}
+			quals = append(quals, fmt.Sprintf("not exercised: %s", reason))
+		}
+	}
+	if len(quals) == 0 {
+		return "✓ VERIFIED"
+	}
+	return fmt.Sprintf("✓ VERIFIED (%s)", strings.Join(quals, "; "))
 }
