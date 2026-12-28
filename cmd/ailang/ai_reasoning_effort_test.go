@@ -97,6 +97,7 @@ func TestAISetup_ResolveAllowUnverifiedEffort_Precedence(t *testing.T) {
 }
 
 func TestPrepareAndSetupAIHandler_ThreadsAllowUnverifiedEffortAndRoutes(t *testing.T) {
+	var capturedPaths []string
 	var capturedBodies []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/tags" {
@@ -105,9 +106,14 @@ func TestPrepareAndSetupAIHandler_ThreadsAllowUnverifiedEffortAndRoutes(t *testi
 			return
 		}
 		b, _ := io.ReadAll(r.Body)
+		capturedPaths = append(capturedPaths, r.URL.Path)
 		capturedBodies = append(capturedBodies, string(b))
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"id":"1","model":"gpt-6-luna","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+		if r.URL.Path == "/responses" {
+			_, _ = io.WriteString(w, `{"id":"resp_1","model":"gpt-6-luna","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}]}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"1","model":"deepseek-v4.1-flash:cloud","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
 	}))
 	defer srv.Close()
 
@@ -126,6 +132,7 @@ func TestPrepareAndSetupAIHandler_ThreadsAllowUnverifiedEffortAndRoutes(t *testi
 	}
 
 	// prepareRunAIHandler (deferred `ailang run` path) threads opt-in to primary AND secondary route.
+	capturedPaths = nil
 	capturedBodies = nil
 	ctx := effects.NewEffContext(nil)
 	if err := prepareRunAIHandler(ctx, cfg, nil, nil); err != nil {
@@ -140,14 +147,15 @@ func TestPrepareAndSetupAIHandler_ThreadsAllowUnverifiedEffortAndRoutes(t *testi
 	if len(capturedBodies) != 2 {
 		t.Fatalf("expected 2 wire calls, got %d: %v", len(capturedBodies), capturedBodies)
 	}
-	if !strings.Contains(capturedBodies[0], `"reasoning_effort":"low"`) {
-		t.Fatalf("primary ollama call missing reasoning_effort=low: %s", capturedBodies[0])
+	if capturedPaths[0] != "/v1/chat/completions" || !strings.Contains(capturedBodies[0], `"reasoning_effort":"low"`) {
+		t.Fatalf("primary ollama call path=%s missing reasoning_effort=low: %s", capturedPaths[0], capturedBodies[0])
 	}
-	if !strings.Contains(capturedBodies[1], `"reasoning_effort":"none"`) {
-		t.Fatalf("secondary openai call missing reasoning_effort=none: %s", capturedBodies[1])
+	if capturedPaths[1] != "/responses" || !strings.Contains(capturedBodies[1], `"reasoning":{"effort":"none"}`) {
+		t.Fatalf("secondary openai call path=%s missing reasoning.effort=none: %s", capturedPaths[1], capturedBodies[1])
 	}
 
 	// setupAIHandler (eager path) threads opt-in to primary AND secondary route.
+	capturedPaths = nil
 	capturedBodies = nil
 	eagerCtx := effects.NewEffContext(nil)
 	if err := setupAIHandler(eagerCtx, cfg, nil, nil); err != nil {
@@ -162,10 +170,10 @@ func TestPrepareAndSetupAIHandler_ThreadsAllowUnverifiedEffortAndRoutes(t *testi
 	if len(capturedBodies) != 2 {
 		t.Fatalf("expected 2 eager wire calls, got %d: %v", len(capturedBodies), capturedBodies)
 	}
-	if !strings.Contains(capturedBodies[0], `"reasoning_effort":"low"`) {
-		t.Fatalf("eager primary ollama call missing reasoning_effort=low: %s", capturedBodies[0])
+	if capturedPaths[0] != "/v1/chat/completions" || !strings.Contains(capturedBodies[0], `"reasoning_effort":"low"`) {
+		t.Fatalf("eager primary ollama call path=%s missing reasoning_effort=low: %s", capturedPaths[0], capturedBodies[0])
 	}
-	if !strings.Contains(capturedBodies[1], `"reasoning_effort":"none"`) {
-		t.Fatalf("eager secondary openai call missing reasoning_effort=none: %s", capturedBodies[1])
+	if capturedPaths[1] != "/responses" || !strings.Contains(capturedBodies[1], `"reasoning":{"effort":"none"}`) {
+		t.Fatalf("eager secondary openai call path=%s missing reasoning.effort=none: %s", capturedPaths[1], capturedBodies[1])
 	}
 }

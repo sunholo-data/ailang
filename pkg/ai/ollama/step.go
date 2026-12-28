@@ -352,6 +352,7 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 		v1 := openai.NewClient("ollama",
 			openai.WithBaseURL(strings.TrimRight(c.endpoint, "/")+"/v1"),
 			openai.WithHTTPClient(&http.Client{Timeout: ollamaV1Timeout()}),
+			openai.WithAPIType(openai.APIChatCompletions),
 			openai.WithReasoningProvider("ollama"),
 		)
 		r2 := *req

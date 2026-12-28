@@ -46,7 +46,7 @@ func TestStreamStep_ParsesContentAndUsage(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewClient("test-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+	client := NewClient("test-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()), WithAPIType(APIChatCompletions))
 
 	var contentChunks []string
 	var usageChunks []ai.StreamUsage
@@ -137,7 +137,7 @@ func TestStreamStep_ParsesToolCallFragments(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewClient("test-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+	client := NewClient("test-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()), WithAPIType(APIChatCompletions))
 	resp, err := client.StreamStep(context.Background(), &ai.Request{
 		Model:    "gpt-4o",
 		Messages: []ai.Message{{Role: "user", Content: "weather?"}},
@@ -195,7 +195,7 @@ func TestStreamStep_ParsesReasoningContent(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewClient("test-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+	client := NewClient("test-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()), WithAPIType(APIChatCompletions))
 	var contentChunks, thinkingChunks []string
 	resp, err := client.StreamStep(context.Background(), &ai.Request{
 		Model:    "o1-mini",
@@ -265,7 +265,7 @@ func TestStreamStep_ParsesOpenRouterReasoningField(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewClient("test-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+	client := NewClient("test-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()), WithAPIType(APIChatCompletions))
 	var contentChunks, thinkingChunks []string
 	resp, err := client.StreamStep(context.Background(), &ai.Request{
 		Model:    "deepseek/deepseek-r1",
@@ -306,7 +306,7 @@ func TestStreamStep_StreamFlagAndOptionsSet(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewClient("k", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+	client := NewClient("k", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()), WithAPIType(APIChatCompletions))
 	_, err := client.StreamStep(context.Background(), &ai.Request{
 		Model:    "gpt-4o",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -333,7 +333,7 @@ func TestStreamStep_HTTPError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewClient("bad-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+	client := NewClient("bad-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()), WithAPIType(APIChatCompletions))
 	_, err := client.StreamStep(context.Background(), &ai.Request{
 		Model:    "gpt-4o",
 		Messages: []ai.Message{{Role: "user", Content: "hi"}},
@@ -478,7 +478,7 @@ func TestStreamStepInBandError(t *testing.T) {
 				fmt.Fprintln(w, `data: {"usage":{"prompt_tokens":12}}`)
 			}))
 			defer srv.Close()
-			client := NewClient("k", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+			client := NewClient("k", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()), WithAPIType(APIChatCompletions))
 			var chunks []ai.StreamChunk
 			resp, err := client.StreamStep(context.Background(), &ai.Request{Model: "gpt-4o", Messages: []ai.Message{{Role: "user", Content: "x"}}}, func(c ai.StreamChunk) { chunks = append(chunks, c) })
 			typed, ok := err.(*ai.AIError)

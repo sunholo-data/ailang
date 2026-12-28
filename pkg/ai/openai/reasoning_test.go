@@ -182,14 +182,14 @@ func TestOpenAI_GPT6Luna_OffWithOptIn_EmitsNone(t *testing.T) {
 		t.Fatalf("wrong provider allowlist dispatched HTTP request: %s", body)
 	}
 
-	// With openai:gpt-6-luna opt-in: Chat Completions Step emits reasoning_effort:"none".
+	// With openai:gpt-6-luna opt-in: Responses API Step emits reasoning.effort:"none".
 	if _, err := c.Step(context.Background(), &ai.Request{
 		Model: "gpt-6-luna", Messages: []ai.Message{{Role: "user", Content: "hi"}},
 		ReasoningEffort: ai.ReasoningEffortOff, AllowUnverifiedReasoningEffort: allow,
 	}); err != nil {
 		t.Fatalf("opted-in gpt-6-luna off Step: %v", err)
 	}
-	if !strings.Contains(body, `"reasoning_effort":"none"`) {
-		t.Fatalf("opted-in gpt-6-luna off Step: want reasoning_effort:\"none\", got %s", body)
+	if !strings.Contains(body, `"reasoning":{"effort":"none"}`) {
+		t.Fatalf("opted-in gpt-6-luna off Step: want reasoning.effort:\"none\", got %s", body)
 	}
 }

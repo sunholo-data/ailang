@@ -90,7 +90,7 @@ func TestGenerate_RecordsCacheWrite_ChatCompletions(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	resp, err := NewClient("test-key", WithBaseURL(srv.URL)).Generate(context.Background(),
+	resp, err := NewClient("test-key", WithBaseURL(srv.URL), WithAPIType(APIChatCompletions)).Generate(context.Background(),
 		&ai.Request{Model: "gpt-6-luna", UserPrompt: "hello", MaxTokens: 16})
 	if err != nil {
 		t.Fatalf("Generate failed: %v", err)
