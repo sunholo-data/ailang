@@ -36,6 +36,17 @@ milestone pauses and a 100-point score.
 **The test for any feature:** *does it become more useful as models improve and compute gets cheaper?* If it becomes
 less useful, it is temporary guidance and needs a way out.
 
+## What this delivers
+
+1. **Tested entries in the model registry.** Each model's row says what it can do unaided, which support it needs, how much
+   each piece adds, and the runs behind it. This extends today's `ailang_profile` block beyond prompts (§6e, §6f).
+2. **A new onboarding process in the model-manager skill.** A new model goes through: access and smoke checks, unaided
+   baseline, scaffold experiment, a confirmation on unseen tasks, then a generated registry entry. It reruns when the model
+   or AILANG changes.
+3. **One place that reads the entry**, used by evals, the coordinator and daily work. Without it the entries change nothing.
+4. **Shared fixes.** A gap that many models have goes to the language or its tools, and scaffolding that earns nothing for
+   any model is removed.
+
 ## What we know today
 
 - **Nobody has measured whether the pipeline helps a frontier model.** This is the main gap (E1).
