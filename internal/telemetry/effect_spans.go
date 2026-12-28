@@ -24,9 +24,7 @@ import (
 //  5. Sets post-call status and per-effect result attributes
 //  6. Ends the span
 //
-// The tier comes from the process environment (AILANG_TRACE), the same
-// source the run path resolves before a --trace flag; a CLI --trace=deep
-// therefore does not reach this wrapper, and AILANG_TRACE=deep is the switch.
+// The tier is the process's: --trace-tier, else AILANG_TRACE.
 func NewEffectSpanWrapper() effects.SpanWrapperFunc {
 	if !OTLPTracesEnabled() && !IsGoogleCloudEnabled() {
 		return nil

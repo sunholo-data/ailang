@@ -1,6 +1,11 @@
 package telemetry
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/trace"
+)
 
 func TestIsEnabled(t *testing.T) {
 	tests := []struct {
@@ -69,6 +74,51 @@ func TestTraceOffSwitchesWin(t *testing.T) {
 			}
 			if got := OTLPTracesEnabled(); got != tc.wantOTLPTraces {
 				t.Errorf("OTLPTracesEnabled() = %v, want %v", got, tc.wantOTLPTraces)
+			}
+		})
+	}
+}
+
+// The off tier must stop export as well as collection: with only collection
+// off, every run still sent its root span, which carries the program's path,
+// and waited for the exporters.
+func TestOffTierStopsTraceExport(t *testing.T) {
+	cases := []struct {
+		name, flag, tier, noTrace string
+		want                      bool
+	}{
+		{"default", "", "", "", true},
+		{"env off", "", "off", "", false},
+		{"env off alias", "", " NONE ", "", false},
+		{"legacy no-trace", "", "", "1", false},
+		{"named tier beats legacy", "", "standard", "1", true},
+		{"flag off beats env", "off", "deep", "", false},
+		{"flag on beats env off", "standard", "off", "1", true},
+		{"unknown value is not off", "", "offf", "", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("OTLP_GOOGLE_CLOUD_PROJECT", "p")
+			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")
+			t.Setenv("OTEL_SDK_DISABLED", "")
+			t.Setenv("OTEL_TRACES_EXPORTER", "")
+			t.Setenv("AILANG_TRACE", tc.tier)
+			t.Setenv("AILANG_NO_TRACE", tc.noTrace)
+			config.SetTraceTierFlag(tc.flag)
+			t.Cleanup(func() { config.SetTraceTierFlag("") })
+			if got := IsGoogleCloudEnabled(); got != tc.want {
+				t.Errorf("IsGoogleCloudEnabled() = %v, want %v", got, tc.want)
+			}
+			if got := OTLPTracesEnabled(); got != tc.want {
+				t.Errorf("OTLPTracesEnabled() = %v, want %v", got, tc.want)
+			}
+			if !IsEnabled() {
+				t.Error("the off tier turned OTLP metrics off")
+			}
+			// The export switch and the collector must agree on what off means.
+			tier, _ := trace.TierFromEnv()
+			if (tier == trace.TierOff) == tc.want {
+				t.Errorf("collector tier = %v, but export enabled = %v", tier, tc.want)
 			}
 		})
 	}

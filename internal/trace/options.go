@@ -49,9 +49,10 @@ func (t Tier) String() string {
 // ParseTier parses a tier name. Accepts "off", "standard", "deep"
 // (case-insensitive). Returns an error for unrecognized values.
 func ParseTier(s string) (Tier, error) {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "off", "none", "disabled":
+	if config.IsTraceOffName(s) {
 		return TierOff, nil
+	}
+	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "standard", "default", "":
 		return TierStandard, nil
 	case "deep", "full", "all":
@@ -79,9 +80,9 @@ func DefaultTracingOptions() TracingOptions {
 	return opts
 }
 
-// TierFromEnv resolves the tier from env vars (no CLI flag).
+// TierFromEnv resolves the process's tier.
 // Precedence:
-//  1. AILANG_TRACE env var (off|standard|deep)
+//  1. the process's --trace-tier flag, else AILANG_TRACE (off|standard|deep)
 //  2. AILANG_NO_TRACE=1 legacy alias → TierOff
 //  3. TierStandard (default)
 //

@@ -60,7 +60,7 @@ Precedence: `--trace-tier` flag > `AILANG_TRACE` env > `AILANG_NO_TRACE=1` > def
 
 | Tier | Emits | Overhead | When to use |
 |---|---|---|---|
-| `off` (`AILANG_NO_TRACE=1`) | Nothing | `0` (~2–5 ns no-op) | CI, latency benchmarks |
+| `off` (`AILANG_NO_TRACE=1`) | Nothing, and no trace exporter is started (OTLP metrics are not affected) | `0` (~2–5 ns no-op) | CI, latency benchmarks |
 | `standard` (default) | `eval.module.*`, top-level `eval.effect.*`, `compile.*`, `coordinator.*`, `effect.*`, chain spans | Low (~50–200 μs/compile) | Normal dev & prod |
 | `deep` | `standard` + per-call `eval.function.*` + nested `eval.effect.*` (with args/results) | ~1.8–6× | Profiling hot paths, training export |
 

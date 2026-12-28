@@ -337,7 +337,7 @@ func printHelp() {
 	fmt.Println("  AILANG_NET_MAX_BYTES=<size>         Cap each Net response body, run and serve-api (--net-max-bytes overrides); unset = 5MB")
 	fmt.Println("  AILANG_MEMLIMIT=<size|cgroup>       Go soft memory limit for run/serve-api (--max-memory overrides); see `ailang doctor memory`")
 	fmt.Println("  AILANG_RELAX_MODULES=1              Allow module path mismatch (prototyping)")
-	fmt.Println("  AILANG_NO_TRACE=1                   Disable all tracing (2x faster, no observability)")
+	fmt.Println("  AILANG_NO_TRACE=1                   Disable all tracing and trace export")
 	fmt.Println("  AILANG_PARENT_TASK_ID=<id>          Set parent task for trace hierarchy")
 	fmt.Println("  AILANG_SERVE_API_ALLOW_DROPS=1      Allow serve-api to start when @route-bearing modules were dropped")
 	fmt.Println("                                      (under-basePath filter). NOT recommended; use only during migration.")

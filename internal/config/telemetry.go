@@ -108,12 +108,14 @@ func OTelSDKDisabled() bool {
 	return strings.EqualFold(strings.TrimSpace(get(EnvOTelSDKDisabled)), "true")
 }
 
-// TraceExportDisabled reports whether the environment turns trace export off:
-// OTEL_SDK_DISABLED=true, or OTEL_TRACES_EXPORTER=none. It wins over every
+// TraceExportDisabled reports whether trace export is turned off:
+// OTEL_SDK_DISABLED=true, OTEL_TRACES_EXPORTER=none, or the off tracing tier
+// (TracingOff), under which a run must neither send its root span, which names
+// the program's file, nor wait for an exporter. It wins over every
 // variable that would otherwise enable a trace destination — an operator who
 // says "no traces" must not be overridden by a project id set for other work.
 func TraceExportDisabled() bool {
-	if OTelSDKDisabled() {
+	if OTelSDKDisabled() || TracingOff() {
 		return true
 	}
 	return strings.EqualFold(strings.TrimSpace(get(EnvOTelTracesExporter)), "none")

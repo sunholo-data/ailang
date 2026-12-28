@@ -101,7 +101,7 @@ comes from the fallback the description names. The `DEBUG_*` compiler knobs are 
 | Variable | Default | What it does |
 |---|---|---|
 | `AILANG_NO_TRACE` | `0` | 1 selects the off tier when AILANG_TRACE is unset. |
-| `AILANG_TRACE` | `standard` | Tracing tier: off, standard or deep (~2x overhead); an unknown value is an error. |
+| `AILANG_TRACE` | `standard` | Tracing tier: off, standard or deep (~2x overhead); off also stops trace export; an unknown value is an error. |
 | `AILANG_TRACE_MAX_SPANS` | `500` | Cap on spans kept per trace; a non-integer or negative value keeps the default. |
 | `AILANG_TRACE_RECORDING` | `0` | 1 records span names into the TraceRegistry at start-up. |
 | `AILANG_TRACE_VALUES` | — | Value-recording mode when the --trace-values flag is empty; an unknown value is an error, never a widening. |

@@ -35,6 +35,9 @@ func runFile(filename string, programArgs []string, trace bool, seed int, virtua
 		debug.SetGCPercent(500)
 	}
 
+	// The tier decides whether traces are exported at all, so it comes first.
+	config.SetTraceTierFlag(traceTier)
+
 	// Initialize telemetry (traces exported if GOOGLE_CLOUD_PROJECT or OTEL_EXPORTER_OTLP_ENDPOINT set)
 	ctx := context.Background()
 	shutdownTelemetry, err := otelplatform.Init(ctx, "ailang-run")
