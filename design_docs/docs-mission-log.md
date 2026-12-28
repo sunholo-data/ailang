@@ -2199,3 +2199,17 @@ Long docs-sync passed. The example runner could not create temporary files
 lacked @babel/core on both runs. The Docusaurus server compiled, but the
 client could not read the host checkout’s docs/package.json from the sandbox.
 World offers checkpoints only in this profile.
+
+## 47 — 2026-12-29 — docs-16 cloud client workflow (World, partial verification)
+
+Replaced the duplicate cloud architecture diagram with the HTTP submission
+and completion steps. Moved the production feedback CLI example to Agent
+Messaging and kept the old heading with a link. Checked the CLI dependency
+against cmd/ailang/ops_absent.go and inbox routing against the notification
+daemon runbook. Both guides retain all headings and together lost eight lines.
+
+Long docs-sync passed. Temporary file creation failed during example verification
+(39 failed, nine skipped). Nine benchmark tests passed and two render suites
+could not load @babel/core on both runs. The Docusaurus server compiled, but
+the sandbox denied the client access to the host checkout’s docs/package.json.
+World exposes checkpoints only in this profile.

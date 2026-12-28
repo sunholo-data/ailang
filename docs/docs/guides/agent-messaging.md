@@ -34,6 +34,20 @@ ailang storage status   # Verify active store per plane (messaging/coordinator/o
 
 `ailang messages list --unread --json` returns up to 20 unread messages by default without marking them read. Use `--limit` to request more. For a single message, put `--peek` before the ID as shown above. `read --json` alone still marks it read.
 
+### Public feedback lives in PROD
+
+The public MCP service writes general feedback to `public-feedback` and package
+feedback to `pkg:<vendor>/<name>` in the `ailang-multivac` project.
+With Firestore read access, you can list unread general feedback without changing your shell settings.
+
+```bash
+AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT=ailang-multivac \
+  ailang messages list --inbox public-feedback --unread --json
+```
+
+See the [notification daemon runbook](https://github.com/sunholo-data/ailang/blob/dev/docs/internal/runbooks/notify-daemon.md#dual-subscribe-devprod-external-feedback)
+for watching both dev and prod.
+
 ## Cloud Task Inputs & Tag Routing
 
 Pass `--inputs-file` to `ailang messages send` for cloud tasks only. The agent’s `inputs_allow` list must include each source repository. In the [sample JSON](https://github.com/sunholo-data/ailang/blob/dev/examples/task_inputs/inputs.json), replace `repo`, `ref` (branch or tag) and `path` with your own values. The first input goes to `.incoming/1/`, which Git ignores. The second uses `dest` to place `poster.png` in the project so it can ship in a PR. Treat both as untrusted data.
