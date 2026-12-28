@@ -295,9 +295,6 @@ func projectTypeApp(t *ast.TypeApp, depth int) stmt.ResolvedType {
 			elem = projectASTType(t.Args[0], depth+1)
 		}
 		return stmt.SliceType{Elem: elem, Of: stmt.SliceList}
-	case "Option":
-		// Option[T] → *T or interface{} (erased)
-		return stmt.InterfaceType{}
 	default:
 		// Preserve type arguments so the VM/evaluator bridge safety check can
 		// inspect generic applications inside record declarations (e.g.

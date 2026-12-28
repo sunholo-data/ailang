@@ -389,8 +389,7 @@ func (c *gen) listLit(e stmt.ListLit, hint *typ) *typ {
 	return out.t
 }
 
-func (c *gen) index(list, index stmt.Expr) *typ {
-	l := c.sequence(list)
+func (c *gen) index(l local, index stmt.Expr) *typ {
 	c.want(index, tInt)
 	i := c.kept(tInt)
 	c.get(i.i)

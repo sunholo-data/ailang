@@ -38,8 +38,8 @@ var builtinNames = map[string]string{
 	"__array_f_matvec": "std/array.matvec", "__array_f_matmul": "std/array.matmul",
 	"_len": "std/list.length", "_list_length": "std/list.length", "_list_range": "std/list.range",
 	"_list_map": "std/list.map", "_list_zip": "std/list.zip", "_list_foldl": "std/list.foldl",
-	"_list_mapAccumL": "std/list.mapAccumL", "_list_get": "std/array.get",
-	"_list_reverse": "std/list.reverse", "_list_take": "std/list.take", "_list_drop": "std/list.drop",
+	"_list_mapAccumL": "std/list.mapAccumL",
+	"_list_reverse":   "std/list.reverse", "_list_take": "std/list.take", "_list_drop": "std/list.drop",
 	"_list_filter": "std/list.filter", "_list_any": "std/list.any", "_list_flatMap": "std/list.flatMap",
 	"_list_sortBy": "std/list.sortBy", "_list_contains": "std/list.contains",
 	"_concat_List":  "std/list.concat",
@@ -208,7 +208,7 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 	}
 	switch name {
 	case "std/array.get":
-		return c.index(args[0], args[1])
+		return c.index(c.sequence(args[0]), args[1])
 	case "std/array.length", "std/list.length":
 		c.get(c.sequence(args[0]).i + 1)
 		c.op(opI64ExtendU)
@@ -282,9 +282,9 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 		o := c.option(args[0])
 		c.want(args[1], o.t.elem())
 		out := c.kept(o.t.elem())
-		c.isTag(o, "Some")
+		some := c.isTag(o, "Some")
 		c.open(opIf, blockVoid)
-		c.load(o.field("_0"))
+		c.load(o.part(some, 0))
 		c.store(out)
 		c.end()
 		c.load(out)
@@ -299,6 +299,13 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 func (c *gen) builtin(name string, args []stmt.Expr, hint *typ) *typ {
 	if name == "_list_tail" && len(args) == 2 {
 		return c.tail(args[0], args[1])
+	}
+	if name == "_list_get" && len(args) == 2 { // only patterns have it, after a test of the length
+		l := c.sequence(args[0])
+		if l.t.elem() == tUnknown {
+			panic(absent{})
+		}
+		return c.index(l, args[1])
 	}
 	if name == "_not_Bool" && len(args) == 1 {
 		return c.unop(stmt.UnOp{Op: stmt.OpNot, Operand: args[0]})

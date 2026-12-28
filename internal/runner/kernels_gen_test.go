@@ -23,7 +23,7 @@ type genFunc struct {
 
 type genVar struct{ name, typ string }
 
-var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "G", "S", "[int]", "[P]", "Array[int]", "Array[float]", "Array[P]", "Array[[int]]", "[[int]]", "([int], [[int]])", "O.Option[int]", "O.Option[P]", "R[float, int]", "string", "[string]", "O.Option[string]", "(string, P)"}
+var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "G", "S", "[int]", "[P]", "Array[int]", "Array[float]", "Array[P]", "Array[[int]]", "[[int]]", "([int], [[int]])", "O.Option[int]", "O.Option[P]", "R[float, int]", "string", "[string]", "O.Option[string]", "(string, P)", "W", "[W]", "O.Option[[int]]", "E.Result[Array[int], string]", "E.Result[[[int]], P]"}
 
 func (g *programGen) pick(xs ...string) string { return xs[g.r.Intn(len(xs))] }
 
@@ -38,8 +38,8 @@ func (g *programGen) name() string { g.names++; return fmt.Sprint("v", g.names) 
 
 func (g *programGen) program() string {
 	var b strings.Builder
-	b.WriteString("import std/array as A\nimport std/list as L\nimport std/option as O\nimport std/option (Some, None)\nimport std/math (intToFloat, floatToInt, absInt, sqrt)\n")
-	b.WriteString("type P = {b: bool, i: int, x: float} deriving (Eq)\ntype G = GA | GB | GC deriving (Eq)\ntype S = SN | SA(int) | SB(int, float) deriving (Eq)\ntype R[a, b] = RA(a, b) | RB(a) | RC\n")
+	b.WriteString("import std/array as A\nimport std/list as L\nimport std/option as O\nimport std/option (Some, None)\nimport std/result as E\nimport std/result (Ok, Err)\nimport std/math (intToFloat, floatToInt, absInt, sqrt)\n")
+	b.WriteString("type P = {b: bool, i: int, x: float} deriving (Eq)\ntype G = GA | GB | GC deriving (Eq)\ntype S = SN | SA(int) | SB(int, float) deriving (Eq)\ntype R[a, b] = RA(a, b) | RB(a) | RC\ntype W = WN | WL([int]) | WS(string, [[int]]) | WA(int, Array[float], [int]) | WP(float, P)\n")
 	b.WriteString("pure func hasP(xs: [P], x: P) -> bool = L.contains(xs, x)\npure func hasO(xs: [O.Option[P]], x: O.Option[P]) -> bool = L.contains(xs, x)\npure func hasT(xs: [(string, P)], x: (string, P)) -> bool = L.contains(xs, x)\n")
 	for i := range 6 {
 		f := genFunc{name: fmt.Sprint("f", i), res: g.pick(genTypes...)}
@@ -88,7 +88,7 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 	}
 	sub := func(t string) string { return g.expr(t, env, depth-1) }
 	if depth > 0 {
-		switch g.r.Intn(13) {
+		switch g.r.Intn(17) {
 		case 7:
 			o, x := g.pick("int", "P"), g.name()
 			return fmt.Sprintf("(match %s { Some(%s) => %s, None => %s })", sub("O.Option["+o+"]"), x, g.expr(typ, append(env[:len(env):len(env)], genVar{x, o}), depth-1), sub(typ))
@@ -96,6 +96,21 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 			i, x := g.name(), g.name()
 			both := append(env[:len(env):len(env)], genVar{x, "float"}, genVar{i, "int"})
 			return fmt.Sprintf("(match %s { RA(%s, %s) => %s, RB(%s) => %s, RC => %s })", sub("R[float, int]"), x, i, g.expr(typ, both, depth-1), x, g.expr(typ, both[:len(both)-1], depth-1), sub(typ))
+		case 9:
+			i, f, r, x, y, z := g.name(), g.name(), g.name(), g.name(), g.name(), g.name()
+			arm := func(vs ...genVar) string { return g.expr(typ, append(env[:len(env):len(env)], vs...), depth-1) }
+			return fmt.Sprintf("(match %s { WL(%s) => %s, WS(%s, %s) => %s, WA(%s, %s, %s) => %s, WP(_, %s) => %s, WN => %s })", sub("W"),
+				x, arm(genVar{x, "[int]"}), y, z, arm(genVar{y, "string"}, genVar{z, "[[int]]"}),
+				i, f, r, arm(genVar{i, "int"}, genVar{f, "Array[float]"}, genVar{r, "[int]"}), x, arm(genVar{x, "P"}), sub(typ))
+		case 10:
+			x, y := g.name(), g.name()
+			arm := func(v genVar) string { return g.expr(typ, append(env[:len(env):len(env)], v), depth-1) }
+			return fmt.Sprintf("(match %s { Ok(%s) => %s, Err(%s) => %s })", sub("E.Result[Array[int], string]"), x, arm(genVar{x, "Array[int]"}), y, arm(genVar{y, "string"}))
+		case 11: // nested, where the arms are tests and not a switch
+			x, y, z := g.name(), g.name(), g.name()
+			arm := func(vs ...genVar) string { return g.expr(typ, append(env[:len(env):len(env)], vs...), depth-1) }
+			return fmt.Sprintf("(match (%s, %s) { (Ok(%s), Some(%s)) => %s, (Err(%s), _) => %s, (Ok([%s]), None) => %s, _ => %s })", sub("E.Result[[[int]], P]"), sub("O.Option[[int]]"),
+				x, y, arm(genVar{x, "[[int]]"}, genVar{y, "[int]"}), z, arm(genVar{z, "P"}), y, arm(genVar{y, "[int]"}), sub(typ))
 		case 5:
 			return fmt.Sprintf("(match %s { GB => %s, _ => %s })", sub("G"), sub(typ), sub(typ))
 		case 6:
@@ -230,7 +245,29 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		return fmt.Sprintf("{b: %s, i: %s, x: %s}", sub("bool"), sub("int"), sub("float"))
 	case "G":
 		return g.pick("GA", "GB", "GC")
-	case "O.Option[int]", "O.Option[P]", "O.Option[string]":
+	case "W":
+		if leaf {
+			return g.pick("WN", "WL([1, 2])", `WS("a", [[], [3]])`)
+		}
+		switch g.r.Intn(4) {
+		case 0:
+			return "WL(" + sub("[int]") + ")"
+		case 1:
+			return "WS(" + sub("string") + ", " + sub("[[int]]") + ")"
+		case 2:
+			return "WA(" + sub("int") + ", " + sub("Array[float]") + ", " + sub("[int]") + ")"
+		}
+		return "WP(" + sub("float") + ", " + sub("P") + ")"
+	case "[W]":
+		if leaf {
+			return g.pick("[]", "[WN, WL([4])]")
+		}
+		return mapped("W")
+	case "E.Result[Array[int], string]":
+		return g.pick("Ok("+sub("Array[int]")+")", "Ok("+sub("Array[int]")+")", "Err("+sub("string")+")")
+	case "E.Result[[[int]], P]":
+		return g.pick("Ok("+sub("[[int]]")+")", "Ok("+sub("[[int]]")+")", "Err("+sub("P")+")")
+	case "O.Option[int]", "O.Option[P]", "O.Option[string]", "O.Option[[int]]":
 		elem := strings.TrimSuffix(strings.TrimPrefix(typ, "O.Option["), "]")
 		if !leaf {
 			switch g.r.Intn(5) {

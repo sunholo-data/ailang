@@ -377,11 +377,15 @@ func (Call) expr() {}
 // its TypeDecl table. With neither hint the compiler resolves the field by
 // name at runtime — it never guesses a slot from another type that merely
 // shares the field name (ailang#1354, #1355).
+//
+// Ctor, when non-empty, names the constructor whose argument Field ("_0", "_1")
+// is. The access is then only reached for a value of that constructor.
 type FieldAccess struct {
 	Record      Expr
 	Field       string
 	KnownFields []string
 	RecordType  string
+	Ctor        string
 }
 
 func (FieldAccess) expr() {}

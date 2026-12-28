@@ -80,10 +80,13 @@ func (c *gen) arraySet(array, index, x stmt.Expr) *typ {
 // the last one to an index counts.
 func (c *gen) arrayUpdateMany(array, writes stmt.Expr) *typ {
 	a := c.arrayOf(array)
-	if a.t.elem() != tUnknown {
-		c.hint = must(c.ts.seq(kList, must(c.ts.tuple([]*typ{tInt, a.t.elem()}))))
+	q := c.lazy(writes)
+	if q == nil {
+		if a.t.elem() != tUnknown {
+			c.hint = must(c.ts.seq(kList, must(c.ts.tuple([]*typ{tInt, a.t.elem()}))))
+		}
+		q = c.inMemory(c.sequence(writes))
 	}
-	q := c.seq(writes)
 	if q.kind == 'm' && q.mem.t.elem() == tUnknown { // []
 		c.load(a)
 		return a.t

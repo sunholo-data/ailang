@@ -19,7 +19,7 @@ const (
 	kRec // a record or a tuple, held as its fields one after the other
 	kList
 	kArray
-	kADT     // a constructor's position, then its fields
+	kADT     // a constructor's position, then the fields of all constructors
 	kString  // its place in Module.strs: compiled code hands strings on and does not look inside
 	kUnit    // (), which takes no place; only as an argument, not inside another type
 	kUnknown // the elements of a [], or a type argument, that is not known; there never is a value
@@ -33,20 +33,27 @@ const maxWidth = 64
 type typ struct {
 	k     kind
 	names []string // of a record's fields, sorted; "_0", "_1" of a tuple
-	elems []*typ   // of a record's fields; the element of a list or array
+	elems []*typ   // of a record's or constructors' fields; the element of a list or array
 	slots []byte   // the WebAssembly types that hold one value
 	seqs  int      // lists and arrays inside one value
-	adt   *adt     // of a kADT; names and elems are then the fields of all constructors
+	adt   *adt     // of a kADT
 	open  *open    // of a type argument that is not known yet
 }
 
-// adt is a type with constructors. Those share their fields: "_0" of one is in
-// the same place as "_0" of another, so they must have the same type.
+// adt is a type with constructors. A value has room for the fields of all of
+// them. Those that the value's own constructor lacks are zero, which for a list
+// is []. Constructors share a place for fields of the same type, but not for one
+// that holds lists: [] may have an element type or not yet, and where the fields
+// lie must not depend on that, see join.
 type adt struct {
 	value *bytecode.ADTType
-	arity []int  // by constructor
-	args  []*typ // the type arguments: int of an Option[int]
+	arity []int   // by constructor
+	place [][]int // by constructor and field: which of typ.elems it is
+	args  []*typ  // the type arguments: int of an Option[int]
 }
+
+// fieldAt is the field of constructor tag that lies at place, or -1.
+func (a *adt) fieldAt(tag, place int) int { return slices.Index(a.place[tag], place) }
 
 func (a *adt) is(module, name string) bool { return a.value.Module == module && a.value.Name == name }
 
@@ -196,12 +203,15 @@ func (ts *typeSet) join(a, b *typ) *typ {
 	case b.open != nil:
 		panic(learned{*b.open, a})
 	case a.k == kADT && b.k == kADT && a.adt.is(b.adt.value.Module, b.adt.value.Name):
+		var args []*typ
 		for i, x := range a.adt.args {
-			if ts.join(x, b.adt.args[i]) != x {
-				refuse("expected %s, got %s", a, b)
-			}
+			args = append(args, ts.join(x, b.adt.args[i]))
 		}
-		return a
+		if slices.Equal(args, a.adt.args) {
+			return a
+		}
+		m, n := a.adt.value.Module, a.adt.value.Name
+		return must(ts.adt(m, n, ts.decls[canon(m, n)].(stmt.ADTDecl), args, 0))
 	case a == tUnknown:
 		return b
 	case a.k != b.k || a.k == kADT || len(a.elems) != len(b.elems) || len(a.elems) == 0 || !slices.Equal(a.names, b.names):
@@ -338,6 +348,7 @@ func (ts *typeSet) adt(module, name string, d stmt.ADTDecl, args []*typ, depth i
 			return nil, fmt.Errorf("the type %s", name)
 		}
 		t.adt.arity = append(t.adt.arity, len(v.Fields))
+		var places []int
 		for j, f := range v.Fields {
 			var x *typ
 			var err error
@@ -346,17 +357,23 @@ func (ts *typeSet) adt(module, name string, d stmt.ADTDecl, args []*typ, depth i
 			} else {
 				x, err = ts.resolve(module, f, depth+1)
 			}
-			switch {
-			case err != nil:
+			if err != nil {
 				return nil, fmt.Errorf("%s with %w", name, err)
-			case x.seqs > 0:
-				return nil, fmt.Errorf("%s, which holds a list", name)
-			case j == len(t.elems):
-				t.names, t.elems, t.slots = append(t.names, fmt.Sprint("_", j)), append(t.elems, x), append(t.slots, x.slots...)
-			case t.elems[j] != x:
-				return nil, fmt.Errorf("%s, whose constructors hold different types", name)
 			}
+			at := -1
+			for k, e := range t.elems {
+				if e == x && x.seqs == 0 && !slices.Contains(places, k) {
+					at = k
+					break
+				}
+			}
+			if at < 0 {
+				at = len(t.elems)
+				t.elems, t.slots, t.seqs = append(t.elems, x), append(t.slots, x.slots...), t.seqs+x.seqs
+			}
+			places = append(places, at)
 		}
+		t.adt.place = append(t.adt.place, places)
 	}
 	if len(t.slots) > maxWidth {
 		return nil, fmt.Errorf("%s, which holds %d numbers (at most %d)", name, len(t.slots), maxWidth)

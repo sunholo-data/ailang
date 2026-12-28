@@ -50,7 +50,7 @@ func patternCond(s stmt.Expr, pat core.CorePattern) stmt.Expr {
 		adtMod, adtName := patternADT(p)
 		cond := stmt.Expr(stmt.ADTTagEq{Value: s, TypeModule: adtMod, TypeName: adtName, Tag: p.Name})
 		for j, arg := range p.Args {
-			cond = andCond(cond, patternCond(ctorField(s, j), arg))
+			cond = andCond(cond, patternCond(ctorField(s, p.Name, j), arg))
 		}
 		return cond
 
@@ -104,7 +104,7 @@ func patternBindings(s stmt.Expr, pat core.CorePattern) []stmt.Stmt {
 	case *core.ConstructorPattern:
 		var out []stmt.Stmt
 		for j, arg := range p.Args {
-			out = append(out, patternBindings(ctorField(s, j), arg)...)
+			out = append(out, patternBindings(ctorField(s, p.Name, j), arg)...)
 		}
 		return out
 
@@ -167,8 +167,8 @@ func andCond(a, b stmt.Expr) stmt.Expr {
 	return stmt.BinOp{Op: stmt.OpAnd, Left: a, Right: b}
 }
 
-func ctorField(s stmt.Expr, j int) stmt.Expr {
-	return stmt.FieldAccess{Record: s, Field: fmt.Sprintf("_%d", j)}
+func ctorField(s stmt.Expr, ctor string, j int) stmt.Expr {
+	return stmt.FieldAccess{Record: s, Field: fmt.Sprintf("_%d", j), Ctor: ctor}
 }
 
 func tupleField(s stmt.Expr, i int) stmt.Expr {

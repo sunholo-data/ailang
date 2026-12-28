@@ -234,11 +234,8 @@ type local struct {
 }
 
 func (l local) field(name string) local {
-	if l.t.k == kRec || l.t.k == kADT {
+	if l.t.k == kRec {
 		at := l.i
-		if l.t.k == kADT {
-			at++ // the constructor
-		}
 		for i, n := range l.t.names {
 			if n == name {
 				return local{t: l.t.elems[i], i: at}
@@ -248,6 +245,15 @@ func (l local) field(name string) local {
 	}
 	refuse("%s has no field %s", l.t, name)
 	return local{}
+}
+
+// part is field i of a value that the constructor tag made.
+func (l local) part(tag, i int) local {
+	place, at := l.t.adt.place[tag][i], l.i+1
+	for _, x := range l.t.elems[:place] {
+		at += len(x.slots)
+	}
+	return local{t: l.t.elems[place], i: at}
 }
 
 // gen writes the body of one function.
@@ -302,6 +308,8 @@ func writeFunc(ts *typeSet, hs *helpers, all map[string]*fn, f *fn) (l *learned,
 			switch r := r.(type) {
 			case learned:
 				l = &r
+			case absent:
+				err = fmt.Errorf("line %d: a field that no value has", c.line)
 			case refusal:
 				err = fmt.Errorf("line %d: %s", c.line, string(r))
 			default:
@@ -502,7 +510,7 @@ func (c *gen) stmts(ss []stmt.Stmt) {
 			c.want(s.Cond, tBool)
 			c.open(opIf, blockVoid)
 			c.env = maps.Clone(outer)
-			c.stmts(s.Then)
+			c.guarded(func() { c.stmts(s.Then) })
 			c.op(opElse)
 			c.env = maps.Clone(outer)
 			c.stmts(s.Else)
@@ -534,11 +542,14 @@ func (c *gen) cases(v local, cs []stmt.SwitchCase, other []stmt.Stmt) {
 		c.stmts(other)
 		return
 	}
-	c.isTag(v, cs[0].Tag)
+	tag := c.isTag(v, cs[0].Tag)
 	c.open(opIf, blockVoid)
 	exists := true
 	for _, b := range cs[0].Bindings {
-		f := v.field(fmt.Sprint("_", b.FieldIndex))
+		if b.FieldIndex >= v.t.adt.arity[tag] {
+			refuse("field %d of %s", b.FieldIndex, cs[0].Tag)
+		}
+		f := v.part(tag, b.FieldIndex)
 		c.env[b.Name] = f
 		exists = exists && f.t.open == nil
 	}
@@ -553,8 +564,8 @@ func (c *gen) cases(v local, cs []stmt.SwitchCase, other []stmt.Stmt) {
 	c.end()
 }
 
-// isTag leaves on the stack whether tag made v.
-func (c *gen) isTag(v local, tag string) {
+// isTag leaves on the stack whether tag made v, and returns tag's position.
+func (c *gen) isTag(v local, tag string) int {
 	i, ok := v.t.ctor(tag)
 	if !ok {
 		refuse("%s has no constructor %s", v.t, tag)
@@ -562,6 +573,7 @@ func (c *gen) isTag(v local, tag string) {
 	c.get(v.i)
 	c.i32c(i)
 	c.op(opI32Eq)
+	return i
 }
 
 func (c *gen) at(line int) {

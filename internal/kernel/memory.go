@@ -124,8 +124,8 @@ func seqsIn(t *typ, at int, visit func(slot int, t *typ)) {
 		}
 		return
 	}
-	if t.k != kRec {
-		return
+	if t.k == kADT {
+		at++ // the constructor
 	}
 	for _, e := range t.elems {
 		seqsIn(e, at, visit)

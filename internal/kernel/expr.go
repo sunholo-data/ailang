@@ -64,7 +64,7 @@ func (c *gen) expr(e stmt.Expr) *typ {
 	case stmt.BuiltinCall:
 		return c.builtin(e.Name, e.Args, hint)
 	case stmt.FieldAccess:
-		l := c.value(e.Record).field(e.Field)
+		l := c.fieldOf(c.value(e.Record), e)
 		c.load(l)
 		return l.t
 	case stmt.RecordLit:
@@ -92,6 +92,50 @@ func (c *gen) expr(e stmt.Expr) *typ {
 	}
 	refuse("%s", strings.TrimPrefix(fmt.Sprintf("%T", e), "stmt."))
 	return nil
+}
+
+// absent is thrown where a pattern would use a field or element that no value
+// has, because its type is not known: nothing here makes one, or the function is
+// written again.
+type absent struct{}
+
+// guarded writes code that runs only after a test, which is where the lowering
+// of a pattern puts what uses the parts of a value. If one is absent, the test
+// never holds, and the code is replaced.
+func (c *gen) guarded(write func()) {
+	size, depth, env, lam, mark := len(c.b), c.depth, c.env, c.lam, c.mark
+	defer func() {
+		if r := recover(); r != nil {
+			if _, ok := r.(absent); !ok {
+				panic(r)
+			}
+			if c.lam != lam || c.mark != mark { // the test for it would lie nearer
+				refuse("a field that no value has")
+			}
+			c.b, c.depth, c.env, c.hint = c.b[:size], depth, env, nil
+			c.op(opUnreachable)
+		}
+	}()
+	write()
+}
+
+// fieldOf is a record's field, or a constructor's, which e then names.
+func (c *gen) fieldOf(v local, e stmt.FieldAccess) local {
+	if v.t.k != kADT {
+		return v.field(e.Field)
+	}
+	tag, ok := v.t.ctor(e.Ctor)
+	for i := 0; ok && i < v.t.adt.arity[tag]; i++ {
+		if e.Field == fmt.Sprint("_", i) {
+			f := v.part(tag, i)
+			if f.t.open != nil {
+				panic(absent{})
+			}
+			return f
+		}
+	}
+	refuse("%s has no field %s", v.t, e.Field)
+	return local{}
 }
 
 func fieldType(t *typ, name string) *typ {
@@ -129,11 +173,14 @@ func (c *gen) construct(e stmt.ADTConstructor, hint *typ) *typ {
 	var args []local
 	for i, a := range e.Args {
 		if hint != nil {
-			c.hint = hint.elems[i]
+			c.hint = hint.elems[hint.adt.place[at][i]]
 		}
 		args = append(args, c.value(a))
-		if p := d.Variants[at].Param(i); p >= 0 && params[p] == nil {
-			params[p] = args[i].t
+		if p := d.Variants[at].Param(i); p >= 0 {
+			if params[p] == nil {
+				params[p] = args[i].t
+			}
+			params[p] = c.ts.join(params[p], args[i].t)
 		}
 	}
 	for p, t := range params {
@@ -146,24 +193,20 @@ func (c *gen) construct(e stmt.ADTConstructor, hint *typ) *typ {
 	}
 	t := must(c.ts.adt(e.TypeModule, e.TypeName, d, params, 0))
 	for i, a := range args {
-		c.same(t.elems[i], a.t)
+		c.same(t.elems[t.adt.place[at][i]], a.t)
 	}
-	tag, ok := t.ctor(e.Tag)
-	if !ok {
-		refuse("the constructor %s", e.Tag)
-	}
-	c.i32c(tag)
-	for i := range t.elems {
-		if i < len(args) {
+	c.i32c(at)
+	for k, x := range t.elems {
+		if i := t.adt.fieldAt(at, k); i >= 0 {
 			c.load(args[i])
-			continue
+		} else {
+			c.zero(x) // a field that only others have
 		}
-		c.zero(t.elems[i]) // a field that only others have
 	}
 	return t
 }
 
-// zero leaves a value of type t on the stack that nothing reads.
+// zero leaves a value of type t on the stack that only sameFields reads.
 func (c *gen) zero(t *typ) {
 	for _, slot := range t.slots {
 		switch slot {
@@ -266,7 +309,7 @@ func (c *gen) binop(op stmt.BinOpKind, left, right stmt.Expr) *typ {
 		if op == stmt.OpOr {
 			c.i32c(1)
 		} else {
-			c.want(right, tBool)
+			c.guarded(func() { c.want(right, tBool) })
 		}
 		c.op(opElse)
 		if op == stmt.OpOr {

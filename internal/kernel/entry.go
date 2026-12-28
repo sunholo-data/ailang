@@ -150,6 +150,18 @@ func (e *entry) gather(v *bytecode.Value, t *typ) bool {
 	if t.seqs == 0 {
 		return true
 	}
+	if t.k == kADT {
+		o, ok := made(v, t)
+		if !ok {
+			return false
+		}
+		for i, place := range t.adt.place[o.Tag] {
+			if !e.gather(&o.Fields[i], t.elems[place]) {
+				return false
+			}
+		}
+		return true
+	}
 	if !t.isSeq() {
 		for i, x := range t.elems {
 			if p := part(v, t, i); p == nil || !e.gather(p, x) {
@@ -255,6 +267,13 @@ func part(v *bytecode.Value, t *typ, i int) *bytecode.Value {
 	return nil
 }
 
+// made is v if a constructor of t made it.
+func made(v *bytecode.Value, t *typ) (*bytecode.ADTObj, bool) {
+	o, ok := v.Obj.(*bytecode.ADTObj)
+	return o, ok && o.Type != nil && o.Type.Module == t.adt.value.Module && o.Type.Name == t.adt.value.Name &&
+		o.Tag >= 0 && o.Tag < len(t.adt.arity) && len(o.Fields) == t.adt.arity[o.Tag]
+}
+
 // flatten appends the numbers of v to dst.
 func (e *entry) flatten(dst []uint64, v *bytecode.Value, t *typ) ([]uint64, bool) {
 	switch t.k {
@@ -283,14 +302,14 @@ func (e *entry) flatten(dst []uint64, v *bytecode.Value, t *typ) ([]uint64, bool
 	case kUnit:
 		return dst, v.Tag == bytecode.TagUnit
 	case kADT:
-		o, ok := v.Obj.(*bytecode.ADTObj)
-		if !ok || o.Type == nil || o.Type.Module != t.adt.value.Module || o.Type.Name != t.adt.value.Name ||
-			o.Tag < 0 || o.Tag >= len(t.adt.arity) || len(o.Fields) != t.adt.arity[o.Tag] {
+		o, ok := made(v, t)
+		if !ok {
 			return dst, false
 		}
 		dst = append(dst, uint64(o.Tag))
-		for i, x := range t.elems {
-			if i >= len(o.Fields) {
+		for k, x := range t.elems {
+			i := t.adt.fieldAt(o.Tag, k)
+			if i < 0 {
 				dst = append(dst, make([]uint64, len(x.slots))...)
 			} else if dst, ok = e.flatten(dst, &o.Fields[i], x); !ok {
 				return dst, false
@@ -350,12 +369,12 @@ func (x *exit) value(st []uint64, t *typ) (bytecode.Value, []uint64) {
 	case kADT:
 		tag := int(uint32(st[0]))
 		st = st[1:]
-		var vs []bytecode.Value
-		for i, e := range t.elems {
-			var v bytecode.Value
-			if v, st = x.value(st, e); i < t.adt.arity[tag] {
-				vs = append(vs, v)
+		vs := make([]bytecode.Value, t.adt.arity[tag])
+		for k, e := range t.elems {
+			if i := t.adt.fieldAt(tag, k); i >= 0 {
+				vs[i], _ = x.value(st, e)
 			}
+			st = st[len(e.slots):]
 		}
 		return bytecode.NewADT(t.adt.value, tag, vs...), st
 	case kRec:
