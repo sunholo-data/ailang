@@ -420,7 +420,7 @@ var ListBuiltinSpecial = map[string]ListBuiltinSpec{
 	"_list_nth": {Op: "seq.nth"},
 	// _list_contains(xs, elem) → (seq.contains xs (seq.unit elem)) — contains mode
 	"_list_contains": {Op: "seq.contains", ContainsMode: true},
-	// _list_extract(xs, offset, length) → (seq.extract xs offset length) — ternary
+	// _list_extract(xs, offset, length) → (seq.extract xs max(offset, 0) length) — ternary
 	"_list_extract": {Op: "seq.extract", TernaryMode: true},
 	// _list_tail(xs) → (seq.extract xs 1 (- (seq.len xs) 1)) — tail mode
 	"_list_tail": {Op: "seq.extract", Unary: true, TailMode: true},

@@ -1,6 +1,6 @@
 # M-VERIFY-RUNTIME-AGREEMENT: check what `ailang verify` proves against what the VM does
 
-**Status**: In progress. M1 done 2026-12-27; M2 to M4 planned
+**Status**: In progress. M1 and M2 done 2026-12-28; M3 and M4 planned
 **Target**: v1.7.0. M1 fixes a live soundness bug and can ship in the next patch release
 **Priority**: P0 for M1 (a false VERIFIED), P1 for the rest
 **Estimated**: M1 half a day, M2 2 days, M3 2 days, M4 2 days. These are guesses, not measurements
@@ -133,7 +133,31 @@ It also helps the move: an operation that the VM changes by accident disagrees w
 
 Tried directly in Z3 4.15.4: `(str.len "\u{e9}a")` and `(str.len "\u{1f600}x")` are both 2.
 
-### M2: ground-value gate (about 2 days)
+### M2: ground-value gate (done 2026-12-28)
+
+**As built:** `internal/smt/ground_values_test.go` (the check) and `ground_values_rows_test.go` (163
+operations, 2135 inputs, about 35 seconds). It found three more false proofs, now fixed:
+
+| Proved | At runtime | Fix |
+|---|---|---|
+| `absInt(a) >= 0`, also under `--int-model=int64` | `absInt` of the smallest int is negative | overflow warning, a violation under `int64` |
+| `a / -1 > 0` for `a < 0`, also under `--int-model=int64` | the smallest int stays negative | same |
+| `_list_extract(xs, -1, 2) == []` | starts at 0 and returns elements | offset clamped, as #2741 |
+
+It differs from the plan below in four ways:
+
+- It runs in one process in `internal/smt`, not through the CLI.
+- The encoder has 14 tables, not four, and all are covered. Coverage is shown by removing an entry and
+  requiring the row's result to change. Operators reach the encoder as type-class methods, so `a + b` does
+  not cover `add_Int`; those entries have rows that call them by name.
+- For int64 overflow, the model's differing answer must carry the overflow warning and must not be provable
+  under `--int-model=int64`.
+- `a % 0` and an out-of-range `charAt` stop with an error at runtime, and the encoder gives them a value.
+  Proofs are partial-correctness (as the contracts guide says), so this is sound. Those rows are marked, and any other operation
+  that does it fails.
+
+The plan was:
+
 
 A table-driven Go test. Each row is an operation, its parameter types and edge-case inputs:
 
@@ -191,7 +215,7 @@ program is kept as a row.
 
 **New files:**
 - `internal/smt/string_literal_test.go` (~80 LOC) - literals round-trip through Z3
-- `cmd/ailang/verify_ground_values_test.go` (~350 LOC) - the M2 gate
+- `internal/smt/ground_values_test.go` (~350 LOC) - the M2 gate
 - `cmd/ailang/verify_exercise.go` (~250 LOC) - the M3 join
 
 **Modified files:**
@@ -236,13 +260,13 @@ substring("abc", -1, 1): the VM returns "a", the verifier disagrees (counterexam
 ## Success Criteria
 
 - [x] `length("éa")` and `length("a\\b")` have one meaning in `verify` and `run`: TST-VRA-01, TST-VRA-02
-- [ ] Every encoded builtin has a row or a reason: TST-VRA-03
-- [ ] The gate can fail: TST-VRA-04
-- [ ] A runtime error is never a proved value: TST-VRA-05
+- [x] Every encoded builtin has a row or a reason: TST-VRA-03
+- [x] The gate can fail: TST-VRA-04. The original #2741 and M1 bugs were also put back by hand, and it caught both
+- [x] A runtime error is never a proved value, except in the rows marked for it (`a % 0`, `charAt`): TST-VRA-05
 - [ ] `--exercise` reports all three rows and exits 1 on a contradiction: TST-VRA-06, TST-VRA-07
 - [ ] Generated programs agree on a fixed seed: TST-VRA-08
 - [x] Verdicts on the contracts corpus do not change: TST-VRA-09 (58 example and stdlib files compared before and after M1, no difference)
-- [ ] M2 adds at most 60 seconds to CI
+- [ ] M2 adds at most 60 seconds to CI (about 35 seconds on a laptop, not yet measured in CI)
 
 ## Testing Strategy
 
@@ -251,8 +275,8 @@ substring("abc", -1, 1): the VM returns "a", the verifier disagrees (counterexam
 | TST-VRA-01 | integration | Given functions returning the length of `"éa"`, `"😀x"` and `"a\\b"`, when verified against the runtime's answer, then all are proved, and against the old wrong answer, then all are violations |
 | TST-VRA-02 | unit | Given a string with a quote, backslash, newline, `é` and emoji, when encoded and read back from a Z3 model, then it is unchanged |
 | TST-VRA-03 | unit | Given the four builtin tables, when the gate starts, then an entry with neither row nor reason fails by name |
-| TST-VRA-04 | integration | Given an encoder with the start clamp removed, when the gate runs, then it fails naming `substring` and the input |
-| TST-VRA-05 | integration | Given a division by zero or a negative shift, when the gate runs, then no result value is proved for it |
+| TST-VRA-04 | integration | Given an encoder with a wrong `startsWith`, `floatToInt` or `<=`, when the gate runs, then it fails naming the operation and the input |
+| TST-VRA-05 | integration | Given a division by zero or a negative shift, when the gate runs, then no result value is proved for it unless its row is marked |
 | TST-VRA-06 | e2e | Given a verified function, one with an unreachable generator and a planted contradiction, when `verify --exercise` runs, then each gets its own row |
 | TST-VRA-07 | e2e | Given the planted contradiction, when `verify --exercise --json` runs, then it exits 1 and the input is in the report |
 | TST-VRA-08 | integration | Given a fixed seed, when generated programs are checked, then no verdict contradicts the VM |
@@ -325,8 +349,8 @@ All checked on 2026-12-27 with `v1.6.4-33-ga7476dbd79` and Z3 4.15.4.
 | V10 | The builtin tables named in M2 exist | `internal/smt/types.go`, `codegen_opaque_builtins.go` | confirmed |
 | V11 | The spike's VM and evaluator answers were equal | compared on every row that ran | no difference |
 
-**Not checked:** `a << b` rows gave no verdict in the second run because the generated module did not
-compile, probably because the smallest int64 cannot be written as a literal. M2 must handle that value.
+`a << b` rows gave no verdict in the second run because the smallest int64 has no decimal literal. M2 writes
+it as `0x8000000000000000`.
 
 ## Related Documents
 

@@ -3,6 +3,9 @@ package smt_test
 import (
 	"os"
 	"testing"
+
+	"github.com/sunholo-data/ailang/internal/smt"
+	"github.com/sunholo-data/ailang/internal/verification"
 )
 
 // verifyStatuses runs verify over source and returns each contracted
@@ -116,5 +119,52 @@ export pure func mkPtWrong(a: int) -> Pt
 	}
 	for _, fn := range []string{"wrongPt", "mkPtWrong"} {
 		wantStatus(t, got, fn, "counterexample")
+	}
+}
+
+// Found by TestVerifierAgreesWithVM. absInt and a division by -1 return the
+// smallest int for the smallest int, and _list_extract starts at 0 for a negative
+// offset; verify proved the opposite of each, the first two with no overflow
+// warning and even under --int-model=int64.
+func TestVerifyIntExtremesAndNegativeExtract(t *testing.T) {
+	src := `module extremes
+
+import std/math (absInt)
+
+export pure func magnitude(a: int) -> int
+  ensures { result >= 0 }
+{ absInt(a) }
+
+export pure func flip(a: int, d: int) -> int
+  requires { a < 0, d == -1 }
+  ensures { result > 0 }
+{ a / d }
+
+export pure func halve(a: int) -> int
+  requires { a >= 0 }
+  ensures { result <= a }
+{ a / 2 }
+
+export pure func cut(xs: [int]) -> [int]
+  requires { xs == [1, 2, 3] }
+  ensures { result == [] }
+{ _list_extract(xs, 0 - 1, 2) }
+`
+	got := verifyStatuses(t, "extremes.ail", src)
+	wantStatus(t, got, "cut", "counterexample")
+	for model, want := range map[string]string{verification.IntModelUnbounded: "verified", verification.IntModelInt64: "counterexample"} {
+		report, _ := verifySourceWith(t, "extremes.ail", src, smt.VerifyOptions{IntModel: model})
+		for _, r := range report.Results {
+			switch r.Function {
+			case "magnitude", "flip":
+				if r.Status != want || (want == "verified") != (len(r.Caveats) == 1 && r.Caveats[0].Kind == smt.CaveatIntOverflow) {
+					t.Errorf("%s under %s: %s with caveats %v", r.Function, model, r.Status, r.Caveats)
+				}
+			case "halve":
+				if r.Status != "verified" || len(r.Caveats) != 0 {
+					t.Errorf("halve under %s: %s with caveats %v, want verified with none", model, r.Status, r.Caveats)
+				}
+			}
+		}
 	}
 }

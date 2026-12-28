@@ -394,7 +394,7 @@ func TestEncodeExpr_ListContains(t *testing.T) {
 }
 
 func TestEncodeExpr_ListExtract(t *testing.T) {
-	// _list_extract(xs, offset, length) → (seq.extract xs offset length)
+	// _list_extract(xs, offset, length) → (seq.extract xs max(offset, 0) length)
 	expr := &core.App{
 		Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$builtin", Name: "_list_extract"}},
 		Args: []core.CoreExpr{
@@ -407,7 +407,7 @@ func TestEncodeExpr_ListExtract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "(seq.extract xs offset length)"
+	want := "(seq.extract xs (ite (< offset 0) 0 offset) length)"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}

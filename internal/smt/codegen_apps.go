@@ -437,7 +437,7 @@ func encodeListBuiltin(spec ListBuiltinSpec, args []core.CoreExpr) (string, erro
 	}
 
 	if spec.TernaryMode {
-		// _list_extract(xs, offset, length) → (seq.extract xs offset length)
+		// _list_extract(xs, offset, length) → (seq.extract xs max(offset, 0) length)
 		if len(args) != 3 {
 			return "", fmt.Errorf("list builtin %q expects 3 args, got %d", spec.Op, len(args))
 		}
@@ -453,7 +453,13 @@ func encodeListBuiltin(spec ListBuiltinSpec, args []core.CoreExpr) (string, erro
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("(%s %s %s %s)", spec.Op, a, ailangIntToSMTInt(b), ailangIntToSMTInt(c)), nil
+		// The runtime starts at 0 for a negative offset, where seq.extract
+		// returns the empty sequence (as #2741 for substring).
+		offset := ailangIntToSMTInt(b)
+		if strings.Trim(offset, "0123456789") != "" {
+			offset = fmt.Sprintf("(ite (< %[1]s 0) 0 %[1]s)", offset)
+		}
+		return fmt.Sprintf("(%s %s %s %s)", spec.Op, a, offset, ailangIntToSMTInt(c)), nil
 	}
 
 	if spec.TailMode {

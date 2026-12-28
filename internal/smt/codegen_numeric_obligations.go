@@ -18,7 +18,8 @@ import (
 //     (=> (and (in64 l) (in64 r)) (in64 (op l r))). The operand guard makes the
 //     check per operation, whatever the operands are (parameters, fields,
 //     list elements, callee results); by induction over the expression every
-//     value stays in range. Reported as a caveat by default, a violation under
+//     value stays in range. absInt has the same check, and `/` a narrower one:
+//     only the smallest int divided by -1 leaves the range. Reported as a caveat by default, a violation under
 //     --int-model=int64.
 //   - %nan: the operations that make NaN or ±Inf from ordinary floats — real
 //     division and remainder by zero, sqrt of a negative, log of a non-positive.
@@ -69,6 +70,16 @@ func encodeIntArith(smtOp string, args []core.CoreExpr) (string, error) {
 	}
 	addObligation(obligationInt64, fmt.Sprintf("(=> %s %s)", conjoinFacts(guards...), in64(result)))
 	return result, nil
+}
+
+// addDivOverflowObligation records that an int division is not the smallest int
+// by -1, which wraps back to the smallest int. A literal divisor cannot be -1:
+// a negative one is encoded as (- n).
+func addDivOverflowObligation(left, right string) {
+	if strings.Trim(right, "0123456789") == "" {
+		return
+	}
+	addObligation(obligationInt64, fmt.Sprintf("(not (and (= %s %s) (= %s (- 1))))", left, int64MinSMT, right))
 }
 
 // addNaNObligation records a condition under which a float operation yields an

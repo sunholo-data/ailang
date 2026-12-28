@@ -97,7 +97,7 @@ Every `ailang verify` run prints its `Scope:` line (and JSON `numeric_model` / `
 
 | Aspect | Default Model | Strict / Notes |
 |---|---|---|
-| `int` (`+`, `-`, `*`) | Unbounded SMT `Int` | Reports `caveats: int_overflow` with witness input (e.g. `x = 9223372036854775807`); pass `--int-model=int64` to make overflow a `VIOLATION` (`int_overflow`), or bound inputs in `requires`. |
+| `int` (`+`, `-`, `*`, `absInt`, division by `-1`) | Unbounded SMT `Int` | Reports `caveats: int_overflow` with witness input (e.g. `x = 9223372036854775807`); pass `--int-model=int64` to make overflow a `VIOLATION` (`int_overflow`), or bound inputs in `requires`. |
 | `int` (`/`, `%`) | Truncation toward zero (`-7 / 2 == -3`) | Zero divisor raises `RT001` at runtime; proofs are partial-correctness (not termination). |
 | `float` | Mathematical `Real` (non-NaN inputs assumed) | Possible `/ 0.0`, `% 0.0`, `sqrt(< 0)`, `log(<= 0)` are `VIOLATION` (`float_nan_or_inf`). Does not model IEEE-754 rounding. |
 | Call-site `requires` | Checked at every call inside verified bodies | Unsatisfied callee preconditions fail as `VIOLATION` (`requires_violation`), including inside helpers, HOF lambdas, and recursive self-calls. |

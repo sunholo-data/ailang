@@ -23,10 +23,21 @@ func verifySourceWith(t *testing.T, filename, source string, opts smt.VerifyOpti
 	if !smt.Z3Available() {
 		t.Skip("Z3 unavailable")
 	}
+	result := compileForVerify(t, filename, source)
+	return verifyCompiled(t, result, opts), result
+}
+
+func compileForVerify(t *testing.T, filename, source string) pipeline.Result {
+	t.Helper()
 	result, err := pipeline.Run(pipeline.Config{DryLink: true, RelaxModules: true}, pipeline.Source{Code: source, Filename: filename})
 	if err != nil || len(result.Errors) > 0 {
 		t.Fatalf("compile: %v %v", err, result.Errors)
 	}
+	return result
+}
+
+func verifyCompiled(t *testing.T, result pipeline.Result, opts smt.VerifyOptions) *smt.VerifyReport {
+	t.Helper()
 	modules := make(map[string]smt.VerifyModule)
 	for name, mod := range result.Modules {
 		coreTI, _ := mod.CoreTI.(types.CoreTypeInfo)
@@ -55,7 +66,7 @@ func verifySourceWith(t *testing.T, filename, source string, opts smt.VerifyOpti
 			t.Fatalf("verification mutated purity of %s", meta.Name)
 		}
 	}
-	return report, result
+	return report
 }
 
 func TestPromptInjectionReferenceContracts(t *testing.T) {

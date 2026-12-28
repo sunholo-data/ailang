@@ -113,6 +113,9 @@ const (
 // division and remainder sentinels and the Float remainder sentinel.
 func applyBinaryOp(smtOp, left, right string) string {
 	if smtOp == smtIntDivTrunc || smtOp == smtIntModTrunc {
+		if smtOp == smtIntDivTrunc {
+			addDivOverflowObligation(left, right)
+		}
 		return encodeTruncDivMod(smtOp == smtIntModTrunc, left, right)
 	}
 	if smtOp == "/" || smtOp == smtRealModTrunc {

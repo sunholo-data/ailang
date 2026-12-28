@@ -122,7 +122,9 @@ func encodeMathCall(name string, args []core.CoreExpr) (string, bool, error) {
 		if currentIntEncoding() == encodeBV64 {
 			return fmt.Sprintf("(ite (bvsge %[1]s %[2]s) %[1]s (bvneg %[1]s))", x, bv64Literal(0)), true, nil
 		}
-		return fmt.Sprintf("(ite (>= %[1]s 0) %[1]s (- %[1]s))", x), true, nil
+		abs := fmt.Sprintf("(ite (>= %[1]s 0) %[1]s (- %[1]s))", x)
+		addObligation(obligationInt64, fmt.Sprintf("(=> %s %s)", in64(x), in64(abs)))
+		return abs, true, nil
 	}
 	params := "Real"
 	if uf.arity == 2 {
