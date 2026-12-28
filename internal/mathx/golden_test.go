@@ -20,8 +20,14 @@ import (
 // (corpus_test.go: specials + 20,000 seeded inputs per function).
 var goldenSweepDigests = map[string]string{
 	"exp":   "fe89300bd21c9818291e5beef7ac50586cff2eae4a30d6f18a30aaa167a79867",
-	"log":   "45a0e2430c5d6352e5e18ad8c71b61f1a94817dad9cff5544c4bd4380ab02c39",
-	"log10": "d4aa2561766d1bde9f4fe0fcd197fc0d5a70b873c6e17af3dc2db0aa332e1296",
+	"log":    "45a0e2430c5d6352e5e18ad8c71b61f1a94817dad9cff5544c4bd4380ab02c39",
+	"log10":  "d4aa2561766d1bde9f4fe0fcd197fc0d5a70b873c6e17af3dc2db0aa332e1296",
+	"log2":   "5d43c590bbb3cab45199066a0860a508643e80d71c60d1479792c2abb96d2953",
+	"cbrt":   "6fa617f7520dd1d379d3bd6193a064643c94b8664fa5d9550a60ac852cc5f1e6",
+	"erf":    "48b6a10cf4e380534e1544056d7d8e17711d98f3c218936ca6f44f1611deb4fc",
+	"erfc":   "a5873efcb65057a9732f29fa209788d0966943a9bf73cb40ad2bc55df4ae65e8",
+	"lgamma": "ebe83011e4f1999a4efe1542d99232c107f5c2d316bc9b9c6f9b745d2a0be524",
+	"hypot":  "0893ac8cd49476e8f4d7e4d033e3d56be7b217b872c4454d7222b9a72561973d",
 	"sin":   "ce65dd5b965f8fa155822e6e6005a2e8e9a78c16f00fe17a4ee04c41d4c88984",
 	"cos":   "46688f1534a6f7230ab74805e8f9b6eb98232ad77123e168ca22566074c0b2e0",
 	"tan":   "ff49b06bf803d5b51a2ef231aea3e62eba0829d27b2ee9ff189226e781fd50a9",
@@ -34,8 +40,10 @@ var goldenSweepDigests = map[string]string{
 
 func sweepOutputs() map[string][]float64 {
 	unary := map[string]func(float64) float64{
-		"exp": Exp, "log": Log, "log10": Log10, "sin": Sin, "cos": Cos, "tan": Tan,
+		"exp": Exp, "log": Log, "log10": Log10, "log2": Log2,
+		"sin": Sin, "cos": Cos, "tan": Tan,
 		"asin": Asin, "acos": Acos, "atan": Atan,
+		"cbrt": Cbrt, "erf": Erf, "erfc": Erfc, "lgamma": Lgamma,
 	}
 	out := map[string][]float64{}
 	for name, xs := range sweepInputs() {
@@ -46,7 +54,7 @@ func sweepOutputs() map[string][]float64 {
 		}
 		out[name] = vals
 	}
-	for name, f := range map[string]func(float64, float64) float64{"atan2": Atan2, "pow": Pow} {
+	for name, f := range map[string]func(float64, float64) float64{"atan2": Atan2, "pow": Pow, "hypot": Hypot} {
 		args := sweepPairs(name)
 		vals := make([]float64, len(args))
 		for i, a := range args {
@@ -60,13 +68,13 @@ func sweepOutputs() map[string][]float64 {
 func TestGoldenSweepDigests(t *testing.T) {
 	outs := sweepOutputs()
 	if os.Getenv("MATHX_PRINT_GOLDEN") != "" {
-		for _, name := range []string{"exp", "log", "log10", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pow"} {
+		for _, name := range []string{"exp", "log", "log10", "log2", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pow", "cbrt", "erf", "erfc", "lgamma", "hypot"} {
 			t.Logf("%q: %q,", name, digest(outs[name]))
 		}
 		return
 	}
-	if len(outs) != 11 {
-		t.Fatalf("expected 11 functions in the sweep, got %d", len(outs))
+	if len(outs) != 17 {
+		t.Fatalf("expected 17 functions in the sweep, got %d", len(outs))
 	}
 	for name, vals := range outs {
 		want, ok := goldenSweepDigests[name]
@@ -209,6 +217,18 @@ func apply(fn string, x, y float64) float64 {
 		return Log(x)
 	case "log10":
 		return Log10(x)
+	case "log2":
+		return Log2(x)
+	case "cbrt":
+		return Cbrt(x)
+	case "erf":
+		return Erf(x)
+	case "erfc":
+		return Erfc(x)
+	case "lgamma":
+		return Lgamma(x)
+	case "hypot":
+		return Hypot(x, y)
 	case "sin":
 		return Sin(x)
 	case "cos":

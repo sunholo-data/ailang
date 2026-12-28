@@ -449,6 +449,39 @@
         },
         "declassify": []
       },
+      "name": "cbrt",
+      "type": "(float)-\u003efloat",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "x",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
       "name": "ceil",
       "type": "(float)-\u003efloat",
       "effects": [],
@@ -531,6 +564,51 @@
               "constants": [],
               "variables": []
             }
+          },
+          {
+            "name": "y",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "copysign",
+      "type": "(float,float)-\u003efloat",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "x",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
           }
         ],
         "return": {
@@ -582,6 +660,72 @@
       "effects": [],
       "pure": true,
       "tier": "stable"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "x",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "erf",
+      "type": "(float)-\u003efloat",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "x",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "erfc",
+      "type": "(float)-\u003efloat",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
     },
     {
       "ifc": {
@@ -729,6 +873,51 @@
               "constants": [],
               "variables": []
             }
+          },
+          {
+            "name": "y",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "hypot",
+      "type": "(float,float)-\u003efloat",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "x",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
           }
         ],
         "return": {
@@ -775,11 +964,110 @@
         },
         "declassify": []
       },
+      "name": "isFinite",
+      "type": "(float)-\u003ebool",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "x",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "isInf",
+      "type": "(float)-\u003ebool",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "x",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
       "name": "isNaN",
       "type": "(float)-\u003ebool",
       "effects": [],
       "pure": true,
       "tier": "stable"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "x",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "lgamma",
+      "type": "(float)-\u003efloat",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
     },
     {
       "ifc": {
@@ -879,6 +1167,39 @@
       "effects": [],
       "pure": true,
       "tier": "stable"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "x",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "log2",
+      "type": "(float)-\u003efloat",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
     },
     {
       "ifc": {

@@ -170,11 +170,15 @@ func TestKernelOperators(t *testing.T) {
 		{"fge", "a: float, b: float) -> bool", "a >= b"},
 		{"toint", "a: float, b: float) -> int", "floatToInt(a) + floatToInt(b)"},
 		{"fmath2", "a: float, b: float) -> float", "pow(a, b) + atan2(a, b) + asin(a) + acos(b) + sinh(a) + cosh(b) + asinh(a) + acosh(b) + atanh(a) + expm1(b) + log1p(a) + tanh(b)"},
+		{"fspec1", "a: float, b: float) -> float", "lgamma(a) + erf(a) + erfc(b) + log2(a) + cbrt(b)"},
+		{"fspec2", "a: float, b: float) -> float", "hypot(a, b) + copysign(a, b)"},
+		{"fisinf", "a: float, b: float) -> bool", "isInf(a) || isInf(b)"},
+		{"fisfin", "a: float, b: float) -> bool", "isFinite(a) && isFinite(b)"},
 		{"fpow", "a: float, b: float) -> float", "pow(a, b)"},
 		{"fatan2", "a: float, b: float) -> float", "atan2(a, b)"},
 		{"fmath", "a: float, b: float) -> float", "sqrt(a) + sin(b) + exp(a) * log(b) + floor(a) + round(b) + absFloat(a)"},
 	}
-	src := "import std/math (bitwiseOr, absInt, floatToInt, sqrt, sin, exp, log, floor, round, absFloat, pow, atan2, asin, acos, sinh, cosh, asinh, acosh, atanh, expm1, log1p, tanh)\n"
+	src := "import std/math (bitwiseOr, absInt, floatToInt, sqrt, sin, exp, log, floor, round, absFloat, pow, atan2, asin, acos, sinh, cosh, asinh, acosh, atanh, expm1, log1p, tanh, lgamma, erf, erfc, log2, cbrt, hypot, copysign, isInf, isFinite)\n"
 	var names []string
 	for _, o := range ops {
 		src += fmt.Sprintf("pure func %s(%s = %s\nexport pure func go_%s(%s = %s(a, b)\n", o.name, o.sig, o.body, o.name, o.sig, o.name)

@@ -35,6 +35,11 @@ var builtinNames = map[string]string{
 	"_math_abs_Int": "std/math.absInt", "_math_abs_Float": "std/math.absFloat", "_math_sqrt": "std/math.sqrt",
 	"_math_floor": "std/math.floor", "_math_ceil": "std/math.ceil", "_math_round": "std/math.round",
 	"_int_to_float": "std/math.intToFloat", "_float_to_int": "std/math.floatToInt",
+	"_math_isInf": "std/math.isInf", "_math_isFinite": "std/math.isFinite",
+	"_math_copysign": "std/math.copysign", "_math_lgamma": "std/math.lgamma",
+	"_math_erf": "std/math.erf", "_math_erfc": "std/math.erfc",
+	"_math_log2": "std/math.log2", "_math_cbrt": "std/math.cbrt",
+	"_math_hypot": "std/math.hypot",
 }
 
 var bitwise = map[string]stmt.BinOpKind{
@@ -84,18 +89,41 @@ var hostFuncs = append([]hostFunc{
 		stack[0] = uint64(int64(math.Float64frombits(stack[0])))
 	}},
 	{"sameString", []byte{i64, i64}, []byte{i32}, nil}, // Module.sameString
-}, maths(mathFuncs, mathFuncs2)...)
+}, append(preds(mathPreds), maths(mathFuncs, mathFuncs2)...)...)
 
 // mathFuncs are the functions the VM calls: internal/mathx, not math, whose
 // results depend on the processor.
 var mathFuncs = map[string]func(float64) float64{
-	"round": math.Round, "exp": mathx.Exp, "log": mathx.Log, "log10": mathx.Log10, "tanh": mathx.Tanh,
+	"round": math.Round, "exp": mathx.Exp, "log": mathx.Log, "log10": mathx.Log10, "log2": mathx.Log2, "tanh": mathx.Tanh,
 	"sin": mathx.Sin, "cos": mathx.Cos, "tan": mathx.Tan, "atan": mathx.Atan,
 	"asin": mathx.Asin, "acos": mathx.Acos, "sinh": mathx.Sinh, "cosh": mathx.Cosh, "asinh": mathx.Asinh,
 	"acosh": mathx.Acosh, "atanh": mathx.Atanh, "expm1": mathx.Expm1, "log1p": mathx.Log1p,
+	"lgamma": mathx.Lgamma, "erf": mathx.Erf, "erfc": mathx.Erfc, "cbrt": mathx.Cbrt,
 }
 
-var mathFuncs2 = map[string]func(a, b float64) float64{"pow": mathx.Pow, "atan2": mathx.Atan2}
+var mathFuncs2 = map[string]func(a, b float64) float64{
+	"pow": mathx.Pow, "atan2": mathx.Atan2, "hypot": mathx.Hypot, "copysign": math.Copysign,
+}
+
+var mathPreds = map[string]func(float64) bool{
+	"isInf":    func(x float64) bool { return math.IsInf(x, 0) },
+	"isFinite": func(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) },
+}
+
+func preds(one map[string]func(float64) bool) []hostFunc {
+	var out []hostFunc
+	for _, n := range sortedKeys(one) {
+		f := one[n]
+		out = append(out, hostFunc{n, []byte{f64}, []byte{i32}, func(_ context.Context, stack []uint64) {
+			x := math.Float64frombits(stack[0])
+			stack[0] = 0
+			if f(x) {
+				stack[0] = 1
+			}
+		}})
+	}
+	return out
+}
 
 func maths(one map[string]func(float64) float64, two map[string]func(a, b float64) float64) []hostFunc {
 	var out []hostFunc
@@ -290,6 +318,11 @@ func (c *gen) maths(name string, args []stmt.Expr) *typ {
 		c.host("toInt")
 		c.end()
 		return tInt
+	}
+	if mathPreds[name] != nil {
+		c.want(args[0], tFloat)
+		c.host(name)
+		return tBool
 	}
 	c.want(args[0], tFloat)
 	c.host(name)

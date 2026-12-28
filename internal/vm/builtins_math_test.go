@@ -38,7 +38,7 @@ func TestVMStdMathUsesPortableBits(t *testing.T) {
 		want func(float64) float64
 	}{
 		{"exp", builtinMathExp, mathx.Exp}, {"log", builtinMathLog, mathx.Log},
-		{"log10", builtinMathLog10, mathx.Log10},
+		{"log10", builtinMathLog10, mathx.Log10}, {"log2", builtinMathLog2, mathx.Log2},
 		{"expm1", builtinMathExpm1, mathx.Expm1}, {"log1p", builtinMathLog1p, mathx.Log1p},
 		{"sin", builtinMathSin, mathx.Sin}, {"cos", builtinMathCos, mathx.Cos},
 		{"tan", builtinMathTan, mathx.Tan}, {"asin", builtinMathAsin, mathx.Asin},
@@ -46,6 +46,8 @@ func TestVMStdMathUsesPortableBits(t *testing.T) {
 		{"sinh", builtinMathSinh, mathx.Sinh}, {"cosh", builtinMathCosh, mathx.Cosh},
 		{"tanh", builtinMathTanh, mathx.Tanh}, {"asinh", builtinMathAsinh, mathx.Asinh},
 		{"acosh", builtinMathAcosh, mathx.Acosh}, {"atanh", builtinMathAtanh, mathx.Atanh},
+		{"lgamma", builtinMathLgamma, mathx.Lgamma}, {"erf", builtinMathErf, mathx.Erf},
+		{"erfc", builtinMathErfc, mathx.Erfc}, {"cbrt", builtinMathCbrt, mathx.Cbrt},
 	}
 	in := vmMathInputs(4000)
 	for _, f := range unary {
@@ -68,7 +70,7 @@ func TestVMStdMathUsesPortableBits(t *testing.T) {
 		name string
 		vm   func([]bytecode.Value) (bytecode.Value, error)
 		want func(float64, float64) float64
-	}{{"atan2", builtinMathAtan2, mathx.Atan2}, {"pow", builtinMathPow, mathx.Pow}}
+	}{{"atan2", builtinMathAtan2, mathx.Atan2}, {"pow", builtinMathPow, mathx.Pow}, {"hypot", builtinMathHypot, mathx.Hypot}}
 	for _, f := range binary {
 		bad := 0
 		for i := 0; i+1 < len(in); i++ {

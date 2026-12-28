@@ -18,9 +18,11 @@ func TestHostCensus(t *testing.T) {
 		host func(float64) float64
 	}
 	unary := []pair{
-		{"exp", Exp, math.Exp}, {"log", Log, math.Log}, {"log10", Log10, math.Log10},
+		{"exp", Exp, math.Exp}, {"log", Log, math.Log}, {"log10", Log10, math.Log10}, {"log2", Log2, math.Log2},
 		{"sin", Sin, math.Sin}, {"cos", Cos, math.Cos}, {"tan", Tan, math.Tan},
 		{"asin", Asin, math.Asin}, {"acos", Acos, math.Acos}, {"atan", Atan, math.Atan},
+		{"cbrt", Cbrt, math.Cbrt}, {"erf", Erf, math.Erf}, {"erfc", Erfc, math.Erfc},
+		{"lgamma", Lgamma, func(x float64) float64 { v, _ := math.Lgamma(x); return v }},
 	}
 	in := sweepInputs()
 	for _, p := range unary {
@@ -36,7 +38,7 @@ func TestHostCensus(t *testing.T) {
 		name string
 		mx   func(float64, float64) float64
 		host func(float64, float64) float64
-	}{{"atan2", Atan2, math.Atan2}, {"pow", Pow, math.Pow}}
+	}{{"atan2", Atan2, math.Atan2}, {"pow", Pow, math.Pow}, {"hypot", Hypot, math.Hypot}}
 	for _, p := range binary {
 		diff := 0
 		args := sweepPairs(p.name)

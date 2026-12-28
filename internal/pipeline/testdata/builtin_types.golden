@@ -223,15 +223,24 @@ _math_asinh : float -> float
 _math_atan : float -> float
 _math_atan2 : (float, float) -> float
 _math_atanh : float -> float
+_math_cbrt : float -> float
 _math_ceil : float -> float
+_math_copysign : (float, float) -> float
 _math_cos : float -> float
 _math_cosh : float -> float
+_math_erf : float -> float
+_math_erfc : float -> float
 _math_exp : float -> float
 _math_expm1 : float -> float
 _math_floor : float -> float
+_math_hypot : (float, float) -> float
+_math_isFinite : float -> bool
+_math_isInf : float -> bool
+_math_lgamma : float -> float
 _math_log : float -> float
 _math_log10 : float -> float
 _math_log1p : float -> float
+_math_log2 : float -> float
 _math_pow : (float, float) -> float
 _math_round : float -> float
 _math_sin : float -> float

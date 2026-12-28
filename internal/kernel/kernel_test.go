@@ -14,7 +14,7 @@ import (
 // must be a pure function of its arguments.
 func TestImports(t *testing.T) {
 	allowed := map[string]bool{}
-	for _, n := range strings.Fields("poll toInt sameString round exp log log10 tanh sin cos tan atan asin acos sinh cosh asinh acosh atanh expm1 log1p pow atan2") {
+	for _, n := range strings.Fields("poll toInt sameString round exp log log10 log2 tanh sin cos tan atan asin acos sinh cosh asinh acosh atanh expm1 log1p lgamma erf erfc cbrt pow atan2 hypot copysign isInf isFinite") {
 		allowed[n] = true
 	}
 	for _, h := range hostFuncs {
@@ -33,7 +33,7 @@ func TestImports(t *testing.T) {
 func TestMathIsTheVMs(t *testing.T) {
 	path := func(f any) string { return runtime.FuncForPC(reflect.ValueOf(f).Pointer()).Name() }
 	check := func(name, got string) {
-		if want := "github.com/sunholo-data/ailang/internal/mathx." + strings.ToUpper(name[:1]) + name[1:]; got != want && name != "round" {
+		if want := "github.com/sunholo-data/ailang/internal/mathx." + strings.ToUpper(name[:1]) + name[1:]; got != want && name != "round" && name != "copysign" {
 			t.Errorf("%s is %s, not %s", name, got, want)
 		}
 	}

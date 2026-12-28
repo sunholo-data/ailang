@@ -222,8 +222,8 @@ func TestStabilityDocExperimentalFunctionsMatchSource(t *testing.T) {
 			t.Errorf("stability.md lists experimental functions in %s; the source has none", m)
 		}
 	}
-	if !strings.Contains(section, "("+itoa(srcTotal)+")") || total != srcTotal || srcTotal != 25 {
-		t.Errorf("experimental function count: heading/table/source/design = ?/%d/%d/25", total, srcTotal)
+	if !strings.Contains(section, "("+itoa(srcTotal)+")") || total != srcTotal || srcTotal != 34 {
+		t.Errorf("experimental function count: heading/table/source/design = ?/%d/%d/34", total, srcTotal)
 	}
 }
 

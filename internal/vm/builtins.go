@@ -225,6 +225,16 @@ var BuiltinTable = []BuiltinFunc{
 	builtinHtmlParseFragment, // __html_parseFragment
 	builtinGetHeader,         // __get_header
 	builtinHasHeader,         // __has_header
+	// Core-1: std/math deterministic specials & IEEE-754 helpers
+	builtinMathIsInf,    // __math_isInf
+	builtinMathIsFinite, // __math_isFinite
+	builtinMathCopysign, // __math_copysign
+	builtinMathLgamma,   // __math_lgamma
+	builtinMathErf,      // __math_erf
+	builtinMathErfc,     // __math_erfc
+	builtinMathLog2,     // __math_log2
+	builtinMathCbrt,     // __math_cbrt
+	builtinMathHypot,    // __math_hypot
 }
 
 // builtinUnreachable is `unreachable(msg)`: RT010 with the evaluator's error

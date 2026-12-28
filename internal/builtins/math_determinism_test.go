@@ -40,12 +40,13 @@ func sameBits(a, b float64) bool {
 
 func TestStdMathUsesPortableBits(t *testing.T) {
 	unary := map[string]func(float64) float64{
-		"_math_exp": mathx.Exp, "_math_log": mathx.Log, "_math_log10": mathx.Log10,
+		"_math_exp": mathx.Exp, "_math_log": mathx.Log, "_math_log10": mathx.Log10, "_math_log2": mathx.Log2,
 		"_math_expm1": mathx.Expm1, "_math_log1p": mathx.Log1p,
 		"_math_sin": mathx.Sin, "_math_cos": mathx.Cos, "_math_tan": mathx.Tan,
 		"_math_asin": mathx.Asin, "_math_acos": mathx.Acos, "_math_atan": mathx.Atan,
 		"_math_sinh": mathx.Sinh, "_math_cosh": mathx.Cosh, "_math_tanh": mathx.Tanh,
 		"_math_asinh": mathx.Asinh, "_math_acosh": mathx.Acosh, "_math_atanh": mathx.Atanh,
+		"_math_lgamma": mathx.Lgamma, "_math_erf": mathx.Erf, "_math_erfc": mathx.Erfc, "_math_cbrt": mathx.Cbrt,
 	}
 	in := determinismInputs(4000)
 	for name, want := range unary {
@@ -70,7 +71,7 @@ func TestStdMathUsesPortableBits(t *testing.T) {
 			t.Errorf("%s: %d/%d inputs differ from mathx", name, bad, len(in))
 		}
 	}
-	binary := map[string]func(float64, float64) float64{"_math_atan2": mathx.Atan2, "_math_pow": mathx.Pow}
+	binary := map[string]func(float64, float64) float64{"_math_atan2": mathx.Atan2, "_math_pow": mathx.Pow, "_math_hypot": mathx.Hypot}
 	for name, want := range binary {
 		spec, ok := GetSpec(name)
 		if !ok {

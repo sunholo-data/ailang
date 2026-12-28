@@ -157,6 +157,16 @@ var BuiltinNames = []string{
 	"__html_parseFragment",
 	"__get_header",
 	"__has_header",
+	// Core-1: std/math deterministic specials & IEEE-754 helpers
+	"__math_isInf",
+	"__math_isFinite",
+	"__math_copysign",
+	"__math_lgamma",
+	"__math_erf",
+	"__math_erfc",
+	"__math_log2",
+	"__math_cbrt",
+	"__math_hypot",
 }
 
 // HOFBuiltinNames lists builtins that take closure arguments. These are
