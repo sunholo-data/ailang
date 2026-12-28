@@ -19,13 +19,14 @@ type EffectImpl func(*effects.EffContext, []eval.Value) (eval.Value, error)
 // - Optional enhanced metadata (M-DX1.11)
 type BuiltinSpec struct {
 	// === Core Metadata (v0.3.10 - Required) ===
-	Module  string            // Module path (e.g., "std/net", "std/io")
-	Name    string            // Builtin name with _ prefix (e.g., "_net_httpRequest")
-	NumArgs int               // Number of arguments (for arity checking)
-	IsPure  bool              // true = no side effects, false = has effects
-	Effect  string            // "" for pure functions, "Net"/"IO"/"FS" for effects
-	Type    func() types.Type // Type signature constructor (must return non-nil)
-	Impl    EffectImpl        // Implementation function
+	Module     string            // Module path (e.g., "std/net", "std/io")
+	Name       string            // Builtin name with _ prefix (e.g., "_net_httpRequest")
+	NumArgs    int               // Number of arguments (for arity checking)
+	IsPure     bool              // true = no side effects, false = has effects
+	Effect     string            // "" for pure functions, "Net"/"IO"/"FS" for effects
+	SkipBudget bool              // true = check capability but charge 0 budget units (metadata helpers)
+	Type       func() types.Type // Type signature constructor (must return non-nil)
+	Impl       EffectImpl        // Implementation function
 
 	// EqVars names the type variables of Type whose values the implementation
 	// compares with ==. The builtin's scheme carries Eq on each, so a use at a

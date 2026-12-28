@@ -79,6 +79,7 @@ func (c *AIContext) copyRoutesTo(target *AIContext) {
 	if c.routeModelLookup != nil && target.routeModelLookup == nil {
 		target.routeModelLookup = c.routeModelLookup
 	}
+	c.copyTransportTo(target)
 }
 
 func (c *AIContext) configuredRouteProviders() []string {

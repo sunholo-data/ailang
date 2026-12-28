@@ -60,6 +60,7 @@ var (
 	_ AIMediaHandler             = (*HostAIHandler)(nil)
 	_ AISpeechHandler            = (*HostAIHandler)(nil)
 	_ AISpeechUsageHandler       = (*HostAIHandler)(nil)
+	_ AITransportHandler         = (*HostAIHandler)(nil)
 )
 
 // HostAIRequest is the version 1 NDJSON request sent from AILANG to the host.
@@ -78,6 +79,11 @@ type HostAIRequest struct {
 	Messages         []HostAIMessage       `json:"messages,omitempty"`
 	Tools            []HostAIToolSchema    `json:"tools,omitempty"`
 	CacheBreakpoints []HostCacheBreakpoint `json:"cache_breakpoints,omitempty"`
+	// std/ai/transport fields (op: "post_json" | "post_sse")
+	Route   string         `json:"route,omitempty"`
+	Path    string         `json:"path,omitempty"`
+	Body    string         `json:"body,omitempty"`
+	Headers []AIHttpHeader `json:"headers,omitempty"`
 }
 
 // HostAIMediaPart describes one media input attachment forwarded to the host.
@@ -154,13 +160,21 @@ type HostAIResponse struct {
 	ErrorCode                string           `json:"error_code,omitempty"`
 	Error                    string           `json:"error,omitempty"`
 	Retryable                *bool            `json:"retryable,omitempty"`
+	// std/ai/transport reply fields (op: "post_json")
+	Status    int            `json:"status,omitempty"`
+	Headers   []AIHttpHeader `json:"headers,omitempty"`
+	ReplyBody string         `json:"reply_body,omitempty"`
 }
 
-// hostWireLine decodes either an intermediate stream chunk or the final
+// hostWireLine decodes either an intermediate stream chunk/frame or the final
 // HostAIResponse on the same NDJSON stream.
 type hostWireLine struct {
-	Chunk string `json:"chunk,omitempty"`
-	Text  string `json:"text,omitempty"`
+	Chunk     string `json:"chunk,omitempty"`
+	Text      string `json:"text,omitempty"`
+	Frame     string `json:"frame,omitempty"`
+	EventType string `json:"event_type,omitempty"`
+	Data      string `json:"data,omitempty"`
+	Line      string `json:"line,omitempty"`
 	HostAIResponse
 }
 
@@ -547,6 +561,10 @@ func (h *HostAIHandler) stepOp(op, model string, messages []ai.Message, tools []
 
 // roundTrip performs one NDJSON exchange over the Unix domain socket.
 func (h *HostAIHandler) roundTrip(req HostAIRequest, onChunk func(ai.StreamChunk)) (*HostAIResponse, error) {
+	return h.roundTripFrames(req, onChunk, nil)
+}
+
+func (h *HostAIHandler) roundTripFrames(req HostAIRequest, onChunk func(ai.StreamChunk), onFrame func(AISseFrame) (bool, error)) (*HostAIResponse, error) {
 	dialer := net.Dialer{Timeout: h.timeout}
 	conn, err := dialer.Dial("unix", h.socketPath)
 	if err != nil {
@@ -589,6 +607,31 @@ func (h *HostAIHandler) roundTrip(req HostAIRequest, onChunk func(ai.StreamChunk
 		var wire hostWireLine
 		if err := json.Unmarshal([]byte(trimmed), &wire); err != nil {
 			return nil, ai.NewAIError(ai.CodeProtocolError, fmt.Sprintf("ai-host: malformed JSON response: %v", err), false)
+		}
+
+		if wire.Frame != "" {
+			if onFrame != nil {
+				var frame AISseFrame
+				if wire.Frame == "line" {
+					frame = AISseFrame{Line: wire.Line, IsLine: true}
+				} else {
+					frame = AISseFrame{EventType: wire.EventType, Data: wire.Data}
+				}
+				keep, err := onFrame(frame)
+				if err != nil {
+					return nil, err
+				}
+				if !keep {
+					return &HostAIResponse{OK: true}, nil
+				}
+			}
+			if readErr != nil {
+				if errors.Is(readErr, io.EOF) {
+					return nil, ai.NewAIError(ai.CodeProtocolError, fmt.Sprintf("ai-host: stream ended without final response from %s", h.socketPath), false)
+				}
+				return nil, classifyHostTransportError("read", h.socketPath, readErr)
+			}
+			continue
 		}
 
 		if wire.Chunk != "" {
@@ -634,6 +677,43 @@ func (h *HostAIHandler) roundTrip(req HostAIRequest, onChunk func(ai.StreamChunk
 		}
 		return &wire.HostAIResponse, nil
 	}
+}
+
+// TransportPostJson forwards std/ai/transport.postJson as op "post_json".
+func (h *HostAIHandler) TransportPostJson(route, path, bodyJson string, headers []AIHttpHeader) (*AIHttpReply, error) {
+	resp, err := h.roundTrip(HostAIRequest{
+		Version: AIHostProtocolVersion,
+		Op:      "post_json",
+		Route:   route,
+		Path:    path,
+		Body:    bodyJson,
+		Headers: headers,
+	}, nil)
+	if err != nil {
+		return nil, err
+	}
+	hdrs := resp.Headers
+	if hdrs == nil {
+		hdrs = []AIHttpHeader{}
+	}
+	return &AIHttpReply{
+		Status:  resp.Status,
+		Headers: hdrs,
+		Body:    resp.ReplyBody,
+	}, nil
+}
+
+// TransportPostSse forwards std/ai/transport.postSseFold as op "post_sse".
+func (h *HostAIHandler) TransportPostSse(route, path, bodyJson string, headers []AIHttpHeader, onFrame func(AISseFrame) (bool, error)) error {
+	_, err := h.roundTripFrames(HostAIRequest{
+		Version: AIHostProtocolVersion,
+		Op:      "post_sse",
+		Route:   route,
+		Path:    path,
+		Body:    bodyJson,
+		Headers: headers,
+	}, nil, onFrame)
+	return err
 }
 
 func classifyHostTransportError(stage, socketPath string, err error) error {

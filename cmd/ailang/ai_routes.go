@@ -158,6 +158,9 @@ func initAIRoutes(aiCtx *effects.AIContext, primaryProvider string, routes []aiR
 			resolver = makeModelResolver(r.Provider)
 		}
 		aiCtx.WithProviderHandler(r.Provider, ai.NewHandler(client.Provider, modelName, hopts...), resolver)
+		if client.Transport != nil {
+			aiCtx.WithRouteTransport(r.Provider, client.Transport)
+		}
 	}
 	return nil
 }

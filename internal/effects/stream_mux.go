@@ -50,6 +50,30 @@ func selectEventsLoop(
 	idleTimeout time.Duration,
 	maxDuration time.Duration,
 ) (selectStopReason, error) {
+	return selectEventsLoopWithDispatch(
+		sources,
+		idleTimeout,
+		maxDuration,
+		func(adtVal eval.Value) (bool, error) {
+			return callHandlerSafe(fnCaller, handler, adtVal)
+		},
+		func(msg string) {
+			deliverErrorAndReturn(fnCaller, handler, msg)
+		},
+		func(msg string) {
+			deliverErrorAndReturn(fnCaller, handler, "handler error: "+msg)
+		},
+	)
+}
+
+func selectEventsLoopWithDispatch(
+	sources []EventSource,
+	idleTimeout time.Duration,
+	maxDuration time.Duration,
+	dispatch func(eval.Value) (bool, error),
+	onTimeout func(string),
+	onHandlerErr func(string),
+) (selectStopReason, error) {
 	if len(sources) == 0 {
 		return selectStopReason{}, fmt.Errorf("selectEvents: no sources provided")
 	}
@@ -95,10 +119,13 @@ func selectEventsLoop(
 					resetTimer(idleTimer, idleTimeout)
 
 					adtVal := eventToADT(evt)
-					shouldContinue, err := callHandlerSafe(fnCaller, handler, adtVal)
+					shouldContinue, err := dispatch(adtVal)
 					if err != nil {
-						deliverErrorAndReturn(fnCaller, handler, "handler error: "+eval.ErrorText(err))
-						return selectStopReason{kind: "HandlerError", msg: eval.ErrorText(err)}, nil
+						errMsg := eval.ErrorText(err)
+						if onHandlerErr != nil {
+							onHandlerErr(errMsg)
+						}
+						return selectStopReason{kind: "HandlerError", msg: errMsg}, nil
 					}
 					if !shouldContinue {
 						return selectStopReason{kind: "HandlerStopped"}, nil
@@ -135,14 +162,16 @@ func selectEventsLoop(
 
 			if chosen == len(sorted) {
 				// Idle timer fired
-				deliverErrorAndReturn(fnCaller, handler,
-					fmt.Sprintf("idle timeout after %s", idleTimeout))
+				if onTimeout != nil {
+					onTimeout(fmt.Sprintf("idle timeout after %s", idleTimeout))
+				}
 				return selectStopReason{kind: "IdleTimedOut"}, nil
 			}
 			if chosen == len(sorted)+1 {
 				// Max duration timer fired
-				deliverErrorAndReturn(fnCaller, handler,
-					fmt.Sprintf("max duration %s exceeded", maxDuration))
+				if onTimeout != nil {
+					onTimeout(fmt.Sprintf("max duration %s exceeded", maxDuration))
+				}
 				return selectStopReason{kind: "MaxDurationReached"}, nil
 			}
 
@@ -158,10 +187,13 @@ func selectEventsLoop(
 
 			evt := value.Interface().(streamEvent)
 			adtVal := eventToADT(evt)
-			shouldContinue, err := callHandlerSafe(fnCaller, handler, adtVal)
+			shouldContinue, err := dispatch(adtVal)
 			if err != nil {
-				deliverErrorAndReturn(fnCaller, handler, "handler error: "+eval.ErrorText(err))
-				return selectStopReason{kind: "HandlerError", msg: eval.ErrorText(err)}, nil
+				errMsg := eval.ErrorText(err)
+				if onHandlerErr != nil {
+					onHandlerErr(errMsg)
+				}
+				return selectStopReason{kind: "HandlerError", msg: errMsg}, nil
 			}
 			if !shouldContinue {
 				return selectStopReason{kind: "HandlerStopped"}, nil

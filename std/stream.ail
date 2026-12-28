@@ -163,6 +163,14 @@ export func selectEventsWith(sources: [StreamSource], opts: SelectOptions, handl
   _stream_select_events_with(sources, opts, handler)
 }
 
+-- Run the deterministic multi-source event loop threading an accumulator value
+-- through the handler, returning (finalAcc, SelectStopReason).
+-- When handler returns (nextAcc, false), stops with (nextAcc, HandlerStopped).
+-- On HandlerError(msg), returns the last committed accumulator with HandlerError(msg).
+export func selectEventsFold[s, e](sources: [StreamSource], opts: SelectOptions, init: s, handler: (s, StreamEvent) -> (s, bool) ! {e}) -> (s, SelectStopReason) ! {Stream, e} {
+  _stream_select_events_fold(sources, opts, init, handler)
+}
+
 -- Spawn a subprocess and deliver its stdout as SourceBytes events.
 -- Reads stdout in fixed-size chunks (chunkSize bytes per event).
 -- The subprocess is owned by its execution and stopped on host shutdown.

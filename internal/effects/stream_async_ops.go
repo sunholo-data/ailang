@@ -145,42 +145,9 @@ func StreamSelectEventsWith(ctx *EffContext, args []eval.Value) (eval.Value, err
 		return nil, err
 	}
 
-	optsRec, ok := args[1].(*eval.RecordValue)
-	if !ok {
-		return nil, fmt.Errorf("_stream_select_events_with: expected SelectOptions record for opts, got %T", args[1])
-	}
-
-	idleTimeout := ctx.Stream.IdleTimeout
-	maxDuration := ctx.Stream.MaxDuration
-
-	idleRaw, ok := optsRec.Fields["idleTimeoutMs"]
-	if !ok {
-		return nil, fmt.Errorf("_stream_select_events_with: opts missing required field idleTimeoutMs")
-	}
-	idleMs, ok := idleRaw.(*eval.IntValue)
-	if !ok {
-		return nil, fmt.Errorf("_stream_select_events_with: opts.idleTimeoutMs expected int, got %T", idleRaw)
-	}
-	if idleMs.Value < 0 {
-		return nil, fmt.Errorf("_stream_select_events_with: opts.idleTimeoutMs must be >= 0, got %d", idleMs.Value)
-	}
-	if idleMs.Value > 0 {
-		idleTimeout = time.Duration(idleMs.Value) * time.Millisecond
-	}
-
-	maxRaw, ok := optsRec.Fields["maxDurationMs"]
-	if !ok {
-		return nil, fmt.Errorf("_stream_select_events_with: opts missing required field maxDurationMs")
-	}
-	maxMs, ok := maxRaw.(*eval.IntValue)
-	if !ok {
-		return nil, fmt.Errorf("_stream_select_events_with: opts.maxDurationMs expected int, got %T", maxRaw)
-	}
-	if maxMs.Value < 0 {
-		return nil, fmt.Errorf("_stream_select_events_with: opts.maxDurationMs must be >= 0, got %d", maxMs.Value)
-	}
-	if maxMs.Value > 0 {
-		maxDuration = time.Duration(maxMs.Value) * time.Millisecond
+	idleTimeout, maxDuration, err := parseSelectOptions("_stream_select_events_with", args[1], ctx.Stream.IdleTimeout, ctx.Stream.MaxDuration)
+	if err != nil {
+		return nil, err
 	}
 
 	handler := args[2]
@@ -191,6 +158,137 @@ func StreamSelectEventsWith(ctx *EffContext, args []eval.Value) (eval.Value, err
 	}
 
 	return reason.toADT(), nil
+}
+
+// StreamSelectEventsFold runs the deterministic multi-source event loop,
+// threading an accumulator value through handler(acc, event) -> (nextAcc, keepGoing)
+// and returning (finalAcc, SelectStopReason).
+//
+// Args: [sources: [StreamSource], opts: {idleTimeoutMs: int, maxDurationMs: int}, init: s, handler: (s, StreamEvent) -> (s, bool)]
+// Returns: (s, SelectStopReason)
+func StreamSelectEventsFold(ctx *EffContext, args []eval.Value) (eval.Value, error) {
+	if len(args) != 4 {
+		return nil, fmt.Errorf("_stream_select_events_fold: expected 4 arguments (sources, opts, init, handler), got %d", len(args))
+	}
+
+	if ctx.Stream == nil {
+		return nil, fmt.Errorf("E_STREAM_NO_CONTEXT: Stream effect not configured (missing --caps Stream)")
+	}
+
+	if ctx.FnCallerN == nil {
+		return nil, fmt.Errorf("_stream_select_events_fold: FnCallerN not set on EffContext (evaluator not wired)")
+	}
+
+	sources, err := extractStreamSources(ctx, "_stream_select_events_fold", args[0])
+	if err != nil {
+		return nil, err
+	}
+
+	idleTimeout, maxDuration, err := parseSelectOptions("_stream_select_events_fold", args[1], ctx.Stream.IdleTimeout, ctx.Stream.MaxDuration)
+	if err != nil {
+		return nil, err
+	}
+
+	acc := args[2]
+	handler := args[3]
+
+	dispatch := func(adtVal eval.Value) (bool, error) {
+		next, keep, err := callFoldHandlerSafe(ctx.FnCallerN, handler, acc, adtVal)
+		if err != nil {
+			return false, err
+		}
+		acc = next
+		return keep, nil
+	}
+	onTimeout := func(msg string) {
+		errEvt := eventToADT(streamEvent{
+			kind:    "error",
+			errType: "Timeout",
+			text:    msg,
+		})
+		if next, _, err := callFoldHandlerSafe(ctx.FnCallerN, handler, acc, errEvt); err == nil {
+			acc = next
+		}
+	}
+
+	reason, err := selectEventsLoopWithDispatch(sources, idleTimeout, maxDuration, dispatch, onTimeout, nil)
+	if err != nil {
+		return nil, fmt.Errorf("_stream_select_events_fold: %w", err)
+	}
+
+	return &eval.TupleValue{Elements: []eval.Value{acc, reason.toADT()}}, nil
+}
+
+func callFoldHandlerSafe(fnCallerN func(eval.Value, []eval.Value) (eval.Value, error), handler, acc, event eval.Value) (eval.Value, bool, error) {
+	var result eval.Value
+	var callErr error
+
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				if exit, ok := r.(*eval.EvalExitCode); ok {
+					panic(exit)
+				}
+				callErr = fmt.Errorf("handler panic: %v", r)
+			}
+		}()
+		result, callErr = fnCallerN(handler, []eval.Value{acc, event})
+	}()
+
+	if callErr != nil {
+		return nil, false, callErr
+	}
+	tup, ok := result.(*eval.TupleValue)
+	if !ok || len(tup.Elements) != 2 {
+		return nil, false, fmt.Errorf("selectEventsFold handler must return (s, bool) tuple, got %T", result)
+	}
+	bv, ok := tup.Elements[1].(*eval.BoolValue)
+	if !ok {
+		return nil, false, fmt.Errorf("selectEventsFold handler second tuple element must be bool, got %T", tup.Elements[1])
+	}
+	return tup.Elements[0], bv.Value, nil
+}
+
+func parseSelectOptions(opName string, arg eval.Value, defaultIdle, defaultMax time.Duration) (time.Duration, time.Duration, error) {
+	optsRec, ok := arg.(*eval.RecordValue)
+	if !ok {
+		return 0, 0, fmt.Errorf("%s: expected SelectOptions record for opts, got %T", opName, arg)
+	}
+
+	idleTimeout := defaultIdle
+	maxDuration := defaultMax
+
+	idleRaw, ok := optsRec.Fields["idleTimeoutMs"]
+	if !ok {
+		return 0, 0, fmt.Errorf("%s: opts missing required field idleTimeoutMs", opName)
+	}
+	idleMs, ok := idleRaw.(*eval.IntValue)
+	if !ok {
+		return 0, 0, fmt.Errorf("%s: opts.idleTimeoutMs expected int, got %T", opName, idleRaw)
+	}
+	if idleMs.Value < 0 {
+		return 0, 0, fmt.Errorf("%s: opts.idleTimeoutMs must be >= 0, got %d", opName, idleMs.Value)
+	}
+	if idleMs.Value > 0 {
+		idleTimeout = time.Duration(idleMs.Value) * time.Millisecond
+	}
+
+	maxRaw, ok := optsRec.Fields["maxDurationMs"]
+	if !ok {
+		return 0, 0, fmt.Errorf("%s: opts missing required field maxDurationMs", opName)
+	}
+	maxMs, ok := maxRaw.(*eval.IntValue)
+	if !ok {
+		return 0, 0, fmt.Errorf("%s: opts.maxDurationMs expected int, got %T", opName, maxRaw)
+	}
+	if maxMs.Value < 0 {
+		return 0, 0, fmt.Errorf("%s: opts.maxDurationMs must be >= 0, got %d", opName, maxMs.Value)
+	}
+	if maxMs.Value > 0 {
+		maxDuration = time.Duration(maxMs.Value) * time.Millisecond
+	}
+
+	return idleTimeout, maxDuration, nil
 }
 
 func extractStreamSources(ctx *EffContext, opName string, arg eval.Value) ([]EventSource, error) {

@@ -114,6 +114,7 @@ var builtinHomes = map[string]string{
 	"StreamChunk":       "std/ai",
 	"AIStreamEvent":     "std/ai",
 	"MediaPart":         "std/ai",
+	"SseFrame":          "std/ai/transport",
 	"Verdict":           "std/stream/bridge",
 	"BridgeFrame":       "std/stream/bridge",
 	"BridgeEnd":         "std/stream/bridge",
