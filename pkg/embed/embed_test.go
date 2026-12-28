@@ -423,11 +423,6 @@ func TestJSONConversion(t *testing.T) {
 }
 
 func TestEngineEval(t *testing.T) {
-	// GAP-5: Standalone expressions still don't work in Eval()
-	// The pipeline returns "empty program" for expressions without module context
-	// See: internal/pipeline/pipeline_single.go:297-300
-	t.Skip("Eval() for standalone expressions requires pipeline fix (GAP-5)")
-
 	engine := New(".")
 	defer engine.Close()
 
@@ -447,12 +442,10 @@ func TestEngineEval(t *testing.T) {
 }
 
 func TestEngineEvalString(t *testing.T) {
-	t.Skip("Eval() for standalone expressions requires pipeline fix (GAP-5)")
-
 	engine := New(".")
 	defer engine.Close()
 
-	result, err := engine.Eval(`"hello" ++ " world"`)
+	result, err := engine.Eval("let w = \"WORLD\" in \"hello ${w}\"")
 	if err != nil {
 		t.Fatalf("Eval() error: %v", err)
 	}
@@ -461,14 +454,12 @@ func TestEngineEvalString(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ToString() error: %v", err)
 	}
-	if strVal != "hello world" {
-		t.Errorf("Eval() = %q, want %q", strVal, "hello world")
+	if strVal != "hello WORLD" {
+		t.Errorf("Eval() = %q, want %q", strVal, "hello WORLD")
 	}
 }
 
 func TestEngineEvalList(t *testing.T) {
-	t.Skip("Eval() for standalone expressions requires pipeline fix (GAP-5)")
-
 	engine := New(".")
 	defer engine.Close()
 

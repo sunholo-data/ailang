@@ -144,7 +144,7 @@ func TestConfigFieldsAreInTheCacheKey(t *testing.T) {
 		"NoCache":         "turns the cache off",
 		"DebugTypes":      noCache, "TrackInstantiations": noCache, "TypeEnv": noCache, "InstEnv": noCache,
 		"DictReg": repl, "Instances": repl, "EvalEnv": repl, "GlobalResolver": repl,
-		"PackageDir": "selects files, whose content is in the key", "TransientRoot": "the root is not cached",
+		"PackageDir": "selects files, whose content is in the key", "BaseDir": "selects files, whose content is in the key", "TransientRoot": "the root is not cached",
 		"pkg": "set by the pipeline from ailang.toml",
 	}
 	plain := compilerIdentity("abc", "", Config{})

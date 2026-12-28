@@ -63,6 +63,10 @@ type interopState struct {
 	running atomic.Bool
 	// ended is true after Run. Only whoever holds running reads or writes it.
 	ended bool
+	// Later, if not nil, runs a function of this VM that a Go host calls when the
+	// program has ended: it calls run with another VM for the same program.
+	// Without it such a call is an error.
+	Later func(run func(*VM) (eval.Value, error)) (eval.Value, error)
 	// pending is a call an evaluator function ended with, to be made by
 	// whoever called that function (settle, finishTail).
 	pending *pendingCall
@@ -121,17 +125,40 @@ func (c converter) functionFromEval(fn eval.Value) (bytecode.Value, error) {
 // hostCallable is the evaluator's view of a VM closure. result converts what
 // the closure returns; nil means the ordinary conversion.
 func (vm *VM) hostCallable(closure bytecode.Value, result func(bytecode.Value) (eval.Value, error)) *eval.BuiltinFunction {
-	if result == nil {
+	own := result == nil
+	if own {
 		result = vm.ToEval
 	}
 	return &eval.BuiltinFunction{
 		Name:    closure.AsClosure().Proto.ProtoName(),
 		Foreign: &vmFunc{vm: vm, closure: closure},
 		Fn: func(args []eval.Value) (eval.Value, error) {
-			return vm.callFromHost(closure, args, result)
+			v, err := vm.callFromHost(closure, args, result)
+			if own && errors.Is(err, errEnded) && vm.Later != nil {
+				return vm.Later(func(m *VM) (eval.Value, error) { return m.runClosure(closure, args) })
+			}
+			return v, err
 		},
 	}
 }
+
+// runClosure is Run for a closure of the same program.
+func (vm *VM) runClosure(closure bytecode.Value, args []eval.Value) (eval.Value, error) {
+	argv, err := vm.hostArgs(closure, args)
+	if err != nil {
+		return nil, err
+	}
+	vm.running.Store(true)
+	defer vm.end()
+	out, err := vm.CallClosure(closure, argv)
+	if err != nil {
+		return nil, err
+	}
+	return vm.ToEval(out)
+}
+
+// errEnded is the error for a function that is called too late.
+var errEnded = errors.New("a function was called after its program ended")
 
 // callFromHost runs a VM closure for the evaluator or a Go built-in.
 func (vm *VM) callFromHost(closure bytecode.Value, args []eval.Value, result func(bytecode.Value) (eval.Value, error)) (eval.Value, error) {
@@ -162,7 +189,7 @@ func (vm *VM) enter() (func(), error) {
 	}
 	if vm.ended {
 		vm.running.Store(false)
-		return nil, fmt.Errorf("a function was called after its program ended")
+		return nil, errEnded
 	}
 	base, callbacks := len(vm.Stack), vm.callbacks
 	if vm.Evaluator != nil {
@@ -207,6 +234,9 @@ func (vm *VM) depth() int { return max(0, len(vm.Stack)-vm.callbacks-1) }
 // arguments. The result only stands once the VM has looked at vm.pending.
 func (vm *VM) CallEvaluator(fn eval.Value, args []bytecode.Value) (bytecode.Value, error) {
 	if vm.Evaluator == nil {
+		if b, ok := fn.(*eval.BuiltinFunction); ok {
+			return vm.callGo(b, args)
+		}
 		return bytecode.Value{}, fmt.Errorf("no evaluator is configured to call a function with")
 	}
 	f, isFunc := fn.(*eval.FunctionValue)
@@ -220,13 +250,9 @@ func (vm *VM) CallEvaluator(fn eval.Value, args []bytecode.Value) (bytecode.Valu
 	if isFunc {
 		args = unitArgs(args, len(f.Params))
 	}
-	argv := make([]eval.Value, len(args))
-	for i, a := range args {
-		v, err := vm.ToEval(a)
-		if err != nil {
-			return bytecode.Value{}, fmt.Errorf("argument %d: %w", i+1, err)
-		}
-		argv[i] = v
+	argv, err := vm.toEvalArgs(args)
+	if err != nil {
+		return bytecode.Value{}, err
 	}
 	result, tail, err := func() (eval.Value, *eval.ForeignTail, error) {
 		defer vm.awaitHost()()
@@ -249,6 +275,34 @@ func (vm *VM) CallEvaluator(fn eval.Value, args []bytecode.Value) (bytecode.Valu
 		}
 		vm.pending = next
 		return bytecode.Value{}, nil
+	}
+	return vm.FromEval(result)
+}
+
+func (vm *VM) toEvalArgs(args []bytecode.Value) ([]eval.Value, error) {
+	argv := make([]eval.Value, len(args))
+	for i, a := range args {
+		v, err := vm.ToEval(a)
+		if err != nil {
+			return nil, fmt.Errorf("argument %d: %w", i+1, err)
+		}
+		argv[i] = v
+	}
+	return argv, nil
+}
+
+// callGo calls a Go function, or a function of another VM, that a host passed.
+func (vm *VM) callGo(fn *eval.BuiltinFunction, args []bytecode.Value) (bytecode.Value, error) {
+	argv, err := vm.toEvalArgs(args)
+	if err != nil {
+		return bytecode.Value{}, err
+	}
+	result, err := func() (eval.Value, error) {
+		defer vm.awaitHost()()
+		return fn.Fn(argv)
+	}()
+	if err != nil {
+		return bytecode.Value{}, err
 	}
 	return vm.FromEval(result)
 }

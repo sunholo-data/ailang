@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -86,35 +85,6 @@ func CallEntrypointPrepared(rt *ModuleRuntime, inst *ModuleInstance, name string
 	// causing FnCaller to use the shared evaluator instead of the fork.
 	builtins.SetGoroutineEvaluator(reqEval)
 	defer builtins.ClearGoroutineEvaluator()
-	// Close the owned request before clearing its builtin callback mapping.
-	// A non-clonable host context is borrowed and must never be torn down here.
-	if _, owned := shared.GetEffContext().(interface{ Clone() interface{} }); owned {
-		if closer, ok := reqEval.GetEffContext().(interface{ CloseWorkers() error }); ok {
-			defer func() {
-				primaryPanic := recover()
-				cleanupErr := closer.CloseWorkers()
-				if primaryPanic != nil {
-					if cleanupErr != nil {
-						fmt.Fprintf(os.Stderr, "worker cleanup: %v\n", cleanupErr)
-					}
-					panic(primaryPanic)
-				}
-				if cleanupErr != nil {
-					err = errors.Join(err, fmt.Errorf("worker cleanup: %w", cleanupErr))
-					result = nil
-				}
-			}()
-		}
-	}
-	if prepare != nil {
-		if ec := reqEval.GetEffContext(); ec != nil {
-			prepare(ec)
-		}
-	}
-	if binder, ok := reqEval.GetEffContext().(interface{ BindWorkerScope() }); ok {
-		binder.BindWorkerScope()
-	}
-
 	// Deep recursion continues on fresh goroutines (#1317); each must map to
 	// this fork too, or builtins there would call back into the shared one.
 	reqEval.SetStackHopHook(func() func() {
@@ -122,11 +92,15 @@ func CallEntrypointPrepared(rt *ModuleRuntime, inst *ModuleInstance, name string
 		return builtins.ClearGoroutineEvaluator
 	})
 
-	// 6. Call the function on the forked evaluator
+	// 6. Call the function on the forked evaluator. The request is closed before
+	// its builtin callback mapping is cleared.
 	if debugConcurrency {
 		log.Printf("[CONCURRENCY] Calling %s.%s (goroutine %d)", inst.Path, name, goroutineID())
 	}
-	result, err = reqEval.CallFunction(fn, args)
+	_, owned := shared.GetEffContext().(interface{ Clone() interface{} })
+	result, err = inCallContext(reqEval.GetEffContext(), owned, prepare, func() (eval.Value, error) {
+		return reqEval.CallFunction(fn, args)
+	})
 	if debugConcurrency {
 		log.Printf("[CONCURRENCY] Done %s.%s (goroutine %d, err=%v)", inst.Path, name, goroutineID(), err)
 	}

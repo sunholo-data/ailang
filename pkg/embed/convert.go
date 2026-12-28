@@ -259,7 +259,7 @@ func ToGo(v eval.Value) (interface{}, error) {
 		}
 		return result, nil
 
-	case *eval.FunctionValue:
+	case *eval.FunctionValue, *eval.BuiltinFunction:
 		return nil, fmt.Errorf("cannot convert function to Go value")
 
 	case *eval.ErrorValue:

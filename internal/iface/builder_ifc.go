@@ -159,6 +159,10 @@ func AddIFCTypes(env *types.IFCTypeEnv, ifc *Iface, embedded bool) {
 	}
 }
 
+// TypeParams names the type parameters of the constructor's ADT, in the order
+// that the type declares them.
+func (c *ConstructorScheme) TypeParams() []string { return ctorTypeParams(c.ResultType) }
+
 // ctorTypeParams names an ADT's type parameters from a constructor's result
 // type (`Box[a]` -> [a]); none for a nullary type constructor, or when an
 // argument is not a variable (its positions could not be bound by name, so

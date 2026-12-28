@@ -66,6 +66,7 @@ func Run(args []string, setupAI AISetupFunc) error {
 	mcpHTTPFlag := fs.Bool("mcp-http", false, "Enable MCP HTTP endpoint at /mcp/")
 	a2aFlag := fs.Bool("a2a", false, "Enable A2A protocol endpoints (/.well-known/agent.json, /a2a/)")
 	a2aMessageFlag := fs.String("a2a-message", "", "With --a2a: the export (fn or module/path.fn, one string param) that answers A2A v0.3 message/send and message/stream")
+	evaluatorFlag := fs.Bool("evaluator", false, "Run programs on the evaluator, not on the bytecode VM")
 	maxUploadFlag := fs.Int64("max-upload-size", 0, "Maximum upload size in bytes (default: 50MB)")
 	apiKeyHeaderFlag := fs.String("api-key-header", "", "HTTP header name for API key authentication")
 	apiKeyEnvFlag := fs.String("api-key-env", "", "Environment variable containing the expected API key")
@@ -205,6 +206,7 @@ func Run(args []string, setupAI AISetupFunc) error {
 		A2A:            *a2aFlag,
 		A2AMessage:     *a2aMessageFlag,
 		MaxUploadSize:  *maxUploadFlag,
+		Evaluator:      *evaluatorFlag,
 		APIKeyHeader:   *apiKeyHeaderFlag,
 		APIKeyEnv:      *apiKeyEnvFlag,
 		LogLevel:       logLevel,
@@ -280,6 +282,7 @@ func PrintHelp() {
 	fmt.Println("  --ai MODEL           AI model for AI effect (e.g., gemini-2-5-flash, claude-sonnet-4-6)")
 	fmt.Println("  --ai-stub            Use stub AI handler (for testing)")
 	fmt.Println("  --verify-contracts   Enable runtime contract validation (requires/ensures)")
+	fmt.Println("  --evaluator          Run programs on the evaluator, not on the bytecode VM")
 	fmt.Println("  --mcp                Run as MCP stdio server (for Claude Desktop, Cursor)")
 	fmt.Println("  --mcp-http           Enable MCP HTTP endpoint at /mcp/")
 	fmt.Println("  --a2a                Enable A2A protocol (/.well-known/agent.json, /a2a/)")

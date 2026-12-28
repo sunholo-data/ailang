@@ -161,6 +161,7 @@ type Config struct {
 	A2A            bool        // enable A2A endpoints (/.well-known/agent.json, /a2a/)
 	A2AMessage     string      // export answering A2A v0.3 message/send and message/stream ("" = none)
 	MaxUploadSize  int64       // max upload size in bytes (0 = DefaultMaxUploadSize)
+	Evaluator      bool        // run programs on the evaluator, not on the bytecode VM
 	APIKeyHeader   string      // HTTP header for API key auth (empty = no auth)
 	APIKeyEnv      string      // env var containing expected API key
 	LogLevel       int         // minimum severity for Debug output (0=DEBUG, 1=INFO, 2=WARN, 3=ERROR, 4=NONE)
@@ -213,6 +214,9 @@ func New(basePath string, cfg Config) *Server {
 	}
 	normalizedBase := filepath.Clean(basePath) + string(filepath.Separator)
 	eng := embed.New(basePath)
+	if cfg.Evaluator {
+		eng.UseEvaluator()
+	}
 	// Guard against Go's typed-nil interface gotcha: a *EffContext(nil) stored
 	// in interface{} is != nil but causes a nil pointer dereference.
 	var storedEffCtx *effects.EffContext
@@ -399,14 +403,9 @@ func (s *Server) loadFile(path string) error {
 	// Preload every transitively resolved module into the runtime, then
 	// register every local one via registerModule. registerModule's
 	// under-basePath filter handles local-vs-package classification.
+	s.engine.Preload(result)
 	if result.Modules != nil {
-		for modID, loaded := range result.Modules {
-			s.engine.PreloadModule(modID, loaded)
-			// Aliasing: also preload under the declared module path when
-			// it differs from the resolved key (module_prefix support).
-			if loaded.Path != "" && loaded.Path != modID {
-				s.engine.PreloadModule(loaded.Path, loaded)
-			}
+		for _, loaded := range result.Modules {
 			if _, _, regErr := s.registerModule(loaded); regErr != nil {
 				return regErr
 			}

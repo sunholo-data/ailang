@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sunholo-data/ailang/internal/pipeline"
 )
 
 func TestScriptErrorAsJSON(t *testing.T) {
@@ -81,7 +83,7 @@ func TestScriptTrace(t *testing.T) {
 	for engine, opts := range map[string]Options{EngineEvaluator: {}, EngineVM: {BytecodeMode: true}} {
 		opts.Filename, opts.Entry, opts.Quiet, opts.EmitTrace, opts.TraceTier = "script.ail", "main", true, "jsonl", "deep"
 		r := runWithDefault(t, false, opts)
-		if !strings.Contains(r.out, `"name":"f","args":["2"]`) || !strings.Contains(r.out, `"engine":"`+engine+`"`) || strings.Contains(r.out, scriptEntry) {
+		if !strings.Contains(r.out, `"name":"f","args":["2"]`) || !strings.Contains(r.out, `"engine":"`+engine+`"`) || strings.Contains(r.out, pipeline.ScriptEntry) {
 			t.Errorf("%s: %+v", engine, r)
 		}
 	}

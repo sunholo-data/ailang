@@ -111,6 +111,10 @@ func (rt *ModuleRuntime) compileProgram(modulePath string, modules map[string]*l
 	return code, nil
 }
 
+// Release drops what only compiling and loading need, and is larger than the
+// program itself. Afterwards c can be run, but not loaded again.
+func (c *Code) Release() { c.Source, c.ids = nil, nil }
+
 // Export returns the prototype of a function of the entry module, or nil.
 func (c *Code) Export(name string) *bytecode.FuncPrototype {
 	if i := c.function(c.Module, name); i >= 0 && c.Image.Prototypes[i].EvalReason != compiler.NotCompiled {
@@ -157,7 +161,9 @@ type Program struct {
 	// again must then load it again, for the output or the trace.
 	Effects bool
 
-	loaded *vm.Program
+	entry     string                             // the entry module, by its path in Interfaces
+	functions map[string]*bytecode.FuncPrototype // the compiled ones of the entry module
+	loaded    *vm.Program
 }
 
 // NewVM returns a VM for one run of p, or for a sequence of them. ctx is the
@@ -199,8 +205,16 @@ func (rt *ModuleRuntime) LoadProgram(code *Code, prepare func(*vm.VM) (func(), e
 	}
 	l := &programLoader{code: code, vm: vm.NewLoader(machine), program: &Program{Code: code, Interfaces: map[string]*iface.Iface{}}}
 	before := machine.Effects.EffectAttempts()
-	if _, err := rt.load(code.path, map[string]*ModuleInstance{}, l.module); err != nil {
+	entry, err := rt.load(code.path, map[string]*ModuleInstance{}, l.module)
+	if err != nil {
 		return nil, err
+	}
+	l.program.entry = entry.Path
+	l.program.functions = map[string]*bytecode.FuncPrototype{}
+	for name := range entry.Iface.Exports {
+		if proto := code.Export(name); proto != nil {
+			l.program.functions[name] = proto
+		}
 	}
 	for name, i := range code.values {
 		if !l.vm.Has(i) {

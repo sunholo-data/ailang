@@ -240,7 +240,11 @@ Use `--ws-pass-header Name` to forward safe non-credential headers into `req.hea
 
 ## Embedding, Concurrency & Structured Logging
 
-Each HTTP request receives an isolated forked evaluator (`containerConcurrency: 80` works out of the box). For hot reload during development, pass `--watch` (200 ms debounce; errors keep the previous working module live).
+Each HTTP request runs on a [bytecode VM](/docs/guides/bytecode-vm) of its own (`containerConcurrency: 80` works out of the box). Requests share the compiled program and its top-level values, which are computed once. `--evaluator` runs requests on the evaluator instead.
+
+Arguments must match the types that the function declares. A whole number is accepted for a `float`, and extra record fields are ignored. A missing field or a value of another type is an error that names the argument.
+
+For hot reload during development, pass `--watch` (200 ms debounce). It reloads the changed module and the modules that import it. Errors keep the previous working module live, and a request that is running finishes on the version it began with.
 
 - **Structured stderr logs**: `Debug.log` lines containing a bare JSON object print verbatim for Cloud Logging `jsonPayload` (`--log-level` filters by `severity`); `Debug.check` failures emit `severity: "ERROR"`.
 - **Testing concurrency**: `./tools/test-concurrency.sh examples/web_api_demo/api/` (redirect server output to a file with `> /tmp/server.log 2>&1 &` rather than `2>&1 | tee`).
@@ -261,6 +265,7 @@ Usage: ailang serve-api [flags] <path...>   (flags must precede paths)
   --net-timeout D          Net per-request timeout (default 30s; --net-max-bytes caps bodies)
   --ai MODEL / --ai-stub   AI provider model or stub
   --verify-contracts       Runtime requires/ensures validation
+  --evaluator              Run requests on the evaluator, not on the bytecode VM
   --routes-only            Expose only @route functions
   --no-introspection       Disable /api/_meta/* and /api/_health (404)
   --mcp / --mcp-http       MCP stdio or HTTP (/mcp/ & /mcp/connect/)

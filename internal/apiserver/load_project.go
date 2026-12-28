@@ -84,13 +84,9 @@ func (s *Server) LoadProject(ctx context.Context, basePath string) error {
 		// Preload every transitive module into the runtime, then register
 		// every local one via registerModule. Package files are filtered
 		// inside registerModule by the under-basePath check.
+		s.engine.Preload(result)
 		if result.Modules != nil {
-			for modID, loaded := range result.Modules {
-				s.engine.PreloadModule(modID, loaded)
-				// Aliasing support: also preload under declared path.
-				if loaded.Path != "" && loaded.Path != modID {
-					s.engine.PreloadModule(loaded.Path, loaded)
-				}
+			for _, loaded := range result.Modules {
 				physical, _, regErr := s.registerModule(loaded)
 				if regErr != nil {
 					return regErr

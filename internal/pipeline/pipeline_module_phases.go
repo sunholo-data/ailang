@@ -153,6 +153,8 @@ func (st *modulePipelineState) loadModules() error {
 	loaderBaseDir := "."
 	if st.cfg.PackageDir != "" {
 		loaderBaseDir = st.cfg.PackageDir
+	} else if st.cfg.BaseDir != "" {
+		loaderBaseDir = st.cfg.BaseDir
 	}
 	modLoader := loader.NewModuleLoader(loaderBaseDir)
 	modLoader.SetStrictSyntaxMode(st.cfg.StrictSyntaxMode)

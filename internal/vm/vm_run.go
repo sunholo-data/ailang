@@ -32,14 +32,7 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 	vm.running.Store(true)
 	vm.ended = false
 	vm.Stack = append(vm.Stack, frame)
-	defer func() {
-		vm.endTrace()
-		clear(vm.Stack)
-		clear(vm.contractArgs)
-		vm.contractArgs = vm.contractArgs[:0]
-		vm.Stack, vm.callbacks, vm.ended = vm.Stack[:0], 0, true
-		vm.running.Store(false)
-	}()
+	defer vm.end()
 	var result bytecode.Value
 	if err = vm.enterFrameModes(frame); err != nil {
 		err = vm.errWrap(frame, "", err, 0)
@@ -50,6 +43,16 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 		vm.unwindFrameModes(base, err)
 	}
 	return result, err
+}
+
+// end leaves the VM as it was before a run.
+func (vm *VM) end() {
+	vm.endTrace()
+	clear(vm.Stack)
+	clear(vm.contractArgs)
+	vm.contractArgs = vm.contractArgs[:0]
+	vm.Stack, vm.callbacks, vm.ended = vm.Stack[:0], 0, true
+	vm.running.Store(false)
 }
 
 // setInt, setBool and setFloat store a scalar result in a register without writing its

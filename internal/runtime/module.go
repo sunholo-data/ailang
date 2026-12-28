@@ -90,11 +90,7 @@ func (mi *ModuleInstance) GetExport(name string) (eval.Value, error) {
 			available = append(available, exportName)
 		}
 
-		if len(available) == 0 {
-			return nil, fmt.Errorf("module %s has no exports", mi.Path)
-		}
-
-		return nil, fmt.Errorf("export %s not found in module %s (available: %v)", name, mi.Path, available)
+		return nil, noExport(name, mi.Path, available)
 	}
 
 	return val, nil

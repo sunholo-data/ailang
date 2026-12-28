@@ -106,6 +106,10 @@ type Config struct {
 	// e.g. when the test harness compiles a temp copy of a package source file.
 	PackageDir string
 
+	// BaseDir is the directory in which imports of local modules are found, for a
+	// host whose modules are not under its working directory. Empty means ".".
+	BaseDir string
+
 	// TransientRoot marks the root source file as a harness-synthesised copy
 	// (the `ailang test` named-test body, written to a private temp dir so an
 	// interrupted run can never leave it inside the package — #1502). Its path
