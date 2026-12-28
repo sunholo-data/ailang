@@ -184,10 +184,15 @@ func (c *Client) detectAPIType(model string) APIType {
 
 	lower := strings.ToLower(model)
 
-	// Modern models use Responses API (better caching, CoT passing, lower latency)
-	// GPT-5, GPT-5.1, GPT-5.2, o1, o3, codex all benefit from Responses API
-	if strings.HasPrefix(lower, "gpt-5") ||
-		strings.Contains(lower, "codex") ||
+	// Modern models use Responses API (better caching, CoT passing, lower latency).
+	// Parse the GPT generation number (matching usesMaxCompletionTokens) so
+	// gpt-5*, gpt-6*, and future gpt-N* (N >= 5) route automatically.
+	if m := gptGenerationRe.FindStringSubmatch(lower); m != nil {
+		if gen, err := strconv.Atoi(m[1]); err == nil && gen >= 5 {
+			return APIResponses
+		}
+	}
+	if strings.Contains(lower, "codex") ||
 		strings.HasPrefix(lower, "o1") ||
 		strings.HasPrefix(lower, "o3") {
 		return APIResponses

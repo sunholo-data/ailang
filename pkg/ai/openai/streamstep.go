@@ -66,6 +66,11 @@ func (c *Client) StreamStep(ctx context.Context, req *ai.Request, onChunk func(a
 		return nil, rErr
 	}
 
+	if c.detectAPIType(req.Model) == APIResponses {
+		span.SetAttributes(attribute.String("ai.api_type", string(APIResponses)))
+		return c.streamStepResponses(ctx, req, reasoning, onChunk, span)
+	}
+
 	apiReq, aiErr := BuildChatStepRequest(req, reasoning)
 	if aiErr != nil {
 		ai.RecordSpanError(span, aiErr)

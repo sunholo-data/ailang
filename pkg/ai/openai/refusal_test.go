@@ -135,7 +135,7 @@ func TestStep_RefusalAndContentFilter(t *testing.T) {
 			}))
 			defer server.Close()
 
-			client := NewClient("test-key", WithBaseURL(server.URL))
+			client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 			resp, err := client.Step(context.Background(), &ai.Request{
 				Model:    "gpt-5",
 				Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -221,7 +221,7 @@ func TestStreamStep_RefusalAndContentFilter(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			client := NewClient("test-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+			client := NewClient("test-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()), WithAPIType(APIChatCompletions))
 			var contentDeltas int
 			resp, err := client.StreamStep(context.Background(), &ai.Request{
 				Model:    "gpt-5",
@@ -271,7 +271,7 @@ func TestStreamStep_ErrorEnvelopeWinsOverRefusal(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewClient("test-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+	client := NewClient("test-key", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()), WithAPIType(APIChatCompletions))
 	resp, err := client.StreamStep(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},

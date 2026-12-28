@@ -134,20 +134,28 @@ func apiModel(m string) string {
 type request struct {
 	Model             string           `json:"model"`
 	Instructions      string           `json:"instructions"`
-	Input             []map[string]any `json:"input"`
+	Input             []any            `json:"input"`
 	Tools             []map[string]any `json:"tools,omitempty"`
 	ToolChoice        string           `json:"tool_choice,omitempty"`
 	ParallelToolCalls bool             `json:"parallel_tool_calls"`
 	Reasoning         map[string]any   `json:"reasoning,omitempty"`
+	Include           []string         `json:"include,omitempty"`
 	Stream            bool             `json:"stream"`
 	Store             bool             `json:"store"`
 }
 
 // buildRequest maps an ai.Request onto Responses input items. System content
-// becomes `instructions`; an assistant tool call becomes a function_call item
-// and its result a function_call_output item, paired by call_id.
+// becomes `instructions`; reasoning items carry verbatim before the assistant
+// message; an assistant tool call becomes a function_call item and its result
+// a function_call_output item, paired by call_id.
 func buildRequest(req *ai.Request) request {
-	out := request{Model: apiModel(req.Model), Stream: true, Store: false, ParallelToolCalls: true}
+	out := request{
+		Model:             apiModel(req.Model),
+		Include:           []string{"reasoning.encrypted_content"},
+		Stream:            true,
+		Store:             false,
+		ParallelToolCalls: true,
+	}
 	msgs := req.Messages
 	if len(msgs) == 0 && req.UserPrompt != "" {
 		msgs = []ai.Message{{Role: "user", Content: req.UserPrompt}}
@@ -157,6 +165,11 @@ func buildRequest(req *ai.Request) request {
 		case "system":
 			// Carried in Instructions (req.SystemText).
 		case "assistant":
+			for _, rawItem := range m.ReasoningItems {
+				if len(rawItem) > 0 {
+					out.Input = append(out.Input, rawItem)
+				}
+			}
 			if m.Content != "" {
 				out.Input = append(out.Input, map[string]any{"type": "message", "role": "assistant",
 					"content": []map[string]any{{"type": "output_text", "text": m.Content}}})
@@ -196,11 +209,11 @@ func buildRequest(req *ai.Request) request {
 
 // event is the union of the Responses stream events this client reads.
 type event struct {
-	Type     string `json:"type"`
-	Delta    string `json:"delta"`
-	Code     string `json:"code"`
-	Message  string `json:"message"`
-	Item     *item  `json:"item"`
+	Type     string          `json:"type"`
+	Delta    string          `json:"delta"`
+	Code     string          `json:"code"`
+	Message  string          `json:"message"`
+	Item     json.RawMessage `json:"item"`
 	Response *struct {
 		Model             string `json:"model"`
 		Status            string `json:"status"`
@@ -265,8 +278,18 @@ func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.R
 				onChunk(ai.StreamThinkingDelta{Text: ev.Delta})
 			}
 		case "response.output_item.done":
-			if ev.Item != nil && ev.Item.Type == "function_call" {
-				out.ToolCalls = append(out.ToolCalls, ai.ToolCall{ID: ev.Item.CallID, Name: ev.Item.Name, Arguments: ev.Item.Arguments})
+			if len(ev.Item) == 0 {
+				continue
+			}
+			var it item
+			if err := json.Unmarshal(ev.Item, &it); err != nil {
+				continue
+			}
+			switch it.Type {
+			case "function_call":
+				out.ToolCalls = append(out.ToolCalls, ai.ToolCall{ID: it.CallID, Name: it.Name, Arguments: it.Arguments})
+			case "reasoning":
+				out.ReasoningItems = append(out.ReasoningItems, append(json.RawMessage(nil), ev.Item...))
 			}
 		case "error":
 			return nil, ai.NewAIError(ai.CodeProtocolError, fmt.Sprintf("chatgpt: stream error %s: %s", ev.Code, ev.Message), true)
@@ -293,15 +316,20 @@ func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.R
 					}
 				}
 				if u := ev.Response.Usage; u != nil {
+					reasoningTokens := u.OutputTokensDetails.ReasoningTokens
+					outputTokens := u.OutputTokens
+					if reasoningTokens > 0 {
+						outputTokens = max(outputTokens-reasoningTokens, 0)
+					}
 					out.InputTokens = u.InputTokens
-					out.OutputTokens = u.OutputTokens
+					out.OutputTokens = outputTokens
 					out.TotalTokens = u.TotalTokens
-					out.ReasonTokens = u.OutputTokensDetails.ReasoningTokens
+					out.ReasonTokens = reasoningTokens
 					out.CachedTokens = u.InputTokensDetails.CachedTokens
 					out.CacheReadInputTokens = u.InputTokensDetails.CachedTokens
 					if onChunk != nil {
-						onChunk(ai.StreamUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
-							ReasoningTokens:      u.OutputTokensDetails.ReasoningTokens,
+						onChunk(ai.StreamUsage{InputTokens: u.InputTokens, OutputTokens: outputTokens,
+							ReasoningTokens:      reasoningTokens,
 							CacheReadInputTokens: u.InputTokensDetails.CachedTokens})
 					}
 				}

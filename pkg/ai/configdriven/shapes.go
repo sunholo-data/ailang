@@ -28,8 +28,10 @@ func buildRequestBody(shape string, req *ai.Request) ([]byte, error) {
 		return buildSimpleCompletion(req)
 	case "custom":
 		return nil, fmt.Errorf("request_shape=\"custom\" is reserved for schema v2; not implemented in v1")
+	case "package":
+		return nil, fmt.Errorf("request_shape=\"package\" requires invoking the declared AILANG codec module over std/ai/transport (not via Go buildRequestBody)")
 	default:
-		return nil, fmt.Errorf("unknown request_shape %q (valid: openai_chat, anthropic_messages, simple_completion)", shape)
+		return nil, fmt.Errorf("unknown request_shape %q (valid: openai_chat, anthropic_messages, simple_completion, package)", shape)
 	}
 }
 

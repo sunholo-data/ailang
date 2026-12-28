@@ -116,6 +116,8 @@ func convertAITransportTarget(t *ai.TransportTarget, allowedPaths []string) *AIT
 	var allowed []string
 	if len(allowedPaths) > 0 {
 		allowed = append([]string(nil), allowedPaths...)
+	} else if len(t.AllowedPaths) > 0 {
+		allowed = append([]string(nil), t.AllowedPaths...)
 	}
 	return &AITransportTarget{
 		Provider:     t.Provider,

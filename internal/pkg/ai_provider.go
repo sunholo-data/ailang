@@ -14,18 +14,22 @@ import (
 	"strings"
 )
 
-// AIProviderSchemaV1 is the only schema version recognised in v0.15.0.
-// v2 will add optional fields (tool-use templating, image input, batch);
-// v1 packages remain valid against v2+ runtimes via additive evolution.
-const AIProviderSchemaV1 = 1
+// AIProviderSchemaV1 is the original schema version (v0.15.0).
+// AIProviderSchemaV2 adds package-backed codecs (request_shape = "package",
+// allowed_paths, codec_package, codec_module) while keeping v1 manifests valid.
+const (
+	AIProviderSchemaV1  = 1
+	AIProviderSchemaV2  = 2
+	AIProviderSchemaMax = AIProviderSchemaV2
+)
 
-// validRequestShapes enumerates the v1 request-shape catalog.
-// Adding a new shape is a v2 schema bump.
+// validRequestShapes enumerates the supported request-shape catalog.
 var validRequestShapes = map[string]bool{
 	"openai_chat":        true, // OpenAI / OpenRouter / Together / Groq / Anyscale / Fireworks / vLLM / llama.cpp openai-compat
 	"anthropic_messages": true, // Anthropic native (messages with content blocks)
 	"simple_completion":  true, // Ollama-style single-string prompt
 	"custom":             true, // request_template escape hatch (Go template)
+	"package":            true, // schema v2: pure AILANG wire codec package over std/ai/transport
 }
 
 // validAuthTypes enumerates the v1 auth-shape catalog.
@@ -57,6 +61,11 @@ type AIProviderSpec struct {
 	// request_template is consulted only when request_shape == "custom".
 	// Go template string with {{prompt}}/{{model}}/{{messages}} variables.
 	RequestTemplate string `toml:"request_template"`
+
+	// Schema v2 package-backed provider fields (M-AI-PACKAGE-BACKED-PROVIDERS).
+	AllowedPaths []string `toml:"allowed_paths,omitempty"` // optional relative-path allowlist for std/ai/transport
+	CodecPackage string   `toml:"codec_package,omitempty"` // required when request_shape == "package" (e.g. "sunholo/openai_responses")
+	CodecModule  string   `toml:"codec_module,omitempty"`  // required when request_shape == "package" (e.g. "sunholo/openai_responses/adapter")
 
 	Auth         AIProviderAuth         `toml:"auth"`
 	AuthHeaders  map[string]string      `toml:"auth_headers"` // escape hatch; literal ${ENV_VAR} interpolation
@@ -167,11 +176,11 @@ func validateAIProviders(providers []AIProviderSpec) error {
 		idx := i + 1 // 1-indexed for human-readable error messages
 
 		if p.SchemaVersion == 0 {
-			return fmt.Errorf("[[ai_provider]] #%d: schema_version is required (current: %d)", idx, AIProviderSchemaV1)
+			return fmt.Errorf("[[ai_provider]] #%d: schema_version is required (supported: %d..%d)", idx, AIProviderSchemaV1, AIProviderSchemaMax)
 		}
-		if p.SchemaVersion > AIProviderSchemaV1 {
+		if p.SchemaVersion > AIProviderSchemaMax {
 			return fmt.Errorf("[[ai_provider]] #%d: schema_version %d is newer than this AILANG runtime supports (max: %d) — upgrade AILANG to use this package",
-				idx, p.SchemaVersion, AIProviderSchemaV1)
+				idx, p.SchemaVersion, AIProviderSchemaMax)
 		}
 		if p.SchemaVersion < AIProviderSchemaV1 {
 			return fmt.Errorf("[[ai_provider]] #%d: schema_version %d is older than the minimum supported version %d",
@@ -200,19 +209,40 @@ func validateAIProviders(providers []AIProviderSpec) error {
 		}
 
 		if p.RequestShape == "" {
-			return fmt.Errorf("[[ai_provider]] #%d (%q): request_shape is required (one of: openai_chat, anthropic_messages, simple_completion, custom)",
+			return fmt.Errorf("[[ai_provider]] #%d (%q): request_shape is required (one of: openai_chat, anthropic_messages, simple_completion, custom, package)",
 				idx, p.Name)
 		}
 		if !validRequestShapes[p.RequestShape] {
-			return fmt.Errorf("[[ai_provider]] #%d (%q): unknown request_shape %q — valid: openai_chat, anthropic_messages, simple_completion, custom",
+			return fmt.Errorf("[[ai_provider]] #%d (%q): unknown request_shape %q — valid: openai_chat, anthropic_messages, simple_completion, custom, package",
 				idx, p.Name, p.RequestShape)
 		}
 		if p.RequestShape == "custom" && p.RequestTemplate == "" {
 			return fmt.Errorf("[[ai_provider]] #%d (%q): request_shape=\"custom\" requires request_template",
 				idx, p.Name)
 		}
+		if p.RequestShape == "package" {
+			if p.SchemaVersion < AIProviderSchemaV2 {
+				return fmt.Errorf("[[ai_provider]] #%d (%q): request_shape=\"package\" requires schema_version = %d (got %d)",
+					idx, p.Name, AIProviderSchemaV2, p.SchemaVersion)
+			}
+			if strings.TrimSpace(p.CodecPackage) == "" {
+				return fmt.Errorf("[[ai_provider]] #%d (%q): request_shape=\"package\" requires codec_package", idx, p.Name)
+			}
+			if strings.TrimSpace(p.CodecModule) == "" {
+				return fmt.Errorf("[[ai_provider]] #%d (%q): request_shape=\"package\" requires codec_module", idx, p.Name)
+			}
+		} else if p.SchemaVersion == AIProviderSchemaV1 && (len(p.AllowedPaths) > 0 || p.CodecPackage != "" || p.CodecModule != "") {
+			return fmt.Errorf("[[ai_provider]] #%d (%q): allowed_paths, codec_package, and codec_module require schema_version = %d",
+				idx, p.Name, AIProviderSchemaV2)
+		}
+		for j, ap := range p.AllowedPaths {
+			if !strings.HasPrefix(ap, "/") || strings.HasPrefix(ap, "//") || strings.Contains(ap, "://") || strings.Contains(ap, "..") {
+				return fmt.Errorf("[[ai_provider]] #%d (%q): allowed_paths[%d] %q must be a relative path starting with '/' (no '//', scheme, or '..')",
+					idx, p.Name, j, ap)
+			}
+		}
 
-		if p.ResponsePath == "" {
+		if p.ResponsePath == "" && p.RequestShape != "package" {
 			return fmt.Errorf("[[ai_provider]] #%d (%q): response_path is required (JSONPath to extract result text)",
 				idx, p.Name)
 		}

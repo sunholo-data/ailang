@@ -96,7 +96,7 @@ func TestStep_TextOnly_HappyPath(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	resp, err := client.Step(context.Background(), &ai.Request{
 		Model: "gpt-5",
 		Messages: []ai.Message{
@@ -136,7 +136,7 @@ func TestStep_SingleToolCall(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	resp, err := client.Step(context.Background(), &ai.Request{
 		Model: "gpt-5",
 		Messages: []ai.Message{
@@ -188,7 +188,7 @@ func TestStep_MultipleToolCalls(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	resp, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "Read a and b"}},
@@ -213,7 +213,7 @@ func TestStep_ArgumentsAreStringNotObject(t *testing.T) {
 	server := httptest.NewServer(cap)
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model: "gpt-5",
 		Messages: []ai.Message{
@@ -264,7 +264,7 @@ func TestStep_ToolResultRoundtrip(t *testing.T) {
 	server := httptest.NewServer(cap)
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model: "gpt-5",
 		Messages: []ai.Message{
@@ -309,7 +309,7 @@ func TestStep_SystemPromptInMessages(t *testing.T) {
 	server := httptest.NewServer(cap)
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:        "gpt-5",
 		SystemPrompt: "You are concise.",
@@ -344,7 +344,7 @@ func TestStep_SystemPromptNotDuplicated(t *testing.T) {
 	server := httptest.NewServer(cap)
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:        "gpt-5",
 		SystemPrompt: "ignored",
@@ -393,7 +393,7 @@ func TestStep_FinishReason_Length(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	resp, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -416,7 +416,7 @@ func TestStep_FinishReason_ContentFilter(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	resp, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -454,7 +454,7 @@ func TestStep_FinishReason_LegacyFunctionCall(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	resp, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -474,7 +474,7 @@ func TestStep_AuthFailed_401(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -501,7 +501,7 @@ func TestStep_RateLimit_429(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -532,7 +532,7 @@ func TestStep_5xx_Internal(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -559,7 +559,7 @@ func TestStep_ContextLength_400(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -589,7 +589,7 @@ func TestStep_TransportError(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // already canceled
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(ctx, &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -616,7 +616,7 @@ func TestStep_EmptyChoices_Error(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -640,7 +640,7 @@ func TestStep_AssistantContentNullPlusToolCalls(t *testing.T) {
 	server := httptest.NewServer(cap)
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model: "gpt-5",
 		Messages: []ai.Message{
