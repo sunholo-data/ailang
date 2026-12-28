@@ -27,12 +27,31 @@ func (e *publishedSmokeResolveError) Error() string {
 
 func (e *publishedSmokeResolveError) Unwrap() error { return e.err }
 
+// canonicalizeDir resolves symlinks (e.g., macOS /var -> /private/var) so
+// relative lock paths computed during staging match the canonicalized rootDir
+// observed by the child process via os.Getwd(). Falls back to filepath.Abs when
+// the path does not yet exist or cannot be symlink-resolved.
+func canonicalizeDir(dir string) string {
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		if abs, absErr := filepath.Abs(resolved); absErr == nil {
+			return abs
+		}
+		return resolved
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
+	}
+	return dir
+}
+
 // stageSmokePackage prepares an isolated smoke workspace. Published bytes are
 // always preferred (and AILANG_PACKAGE_ROOT remains strictly fail-closed); when
 // no operator package root is configured and a package with local path deps
 // fails to fetch an unpublished version from the registry, it falls back to
 // staging those local path deps (including transitive path deps) from disk.
 func stageSmokePackage(sourceDir, stageDir string) error {
+	sourceDir = canonicalizeDir(sourceDir)
+	stageDir = canonicalizeDir(stageDir)
 	err := stagePublishedPackage(sourceDir, stageDir)
 	if err == nil {
 		return nil
@@ -50,6 +69,8 @@ func stageSmokePackage(sourceDir, stageDir string) error {
 // is only an input to the existing confined-git carry-forward, never a copied
 // path lock used by the child. Resolver I/O retains its authority chokepoints.
 func stagePublishedPackage(sourceDir, stageDir string) error {
+	sourceDir = canonicalizeDir(sourceDir)
+	stageDir = canonicalizeDir(stageDir)
 	if err := copyPackageContents(sourceDir, stageDir); err != nil {
 		return fmt.Errorf("copy package: %w", err)
 	}
@@ -117,6 +138,8 @@ func shouldFallbackToLocalSmoke(sourceDir string, err error) bool {
 // Transitive path deps inside those dependencies are resolved relative to each
 // dependency's own directory by ResolveLockFrom.
 func stageLocalPathDeps(sourceDir, stageDir string) error {
+	sourceDir = canonicalizeDir(sourceDir)
+	stageDir = canonicalizeDir(stageDir)
 	if err := clearDirContents(stageDir); err != nil {
 		return fmt.Errorf("clear smoke stage: %w", err)
 	}
@@ -164,6 +187,7 @@ func clearDirContents(dir string) error {
 // in targetDir/ailang.toml to absolute paths resolved from resolveFromDir,
 // preserving any accompanying options (such as resolve = "live"|"checkpoint").
 func rewriteLocalPathDepsToAbs(targetDir, resolveFromDir string) error {
+	resolveFromDir = canonicalizeDir(resolveFromDir)
 	manifest, err := LoadManifest(targetDir)
 	if err != nil {
 		return err
@@ -184,6 +208,7 @@ func rewriteLocalPathDepsToAbs(targetDir, resolveFromDir string) error {
 		if err != nil {
 			return fmt.Errorf("cannot resolve local path dependency %s (%s): %w", name, dep.Path, err)
 		}
+		absDep = canonicalizeDir(absDep)
 		absQuoted := strconv.Quote(filepath.ToSlash(absDep))
 		pattern := fmt.Sprintf(`("%s"\s*=\s*\{[^}]*\bpath\s*=\s*)"%s"`, regexp.QuoteMeta(name), regexp.QuoteMeta(dep.Path))
 		re, err := regexp.Compile(pattern)

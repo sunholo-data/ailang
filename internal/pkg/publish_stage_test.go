@@ -202,7 +202,7 @@ modules = ["test/b/mid"]
 `)
 	write(filepath.Join(dirB, "mid.ail"), `module test/b/mid
 import pkg/test/c/leaf (label)
-export pure func midLabel() -> string = "LOCAL_B+" ++ label()
+export pure func midLabel() -> string = "LOCAL_B+${label()}"
 `)
 
 	write(filepath.Join(dirA, ManifestFile), `[package]
@@ -218,7 +218,7 @@ max = ["IO"]
 `)
 	write(filepath.Join(dirA, "top.ail"), `module test/a/top
 import pkg/test/b/mid (midLabel)
-export pure func summary() -> string = "LOCAL_A+" ++ midLabel()
+export pure func summary() -> string = "LOCAL_A+${midLabel()}"
 `)
 	write(filepath.Join(dirA, SmokeFile), `module _smoke
 import std/io (println)
@@ -293,5 +293,138 @@ export func main() -> () ! {IO} =
 	t.Setenv("AILANG_PACKAGE_ROOT", filepath.Join(root, "empty-registry"))
 	if err := stageSmokePackage(dirA, t.TempDir()); err == nil || !strings.Contains(err.Error(), "AILANG_PACKAGE_ROOT") {
 		t.Fatalf("expected AILANG_PACKAGE_ROOT fail-closed error, got: %v", err)
+	}
+}
+
+func TestSmokeStage_SymlinkedStageDir(t *testing.T) {
+	// Regression test for macOS /var -> /private/var symlink-depth mismatch:
+	// when stageDir is accessed through a symlink at a different directory
+	// depth than its canonical target, relative lock paths computed during
+	// staging must still resolve cleanly from EvalSymlinks(stageDir).
+	rawRoot := t.TempDir()
+	realRoot, err := filepath.EvalSymlinks(rawRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testutil.SetHomeDir(t, t.TempDir())
+	t.Setenv("AILANG_PACKAGE_ROOT", "")
+	t.Setenv("AILANG_REGISTRY", "http://127.0.0.1:1")
+	t.Setenv("AILANG_NO_CACHE", "1")
+	std, err := filepath.Abs("../../std")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AILANG_STDLIB_PATH", std)
+
+	// Workspace holds a -> ../b -> ../c.
+	ws := filepath.Join(realRoot, "ws")
+	dirA := filepath.Join(ws, "a")
+	dirB := filepath.Join(ws, "b")
+	dirC := filepath.Join(ws, "c")
+	// Real stage dir is two levels deeper than the symlink path so un-eval'd
+	// relative paths from linkStage produce too few ".." segments.
+	realStage := filepath.Join(realRoot, "deep", "nested", "stage")
+	for _, d := range []string{dirA, dirB, dirC, realStage} {
+		if err := os.MkdirAll(d, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linkStage := filepath.Join(realRoot, "s")
+	if err := os.Symlink(realStage, linkStage); err != nil {
+		t.Fatal(err)
+	}
+	// Also test a symlinked sourceDir whose depth differs from ws/a.
+	linkA := filepath.Join(realRoot, "link-a")
+	if err := os.Symlink(dirA, linkA); err != nil {
+		t.Fatal(err)
+	}
+
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(dirC, ManifestFile), `[package]
+name = "test/c"
+version = "0.1.0"
+edition = "1"
+[exports]
+modules = ["test/c/leaf"]
+`)
+	write(filepath.Join(dirC, "leaf.ail"), `module test/c/leaf
+export pure func label() -> string = "SYMLINK_C"
+`)
+	write(filepath.Join(dirB, ManifestFile), `[package]
+name = "test/b"
+version = "0.1.0"
+edition = "1"
+[exports]
+modules = ["test/b/mid"]
+[dependencies]
+"test/c" = { path = "../c" }
+`)
+	write(filepath.Join(dirB, "mid.ail"), `module test/b/mid
+import pkg/test/c/leaf (label)
+export pure func midLabel() -> string = "SYMLINK_B+${label()}"
+`)
+	write(filepath.Join(dirA, ManifestFile), `[package]
+name = "test/a"
+version = "0.1.0"
+edition = "1"
+[exports]
+modules = ["test/a/top"]
+[dependencies]
+"test/b" = { path = "../b" }
+[effects]
+max = ["IO"]
+`)
+	write(filepath.Join(dirA, "top.ail"), `module test/a/top
+import pkg/test/b/mid (midLabel)
+export pure func summary() -> string = "SYMLINK_A+${midLabel()}"
+`)
+	write(filepath.Join(dirA, SmokeFile), `module _smoke
+import std/io (println)
+import pkg/test/a/top (summary)
+
+export func main() -> () ! {IO} =
+  println(summary())
+`)
+
+	if err := stageSmokePackage(linkA, linkStage); err != nil {
+		t.Fatalf("stageSmokePackage via symlinks failed: %v", err)
+	}
+	canonicalStage, err := filepath.EvalSymlinks(linkStage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lf, err := LoadLockFile(canonicalStage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantDirs := map[string]string{
+		"test/b": dirB,
+		"test/c": dirC,
+	}
+	loader := NewPackageLoader(lf, canonicalStage)
+	for name, wantDir := range wantDirs {
+		entry, ok := lf.FindPackage(name)
+		if !ok || entry.Source != "path" {
+			t.Fatalf("expected path lock entry for %s, got %+v", name, entry)
+		}
+		resolved := filepath.Clean(filepath.Join(canonicalStage, entry.Path))
+		if resolved != wantDir {
+			t.Fatalf("%s resolved from EvalSymlinks(stageDir) to %q (entry.Path=%q), want %q", name, resolved, entry.Path, wantDir)
+		}
+		if _, err := os.Stat(filepath.Join(resolved, ManifestFile)); err != nil {
+			t.Fatalf("%s manifest missing at %q: %v", name, resolved, err)
+		}
+		gotDir, _, ok := loader.AssetTarget(name)
+		if !ok || filepath.Clean(gotDir) != wantDir {
+			t.Fatalf("loader.AssetTarget(%s) = (%q, %v), want %q", name, gotDir, ok, wantDir)
+		}
+	}
+	if err := lf.ValidateContentHashesFrom(canonicalStage); err != nil {
+		t.Fatalf("ValidateContentHashesFrom(canonicalStage) failed: %v", err)
 	}
 }
