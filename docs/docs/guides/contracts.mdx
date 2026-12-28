@@ -83,6 +83,7 @@ ailang verify --strict --json file.ail                       # Fail on skipped/i
 ailang verify --allow-inconclusive file.ail                  # Exit 0 on bounded-unrolling inconclusive
 ailang verify --package . --json                             # Verify whole package (Schema + reason_counts)
 ailang verify --mutants mutants.json                         # Check contracts reject known bugs
+ailang verify --exercise file.ail                            # Check VERIFIED functions against runtime inputs
 ailang verify --verbose file.ail                             # Print generated SMT-LIB
 ailang run --verify-contracts --caps IO --entry main file.ail # Runtime assertion checks
 ```
@@ -114,9 +115,22 @@ Every `ailang verify` run prints its `Scope:` line (and JSON `numeric_model` / `
 | Obligations exist, none proved | `1` | `unproved` |
 | Bounded recursion model (`INCONCLUSIVE`) | `1` (`0` with `--allow-inconclusive`) | `inconclusive` |
 | Any counterexample (`VIOLATION`) | `1` | `counterexample` |
+| Verifier proved contract, runtime returned false (`--exercise`) | `1` | `contradicted` |
 | Solver error / `unknown` / timeout / missing Z3 | `1` | `error` / `unavailable` |
 
 Each invocation verifies one module; unverified non-stdlib imports declaring contracts are listed in `imported_contracts_unverified`.
+
+## Checking Runtime Agreement (`--exercise`) {#exercise}
+
+A static `VERIFIED` proof rests on the SMT translation agreeing with the AILANG runtime (bytecode VM). `ailang verify --exercise` checks each `VERIFIED` function by running its `ensures` contracts on concrete inputs — reusing `ailang test`'s generators and derived seeds, and asking Z3 for satisfying inputs when narrow `requires` clauses reject random draws.
+
+| Row | Meaning | Exit |
+|---|---|---:|
+| `VERIFIED (exercised: N inputs)` | Proved by Z3 and held on every exercised input | `0` |
+| `VERIFIED (not exercised: <reason>)` | Proved by Z3, but no runtime input could be generated (e.g. unsatisfiable `requires` or unsupported parameter type) | `0` |
+| `CONTRADICTED` | Proved by Z3, but `ensures` returned `false` at runtime — a verifier/runtime disagreement in AILANG; prints the failing input | `1` |
+
+The output names the runtime engine (`vm`, `evaluator`, or `vm+evaluator`) and includes per-function `exercise` details in `--json`. Exercising is opt-in and runs only pure functions that Z3 marked `VERIFIED`; passing `--exercise` is a testing check that surfaces disagreements rather than an additional proof.
 
 ## Checking Contract Strength (`--mutants`) {#mutants}
 

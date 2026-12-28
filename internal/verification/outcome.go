@@ -51,6 +51,7 @@ const (
 	OutcomeUnproved       Outcome = "unproved"
 	OutcomeInconclusive   Outcome = "inconclusive"
 	OutcomeCounterexample Outcome = "counterexample"
+	OutcomeContradicted   Outcome = "contradicted"
 	OutcomeError          Outcome = "error"
 	OutcomeUnavailable    Outcome = "unavailable"
 	// OutcomeNotRequested: the caller asked for the type check only
@@ -72,6 +73,7 @@ type Tally struct {
 	Obligations    int
 	Verified       int
 	Counterexample int
+	Contradicted   int
 	Inconclusive   int
 	Skipped        int
 	Errors         int
@@ -96,6 +98,8 @@ func Classify(t Tally) Outcome {
 		return OutcomeNoObligations
 	case !t.SolverAvailable && t.Obligations > 0:
 		return OutcomeUnavailable
+	case t.Contradicted > 0:
+		return OutcomeContradicted
 	case t.Counterexample > 0:
 		return OutcomeCounterexample
 	case t.Errors > 0:

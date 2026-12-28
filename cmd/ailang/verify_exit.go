@@ -132,6 +132,10 @@ func writeVerificationNotice(w io.Writer, t verification.Tally, p verification.E
 			t.Skipped, notProvedList(results, "skipped"))
 		return
 	}
+	if t.Contradicted > 0 {
+		fmt.Fprintf(w, "Error: %d contract(s) proved by verifier but contradicted at runtime (bug in AILANG — please report): %s\n",
+			t.Contradicted, notProvedList(results, "contradicted"))
+	}
 	if t.Inconclusive > 0 {
 		verdict := "fails this run"
 		if p.AllowInconclusive && !p.Strict {
