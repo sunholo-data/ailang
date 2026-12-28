@@ -380,6 +380,7 @@ The agent may choose: the 64 KB and the factor of two, spare room in a copied bl
 
 ## Related Documents
 
+- [M-KERNEL-CEILING](m-kernel-ceiling.md): the most each feature still missing could gain, measured after this
 - [M-WASM-NUMERIC-KERNELS](../v1_6_0/m-wasm-numeric-kernels.md): the compiler this extends. Its "one list per value first" is replaced by this document
 - [M-NUMERIC-WORKLOADS](m-numeric-workloads.md): why numeric code is compiled at all
 - [M-VM-FAST-MAPS](m-vm-fast-maps.md): maps on the VM, which this leaves alone
