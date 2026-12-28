@@ -42,13 +42,3 @@ type CompileUnit struct {
 	// (dependencyDigest). Both are computed once, when first asked for.
 	ifaceDigest, depDigest string
 }
-
-// GetCore returns the Core AST (implements link.CompileUnit interface)
-func (cu *CompileUnit) GetCore() *core.Program {
-	return cu.Core
-}
-
-// GetModuleID returns the module ID (implements link.CompileUnit interface)
-func (cu *CompileUnit) GetModuleID() string {
-	return cu.ID
-}

@@ -1,7 +1,7 @@
 # M-VERIFY-RUNTIME-AGREEMENT: check what `ailang verify` proves against what the VM does
 
-**Status**: In progress. M1 and M2 done 2026-12-28; M3 and M4 planned
-**Target**: v1.7.0 for M1 and M2, v1.8.0 for M3 and M4
+**Status**: In progress. M1, M2 and M4 done 2026-12-28; M3 planned
+**Target**: v1.7.0 for M1 and M2, v1.8.0 for M3. M4 landed after the v1.7.0 release commit
 **Priority**: P0 for M1 (a false VERIFIED), P1 for the rest
 **Estimated**: M1 half a day, M2 2 days, M3 2 days, M4 2 days. These are guesses, not measurements
 **Dependencies**: None for M1, M2 and M4. M3 uses the evaluator until properties move to the VM ([M-VM-SINGLE-ENGINE](m-vm-single-engine.md) Phase 3)
@@ -201,15 +201,25 @@ For each VERIFIED function, run its contract on generated inputs and join the re
 - CI runs it over the examples and the standard library.
 - It uses the evaluator until properties move to the VM. The output names the engine.
 
-### M4: generated programs (about 2 days)
+### M4: generated programs (done 2026-12-28)
 
-M2 checks one operation at a time. The guarded `match`, same-name import and dropped-field bugs were in
-how constructs *combine*. M4 generates small functions using `match` with guards, records, ADTs, helpers,
-imports and shadowed names, and applies the M2 check to each.
+M2 checks one operation at a time. The guarded `match` and same-name import bugs were in how constructs
+*combine*. M4 generates small typed programs from literal, variable and wildcard arms with guards, shadowed names, records and
+record updates, ADTs, tuples, options, helpers and imports. It runs each on the VM on four inputs and asks
+`verify` to prove the answers. One input per program is also claimed to give something else; if that is
+proved too, the encoding contradicts itself.
 
-It extends the generator that M-VM-SINGLE-ENGINE plans to grow (`internal/runner/vm_shadow_gen_test.go`),
-so there is one generator. A fixed seed runs on every push, and a larger random run is scheduled. A failing
-program is kept as a row.
+**As built:** `internal/smt/generated_programs_test.go`. 240 programs from a fixed seed run on every push (about
+12 seconds), and 2000 from a new seed every night (`.github/workflows/race.yml`). A search of 4000 more
+programs on four other seeds found no disagreement. About 96% of runs are decided; the test requires 90%.
+
+- One program in eight also uses what the verifier refuses today: a function that shares its name with one
+  in another module, and a guard on a constructor with fields. Refusing passes; a wrong answer fails.
+- The two old bugs were put back by hand. Dropping `match` guards fails 106 checks, and resolving calls by bare name
+  fails 25. The dropped-field bug (a record field with no SMT sort) is **not** covered: no
+  generated record has such a field.
+- It does not extend `internal/runner/vm_shadow_gen_test.go` as first planned. That generator is built on
+  closures and recursion, which the encoder refuses.
 
 ### Files to Modify/Create
 
@@ -222,7 +232,8 @@ program is kept as a row.
 - `internal/smt/codegen_expr.go` (+20/-5 LOC) - `encodeStringLiteral`
 - `internal/smt/witness.go` (+10 LOC) - satisfying inputs for M3, if the current converter is not enough
 - `cmd/ailang/verify.go` (+15 LOC) - the `--exercise` flag
-- `internal/runner/vm_shadow_gen_test.go` (+200 LOC) - M4 constructs
+- `internal/smt/generated_programs_test.go` (~390 LOC) - M4
+- `.github/workflows/race.yml` (+30 LOC) - the nightly search
 - `docs/docs/guides/contracts.mdx` (+20 LOC) - `--exercise`, and what VERIFIED rests on
 - `docs/docs/reference/limitations.md` (+5 LOC) - characters above U+2FFFF
 
@@ -264,9 +275,9 @@ substring("abc", -1, 1): the VM returns "a", the verifier disagrees (counterexam
 - [x] The gate can fail: TST-VRA-04. The original #2741 and M1 bugs were also put back by hand, and it caught both
 - [x] A runtime error is never a proved value, except in the rows marked for it (`a % 0`, `charAt`): TST-VRA-05
 - [ ] `--exercise` reports all three rows and exits 1 on a contradiction: TST-VRA-06, TST-VRA-07
-- [ ] Generated programs agree on a fixed seed: TST-VRA-08
+- [x] Generated programs agree on a fixed seed: TST-VRA-08
 - [x] Verdicts on the contracts corpus do not change: TST-VRA-09 (58 example and stdlib files compared before and after M1, no difference)
-- [ ] M2 adds at most 60 seconds to CI (about 35 seconds on a laptop, not yet measured in CI)
+- [x] M2 adds at most 60 seconds to CI: none to the test step (609 s, 623 s before). Its package takes 74 s longer, but runs beside slower ones
 
 ## Testing Strategy
 
@@ -323,7 +334,6 @@ M1 changes how a literal is written in SMT-LIB. No parser, type, evaluator or VM
 
 - The flag's name: agent may choose
 - Whether `ailang publish` runs `--exercise`: human at review, after the cost is known
-- Schedule and size of the random run: agent may choose
 
 ## Non-Goals
 
@@ -355,6 +365,6 @@ it as `0x8000000000000000`.
 ## Related Documents
 
 - [M-RUNTIME-CONTRACT-PARITY](../m-runtime-contract-parity.md): which constructs both sides accept
-- [M-VM-SINGLE-ENGINE](m-vm-single-engine.md): the move to the VM, and the shared generator
+- [M-VM-SINGLE-ENGINE](m-vm-single-engine.md): the move to the VM
 - [M-VERIFY-MUTATION-GATE](../../implemented/v1_1_0/m-verify-mutation-gate.md): whether a contract is strong enough. This document asks whether the proof is true
 - [M-VERIFY-RESULT-CACHE](../v1_1_0/m-verify-result-cache-proof-replay.md): a cached false VERIFIED would last longer

@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/sunholo-data/ailang/internal/eval"
 )
 
 // captureStdout runs f with os.Stdout redirected and returns what it printed.
@@ -64,18 +62,5 @@ export func main() -> [(Option[string], float)] {
 				t.Fatalf("%s printed %q, want %q", engine, got, want)
 			}
 		})
-	}
-}
-
-func TestPrintNonModuleResultUsesShow(t *testing.T) {
-	v := &eval.ListValue{Elements: []eval.Value{&eval.StringValue{Value: "x"}, &eval.FloatValue{Value: 2}}}
-	if got := captureStdout(t, func() { PrintNonModuleResult(v, true, false) }); got != "[\"x\", 2.0]\n" {
-		t.Fatalf("printed %q", got)
-	}
-	if got := captureStdout(t, func() { PrintNonModuleResult(v, true, true) }); got != "" {
-		t.Fatalf("--no-print printed %q", got)
-	}
-	if got := captureStdout(t, func() { PrintNonModuleResult(&eval.UnitValue{}, true, false) }); got != "" {
-		t.Fatalf("unit printed %q", got)
 	}
 }

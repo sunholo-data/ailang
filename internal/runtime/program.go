@@ -41,9 +41,11 @@ var ErrNotCompiled = errors.New("not in the compiled program")
 
 // CompileProgram compiles the functions that the named exports of a module
 // reach, and every top-level value of the module and of its imports. modules are
-// the results of the pipeline, and must have been preloaded into rt.
+// the results of the pipeline, and must have been preloaded into rt. The program
+// checks contracts if the effect context of rt says so now.
 func (rt *ModuleRuntime) CompileProgram(modulePath string, modules map[string]*loader.LoadedModule, exports ...string) (*Code, error) {
-	source, err := LowerModules(modules, modulePath)
+	ctx := rt.EffContext()
+	source, err := lowerModules(modules, modulePath, ctx != nil && ctx.IsContractCheckingEnabled())
 	if err != nil {
 		return nil, err
 	}

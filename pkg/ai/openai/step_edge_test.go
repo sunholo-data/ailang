@@ -15,7 +15,7 @@ import (
 func TestStep_RoutingPolicyRejected(t *testing.T) {
 	server := httptest.NewServer(&captureHandler{})
 	defer server.Close()
-	client := NewClient("k", WithBaseURL(server.URL))
+	client := NewClient("k", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -41,7 +41,7 @@ func TestStep_AssistantWithTextAndToolCalls(t *testing.T) {
 	server := httptest.NewServer(cap)
 	defer server.Close()
 
-	client := NewClient("test-key", WithBaseURL(server.URL))
+	client := NewClient("test-key", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model: "gpt-5",
 		Messages: []ai.Message{
@@ -80,7 +80,7 @@ func TestStep_UserWithToolCallID_AsTool(t *testing.T) {
 	server := httptest.NewServer(cap)
 	defer server.Close()
 
-	client := NewClient("k", WithBaseURL(server.URL))
+	client := NewClient("k", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model: "gpt-5",
 		Messages: []ai.Message{
@@ -112,7 +112,7 @@ func TestStep_ToolsSerialization(t *testing.T) {
 	server := httptest.NewServer(cap)
 	defer server.Close()
 
-	client := NewClient("k", WithBaseURL(server.URL))
+	client := NewClient("k", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -164,7 +164,7 @@ func TestStep_InvalidToolParameters(t *testing.T) {
 	server := httptest.NewServer(&captureHandler{})
 	defer server.Close()
 
-	client := NewClient("k", WithBaseURL(server.URL))
+	client := NewClient("k", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "hi"}},
@@ -189,7 +189,7 @@ func TestStep_UnknownRole(t *testing.T) {
 	server := httptest.NewServer(&captureHandler{})
 	defer server.Close()
 
-	client := NewClient("k", WithBaseURL(server.URL))
+	client := NewClient("k", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "moderator", Content: "x"}},
@@ -213,7 +213,7 @@ func TestStep_EmptyToolCallArgumentsDefaultsToObject(t *testing.T) {
 	server := httptest.NewServer(cap)
 	defer server.Close()
 
-	client := NewClient("k", WithBaseURL(server.URL))
+	client := NewClient("k", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model: "gpt-5",
 		Messages: []ai.Message{
@@ -274,7 +274,7 @@ func TestStep_MaxTokensAndTemperatureForwarded(t *testing.T) {
 			server := httptest.NewServer(cap)
 			defer server.Close()
 
-			client := NewClient("k", WithBaseURL(server.URL))
+			client := NewClient("k", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 			_, err := client.Step(context.Background(), &ai.Request{
 				Model:       tc.model,
 				Messages:    []ai.Message{{Role: "user", Content: "x"}},
@@ -307,7 +307,7 @@ func TestStep_AuthHeaderSet(t *testing.T) {
 	server := httptest.NewServer(cap)
 	defer server.Close()
 
-	client := NewClient("sk-secret", WithBaseURL(server.URL))
+	client := NewClient("sk-secret", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -332,7 +332,7 @@ func TestStep_MalformedJSONResponse(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("k", WithBaseURL(server.URL))
+	client := NewClient("k", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	_, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
@@ -360,7 +360,7 @@ func TestStep_FinishReason_Unknown(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient("k", WithBaseURL(server.URL))
+	client := NewClient("k", WithBaseURL(server.URL), WithAPIType(APIChatCompletions))
 	resp, err := client.Step(context.Background(), &ai.Request{
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},

@@ -132,9 +132,9 @@ export pure func nextLight(l: Light) -> Light =
 
 ### 10. Verification exit codes & bytecode contract refusal
 
-- **What changed:** `ailang verify`, `ailang check --verify`, and `ailang ai-check` exit non-zero when obligations exist and Z3 is missing (`unavailable`), `unproved`, `inconclusive`, `error`, or `counterexample`. `ailang run --bytecode --verify-contracts` is refused before execution instead of silently skipping runtime checks.
-- **Diagnostic:** `CTR004: --verify-contracts is not enforced on the bytecode VM yet` (exit 2), or exit 1 from `check --verify` / `verify`.
-- **Mechanical fix:** Install Z3 (`AILANG_Z3_PATH`), pass `--allow-inconclusive` when bounded recursion is expected, or drop `--bytecode` when using `--verify-contracts`. See [Contracts & Verification](/docs/guides/contracts#exit-codes).
+- **What changed:** `ailang verify`, `ailang check --verify`, and `ailang ai-check` exit non-zero when obligations exist and Z3 is missing (`unavailable`), `unproved`, `inconclusive`, `error`, or `counterexample`. `ailang run --bytecode --verify-contracts` was refused with `CTR004` until v1.7.0, instead of silently skipping runtime checks; since then the VM checks them.
+- **Diagnostic:** `CTR004: --verify-contracts is not enforced on the bytecode VM yet` (exit 2, before v1.7.0), or exit 1 from `check --verify` / `verify`.
+- **Mechanical fix:** Install Z3 (`AILANG_Z3_PATH`), pass `--allow-inconclusive` when bounded recursion is expected, or, before v1.7.0, drop `--bytecode` when using `--verify-contracts`. See [Contracts & Verification](/docs/guides/contracts#exit-codes).
 - **Since:** `v0.59.0`–`v0.61.0`.
 
 ### 11. Integer wrap semantics, Z3 overflow caveats, and numeric literal typing

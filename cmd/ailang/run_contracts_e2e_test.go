@@ -65,22 +65,18 @@ func TestRunContracts_DefaultIsOff(t *testing.T) {
 	}
 }
 
-// TestRunContracts_BytecodeIsRefused (#1956): every VM spelling with
-// --verify-contracts is refused with CTR004 and exit 2 before the program
-// prints anything.
-func TestRunContracts_BytecodeIsRefused(t *testing.T) {
+// #1956, #2616: --verify-contracts checks on every engine, and in a batch.
+func TestRunContracts_EveryEngineChecks(t *testing.T) {
 	bin := buildAilang(t)
 	f := writeRunContractsFixture(t)
-	for _, vmFlag := range []string{"--bytecode", "--strict-bytecode"} {
-		stdout, stderr, code := runAilangBin(t, bin, "run", vmFlag, "--verify-contracts", "--caps", "IO", "--entry", "main", f)
-		if code != 2 {
-			t.Fatalf("%s: exit = %d, want 2\nstdout:\n%s\nstderr:\n%s", vmFlag, code, stdout, stderr)
+	for _, engine := range []string{"--evaluator", "--bytecode", "--strict-bytecode"} {
+		stdout, stderr, code := runAilangBin(t, bin, "run", engine, "--verify-contracts", "--caps", "IO", "--entry", "main", f)
+		if code != 1 || !strings.Contains(stderr, "contract violation: ensures failed in half at ") || strings.Contains(stdout, "-95") {
+			t.Errorf("%s: exit %d\nstdout:\n%s\nstderr:\n%s", engine, code, stdout, stderr)
 		}
-		if !strings.Contains(stderr, "CTR004") || !strings.Contains(stderr, "Drop "+vmFlag) {
-			t.Fatalf("%s: refusal does not name CTR004 and the flag to drop:\n%s", vmFlag, stderr)
-		}
-		if strings.TrimSpace(stdout) != "" {
-			t.Fatalf("%s: the program ran before the refusal:\n%s", vmFlag, stdout)
+		stdout, stderr, code = runAilangBin(t, bin, "run", engine, "--verify-contracts", "--batch", "--caps", "IO", "--entry", "main", f, "first", "second")
+		if out := stdout + stderr; code != 1 || strings.Count(out, "ensures failed in half at ") != 2 || strings.Contains(out, "-95") {
+			t.Errorf("%s --batch: exit %d\n%s", engine, code, out)
 		}
 	}
 }

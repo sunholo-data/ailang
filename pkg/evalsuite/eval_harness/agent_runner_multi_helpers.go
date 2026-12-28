@@ -164,6 +164,7 @@ func withProvenance(row *AgentBenchmarkResult, res *executor.Result) *AgentBench
 	row.ToolPolicy = res.ToolPolicy
 	row.PolicyDigest = res.PolicyDigest
 	row.EnvNamesDigest = res.EnvNamesDigest
+	row.EvalExtras = res.EvalExtras
 	return row
 }
 

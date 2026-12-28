@@ -56,16 +56,9 @@ func TestCheckRequires_PanicMode_Pass(t *testing.T) {
 	if err != nil {
 		t.Errorf("CheckRequires should pass, got error: %v", err)
 	}
-
-	output := ctx.Collect()
-	if output.TotalCount != 1 {
-		t.Errorf("expected 1 check, got %d", output.TotalCount)
-	}
-	if output.PassCount != 1 {
-		t.Errorf("expected 1 pass, got %d", output.PassCount)
-	}
-	if output.FailCount != 0 {
-		t.Errorf("expected 0 fails, got %d", output.FailCount)
+	// Nobody reads them, and there is one for every call of a long run.
+	if n := ctx.Collect().TotalCount; n != 0 {
+		t.Errorf("Panic mode kept %d checks that passed", n)
 	}
 }
 

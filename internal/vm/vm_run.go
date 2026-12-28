@@ -32,13 +32,17 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 	defer func() {
 		vm.endTrace()
 		clear(vm.Stack)
+		clear(vm.contractArgs)
+		vm.contractArgs = vm.contractArgs[:0]
 		vm.Stack, vm.callbacks, vm.ended = vm.Stack[:0], 0, true
 		vm.running.Store(false)
 	}()
-	if err := vm.enterFrameModes(frame); err != nil {
-		return bytecode.Value{}, &VMError{Msg: err.Error(), Func: proto.Name}
+	var result bytecode.Value
+	if err = vm.enterFrameModes(frame); err != nil {
+		err = vm.errWrap(frame, "", err, 0)
+	} else {
+		result, err = vm.run(frame)
 	}
-	result, err := vm.run(frame)
 	if err != nil {
 		vm.unwindFrameModes(base, err)
 	}

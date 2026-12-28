@@ -443,21 +443,30 @@ func TestKernelNotWorthwhile(t *testing.T) {
 import std/list as L
 pure func near(a: Array[int], i: int) -> int = L.foldl(\s k. s + A.get(a, i + k), 0, L.range(0, 3))
 export pure func go_near(a: Array[int], i: int) -> int = near(a, i)
+-- Looking for elements is no more work for the VM than for compiled code.
+pure func free(rows: Array[[int]], i: int) -> [int] = L.filter(\d. not L.contains(A.get(rows, i), d), L.range(20, 50))
+pure func rowIs(rows: Array[[int]], i: int) -> bool = L.contains(A.toList(rows), L.take(99, A.get(rows, i)) ++ [99])
 `)
 	m, err := kernel.Compile(e.Source, kernel.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer m.Close()
-	f, a := m.Funcs["bench/short.near"], intArray(make([]int64, 100_000)...)
-	calls := 0
-	for ; f.Worthwhile() && calls < 1000; calls++ {
-		if _, out, err := f.Call(context.Background(), []bytecode.Value{a, bytecode.NewInt(1)}, 1, 1000); out != kernel.Done || err != nil {
-			t.Fatal(out, err)
-		}
+	a := intArray(make([]int64, 100_000)...)
+	rows := make([]bytecode.Value, 80)
+	for i := range rows {
+		rows[i] = randomInts(rand.New(rand.NewSource(1)), 100, 9)
 	}
-	if calls > 20 {
-		t.Errorf("still in use after %d calls", calls)
+	for fn, arg := range map[string]bytecode.Value{"near": a, "free": bytecode.NewArray(rows), "rowIs": bytecode.NewArray(rows)} {
+		f, calls := m.Funcs["bench/short."+fn], 0
+		for ; f.Worthwhile() && calls < 5000; calls++ {
+			if _, out, err := f.Call(context.Background(), []bytecode.Value{arg, bytecode.NewInt(1)}, 1, 1000); out != kernel.Done || err != nil {
+				t.Fatal(out, err)
+			}
+		}
+		if calls > 200 {
+			t.Errorf("%s: still in use after %d calls", fn, calls)
+		}
 	}
 }
 

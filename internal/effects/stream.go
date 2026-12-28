@@ -202,6 +202,7 @@ func init() {
 	RegisterOp("Stream", "asyncReadStdinLines", StreamAsyncReadStdinLines)
 	RegisterOp("Stream", "selectEvents", StreamSelectEvents)
 	RegisterOp("Stream", "selectEventsWith", StreamSelectEventsWith)
+	RegisterOp("Stream", "selectEventsFold", StreamSelectEventsFold)
 	RegisterOp("Stream", "asyncExecProcess", StreamAsyncExecProcess)
 	RegisterOp("Stream", "asyncExecProcessLines", StreamAsyncExecProcessLines)
 	RegisterOp("Stream", "asyncExecProcessStream", StreamAsyncExecProcessStream)

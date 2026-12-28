@@ -18,6 +18,11 @@ import (
 //
 // pkgName affects only diagnostics and disassembly headers.
 func LowerModules(modules map[string]*loader.LoadedModule, pkgName string) (*stmt.Program, error) {
+	return lowerModules(modules, pkgName, false)
+}
+
+// lowerModules is LowerModules. With contracts, the functions check theirs.
+func lowerModules(modules map[string]*loader.LoadedModule, pkgName string, contracts bool) (*stmt.Program, error) {
 	prog := &stmt.Program{Package: pkgName}
 	// In sorted order, so that the image is the same on every run.
 	ids := make([]string, 0, len(modules))
@@ -47,6 +52,9 @@ func LowerModules(modules map[string]*loader.LoadedModule, pkgName string) (*stm
 		modProg, err := lower.LowerProgram(mod.Core, cti, mod.File, pkgName)
 		if err != nil {
 			return nil, fmt.Errorf("lower module %s: %w", id, err)
+		}
+		if contracts {
+			modProg.FuncDecls = append(modProg.FuncDecls, lower.AddContracts(modProg.FuncDecls, mod.Core, cti)...)
 		}
 		for i := range modProg.FuncDecls {
 			modProg.FuncDecls[i].Module = id

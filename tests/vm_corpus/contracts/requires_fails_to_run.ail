@@ -1,0 +1,11 @@
+module tests/vm_corpus/contracts/requires_fails_to_run
+
+-- contract error: precondition evaluation error at
+import std/io (println)
+
+pure func f(x: int) -> int
+requires { 10 / x > 0 } {
+  x
+}
+
+export func main() -> () ! {IO} = println(show(f(0)))

@@ -115,8 +115,7 @@ func lowerExpr(e core.CoreExpr, cti types.CoreTypeInfo) stmt.Expr {
 		return lowerExpr(e.Body, cti)
 
 	case *core.Forall:
-		// Forall (M-VERIFY contracts) — erase at codegen.
-		return stmt.LitBool{Value: true}
+		return lowerForall(e, cti)
 
 	default:
 		// Unknown Core expression type.

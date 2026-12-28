@@ -19,6 +19,7 @@ const (
 	EnvObservatoryEndpoint = "OBSERVATORY_ENDPOINT"
 	EnvEvalRun             = "AILANG_EVAL_RUN"
 	EnvForceABMicroRAG     = "AILANG_FORCE_AB_MICRORAG"
+	EnvEvalExtras          = "AILANG_EVAL_EXTRAS"
 )
 
 // DefaultObservatoryEndpoint is the local observatory the eval suite files
@@ -39,6 +40,7 @@ var evalVars = []Var{
 	{EnvObservatoryEndpoint, DefaultObservatoryEndpoint, AreaEval, "Observatory API the eval suite creates and completes its task in."},
 	{EnvEvalRun, "", AreaEval, "Set to 1 by the eval harness on every agent-eval subprocess (never by an operator). Dev-session guards disarm on it: the pi session-protocol gate does not block an eval's write/edit/bash, because the benchmark, not the attended-session protocol, is the task."},
 	{EnvForceABMicroRAG, "", AreaEval, "When set to exactly 1, disables per-model default_microrag overrides so an explicit microRAG A/B arm governs the eval run."},
+	{EnvEvalExtras, "", AreaEval, "Comma-separated help to switch back on for pi and OpenCode agent evals, which otherwise ignore what is installed on the machine: pi:<extension or npm package>, opencode:<MCP server> or opencode:skills. Recorded on each row as eval_extras; an unknown name fails the run."},
 }
 
 // AILANGBin returns the trimmed AILANG_BIN, "" when unset.
@@ -83,6 +85,18 @@ func MoonHome() string { return strings.TrimSpace(get(EnvMoonHome)) }
 
 // ObservatoryEndpoint returns OBSERVATORY_ENDPOINT, default the local observatory.
 func ObservatoryEndpoint() string { return getOr(EnvObservatoryEndpoint) }
+
+// EvalExtras returns the entries of AILANG_EVAL_EXTRAS, trimmed, with empty
+// ones dropped; nil when unset. pkg/executor.EvalExtras validates them.
+func EvalExtras() []string {
+	var out []string
+	for _, e := range strings.Split(get(EnvEvalExtras), ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
 
 // ForceABMicroRAG reports whether AILANG_FORCE_AB_MICRORAG is set to exactly "1".
 func ForceABMicroRAG() bool { return get(EnvForceABMicroRAG) == "1" }

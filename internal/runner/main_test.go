@@ -14,6 +14,7 @@ import (
 // told every session to, until M-V1-SIMPLIFY-S3 M3), which is a hard error
 // by design and must not leak into tests that are about something else.
 func TestMain(m *testing.M) {
+	testutil.LimitMemory(testutil.MemoryLimit)
 	for _, v := range config.RemovedEnvNames() {
 		_ = os.Unsetenv(v)
 	}

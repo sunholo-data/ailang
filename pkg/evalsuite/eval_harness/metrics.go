@@ -127,6 +127,11 @@ type RunMetrics struct {
 	ToolPolicy   []string `json:"tool_policy,omitempty"`
 	PolicyDigest string   `json:"policy_digest,omitempty"`
 
+	// EvalExtras is the help switched back on from the machine's own setup
+	// (AILANG_EVAL_EXTRAS), or "none". ABSENT MEANS UNMEASURED: rows before
+	// 2026-12-28 could load the machine's skills, extensions and MCP servers.
+	EvalExtras string `json:"eval_extras,omitempty"`
+
 	// Validity marks whether this row is a MEASUREMENT at all, as opposed to a
 	// failure to measure (dead subject, harness error, wrong config). NIL means
 	// valid — every row banked before v0.31.0 lacks the field, and treating

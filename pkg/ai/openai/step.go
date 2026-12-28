@@ -114,6 +114,11 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 		return nil, rErr
 	}
 
+	if c.detectAPIType(req.Model) == APIResponses {
+		span.SetAttributes(attribute.String("ai.api_type", string(APIResponses)))
+		return c.stepResponses(ctx, req, reasoning, span)
+	}
+
 	apiReq, aiErr := BuildChatStepRequest(req, reasoning)
 	if aiErr != nil {
 		ai.RecordSpanError(span, aiErr)

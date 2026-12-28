@@ -71,6 +71,6 @@
   <!-- Footer -->
   <rect x="28" y="294" width="824" height="42" rx="8" fill="#1e293b" stroke="#475569" stroke-width="1"/>
   <text x="440" y="319" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#cbd5e1">
-    <tspan font-weight="700" fill="#93c5fd">Runtime option:</tspan> ailang run --verify-contracts checks requires/ensures dynamically on the reference evaluator (CTR004 on --bytecode).
+    <tspan font-weight="700" fill="#93c5fd">Runtime option:</tspan> ailang run --verify-contracts checks requires/ensures while the program runs.
   </text>
 </svg>

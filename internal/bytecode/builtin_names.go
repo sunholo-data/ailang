@@ -257,6 +257,7 @@ var HOFBuiltinNames = []string{
 	"__xml_parseFoldStep",
 	"__zip_xml_scanFoldFrom",
 	"__zip_xml_scanFoldStepFrom",
+	"$contract_forall", // lower.ForallBuiltin
 	// Core-2: polymorphic std/array HOFs
 	"__array_map",
 	"__array_foldl",

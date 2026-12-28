@@ -1,0 +1,60 @@
+-- std/ai/transport.ail
+-- Host-keyed, origin-confined, metered HTTP/SSE transport seam for pure AILANG
+-- AI provider wire codecs (! {AI}).
+--
+-- Guest code passes only a route name ("" = primary --ai handler) and a
+-- relative path (e.g. "/responses", "/messages", "/chat/completions").
+-- The Go host resolves the route's base URL and credentials, enforces
+-- relative-path and same-origin redirect confinement, sanitizes headers,
+-- charges 1 AI budget unit per request, supports deterministic
+-- --ai-stub-fixtures replay, forwards over --ai-host, and enriches OTLP spans
+-- when the codec calls reportUsage.
+
+module std/ai/transport
+
+import std/result (Result, Ok, Err)
+import std/ai (AIError)
+
+export type AIHttpHeader = { name: string, value: string }
+export type AIHttpReply = { status: int, headers: [AIHttpHeader], body: string }
+export type SseFrame = SseEvent({ event_type: string, data: string }) | SseLine(string)
+export type FoldStep[s] = Continue(s) | Stop(s)
+
+export type AIUsageSummary = {
+  model: string,
+  input_tokens: int,
+  output_tokens: int,
+  reasoning_tokens: int,
+  cache_read_input_tokens: int,
+  cache_creation_input_tokens: int,
+  finish_reason: string
+}
+
+-- Single-shot JSON HTTP POST against a host-configured AI route.
+-- Charges 1 AI budget unit. Returns Ok(AIHttpReply) for all completed HTTP
+-- statuses (including non-2xx) so pure codecs can decode vendor error bodies.
+export func postJson(
+  route: string,
+  path: string,
+  bodyJson: string,
+  headers: [AIHttpHeader]
+) -> Result[AIHttpReply, AIError] ! {AI} =
+  _ai_transport_post_json(route, path, bodyJson, headers)
+
+-- Streaming SSE or NDJSON HTTP POST against a host-configured AI route,
+-- folding frames with a pure or effectful callback.
+-- Charges 1 AI budget unit. Non-2xx pre-stream HTTP errors return Err(AIError).
+export func postSseFold[s, e](
+  route: string,
+  path: string,
+  bodyJson: string,
+  headers: [AIHttpHeader],
+  init: s,
+  onFrame: (s, SseFrame) -> Result[FoldStep[s], AIError] ! {e}
+) -> Result[s, AIError] ! {AI, e} =
+  _ai_transport_post_sse_fold(route, path, bodyJson, headers, init, onFrame)
+
+-- Report normalized token/model metadata from a pure codec onto the active
+-- OTLP span and AIContext. Requires AI capability; charges 0 budget units.
+export func reportUsage(usage: AIUsageSummary) -> () ! {AI} =
+  _ai_transport_report_usage(usage)

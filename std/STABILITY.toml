@@ -30,10 +30,11 @@
 "std/datetime" = "stable"
 "std/set" = "stable"
 
-# Experimental (34)
+# Experimental (35)
 "std/args" = "experimental"
 "std/ai" = "experimental"
 "std/ai/streaming" = "experimental"
+"std/ai/transport" = "experimental"
 "std/net" = "experimental"
 "std/web" = "experimental"
 "std/stream" = "experimental"

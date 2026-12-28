@@ -1,0 +1,11 @@
+module tests/vm_corpus/contracts/forall_fails_to_run
+
+-- contract error: postcondition evaluation error at
+import std/io (println)
+
+pure func f(n: int) -> int
+ensures { forall i: 0 - 2..n => 6 / i < 100 } {
+  n
+}
+
+export func main() -> () ! {IO} = println(show(f(3)))

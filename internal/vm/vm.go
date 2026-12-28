@@ -30,8 +30,8 @@ type VM struct {
 
 	// Stack tracks the active frames for overflow detection. The currently
 	// executing frame is the top; entries below it are paused callers.
-	Stack []*Frame
-
+	Stack        []*Frame
+	contractArgs []bytecode.Value // of the frames with an ensures clause (contracts.go)
 	// Interop is the optional bridge to the tree-walking evaluator, for calls to
 	// functions marked EvalOnly. Without it such a call is an error.
 	Interop EvalInterop
@@ -461,7 +461,7 @@ loop:
 			frame = newF
 			if calleeProto.Frame != nil {
 				if err := vm.enterFrameModes(frame); err != nil {
-					return bytecode.Value{}, vm.errWrap(frame, "CALL: ", err, inst)
+					return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 				}
 			}
 
@@ -522,7 +522,7 @@ loop:
 			// Frame stack depth does NOT grow — that's the whole point.
 			if calleeProto.Frame != nil {
 				if err := vm.enterFrameModes(frame); err != nil {
-					return bytecode.Value{}, vm.errWrap(frame, "TAIL_CALL: ", err, inst)
+					return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 				}
 			}
 
@@ -552,7 +552,7 @@ loop:
 			frame = newF
 			if calleeProto.Frame != nil {
 				if err := vm.enterFrameModes(frame); err != nil {
-					return bytecode.Value{}, vm.errWrap(frame, "CALL: ", err, inst)
+					return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 				}
 			}
 
@@ -577,7 +577,7 @@ loop:
 			frame.resetForTailCall(calleeProto, int(inst.A())+1, int(inst.B()), nil)
 			if calleeProto.Frame != nil {
 				if err := vm.enterFrameModes(frame); err != nil {
-					return bytecode.Value{}, vm.errWrap(frame, "TAIL_CALL: ", err, inst)
+					return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 				}
 			}
 

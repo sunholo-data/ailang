@@ -5,7 +5,7 @@ Phase 1 was measured; its results are now in this document). Their open objectio
 **Target**: v1.6.2 for Phase 1, v1.7.0 for Phase 2a. The parked phases have none
 **Priority**: P1
 **Estimated**: 12 to 20 agent-days. This is a guess, not a measurement
-**Dependencies**: Phases 1 and 2a, and package init in Phase 4: none. Phase 2b: Phase 2a. Phase 3: Phase 2b, [M-VM-SINGLE-ENGINE](m-vm-single-engine.md) Phase 2 and [M-VM-FULL-COVERAGE](m-vm-full-coverage.md)
+**Dependencies**: Phases 1 and 2a, and package init in Phase 4: none. Phase 2b: Phase 2a. Phase 3: Phase 2b, [M-VM-SINGLE-ENGINE](m-vm-single-engine.md) Phase 2 and [M-VM-FULL-COVERAGE](../../implemented/v1_6_2/m-vm-full-coverage.md)
 **Planner-Lane**: opus-required for Phases 2 and 3, codex-ok for Phase 1
 
 ## Problem Statement

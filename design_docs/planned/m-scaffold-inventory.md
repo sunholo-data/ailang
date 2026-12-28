@@ -1,8 +1,9 @@
 # Scaffold inventory: what we add around a model, and what can be switched off
 
-**Status**: Audit, 2026-12-28. Read from code and settings on the laptop; nothing was run for it. Companion to
+**Status**: Audit, 2026-12-28. Read from code and settings, plus a few short Claude runs on the rig (§4). Companion to
 [M-SCAFFOLD-BY-STRENGTH](m-scaffold-by-strength.md), which decides what to do with it.
-**Not covered**: anything only the rig can show (it was down). That includes Motoko's extension list per profile . Also not covered: Codex and Gemini settings, and the mission loop's own skill text.
+**Not covered**: Motoko's extension list per profile, whether Codex and agy evals load personal settings, and the mission loop's
+own skill text. The rig was checked on 2026-12-28 (§4).
 
 Classes: **Gate** = same for every model. **Fact** = same, kept short. **Guidance** = must earn its place.
 **Plumbing** = telemetry and housekeeping, not aimed at the model.
@@ -25,9 +26,9 @@ Classes: **Gate** = same for every model. **Fact** = same, kept short. **Guidanc
 | Reasoning effort | n/a | registry only | `reasoning_effort` (5 rows) | not compared here |
 | Lean system prompt (pi only) | n/a | registry only | `minimal_harness_context` (2 rows) | not compared here |
 | Motoko extension set | n/a | registry only | `motoko_profile` (35 rows) | not compared here |
+| Installed extras (pi extensions, OpenCode docs server and skills) | n/a | `AILANG_EVAL_EXTRAS` (off since 2026-12-28) | no | not measured |
 
-**Isolation is not yet confirmed: see §4.** `pkg/executor/claude/claude.go` deliberately passes no settings flag and sets no
-separate config directory, so by reading, whatever is in the machine's own `~/.claude` loads into a Claude agent eval.
+**Personal setup leaked into Claude, pi and OpenCode agent evals until 2026-12-28: see §4.**
 
 ## 2. Claude Code sessions in this repo
 
@@ -60,24 +61,46 @@ whatever the model or the size of the task. The only way to skip it is to send t
 against a plain brief was found**, and the eval suite cannot make one today: its agent tasks are mostly one small program,
 where planning has nothing to do.
 
-## 4. Isolation check on the rig
+## 4. Isolation check on the rig (2026-12-28)
 
-Evals normally run on the rig, so that is where isolation matters. On the laptop, `~/.claude` holds AILANG syntax tips and
-hooks that inject past notes; that says nothing about the rig. One known lead: on the rig, `~/.claude/skills` links to
-`mission-control`, `sprint-*` and `design-doc-creator` ([harness mission loop](m-harness-mission-loop.md), V12).
-The rig was down on 2026-12-28. When it is back:
+| Harness | What an eval could load from the rig | Status |
+|---|---|---|
+| Claude | 41 skills (including `use-ailang`, `sprint-*`, `design-doc-creator`), the ailang-parse plugin's 9 tools, personal hooks. No personal `CLAUDE.md` and no brain hooks there | **Measured, and fixed in code** |
+| OpenCode | 52 skills from the Claude and shared agent folders (including `use-ailang`, `sprint-*`), and a permanent connection to the AILANG docs server | **Measured, and fixed in code** |
+| pi | 12 tools beyond read, bash, edit and write: `ailang_run`, `ailang_cli`, `ailang_check`, `builtins_search`, `examples_search`, `web_search`, `web_fetch`, an MCP bridge and others. Skills, templates and context files were already off (#2154) | **Measured, and fixed in code** |
+| Codex, agy, Motoko | | Not checked |
 
-1. **Look, no model calls.** For each harness that runs evals, list its user-level instructions, hooks, skills, plugins and MCP
-   servers: Claude (`~/.claude`, `~/.ailang/hooks`), Codex, opencode, pi, agy and Motoko's active profile.
-2. **Read what loaded.** Do one Claude agent eval through `eval-suite` and read the stream's opening event for skills, plugins and
-   MCP servers, plus any hook output.
-3. **Prove the check can see a leak.** Put a nonsense codeword in the `CLAUDE.md` of a throwaway config directory and ask for it.
-   It must be found with that directory in use, and not found with the isolated launch.
-4. **If it leaks, fix the launcher and mark affected rows.** Reuse World's flags (§5). Do not delete past results: record which
-   Claude agent rows ran without isolation, since comparisons between Claude and other models may be affected.
+**Claude, how it was tested.** Same short prompt, two launches. The eval-style launch listed the skills, plugin tools and hooks, and
+repeated a codeword planted in the workspace. World's headless flags removed them all, and the codeword was not found. The eval
+fix uses `--setting-sources project`, so a benchmark's own files and the format-hook switch still work; both arms of that switch
+passed in a real agent eval on the rig.
 
-**Acceptance:** each agent eval row records what was loaded (instructions, hooks, skills, plugins, MCP servers), and a run with
-anything undeclared is refused.
+**Effect on past Claude results: unknown.** The extra material was available, but none of the 36 saved transcripts (of 82 Claude agent
+rows in the cloud bank) shows a skill or connected server being used. Treat rows before the fix as not isolated, and do not
+compare them with later ones.
+
+**Effect on past pi results: real.** Of 1,325 saved pi transcripts, all from the ordinary lane, 146 (11%) mention at least one of the
+extra tools, mostly `ailang_check` (82), `ailang_run` (71) and `ailang_cli` (60). None mentions web search. OpenCode transcripts
+are not saved, so its past use is unknown.
+
+**Switching help back on.** `AILANG_EVAL_EXTRAS` takes names, such as `pi:examples-search,opencode:ailang-docs` or
+`opencode:skills`. Each agent row records them as `eval_extras`, or `none`. An unknown name fails the run. `--microrag on` still loads
+its pi extension. Tested with real agent evals on the rig, off and on, for both harnesses. One run per arm proves the switch, not
+the value of the extra.
+
+**New baselines.** Claude, pi and OpenCode agent rows without `eval_extras` were not isolated. Do not compare them with rows that
+have it. No old rows were changed.
+
+**Goes live with the next ailang release (Mark, 2026-12-28).** Scheduled evals run from `ailang-ops`, a separate private program
+pinned to ailang v1.6.3, so they are not isolated until then. That also puts the new baseline on a release boundary. After the
+release: bump the version in `ailang-ops`, and merge its `eval-extras` branch, one line that copies `eval_extras` onto the row.
+Anything added to `models.yml` waits for the same bump.
+
+**Until then, use the source build on the rig** for this programme's runs: `~/dev/sunholo-data/eval-next/bin`, first on `PATH`.
+`eval-next/ailang-ops/build-next.sh` rebuilds it from the ailang checkout beside it, in under 20 seconds. The rig's installed programs
+are untouched. Keep its results out of the rotation folders.
+
+**Still open:** the row records what was asked for. Checking it against what the harness reports it loaded is not built.
 
 ## 5. AILANG World
 
@@ -112,6 +135,6 @@ For the experiments:
 3. **There is no single switchboard.** Settings live in eval flags, environment variables, registry fields, the coordinator
    config and files with no switch.
 
-**Order of work:** (a) run the isolation check on the rig and in World, and fix what leaks; (b) give every row above a named switch, recorded on each run; (c) factorial
+**Order of work:** (a) finish isolation: release the Claude, pi and OpenCode fixes, then check Codex, agy, Motoko and World; (b) give every row above a named switch, recorded on each run; (c) factorial
 agent runs on existing tasks for prompt, traps card, steps and tools; (d) long, multi-step tasks for the process, reusing the
 staged runner behind `--maintenance-manifest` and the [task pack](m-maintenance-eval-taskpack.md) rather than building another.

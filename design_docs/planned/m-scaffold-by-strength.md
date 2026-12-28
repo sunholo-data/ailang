@@ -230,8 +230,8 @@ ailang_profile:
 **Built 2026-12-28, as a suggestion only:** `ailang_profile.ail` in the model-manager skill prints this block and refuses a
 note tested on the tasks it was written from. Astra, Sol and Argon carry one in `models.yml`; the registry refuses a
 suggestion it has no measurement for. Nothing reads it yet. Still missing: auto-fix, the staleness check (TST-SCAF-10), and
-the served model, which standard-mode runs do not record. The runs say v1.6.3 although the installed binary reported v1.6.4;
-unexplained, so re-measure before D9.
+the served model, which standard-mode runs do not record. The runs say v1.6.3 because evals run from `ailang-ops`, which is
+pinned to that version; re-measure on the current release before D9.
 
 - Notes are **shared and named**, so one fix to `string-concat` reaches every model that uses it.
 - The profile expires when the served model changes, or when an AILANG release breaks something. Then onboarding reruns.

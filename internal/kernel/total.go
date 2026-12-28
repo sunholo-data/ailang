@@ -113,7 +113,7 @@ func (c *gen) totalOp(op stmt.BinOpKind, left, right stmt.Expr) bool {
 // is not a total expression above, so they would be refused anyway.
 func totalFunc(name string) bool {
 	switch name {
-	case "std/array.length", "std/list.length", "std/list.range", "std/list.zip", "std/array.fromList", "std/array.toList", "std/array.sum", "std/array.scale":
+	case "std/array.length", "std/list.length", "std/list.range", "std/list.zip", "std/array.fromList", "std/array.toList", "std/list.contains", "std/array.sum", "std/array.scale":
 		return true
 	}
 	return isMaths(name)

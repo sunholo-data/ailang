@@ -2,7 +2,7 @@
 
 # M-RUNTIME-CONTRACT-PARITY: one runtime contract semantics, checked against the verifier
 
-**Status**: Planned
+**Status**: Nothing is left to build here. M1 to M4 and M7 have shipped, M6 is dropped, and M5 is split between two other places. See the box below.
 **Target**: v0.55.x (M1 can ship in the next patch release on its own)
 **Priority**: P1. A safety flag silently does nothing on the VM (#1956). A contract that `ailang verify` proves crashes every runtime check of it (#1954, #1955). A shipped example does both at once: `examples/runnable/contracts/quantifier_verify.ail`.
 **Estimated**: ~10 working days across 7 milestones. M1 takes half a day and stands alone. M2 and M3 are about a day each and fix the two reported crashes.
@@ -12,6 +12,37 @@
 **Verified against**: origin/dev `7d29031ea` (2026-10-26, `std/VERSION` v0.54.18). Binary: a build of origin/dev. Every repro below was run on it. Transcripts are in the [Verification Log](#verification-log).
 **Lane** (PROGRAM.md): **AILANG fix (core-floor)**. Contract semantics are language semantics. No extension can repair a VM that never reads contracts.
 **Quorum**: trigger 1 (design-freeze items F1–F4) and trigger 2 (it replaces the evaluator's and the test harness's contract-evaluation paths, which are shared machinery) both fire, so the quorum is **required before sprint planning**. It was skipped for this draft at the requester's instruction.
+
+
+> **Update 2026-12-28 (#2616).** The VM checks contracts, so `CTR004` is no longer raised. The design differs from
+> M6 and M7 below.
+>
+> - **A clause is a function.** `lower.AddContracts` turns each clause into a function of the same module. It takes the
+>   parameters, and for `ensures` the result too. The VM calls it when the checked function starts or returns
+>   (`internal/vm/contracts.go`), in the place where it also handles budgets.
+> - **Nothing changes without the flag.** The clauses are compiled only for a run with `--verify-contracts`.
+> - **The evaluator keeps its own code.** M6 would have made both engines share the compiled clauses. Then a mistake
+>   there would show on both, and the comparison would miss it. The evaluator is to be removed anyway
+>   (M-VM-SINGLE-ENGINE), so its code now serves as an independent check.
+> - **`forall` runs as a loop** over a function value (`$contract_forall`), with the limit of 100000 values that the
+>   evaluator has.
+> - **A clause that does not compile** leaves its function to the evaluator, which checks it there.
+> - **Type checks (M4)** shipped earlier: `ailang check` rejects a clause that is not a `bool` (`TC_CONTRACT_001`) or
+>   that has effects (`TC_CONTRACT_002`), and a `forall` outside a contract (`TC_FORALL_001`).
+>
+> **What became of M5 and M6.** The text below was written against `7d29031ea` and is kept as history: `CTR003`,
+> `CTR005` and `RuntimeEvaluable` were never built.
+>
+> - *M5, both engines agree:* `make vm-parity` runs every program that has a contract with contracts on, with deep
+>   traces, and `tests/vm_corpus/contracts` holds the hard cases. It fails if a function with a contract leaves the VM,
+>   because the evaluator would then be compared with itself.
+> - *M5, the verifier agrees with the runtime:*
+>   [M-VERIFY-RUNTIME-AGREEMENT](v1_7_0/m-verify-runtime-agreement.md).
+> - *M6:* dropped, for the reason above.
+>
+> *Review:* `ailang design-quorum` on 2026-12-28, two reviewers present, both rejected. One found that M5 and M6 did not
+> fit what was built, which this list corrects. The other found that the check could pass without the VM having run a
+> clause. That was true for a program whose contracts all hold, and is fixed in `tools/vm-parity`.
 
 ---
 

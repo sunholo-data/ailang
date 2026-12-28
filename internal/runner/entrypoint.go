@@ -120,7 +120,7 @@ func ExecuteModuleEntrypoint(rt *runtime.ModuleRuntime, params ModuleExecParams)
 	// Call the entrypoint function
 	execResult, err := runtime.CallEntrypoint(rt, inst, entry.name, entry.args)
 	if err != nil {
-		return fmt.Errorf("execution failed: %w", err)
+		return &executionError{err}
 	}
 
 	// Print result if not Unit and not suppressed
@@ -132,6 +132,12 @@ func ExecuteModuleEntrypoint(rt *runtime.ModuleRuntime, params ModuleExecParams)
 
 	return nil
 }
+
+// executionError is an error of the entry function, not of loading the program.
+type executionError struct{ err error }
+
+func (e *executionError) Error() string { return "execution failed: " + e.err.Error() }
+func (e *executionError) Unwrap() error { return e.err }
 
 // entryCall is the entry function of a run and its arguments.
 type entryCall struct {
@@ -241,13 +247,4 @@ func decodeEntrypointArgs(argsJSON string, fnType *types.TFunc2, entry string, a
 	}
 
 	return args, nil
-}
-
-// PrintNonModuleResult prints the result of non-module file execution.
-func PrintNonModuleResult(value eval.Value, print, noprint bool) {
-	if value != nil && value.Type() != "unit" && !noprint {
-		if print {
-			fmt.Println(eval.Show(value))
-		}
-	}
 }

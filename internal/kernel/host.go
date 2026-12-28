@@ -133,8 +133,11 @@ func (m *Module) load(ctx context.Context, fs []*fn, hs []*helper, o Options) er
 	host := m.rt.NewHostModuleBuilder("host")
 	for _, h := range hostFuncs {
 		call := h.call
-		if h.name == "sameString" {
+		switch h.name {
+		case "sameString":
 			call = m.sameString
+		case "findString":
+			call = m.findString
 		}
 		host = host.NewFunctionBuilder().WithGoFunction(api.GoFunc(call), h.params, h.results).Export(h.name)
 	}
@@ -168,6 +171,21 @@ func (m *Module) sameString(_ context.Context, stack []uint64) {
 	stack[0] = 0
 	if a == b {
 		stack[0] = 1
+	}
+}
+
+// findString is whether the list of strings at an address, of a length, has one
+// that equals the string at a place in strs. One trip to Go for all of a list is
+// what makes contains no slower than on the VM.
+func (m *Module) findString(_ context.Context, stack []uint64) {
+	want := m.strs[stack[2]].AsString()
+	b, _ := m.mem.Read(uint32(stack[0]), uint32(stack[1])*8)
+	stack[0] = 0
+	for _, place := range words(b) {
+		if m.strs[place].AsString() == want {
+			stack[0] = 1
+			return
+		}
 	}
 }
 
@@ -219,7 +237,7 @@ func (f *Func) Call(ctx context.Context, args []bytecode.Value, depth, limit int
 	m.globals[gDepth].Set(uint64(depth))
 	m.globals[gLimit].Set(uint64(uint32(limit)))
 	m.globals[gCode].Set(0)
-	before := m.globals[gTick].Get()
+	before := m.globals[gTick].Get() - m.globals[gCheap].Get()
 	if err := f.enter.CallWithStack(ctx, f.stack); err != nil {
 		switch m.globals[gCode].Get() {
 		case trapFault:
@@ -237,7 +255,7 @@ func (f *Func) Call(ctx context.Context, args []bytecode.Value, depth, limit int
 	res := exit{m: m}
 	v, _ := res.value(f.stack, f.f.res)
 	f.copied += in.end/8 + res.words
-	f.worked += m.globals[gTick].Get() - before
+	f.worked += m.globals[gTick].Get() - m.globals[gCheap].Get() - before
 	return v, Done, nil
 }
 
@@ -247,6 +265,7 @@ func (f *Func) Params() int { return len(f.f.params) }
 // Worthwhile is false once a function has moved far more data than it did work.
 // The VM passes a list as a pointer, so a short loop over part of a long list
 // is slower here. A call that turns out so is still right, only not repeated.
+// Comparing elements is no work in this sense: the VM does it in Go, as fast.
 func (f *Func) Worthwhile() bool { return f.copied < 1<<20+16*f.worked }
 
 // Work is the loop turns and calls so far, of all functions.

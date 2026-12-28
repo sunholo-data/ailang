@@ -84,11 +84,11 @@ ailang verify --allow-inconclusive file.ail                  # Exit 0 on bounded
 ailang verify --package . --json                             # Verify whole package (Schema + reason_counts)
 ailang verify --mutants mutants.json                         # Check contracts reject known bugs
 ailang verify --verbose file.ail                             # Print generated SMT-LIB
-ailang run --verify-contracts --caps IO --entry main file.ail # Runtime assertion checks (evaluator only)
+ailang run --verify-contracts --caps IO --entry main file.ail # Runtime assertion checks
 ```
 
 :::note Runtime vs Static Verification
-`ailang run` does **not** check contracts unless `--verify-contracts` is passed (the run then uses the evaluator; combining `--verify-contracts` with `--bytecode` exits `2` with `CTR004`). Static `VERIFIED` proves `ensures` whenever `requires` holds; validate inputs crossing from unverified callers explicitly.
+`ailang run` does **not** check contracts unless `--verify-contracts` is passed (it works on both engines; before v1.7.0 it needed the evaluator). Static `VERIFIED` proves `ensures` whenever `requires` holds; validate inputs crossing from unverified callers explicitly.
 :::
 
 ## Reading Verification Evidence & Numeric Model

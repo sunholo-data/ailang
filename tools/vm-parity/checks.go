@@ -21,6 +21,13 @@ const (
 	refusedDepth  = "RT_REC_003"
 )
 
+// A program with contracts also runs with --verify-contracts. All of them must
+// hold, unless a comment in the program gives the error it must stop with.
+var (
+	hasContract   = regexp.MustCompile(`(?m)^(?:[^-\n]|-[^-\n])*\b(?:requires|ensures)\s*\{`)
+	contractError = regexp.MustCompile(`(?m)^-- contract error: (.+)$`)
+)
+
 // check is one extra run of a program on both engines.
 type check struct {
 	name    string
@@ -31,6 +38,7 @@ type check struct {
 const (
 	exactly   = "exactly enough"
 	deepTrace = "deep trace"
+	contracts = "contracts checked"
 )
 
 // checksFor lists the checks of a program. dir is for changed copies of it.
@@ -43,6 +51,16 @@ func checksFor(file, entry, src string, needs Needs, dir string) ([]check, error
 	deep := full
 	deep.tier = "deep"
 	checks := []check{{name: exactly, setup: full}, {name: deepTrace, setup: deep}}
+	if hasContract.MatchString(src) {
+		s := deep
+		// A function with an ensures clause makes no tail calls.
+		s.contracts, s.depth = true, 0
+		c := check{name: contracts, setup: s}
+		if m := contractError.FindStringSubmatch(src); m != nil {
+			c.refusal = m[1]
+		}
+		checks = append(checks, c)
+	}
 	if needs.Depth > 1 {
 		s := full
 		s.depth--

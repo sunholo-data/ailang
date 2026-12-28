@@ -183,6 +183,26 @@ cost = { input_per_1m_usd = 3.0, output_per_1m_usd = 15.0 }
 capabilities = { tool_calling = true, json_mode = false, streaming = true, vision = true, structured_outputs = false }
 ```
 
+## Schema v2: Package-backed providers (`std/ai/transport`)
+
+Schema version `2` keeps all `schema_version = 1` manifests valid and adds declarative routing to pure AILANG wire codec packages over the host-keyed `! {AI}` `std/ai/transport` seam:
+
+```toml
+[[ai_provider]]
+schema_version = 2
+name = "openai-responses"
+endpoint = "https://api.openai.com/v1"
+allowed_paths = ["/responses"]
+request_shape = "package"
+codec_package = "sunholo/openai_responses"
+codec_module = "sunholo/openai_responses/adapter"
+auth = { type = "bearer", env = "OPENAI_API_KEY" }
+```
+
+- `request_shape = "package"` requires `schema_version = 2`, `codec_package`, and `codec_module` (`response_path` is optional because the pure AILANG codec parses replies).
+- `allowed_paths` restricts relative paths forwarded through `std/ai/transport` (each entry must start with `/`, with no `//`, URL scheme, or `..`).
+- Host-owned credentials are injected in Go inside `TransportTarget.AuthHeaders`; secret bytes never enter `.ail` memory.
+
 ## Multiple providers per package
 
 A single `ailang.toml` may declare multiple `[[ai_provider]]` blocks — they're independent registrations. Useful when wrapping a multi-tenant proxy or shipping a curated set of related providers.

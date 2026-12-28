@@ -20,6 +20,10 @@ type FrameMode struct {
 	Mins     map[string]int // @min budgets, by effect
 	RandMode string         // "seeded" or "crypto"; "" = no push
 	NetScope string         // "public"; "" = no push
+
+	// Requires and Ensures are the contract to check (contracts.go). They are
+	// empty unless the program was compiled to check contracts.
+	Requires, Ensures []ContractClause
 }
 
 // HasBudgets reports whether the frame carries a budget to push.
@@ -42,6 +46,12 @@ func (m *FrameMode) String() string {
 	}
 	parts = append(parts, budgetStrings(m.Limits, "@limit")...)
 	parts = append(parts, budgetStrings(m.Mins, "@min")...)
+	for _, c := range m.Requires {
+		parts = append(parts, "requires "+c.Message)
+	}
+	for _, c := range m.Ensures {
+		parts = append(parts, "ensures "+c.Message)
+	}
 	return strings.Join(parts, ", ")
 }
 

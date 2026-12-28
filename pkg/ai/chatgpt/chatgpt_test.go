@@ -84,12 +84,12 @@ func TestBuildRequest_MapsTurnsAndTools(t *testing.T) {
 	}
 	types := []string{}
 	for _, it := range got.Input {
-		types = append(types, it["type"].(string))
+		types = append(types, it.(map[string]any)["type"].(string))
 	}
 	if strings.Join(types, ",") != "message,message,function_call,function_call_output" {
 		t.Fatalf("input item order = %v", types)
 	}
-	if got.Input[2]["call_id"] != "call_1" || got.Input[3]["call_id"] != "call_1" {
+	if got.Input[2].(map[string]any)["call_id"] != "call_1" || got.Input[3].(map[string]any)["call_id"] != "call_1" {
 		t.Fatalf("call_id must pair the call with its output: %v / %v", got.Input[2], got.Input[3])
 	}
 	if len(got.Tools) != 1 || got.ToolChoice != "auto" || got.Reasoning["effort"] != "high" {
@@ -127,8 +127,9 @@ func TestParseStream(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if resp.Text != "OK" || resp.FinishReason != "stop" || resp.InputTokens != 23 || resp.OutputTokens != 5 ||
-			resp.ReasonTokens != 2 || resp.CacheReadInputTokens != 3 || strings.Join(deltas, "") != "OK" || usage.InputTokens != 23 {
+		if resp.Text != "OK" || resp.FinishReason != "stop" || resp.InputTokens != 23 || resp.OutputTokens != 3 ||
+			resp.ReasonTokens != 2 || resp.CacheReadInputTokens != 3 || strings.Join(deltas, "") != "OK" ||
+			usage.InputTokens != 23 || usage.OutputTokens != 3 || usage.ReasoningTokens != 2 {
 			t.Fatalf("resp = %+v deltas=%v usage=%+v", resp, deltas, usage)
 		}
 	})

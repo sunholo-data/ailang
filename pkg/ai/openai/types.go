@@ -129,21 +129,29 @@ type responsesReasoning struct {
 
 // responsesResponse represents the response from Responses API.
 type responsesResponse struct {
-	ID     string                `json:"id"`
-	Object string                `json:"object"`
-	Model  string                `json:"model"`
-	Output []responsesOutputItem `json:"output"`
-	Usage  responsesUsage        `json:"usage"`
+	ID                string                `json:"id"`
+	Object            string                `json:"object"`
+	Model             string                `json:"model"`
+	Status            string                `json:"status,omitempty"`
+	IncompleteDetails *responsesIncomplete  `json:"incomplete_details,omitempty"`
+	Output            []responsesOutputItem `json:"output"`
+	Usage             responsesUsage        `json:"usage"`
+}
+
+type responsesIncomplete struct {
+	Reason string `json:"reason"`
 }
 
 // responsesOutputItem represents a polymorphic output item.
 // Type can be: "message", "reasoning", "function_call"
 type responsesOutputItem struct {
-	Type    string             `json:"type"`
-	Status  string             `json:"status,omitempty"`
-	Role    string             `json:"role,omitempty"`    // for message type
-	Content []responsesContent `json:"content,omitempty"` // for message type
-	Summary []responsesSummary `json:"summary,omitempty"` // for reasoning type
+	ID               string             `json:"id,omitempty"`
+	Type             string             `json:"type"`
+	Status           string             `json:"status,omitempty"`
+	Role             string             `json:"role,omitempty"`    // for message type
+	Content          []responsesContent `json:"content,omitempty"` // for message type
+	Summary          []responsesSummary `json:"summary,omitempty"` // for reasoning type
+	EncryptedContent string             `json:"encrypted_content,omitempty"`
 	// Function call fields
 	Name      string `json:"name,omitempty"`
 	Arguments string `json:"arguments,omitempty"`

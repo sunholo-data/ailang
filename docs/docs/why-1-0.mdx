@@ -139,8 +139,7 @@ We document what AILANG does **not** guarantee as clearly as what it does:
   countdown recursion by induction; other recursion and higher-order calls use bounded unrolling and
   can end `inconclusive`. It models `int` as unbounded SMT `Int` (reporting `int_overflow` caveats
   unless `--int-model=int64`) and assumes float inputs are non-NaN. A call that may break a callee's
-  `requires` from a function with no `ensures` is an advisory note unless `--strict`. Runtime
-  `--verify-contracts` runs on the evaluator only (`CTR004` on `--bytecode`).
+  `requires` from a function with no `ensures` is an advisory note unless `--strict`.
 
 See [Known Limitations](/docs/reference/limitations) for the full, probe-checked list.
 

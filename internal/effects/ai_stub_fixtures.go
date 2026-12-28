@@ -55,6 +55,8 @@ const (
 	fixtureKindImage  = "image"
 	fixtureKindSpeech = "speech"
 	fixtureKindMedia  = "media"
+	fixtureKindHttp   = "http"
+	fixtureKindSse    = "sse"
 )
 
 // fixtureFile is the on-disk shape.
@@ -75,12 +77,31 @@ type fixtureToolCall struct {
 	Arguments string `json:"arguments"`
 }
 
+type fixtureSseFrame struct {
+	EventType string  `json:"event_type,omitempty"`
+	Data      string  `json:"data,omitempty"`
+	Line      *string `json:"line,omitempty"`
+}
+
 type fixtureEntry struct {
 	Kind   string  `json:"kind"`
 	SHA256 string  `json:"sha256,omitempty"`
 	Prompt *string `json:"prompt,omitempty"`
 	// speech: the literal request, instead of "sha256"
 	Request *SpeechFixtureRequest `json:"request,omitempty"`
+
+	// http / sse request key fields (used instead of "sha256" when Path != "")
+	Route string  `json:"route,omitempty"`
+	Path  string  `json:"path,omitempty"`
+	Body  *string `json:"body,omitempty"`
+
+	// http reply fields
+	Status    int            `json:"status,omitempty"`
+	Headers   []AIHttpHeader `json:"headers,omitempty"`
+	ReplyBody *string        `json:"reply_body,omitempty"`
+
+	// sse reply frames
+	Frames []fixtureSseFrame `json:"frames,omitempty"`
 
 	// text / media
 	Response                 *string           `json:"response,omitempty"`
@@ -116,6 +137,16 @@ func SpeechFixtureCanonical(text, voice, style string) string {
 	enc.SetEscapeHTML(false)
 	// A map marshals with sorted keys; Encode cannot fail on strings.
 	_ = enc.Encode(map[string]string{"style": style, "text": text, "voice": voice})
+	return strings.TrimSuffix(buf.String(), "\n")
+}
+
+// TransportFixtureCanonical is the canonical request key for std/ai/transport
+// http and sse fixtures: compact JSON {"body":B,"path":P,"route":R}.
+func TransportFixtureCanonical(route, path, body string) string {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(map[string]string{"body": body, "path": path, "route": route})
 	return strings.TrimSuffix(buf.String(), "\n")
 }
 
@@ -233,8 +264,20 @@ func (sf *StubFixtures) validate(e *fixtureEntry) (string, error) {
 		if e.Base64 != "" || e.MimeType != "" || e.PCMBase64 != "" || len(e.ToolCalls) > 0 || e.FinishReason != "" || hasCacheTokens {
 			return "", fmt.Errorf("media fixture carries only \"response\" and optional \"input_tokens\"/\"output_tokens\"")
 		}
+	case fixtureKindHttp:
+		if e.Status < 100 || e.Status > 599 {
+			return "", fmt.Errorf("http fixture needs valid HTTP \"status\" (100-599), got %d", e.Status)
+		}
+		if e.ReplyBody == nil {
+			empty := ""
+			e.ReplyBody = &empty
+		}
+	case fixtureKindSse:
+		if len(e.Frames) == 0 {
+			return "", fmt.Errorf("sse fixture needs at least one entry in \"frames\" (or \"error\")")
+		}
 	default:
-		return "", fmt.Errorf("unknown \"kind\" %q (want text, image, speech or media)", e.Kind)
+		return "", fmt.Errorf("unknown \"kind\" %q (want text, image, speech, media, http or sse)", e.Kind)
 	}
 	return key, nil
 }
@@ -255,6 +298,24 @@ func (e *fixtureEntry) key() (string, error) {
 	}
 	if hasPrompt && e.Kind == fixtureKindSpeech {
 		return "", fmt.Errorf("a speech fixture is keyed by \"request\" {text, voice, style} or \"sha256\", not \"prompt\"")
+	}
+	if e.Kind == fixtureKindHttp || e.Kind == fixtureKindSse {
+		if hasPrompt {
+			return "", fmt.Errorf("an %s fixture is keyed by \"path\" (with optional \"route\", \"body\") or \"sha256\", not \"prompt\"", e.Kind)
+		}
+		if e.Path != "" {
+			if hasSHA {
+				return "", fmt.Errorf("give exactly one of \"sha256\" or \"path\"")
+			}
+			body := ""
+			if e.Body != nil {
+				body = *e.Body
+			}
+			return FixtureKey(TransportFixtureCanonical(e.Route, e.Path, body)), nil
+		}
+		if !hasSHA {
+			return "", fmt.Errorf("an %s fixture needs \"sha256\" or \"path\"", e.Kind)
+		}
 	}
 	switch {
 	case hasSHA && hasPrompt:
@@ -486,6 +547,51 @@ func (h *FixtureAIHandler) StepWithOptions(model string, messages []ai.Message, 
 // StepWithStreamOptions ignores per-call options when replaying text fixtures.
 func (h *FixtureAIHandler) StepWithStreamOptions(model string, messages []ai.Message, tools []ai.ToolSchema, cb []ai.CacheBreakpoint, _ ai.StepOptions, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
 	return h.StepWithStream(model, messages, tools, cb, onChunk)
+}
+
+// TransportPostJson replays an "http" fixture keyed by {body, path, route}.
+func (h *FixtureAIHandler) TransportPostJson(route, path, bodyJson string, _ []AIHttpHeader) (*AIHttpReply, error) {
+	e, err := h.fixtures.lookup(fixtureKindHttp, TransportFixtureCanonical(route, path, bodyJson))
+	if err != nil {
+		return nil, err
+	}
+	hdrs := make([]AIHttpHeader, len(e.Headers))
+	for i, hdr := range e.Headers {
+		hdrs[i] = AIHttpHeader{Name: strings.ToLower(hdr.Name), Value: hdr.Value}
+	}
+	body := ""
+	if e.ReplyBody != nil {
+		body = *e.ReplyBody
+	}
+	return &AIHttpReply{
+		Status:  e.Status,
+		Headers: hdrs,
+		Body:    body,
+	}, nil
+}
+
+// TransportPostSse replays an "sse" fixture keyed by {body, path, route}.
+func (h *FixtureAIHandler) TransportPostSse(route, path, bodyJson string, _ []AIHttpHeader, onFrame func(AISseFrame) (bool, error)) error {
+	e, err := h.fixtures.lookup(fixtureKindSse, TransportFixtureCanonical(route, path, bodyJson))
+	if err != nil {
+		return err
+	}
+	for _, f := range e.Frames {
+		var frame AISseFrame
+		if f.Line != nil {
+			frame = AISseFrame{Line: *f.Line, IsLine: true}
+		} else {
+			frame = AISseFrame{EventType: f.EventType, Data: f.Data}
+		}
+		keep, err := onFrame(frame)
+		if err != nil {
+			return err
+		}
+		if !keep {
+			return nil
+		}
+	}
+	return nil
 }
 
 // StepWithStream replays Step and fires one ContentDelta + Usage.

@@ -11,6 +11,7 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -325,6 +326,10 @@ type Message struct {
 	// v0.30.0), retained for Go-level caller/test compatibility. Providers read
 	// EffectiveMedia() so both Media and Images flow through one path.
 	Images []ImagePart
+	// ReasoningItems carries opaque provider-native reasoning output items
+	// (e.g. Responses API `reasoning` items with `encrypted_content`) for
+	// stateless multi-turn carry-over across tool calls (`store: false`).
+	ReasoningItems []json.RawMessage
 }
 
 // EffectiveMedia returns the message's ordered media attachments, combining
@@ -396,6 +401,11 @@ type Response struct {
 	// field. Capturing it prevents the silent-loss bug (Qwen-Agent#789) and lets us
 	// recover a tool call the model emitted inside its reasoning.
 	Reasoning string
+
+	// ReasoningItems carries opaque provider-native reasoning output items
+	// (e.g. Responses API `reasoning` items with `encrypted_content`) returned
+	// by this turn so callers can replay them on the next assistant Message.
+	ReasoningItems []json.RawMessage
 
 	// ImageData contains raw image bytes (PNG/JPEG) when the response includes an image.
 	// Nil for text-only responses.

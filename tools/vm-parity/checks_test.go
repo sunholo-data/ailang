@@ -15,7 +15,8 @@ import (
 // two lines and calls itself twice. BREAK names one thing that its VM gets wrong.
 const (
 	breakEnv = "VM_PARITY_TEST_BREAK"
-	program1 = "module p\nimport std/io (println)\nexport func main() -> () ! {IO, FS} {\n  println(\"a\"); println(\"b\")\n}\n"
+	program1 = "module p\nimport std/io (println)\nexport func main() -> () ! {IO, FS} {\n  println(\"a\"); println(\"b\")\n}\n" +
+		"-- contract error: contract violation: ensures failed in f\nfunc f() -> int ensures { result > 0 } { 0 }\n"
 )
 
 func TestMain(m *testing.M) {
@@ -80,6 +81,9 @@ func standIn(args []string, broken string) int {
 	}
 	if (depth == "1") != (broken == "recursion limit" && depth != "") {
 		return end("RT_REC_003: max recursion depth " + depth + " exceeded")
+	}
+	if slices.Contains(args, "--verify-contracts") && broken != "ignores contracts" {
+		return end("contract violation: ensures failed in f at p.ail:7:24: (result > 0)")
 	}
 	lines := []string{"a", "b"}
 	if broken == "output" || broken == "both print c" {
@@ -161,6 +165,7 @@ func TestEachComparisonCanFail(t *testing.T) {
 		{"shows hidden values", []string{"IO budget one too small: output differs"}},
 		{"ignores a missing capability", []string{"without IO: exit code: evaluator 1, VM 0"}},
 		{"refusal text", []string{"without IO: error text"}},
+		{"ignores contracts", []string{"contracts checked: exit code: evaluator 1, VM 0"}},
 		{"ignores the budget", []string{"IO budget one too small: exit code: evaluator 1, VM 0"}},
 		{"charges twice", []string{"IO budget one too small: output differs", "IO budget one too small: error text"}},
 		{"recursion limit", []string{"exactly enough: exit code: evaluator 0, VM 1", "one call less deep: exit code: evaluator 1, VM 0"}},

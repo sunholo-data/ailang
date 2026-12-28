@@ -135,11 +135,6 @@ func Run(ctx context.Context, opts Options) (status int) {
 	caps := opts.Caps
 	quiet := opts.Quiet
 
-	if msg := ContractsOnVMRefusal(opts); msg != "" {
-		fmt.Fprintf(os.Stderr, "%s: %s\n", red("Error"), msg)
-		return 2
-	}
-
 	// One stdlib root for the whole run (M-STDLIB-ROOT-RESOLUTION): --stdlib-path
 	// is a real override (it beats ./std and AILANG_STDLIB_PATH, and a path that
 	// holds no stdlib is an error), --trace-loader prints the chosen root and every
@@ -200,7 +195,6 @@ func Run(ctx context.Context, opts Options) (status int) {
 	}
 
 	// Determine if this is a module file by checking for "module" keyword
-	// Non-module files (v0.1.0 style) need ModeEval for proper execution
 	contentStr := string(content)
 	hasModuleKeyword := false
 	for _, line := range strings.Split(contentStr, "\n") {
@@ -212,27 +206,12 @@ func Run(ctx context.Context, opts Options) (status int) {
 	}
 	isModuleFile := hasModuleKeyword
 
-	// Use unified pipeline
-	//  - ModeCheck for module files (execution via ModuleRuntime)
-	//  - ModeEval for non-module files (evaluation in pipeline with proper resolvers)
-	mode := pipeline.ModeCheck
-	var builtinResolver eval.GlobalResolver
-	if !isModuleFile {
-		mode = pipeline.ModeEval
-		// Gives the expression its built-ins.
-		evaluator := eval.NewCoreEvaluator()
-		if opts.MaxRecursionDepth > 0 {
-			evaluator.SetMaxRecursionDepth(opts.MaxRecursionDepth)
-		}
-		builtinResolver = runtime.NewBuiltinOnlyResolver(runtime.NewBuiltinRegistry(evaluator))
-	}
-
 	// Check AILANG_RELAX_MODULES environment variable
 	// CLI flag takes precedence, but env var can also enable relaxation
 	relaxModulesEffective := opts.RelaxModules || config.RelaxModules()
 
 	cfg := pipeline.Config{
-		Mode:                    mode,
+		Mode:                    pipeline.ModeCheck,
 		TraceDefaulting:         opts.Trace,
 		ExperimentalBinopShim:   opts.BinopShim,
 		FailOnShim:              opts.FailOnShim,
@@ -244,7 +223,6 @@ func Run(ctx context.Context, opts Options) (status int) {
 		StrictSyntaxMode:        opts.StrictSyntax,
 		RelaxModules:            relaxModulesEffective,
 		PackageDir:              opts.PackageDir,
-		GlobalResolver:          builtinResolver,     // Provide builtin access for evaluation
 		DebugTypes:              opts.DebugTypes,     // M-DX11: Enable type inference debug output
 		DebugTypesNode:          opts.DebugTypesNode, // M-DX11: Filter to specific node ID
 		ReleaseMode:             opts.Release,        // M-DEBUG-ERASURE: Erase Debug ghost effect
@@ -338,18 +316,9 @@ func Run(ctx context.Context, opts Options) (status int) {
 		fmt.Fprintf(os.Stderr, "%s: %s\n", red("Error"), noExportsEntryError(&result, entry))
 		return 1
 	} else {
-		// Non-module mode - print result if evaluated by pipeline (ModeEval).
-		// Only the evaluator can, so a request for the VM is refused or warned.
-		const why = "a file without a module line runs on the evaluator"
-		if opts.StrictBytecode {
-			fmt.Fprintf(os.Stderr, "%s: --strict-bytecode: %s; add a module line and an exported main\n", red("Error"), why)
-			return 1
+		if code := runScript(ctx, result, opts); code >= 0 {
+			return code
 		}
-		if opts.BytecodeMode {
-			fmt.Fprint(os.Stderr, fallbackWarning(why))
-		}
-		reportEngine(EngineEvaluator)
-		PrintNonModuleResult(result.Value, opts.Print, opts.NoPrint)
 	}
 
 	// Dump instantiations if tracking
@@ -733,7 +702,7 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 		execErr := ExecuteModuleEntrypoint(rt, execParams)
 		if execErr != nil {
 			stdoutBuf.Flush() // M-PERF6B: flush before exit
-			fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), execErr)
+			reportRunError(execErr, opts)
 			failed = true
 		}
 	}()

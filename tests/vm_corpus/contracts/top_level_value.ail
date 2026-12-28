@@ -1,0 +1,15 @@
+module tests/vm_corpus/contracts/top_level_value
+
+-- contract error: contract violation: requires failed in pos
+import std/io (println)
+
+pure func pos(x: int) -> int
+requires { x > 0 } {
+  x
+}
+
+let a = pos(3)
+
+let b = pos(a - 3)
+
+export func main() -> () ! {IO} = println(show(a + b))

@@ -118,42 +118,6 @@ func TestPipelineModulePhases_ModeCheckDoesNotEvaluate(t *testing.T) {
 	}
 }
 
-// TestPipelineModulePhases_ModeEvalFirstDeclarationValue freezes the ModeEval
-// boundary: the pipeline evaluates (and stores in Result.Value) the value of
-// the module's first core declaration, leaving non-evaluating ModeCheck with a
-// nil Value for the same source.
-func TestPipelineModulePhases_ModeEvalFirstDeclarationValue(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	t.Setenv("AILANG_CACHE_DIR", filepath.Join(root, "cache"))
-	body := "module answer\nexport pure func main() -> int = 7\n"
-	if err := os.WriteFile("answer.ail", []byte(body), 0o644); err != nil {
-		t.Fatalf("write source: %v", err)
-	}
-	src := Source{Filename: "answer.ail"}
-
-	checkRes, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, src, productionCacheDependencies())
-	if err != nil {
-		t.Fatalf("ModeCheck compile: %v", err)
-	}
-	if checkRes.Value != nil {
-		t.Fatalf("ModeCheck touched Result.Value: %v", checkRes.Value)
-	}
-
-	evalRes, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeEval}, src, productionCacheDependencies())
-	if err != nil {
-		t.Fatalf("ModeEval compile: %v", err)
-	}
-	if evalRes.Value == nil {
-		t.Fatal("ModeEval did not evaluate the first declaration")
-	}
-	// The first core declaration of this module is the exported `main`
-	// function binding; evaluating it yields that binding's function value.
-	if got := evalRes.Value.String(); got != "<function>" {
-		t.Fatalf("ModeEval first-declaration value = %q, want %q", got, "<function>")
-	}
-}
-
 // TestPipelineModulePhases_RootResolution freezes the root-resolution seam's
 // observable outcome: the pipeline locates the root module and surfaces its
 // compiled artifacts/interface and an assembled runtime module, whether the
@@ -538,65 +502,6 @@ func TestPipelineModulePhases_VerifiedNilPayloadFallsThroughToFreshCompile(t *te
 	}
 }
 
-// newModuleCoreReadCounterDeps wraps NewCacheStore to count verified core.gob
-// opens for targetModule during a warm pipeline run.
-func newModuleCoreReadCounterDeps(t *testing.T, targetModule string, coreReads *int) cacheDependencies {
-	return cacheDependencies{
-		stderr: io.Discard,
-		newStore: func() (*CacheStore, error) {
-			store, openErr := NewCacheStore()
-			if openErr == nil {
-				open := store.artifactIO.open
-				store.artifactIO.open = func(path string) (artifactReadFile, error) {
-					if isStoredFile(t, path, targetModule, artifactCoreName) {
-						(*coreReads)++
-					}
-					return open(path)
-				}
-			}
-			return store, openErr
-		},
-	}
-}
-
-// TestPipelineModulePhases_ModeEvalCrossModuleResolverOrder freezes the run()
-// phase ordering compileAllAndFinalize -> registerResolver -> evaluateAndAssemble.
-// Evaluating a root script whose first declaration calls an imported module's
-// function requires registerResolver to run AFTER compileAllAndFinalize has
-// populated compiledUnits (on both cold compilation and warm cache hydration).
-func TestPipelineModulePhases_ModeEvalCrossModuleResolverOrder(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	t.Setenv("AILANG_CACHE_DIR", filepath.Join(root, "cache"))
-	if err := os.WriteFile("dep.ail", []byte("module dep\nexport pure func base() -> int = 40\n"), 0o644); err != nil {
-		t.Fatalf("write dep.ail: %v", err)
-	}
-	if err := os.WriteFile("main.ail", []byte("module main\nimport dep (base)\nlet x = base() + 2\n"), 0o644); err != nil {
-		t.Fatalf("write main.ail: %v", err)
-	}
-	src := Source{Filename: "main.ail"}
-
-	coldRes, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeEval}, src, productionCacheDependencies())
-	if err != nil {
-		t.Fatalf("cold ModeEval cross-module compile: %v", err)
-	}
-	if coldRes.Value == nil || coldRes.Value.String() != "42" {
-		t.Fatalf("cold ModeEval cross-module value = %v, want 42", coldRes.Value)
-	}
-
-	var depCoreReads int
-	warmRes, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeEval}, src, newModuleCoreReadCounterDeps(t, "dep", &depCoreReads))
-	if err != nil {
-		t.Fatalf("warm ModeEval cross-module compile: %v", err)
-	}
-	if depCoreReads == 0 {
-		t.Fatal("warm ModeEval run did not hydrate dep from verified cache artifacts")
-	}
-	if warmRes.Value == nil || warmRes.Value.String() != "42" {
-		t.Fatalf("warm ModeEval cross-module value = %v, want 42", warmRes.Value)
-	}
-}
-
 // TestPipelineModulePhases_PrepareCacheLookupNilSourceNotCacheable freezes
 // prepareCacheLookup's cacheable=false return for a nil SourceContent snapshot
 // (contrasted against a non-nil empty snapshot) and verifies compileOneModule
@@ -645,5 +550,12 @@ func TestPipelineModulePhases_PrepareCacheLookupNilSourceNotCacheable(t *testing
 	})
 	if strings.Contains(debugOut, "[CACHE] answer:") {
 		t.Fatalf("nil-SourceContent module entered serveFromCache debug path: %q", debugOut)
+	}
+}
+
+func TestModeEvalRefusesAFile(t *testing.T) {
+	_, err := Run(Config{Mode: ModeEval}, Source{Filename: "answer.ail", Code: "1 + 41\n"})
+	if err == nil || !strings.Contains(err.Error(), "does not run files (answer.ail)") {
+		t.Fatalf("error %v", err)
 	}
 }

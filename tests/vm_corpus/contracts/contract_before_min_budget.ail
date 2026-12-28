@@ -1,0 +1,14 @@
+module tests/vm_corpus/contracts/contract_before_min_budget
+
+-- contract error: contract violation: ensures failed in say
+import std/io (println)
+
+func say(n: int) -> int ! {IO @min=1}
+ensures { result < 3 } {
+  if n > 5 then println("x") else ()
+  n
+}
+
+export func main() -> () ! {IO} {
+  println(show(say(9)))
+}

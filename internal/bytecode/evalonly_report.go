@@ -37,7 +37,7 @@ func (img *BytecodeImage) EvalOnlyReachable(roots []int) []EvalOnlyEntry {
 			out = append(out, EvalOnlyEntry{Name: p.Name, File: p.File, Line: p.Line, Reason: p.EvalReason})
 			continue // no body, so nothing further runs on the VM from here
 		}
-		stack = append(stack, p.NestedProtos...)
+		stack = append(append(stack, p.NestedProtos...), p.Frame.clauses()...)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out

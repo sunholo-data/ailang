@@ -1135,7 +1135,13 @@
         "experimental",
         "difference-note"
       ],
-      "notes": "For models that already know pre-v0.13 AILANG. Evidence: design_docs/planned/m-scaffold-by-strength.md 6e; select with --prompt-version"
+      "notes": "For models that already know pre-v0.13 AILANG. Evidence: design_docs/planned/m-scaffold-by-strength.md 6e; select with --prompt-version",
+      "frozen": {
+        "at": "2026-12-28",
+        "reason": "legacy",
+        "evidence_count": 0,
+        "evidence_example": ""
+      }
     },
     "ft-none": {
       "file": "prompts/ft-none.md",

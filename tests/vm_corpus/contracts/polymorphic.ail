@@ -1,0 +1,24 @@
+module tests/vm_corpus/contracts/polymorphic
+
+-- contract error: contract violation: requires failed in twice
+import std/io (println)
+
+pure func biggest[a](x: a, y: a) -> a
+ensures { result == x || result == y, result >= x } {
+  if x > y then x else y
+}
+
+pure func twice(x: a) -> a
+requires { x + x == x * fromI(x) } {
+  x + x
+}
+
+pure func fromI(x: a) -> a = x
+
+export func main() -> () ! {IO} {
+  println(show(biggest(1, 2)))
+  println(biggest("a", "b"))
+  println(show(biggest(1.5, 0.5)))
+  println(show(twice(2.0)))
+  println(show(twice(3)))
+}

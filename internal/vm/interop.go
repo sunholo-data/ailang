@@ -324,7 +324,7 @@ func (vm *VM) finishTail(frame *Frame, result bytecode.Value, inst bytecode.Inst
 			frame.resetWith(p, next.args, c.Captures)
 			if p.Frame != nil {
 				if err := vm.enterFrameModes(frame); err != nil {
-					return nil, bytecode.Value{}, vm.errWrap(frame, "TAIL_CALL: ", err, inst)
+					return nil, bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 				}
 			}
 			return frame, bytecode.Value{}, nil

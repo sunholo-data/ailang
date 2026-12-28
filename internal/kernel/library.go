@@ -22,6 +22,7 @@ var intrinsic = map[string]bool{
 	"std/list.any": true, "std/list.all": true, "std/list.flatMap": true, "std/list.concat": true,
 	"std/list.headOr": true, "std/list.lastOr": true, "std/list.nthOr": true,
 	"std/list.head": true, "std/list.last": true, "std/list.nth": true, "std/array.getOpt": true,
+	"std/list.sortBy": true, "std/list.contains": true,
 	"std/option.getOrElse": true, "std/option.isSome": true, "std/option.isNone": true,
 }
 
@@ -38,6 +39,7 @@ var builtinNames = map[string]string{
 	"_list_mapAccumL": "std/list.mapAccumL", "_list_get": "std/array.get",
 	"_list_reverse": "std/list.reverse", "_list_take": "std/list.take", "_list_drop": "std/list.drop",
 	"_list_filter": "std/list.filter", "_list_any": "std/list.any", "_list_flatMap": "std/list.flatMap",
+	"_list_sortBy": "std/list.sortBy", "_list_contains": "std/list.contains",
 	"_concat_List":  "std/list.concat",
 	"_math_abs_Int": "std/math.absInt", "_math_abs_Float": "std/math.absFloat", "_math_sqrt": "std/math.sqrt",
 	"_math_floor": "std/math.floor", "_math_ceil": "std/math.ceil", "_math_round": "std/math.round",
@@ -95,7 +97,8 @@ var hostFuncs = append([]hostFunc{
 	{"toInt", []byte{f64}, []byte{i64}, func(_ context.Context, stack []uint64) {
 		stack[0] = uint64(int64(math.Float64frombits(stack[0])))
 	}},
-	{"sameString", []byte{i64, i64}, []byte{i32}, nil}, // Module.sameString
+	{"sameString", []byte{i64, i64}, []byte{i32}, nil},      // Module.sameString
+	{"findString", []byte{i32, i32, i64}, []byte{i32}, nil}, // Module.findString
 }, append(preds(mathPreds), maths(mathFuncs, mathFuncs2)...)...)
 
 // mathFuncs are the functions the VM calls: internal/mathx, not math, whose
@@ -170,7 +173,7 @@ func isMaths(name string) bool {
 	switch n {
 	case "PI", "E", "absInt", "floatToInt":
 		return true
-	case "poll", "toInt", "sameString":
+	case "poll", "toInt", "sameString", "findString":
 		return false
 	}
 	for _, h := range hostFuncs {
@@ -195,6 +198,7 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 		"std/list.reverse": 1, "std/list.take": 2, "std/list.drop": 2, "std/list.filter": 2, "std/list.partition": 2, "std/list.any": 2,
 		"std/list.all": 2, "std/list.flatMap": 2, "std/list.concat": 2, "std/list.headOr": 2, "std/list.lastOr": 2,
 		"std/list.nthOr": 3, "std/list.head": 1, "std/list.last": 1, "std/list.nth": 2, "std/array.getOpt": 2,
+		"std/list.sortBy": 2, "std/list.contains": 2,
 		"std/option.getOrElse": 2, "std/option.isSome": 1, "std/option.isNone": 1,
 	}[name]; ok && len(args) != want {
 		refuse("%s with %d arguments", name, len(args))
@@ -242,6 +246,10 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 		return c.partition(args[0], args[1])
 	case "std/list.any", "std/list.all":
 		return c.some(args[0], args[1], name == "std/list.all")
+	case "std/list.sortBy":
+		return c.sortBy(args[0], args[1])
+	case "std/list.contains":
+		return c.contains(args[0], args[1])
 	case "std/list.flatMap":
 		return c.flatMap(args[0], args[1])
 	case "std/list.concat":

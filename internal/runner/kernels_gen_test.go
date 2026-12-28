@@ -3,6 +3,7 @@ package runner
 import (
 	"fmt"
 	"math/rand"
+	"slices"
 	"strings"
 )
 
@@ -38,7 +39,8 @@ func (g *programGen) name() string { g.names++; return fmt.Sprint("v", g.names) 
 func (g *programGen) program() string {
 	var b strings.Builder
 	b.WriteString("import std/array as A\nimport std/list as L\nimport std/option as O\nimport std/option (Some, None)\nimport std/math (intToFloat, floatToInt, absInt, sqrt)\n")
-	b.WriteString("type P = {b: bool, i: int, x: float}\ntype G = GA | GB | GC deriving (Eq)\ntype S = SN | SA(int) | SB(int, float)\ntype R[a, b] = RA(a, b) | RB(a) | RC\n")
+	b.WriteString("type P = {b: bool, i: int, x: float} deriving (Eq)\ntype G = GA | GB | GC deriving (Eq)\ntype S = SN | SA(int) | SB(int, float) deriving (Eq)\ntype R[a, b] = RA(a, b) | RB(a) | RC\n")
+	b.WriteString("pure func hasP(xs: [P], x: P) -> bool = L.contains(xs, x)\npure func hasO(xs: [O.Option[P]], x: O.Option[P]) -> bool = L.contains(xs, x)\npure func hasT(xs: [(string, P)], x: (string, P)) -> bool = L.contains(xs, x)\n")
 	for i := range 6 {
 		f := genFunc{name: fmt.Sprint("f", i), res: g.pick(genTypes...)}
 		for j := range 1 + g.r.Intn(3) {
@@ -130,6 +132,11 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		return fmt.Sprintf("L.map(\\%s. %s, %s)", x, g.expr(elem, append(env[:len(env):len(env)], genVar{x, t}), depth-1), sub("["+t+"]"))
 	}
 	leaf := depth <= 0
+	if elem, ok := strings.CutPrefix(typ, "["); ok && !leaf && g.r.Intn(5) == 0 {
+		// Mostly not an ordering: compiled code must ask for the VM's pairs.
+		x, y, elem := g.name(), g.name(), strings.TrimSuffix(elem, "]")
+		return fmt.Sprintf("L.sortBy(\\%s %s. %s, %s)", x, y, g.expr("int", append(env[:len(env):len(env)], genVar{x, elem}, genVar{y, elem}), depth-1), sub(typ))
+	}
 	switch typ {
 	case "int":
 		if leaf {
@@ -167,7 +174,19 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		if leaf {
 			return g.pick("true", "false")
 		}
-		switch g.r.Intn(8) {
+		switch g.r.Intn(10) {
+		case 7, 8:
+			t := g.pick("int", "P", "string", "[int]", "float", "S", "(int, float)", "O.Option[P]", "(string, P)")
+			xs := mapped(t)
+			if slices.Contains(genTypes, "["+t+"]") {
+				xs = sub("[" + t + "]")
+			}
+			// A record has == only by its type's name, so those go through a function.
+			has := map[string]string{"P": "hasP", "O.Option[P]": "hasO", "(string, P)": "hasT"}[t]
+			if has == "" {
+				has = "L.contains"
+			}
+			return has + "(" + xs + ", " + sub(t) + ")"
 		case 5:
 			return "(" + sub("string") + g.pick(" == ", " != ") + sub("string") + ")"
 		case 6:

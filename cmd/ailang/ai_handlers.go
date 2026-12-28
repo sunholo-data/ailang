@@ -177,6 +177,7 @@ func setupAIHandlerFromConfig(effCtx *effects.EffContext, model *modelreg.ModelC
 	handler := ai.NewHandler(client.Provider, model.APIName, opts...)
 	effCtx.AI = effects.NewAIContext(handler).
 		WithPrimaryProvider(model.Provider).
+		WithPrimaryTransport(client.Transport).
 		WithModelResolver(makeModelResolver(model.Provider))
 	return nil
 }
@@ -348,6 +349,7 @@ func setupAIHandlerDirectWithRoutes(effCtx *effects.EffContext, modelName string
 	model := strings.TrimPrefix(strings.TrimPrefix(modelName, "ollama:"), "openrouter:")
 	effCtx.AI = effects.NewAIContext(ai.NewHandler(client.Provider, model, opts...)).
 		WithPrimaryProvider(string(provider)).
+		WithPrimaryTransport(client.Transport).
 		WithModelResolver(makeModelResolver(string(provider)))
 	return attachEagerAIRoutes(effCtx.AI, string(provider), cfg, a)
 }

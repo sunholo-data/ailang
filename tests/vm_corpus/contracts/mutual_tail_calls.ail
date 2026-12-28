@@ -1,0 +1,21 @@
+module tests/vm_corpus/contracts/mutual_tail_calls
+
+-- contract error: contract violation: requires failed in ev
+import std/io (println)
+
+pure func ev(n: int) -> bool
+requires { n >= 0 }
+ensures { result == (n % 2 == 0) } {
+  if n <= 0 then true else od(n - 1)
+}
+
+pure func od(n: int) -> bool
+requires { n > 0 - 1 } {
+  if n <= 0 then false else ev(n - 1)
+}
+
+export func main() -> () ! {IO} {
+  println(show(ev(1001)))
+  println(show(od(7)))
+  println(show(ev(0 - 1)))
+}

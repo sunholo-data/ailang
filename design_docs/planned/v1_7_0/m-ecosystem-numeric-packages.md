@@ -4,7 +4,7 @@
 **Target**: v1.7.0 (umbrella roadmap + Core-1 / Wave 0–1) through v1.8.x (Core-2..6 / Wave 2–3)
 **Priority**: P1 (High)
 **Estimated**: Umbrella program — Core-1 (`std/math` deterministic specials) ~2 agent-days; Wave 0 (5 existing package upgrades) ~2–3 agent-days; Wave 1 (20 pure leaf packages, parallelized via swarm) ~4–6 agent-days; Wave 2–3 phased behind Core-2..6
-**Dependencies**: [M-VM-FULL-COVERAGE](m-vm-full-coverage.md) (landed on `dev`), [M-VM-FAST-MAPS](m-vm-fast-maps.md) (built on `dev`), [M-WASM-NUMERIC-KERNELS](../v1_6_0/m-wasm-numeric-kernels.md) (Phases 0–2 on `dev`), [M-KERNEL-LIST-MEMORY](m-kernel-list-memory.md) (Phases 0–3 merged `1aed40be16`)
+**Dependencies**: [M-VM-FULL-COVERAGE](../../implemented/v1_6_2/m-vm-full-coverage.md) (landed on `dev`), [M-VM-FAST-MAPS](m-vm-fast-maps.md) (built on `dev`), [M-WASM-NUMERIC-KERNELS](../v1_6_0/m-wasm-numeric-kernels.md) (Phases 0–2 on `dev`), [M-KERNEL-LIST-MEMORY](m-kernel-list-memory.md) (Phases 0–3 merged `1aed40be16`)
 **Planner-Lane**: opus-required for core enablers; parallel swarm for modular `sunholo-data/ailang-packages` waves
 
 ## Axiom Compliance
@@ -112,7 +112,7 @@ Every positive and negative-existence claim below was verified against the curre
 | V12 | `std/crypto` has only SHA-256, HMAC-SHA256, constant-time eq, RSA PKCS1v15 verify (no SHA-512, AES-GCM, Ed25519, KDF, RSA sign) | `ailang check` importing `sha512Hex, aesGcmEncrypt, ed25519Sign` + `grep '^export' std/crypto.ail` | **CONFIRMED** — `IMP010: symbol 'sha512Hex' not exported by 'std/crypto'` |
 | V13 | User `class`/`instance` typeclasses are unsupported | `ailang check` on `class MyShow a { ... }` + `docs/LIMITATIONS.md` | **CONFIRMED** — `PAR_UNEXPECTED_TOKEN` |
 | V14 | Current registry has 72 published packages; `sunholo-data/ailang-packages` has 65 package dirs; `std/` has 54 modules (17 stable, 34 experimental, 3 internal) | `ailang search`, `ls ../ailang-packages/packages`, read `std/STABILITY.toml` | **CONFIRMED** |
-| V15 | `M-VM-FULL-COVERAGE` emptied `vm_gaps.txt`; `M-KERNEL-LIST-MEMORY` merged (`1aed40be16`); `M-VM-FAST-MAPS` built | Read `v1_7_0/m-vm-full-coverage.md`, `m-vm-fast-maps.md`, `m-kernel-list-memory.md`, `git log -n 12` | **CONFIRMED** |
+| V15 | `M-VM-FULL-COVERAGE` emptied `vm_gaps.txt`; `M-KERNEL-LIST-MEMORY` merged (`1aed40be16`); `M-VM-FAST-MAPS` built | Read `implemented/v1_6_2/m-vm-full-coverage.md`, `m-vm-fast-maps.md`, `m-kernel-list-memory.md`, `git log -n 12` | **CONFIRMED** |
 
 ---
 
@@ -361,7 +361,7 @@ The following are intentionally left open for the implementer / sprint planner:
 - [M-WASM-NUMERIC-KERNELS](../v1_6_0/m-wasm-numeric-kernels.md) — WASM numeric compiler (Phases 0–2 done; Phase 4 validated by this program's real packages)
 - [M-KERNEL-LIST-MEMORY](m-kernel-list-memory.md) — Nested lists, `[]`, and `::` in compiled code (Phases 0–3 merged `1aed40be16`)
 - [M-VM-FAST-MAPS](m-vm-fast-maps.md) — Fast persistent maps/sets near Python `dict` speed
-- [M-VM-FULL-COVERAGE](m-vm-full-coverage.md) — Complete VM built-in coverage (`vm_gaps.txt` empty)
+- [M-VM-FULL-COVERAGE](../../implemented/v1_6_2/m-vm-full-coverage.md) — Complete VM built-in coverage (`vm_gaps.txt` empty)
 - [M-VM-SINGLE-ENGINE](m-vm-single-engine.md) — Moving test/REPL/embed/serve-api onto the single VM engine
 - [m-record-defaultable-fields.md](../v1_1_0/m-record-defaultable-fields.md) — Additive defaultable record fields (complements working `{ defaultOpts() \| ... }`)
 - [m-binary-integer-readers.md](../v1_2_0/m-binary-integer-readers.md) — Packed/strided binary integer decoders (4/24 LE `i64`/`u32` decoders shipped in `v1.2.0`; remaining 20 scalar/BE/`i32`/`u16` readers feed Core-3)

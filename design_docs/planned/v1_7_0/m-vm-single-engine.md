@@ -1,10 +1,10 @@
 # M-VM-SINGLE-ENGINE: one engine for users, the evaluator for tests
 
-**Status**: Planned. Phases 1, 2 and 3b are done, and Phase 0 except for library tests and generated programs. Later phases are free until marked here
+**Status**: Planned. Phases 1, 2, 3b and 3c are done, and Phase 0 except for library tests and generated programs. Later phases are free until marked here
 **Target**: v1.7.0 for Phases 1, 2 and 3b, v1.8.0 for the other moves. The evaluator leaves the shipped binary in v1.8.0 at the earliest
 **Priority**: P1
 **Estimated**: 26 to 41 agent-days, plus about 7 for runtime contracts, which has its own document. All estimates here are guesses, not measurements
-**Dependencies**: [M-VM-FULL-COVERAGE](m-vm-full-coverage.md) (its packages have landed; this plan starts where it ends), [M-RUNTIME-CONTRACT-PARITY](../m-runtime-contract-parity.md) (#2616)
+**Dependencies**: [M-VM-FULL-COVERAGE](../../implemented/v1_6_2/m-vm-full-coverage.md) (its packages have landed; this plan starts where it ends), [M-RUNTIME-CONTRACT-PARITY](../m-runtime-contract-parity.md) (#2616)
 **Planner-Lane**: opus-required
 **Absorbs**: Phases 4 and 5 of [M-VM-DEFAULT](../../implemented/v1_6_0/m-vm-default.md)
 
@@ -235,14 +235,18 @@ Estimates are agent-days. Every phase ships alone, and every phase ends with the
       `Program`; `Program.NewVM` gives a VM for one run. A run on the VM does not even make an evaluator. If a
       program has a function that the compiler could not compile, the evaluator still loads it. The browser
       build links the compiler and the VM from now on, before it uses them: it grew by 4.7% of the 8% in 5b.
-- [ ] **Phase 3: `run` without the evaluator.** Three parallel parts.
-  - [ ] **3a contracts (about 7, other document).** M4 to M7 of M-RUNTIME-CONTRACT-PARITY. The crashes that M2 and M3
-        describe no longer happen. *Exit:* its own
-        criteria, and `CTR004` is no longer raised.
+- [x] **Phase 3: `run` without the evaluator.** Three parallel parts.
+  - [x] **3a contracts (about 7, other document).** Done 2026-12-28. Each clause is compiled as a function of its
+        own, only for a run with `--verify-contracts`, and the VM calls it when the checked function starts or
+        returns (`internal/gen/lower/contracts.go`, `internal/vm/contracts.go`). The gate runs every program that
+        has contracts with the flag too. *Exit:* `CTR004` is no longer raised. `serve-api` and `ailang test` check
+        contracts on the evaluator until Phases 4 and 5.
   - [x] **3b traces (2 to 3).** The compiler notes each call's name and labels beside the code
         (`internal/bytecode/trace_sites.go`), and a traced run uses a copy of the program that records them
         (`internal/vm/trace.go`). *Exit:* `vmTraceGuard` is deleted (TST-ONEENG-05).
-  - [ ] **3c scripts without a module line (1 to 2).** *Exit:* `ModeEval` is deleted, and the scripts among
+  - [x] **3c scripts without a module line (1 to 2).** Done 2026-12-28. The first expression of a script is the body
+        of a function that no program can name, and runs like any entry function (`internal/runner/script.go`).
+        `ModeEval` no longer runs files; `embed.Eval` still uses it, until 5a. *Exit:* `ModeEval` is deleted, and the scripts among
         the examples leave the exceptions list.
 - [ ] **Phase 4: `ailang test` (4 to 6).** This is Phase 5 of M-VM-DEFAULT. First the default for named
       tests, which ships alone. Then inline rows and properties. Then contract properties and `verify`
@@ -375,6 +379,6 @@ Measured on `443233918`, 2026-12-24, on a shared M4 Max. Timings are the best of
 
 ## Related Documents
 
-- [M-VM-FULL-COVERAGE](m-vm-full-coverage.md): built-ins, values and functions across the engines. Comes first
+- [M-VM-FULL-COVERAGE](../../implemented/v1_6_2/m-vm-full-coverage.md): built-ins, values and functions across the engines. Comes first
 - [M-VM-DEFAULT](../../implemented/v1_6_0/m-vm-default.md): made the VM the default. Its Phases 4 and 5 are done here
 - [M-BYTECODE-VM-PARITY-BUGS](../v1_0_0/m-bytecode-vm-parity-bugs.md): an earlier list of engine differences

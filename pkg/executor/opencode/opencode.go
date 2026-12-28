@@ -180,11 +180,19 @@ func (e *OpenCodeExecutor) ExecuteStreaming(ctx context.Context, task *executor.
 	if err != nil {
 		return nil, err
 	}
+	isolation, extras, err := evalIsolationEnv(ctx, opencodePath, env, task)
+	if err != nil {
+		return nil, err
+	}
+	env = append(env, isolation...)
 	// D6: bank the child env's NAME set on every result shape.
 	envNames := executor.EnvNamesDigest(env)
 	defer func() {
 		if out != nil {
 			out.EnvNamesDigest = envNames
+			if task.EvalRun {
+				out.EvalExtras = executor.FormatEvalExtras("opencode", extras)
+			}
 		}
 	}()
 	cmd.Env = env

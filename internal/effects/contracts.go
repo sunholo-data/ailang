@@ -190,8 +190,8 @@ func (c *ContractContext) check(kind ast.ContractKind, function string, cond boo
 			kind.String(), function, location, msg)
 	}
 
-	// Panic mode: record successful checks too (for analysis)
-	c.checks = append(c.checks, check)
+	// Panic mode keeps nothing: nobody reads it, and a long run or a server
+	// would grow without end.
 	return nil
 }
 

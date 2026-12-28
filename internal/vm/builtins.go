@@ -74,6 +74,7 @@ var HOFBuiltinTable = []HOFBuiltinFunc{
 	hofBuiltinXmlParseFoldStep,       // __xml_parseFoldStep
 	hofBuiltinZipXmlScanFoldFrom,     // __zip_xml_scanFoldFrom
 	hofBuiltinZipXmlScanFoldStepFrom, // __zip_xml_scanFoldStepFrom
+	contractForall,                   // $contract_forall
 	// Core-2: polymorphic std/array HOFs
 	hofBuiltinArrayMap,    // __array_map
 	hofBuiltinArrayFoldl,  // __array_foldl

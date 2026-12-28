@@ -61,8 +61,8 @@ func TestEveryStdModuleHasATier(t *testing.T) {
 			t.Errorf("std/STABILITY.toml lists %s, which does not exist", m)
 		}
 	}
-	if len(onDisk) != 54 {
-		t.Errorf("%d std modules; stability.md promises 54 (17 + 34 + 3) — update both", len(onDisk))
+	if len(onDisk) != 55 {
+		t.Errorf("%d std modules; stability.md promises 55 (17 + 35 + 3) — update both", len(onDisk))
 	}
 }
 

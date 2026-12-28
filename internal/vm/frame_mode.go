@@ -23,7 +23,8 @@ import (
 // INTO a framed function pushes its modes on the reused frame.
 
 // enterFrameModes pushes f.Proto's declared frame, if any, and records it on
-// f so leaveFrameModes pops exactly what was pushed.
+// f so leaveFrameModes pops exactly what was pushed. Then it checks the requires
+// clauses (contracts.go). After an error f is still to be unwound.
 func (vm *VM) enterFrameModes(f *Frame) error {
 	m := f.Proto.Frame
 	if m == nil {
@@ -33,13 +34,16 @@ func (vm *VM) enterFrameModes(f *Frame) error {
 		return fmt.Errorf("%s declares a %s frame but the VM has no effect context to push it on",
 			core.DisplayFuncName(f.Proto.Name), m)
 	}
+	if m.Replaceable() { // requires clauses only
+		return vm.checkRequires(f, m)
+	}
 	if m.HasBudgets() {
 		vm.Effects.PushBudgetFrame(core.DisplayFuncName(f.Proto.Name), m.Limits, m.Mins)
 	}
 	vm.Effects.PushRandMode(m.RandMode)
 	vm.Effects.PushNetScope(m.NetScope)
 	f.modes = m
-	return nil
+	return vm.checkRequires(f, m)
 }
 
 // leaveFrameModes pops the frame f pushed, if any. bodyErr is nil on a
@@ -55,6 +59,7 @@ func (vm *VM) leaveFrameModes(f *Frame, bodyErr error) error {
 	if m == traceOnly {
 		return bodyErr
 	}
+	vm.dropContractArgs(f, m)
 	vm.Effects.PopNetScope(m.NetScope)
 	vm.Effects.PopRandMode(m.RandMode)
 	if m.HasBudgets() {
@@ -84,6 +89,9 @@ func (vm *VM) unwindFrameModes(base int, err error) {
 func (vm *VM) returnFrameModes(f *Frame, inst bytecode.Instruction) error {
 	if f.modes == nil {
 		return nil
+	}
+	if err := vm.checkEnsures(f, f.Regs[inst.A()]); err != nil {
+		return vm.errWrap(f, "", err, inst) // unwindFrameModes does the rest
 	}
 	vm.recordExits(f, &f.Regs[inst.A()])
 	err := vm.leaveFrameModes(f, nil)

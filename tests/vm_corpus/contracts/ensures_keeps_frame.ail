@@ -1,0 +1,15 @@
+module tests/vm_corpus/contracts/ensures_keeps_frame
+
+-- contract error: RT_REC_003
+import std/io (println)
+
+pure func count(n: int) -> int
+requires { n >= 0 }
+ensures { result >= 0 } {
+  if n == 0 then 0 else count(n - 1)
+}
+
+export func main() -> () ! {IO} {
+  println(show(count(9000)))
+  println(show(count(20000)))
+}

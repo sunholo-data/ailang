@@ -91,13 +91,14 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 | `std/datetime` | Pure date and time operations | 4 examples |
 | `std/set` | Immutable sets with deterministic order | ⚠ close call — newer (3 examples, 1 benchmark), but its surface mirrors `std/map` |
 
-### Experimental stdlib (34)
+### Experimental stdlib (35)
 
 | Module | Purpose | Why Experimental |
 |--------|---------|------------------|
 | `std/args` | Pure CLI argument parser (`parse`, `usage`, `formatError`) | new in v1.1.0; surface may evolve before promoting to Stable |
 | `std/ai` | AI as a typed effect (`call`, `callJson`, `step`) | surface still changing along with the agent loop (20 examples) |
 | `std/ai/streaming` | Token streaming for configured AI providers | subdirectory module, outside the freeze gate; narrow usage |
+| `std/ai/transport` | Host-keyed, metered HTTP/SSE transport seam for pure AI provider codecs | new in v1.7.0; subdirectory module, outside the freeze gate |
 | `std/net` | HTTP client, plus pure `parseUrl` / `parseQuery` | ⚠ close call — widely used (17 examples), but security- and format-sensitive; the `Url` record shape may change |
 | `std/web` | Web search and page fetch through a fixed backend | new; depends on one vendor's backend endpoint |
 | `std/stream` | Async stream sources / `selectEvents` | close to concurrency; still changing |
@@ -208,7 +209,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 | `pkg bin` | pkg | `bin` | List or uninstall `[bin]` command shims. ⚠ close call — added in v0.40.0 |
 
 - **Experimental flags on Stable commands:** `run --bytecode`, `run --policy`, `--ai*` / `--routing-*` / `--allow-routing`, `--budget-report`, resource caps (`--max-memory`, `--net-*`, `--fs-max-bytes`, `--process-allowlist`), `check --format agent`, and `ai-check` JSON report schema (`--no-verify`).
-- **Stable contract behaviour:** `check --verify` exit codes follow [Contracts Guide](/docs/guides/contracts#exit-codes); `ailang run` checks contracts only with `--verify-contracts` (evaluator only; refused with `CTR004` on `--bytecode`).
+- **Stable contract behaviour:** `check --verify` exit codes follow [Contracts Guide](/docs/guides/contracts#exit-codes); `ailang run` checks contracts only with `--verify-contracts`.
 
 ### Experimental CLI (27)
 

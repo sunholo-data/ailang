@@ -11,10 +11,11 @@ import (
 )
 
 // TestImports is TST-KERNEL-09: what compiled code can reach. A new name here
-// must be a pure function of its arguments.
+// must be a pure function of its arguments; findString also reads, and only reads,
+// the list they point to in compiled code's own memory.
 func TestImports(t *testing.T) {
 	allowed := map[string]bool{}
-	for _, n := range strings.Fields("poll toInt sameString round exp log log10 log2 tanh sin cos tan atan asin acos sinh cosh asinh acosh atanh expm1 log1p lgamma erf erfc cbrt pow atan2 hypot copysign isInf isFinite") {
+	for _, n := range strings.Fields("poll toInt sameString findString round exp log log10 log2 tanh sin cos tan atan asin acos sinh cosh asinh acosh atanh expm1 log1p lgamma erf erfc cbrt pow atan2 hypot copysign isInf isFinite") {
 		allowed[n] = true
 	}
 	for _, h := range hostFuncs {

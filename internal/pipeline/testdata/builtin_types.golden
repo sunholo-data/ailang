@@ -33,6 +33,9 @@ _ai_step_with_stream_options_recorded : (string, list[{content: string, media: l
 _ai_step_with_stream_recorded : (string, list[{content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}], list[{description: string, name: string, parameters: string}], list[{position: string, ttl: string}], StreamChunk -> () ! {...e}) -> {chunks: list[StreamChunk], outcome: Result[{cache_creation_input_tokens: int, cache_read_input_tokens: int, finish_reason: string, input_tokens: int, message: {content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}, output_tokens: int, tool_calls: list[{arguments: string, id: string, name: string}]}, {code: string, message: string, retryable: bool}]} ! {AI, ...e}
 _ai_step_with_usage : (string, list[{content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}], list[{description: string, name: string, parameters: string}], list[{position: string, ttl: string}], string) -> Result[{cache_creation_input_tokens: int, cache_read_input_tokens: int, finish_reason: string, input_tokens: int, message: {content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}, output_tokens: int, reasoning_tokens: int, tool_calls: list[{arguments: string, id: string, name: string}]}, {code: string, message: string, retryable: bool}] ! {AI}
 _ai_stream_call : (string, string, string) -> Result[StreamConn, StreamErrorKind] ! {AI, Net, Stream}
+_ai_transport_post_json : (string, string, string, list[{name: string, value: string}]) -> Result[{body: string, headers: list[{name: string, value: string}], status: int}, {code: string, message: string, retryable: bool}] ! {AI}
+_ai_transport_post_sse_fold : (string, string, string, list[{name: string, value: string}], s, (s, SseFrame) -> Result[FoldStep[s], {code: string, message: string, retryable: bool}] ! {...e}) -> Result[s, {code: string, message: string, retryable: bool}] ! {AI, ...e}
+_ai_transport_report_usage : {cache_creation_input_tokens: int, cache_read_input_tokens: int, finish_reason: string, input_tokens: int, model: string, output_tokens: int, reasoning_tokens: int} -> () ! {AI}
 _array_accumulate : (Array[a], list[(int, a)], (a, a) -> a) -> Array[a]
 _array_append : (Array[a], a) -> Array[a]
 _array_decode_f32le : bytes -> Result[Array[float], string]
@@ -406,6 +409,7 @@ _stream_ndjson_post : (string, string, {headers: list[{name: string, value: stri
 _stream_onEvent : (StreamConn, StreamEvent -> bool ! {...e}) -> () ! {Stream, ...e}
 _stream_runEventLoop : StreamConn -> () ! {Stream}
 _stream_select_events : (list[StreamSource], StreamEvent -> bool ! {...e}) -> () ! {Stream, ...e}
+_stream_select_events_fold : (list[StreamSource], {idleTimeoutMs: int, maxDurationMs: int}, s, (s, StreamEvent) -> (s, bool) ! {...e}) -> (s, SelectStopReason) ! {Stream, ...e}
 _stream_select_events_with : (list[StreamSource], {idleTimeoutMs: int, maxDurationMs: int}, StreamEvent -> bool ! {...e}) -> SelectStopReason ! {Stream, ...e}
 _stream_send : (StreamConn, string) -> Result[(), StreamErrorKind] ! {Stream}
 _stream_source_of_conn : (StreamConn, string, int) -> StreamSource ! {Stream}
