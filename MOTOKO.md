@@ -1,6 +1,8 @@
 # motoko_agent on this machine — the map
 
-**Rig answer (since 2026-12-17):** evals run `/Users/voightkampff/dev/mk-20261217`, branch
+**Rig answer (since 2026-12-28):** evals run `/Users/voightkampff/dev/mk-20261228`, branch
+`sunholo/main-dst-20261228` @ `34e3729b` (§23) = Arni's `main` `dd3cf752` + our eval profiles + a v1.7.0 lock.
+Before that (2026-12-17..12-28) they ran `/Users/voightkampff/dev/mk-20261217`, branch
 `sunholo/main-dst-20261217` @ `d9ca0448` (§21, rebased onto upstream `main` `16b06dc7` + PR #362 `ollama_12b` + carried eval profiles/lane + PR #287 cost-cap). From 2026-12-10..12-17 it ran `mk-20261027` @ `abe9c116` / `5bade94d` (§20, now the 1-line rollback). From 2026-11-10..12-10 it ran `597a6fbf` (§17). 2026-11-04..11-10 it ran `083ef437` (§16). Before 11-04 the rig ran
 `835c738b` (§13), which the v0.57.0 compiler rejects. 2026-10-19..10-27: `mk-20261019` / `sunholo/main-dst-20261019` @ `907dd78e` (§12), now
 the rollback. 2026-10-15..10-19: `mk-20261015` / `sunholo/main-dst-20261015` @
@@ -547,3 +549,34 @@ Updated `docker/Dockerfile.agent-motoko`:
 - `make verify_extensions`: `9/9` booted, `0` failed.
 
 **Rig:** `~/dev/mk-20261217` (`d9ca0448`) is untouched by this Docker pin bump and can be fast-forwarded/rebased onto `sunholo/main-dst-20261222` (`8e66888a`) when the rig upgrades past `v1.0.2`.
+
+## 23. Canonical since 2026-12-28: `sunholo/main-dst-20261228` (rig on `34e3729b`)
+
+**Why:** the rig stayed on `d9ca0448` (§21) after its AILANG binary moved past v1.0.2. AILANG v1.1.0
+(PR #2834) widened `ProcessError::Timeout` / `OutputLimitExceeded` from 1 to 3 arguments, so that checkout
+no longer type-checks and motoko exited 1 before starting (#3023). Upstream had already adapted (their #366),
+and so had the Docker pin (§22). The eval canary dropped the motoko arms, so no false failures were banked:
+the motoko rows simply stop after 2026-12-19.
+
+**What:** worktree `~/dev/mk-20261228`, on upstream `main` `dd3cf752` (2026-12-27), plus:
+- `2a2fc141`: our carried eval profiles and `packages/motoko-ext-ailang-policy` (same patch as §22's `8e66888a`).
+- `34e3729b`: `ailang.lock` regenerated on v1.7.0.
+- **Uncommitted**, copied from `mk-20261217`: the five `ollama_35b_*` profiles and two
+  `ailang-qwen4-35b-a3b-v1` model-catalog entries used by M-FINETUNE-QWEN4-ONDEVICE-GRPO.
+
+**Bun:** `pi-tui` 19.8.6 needs bun >= 1.4.4 and Homebrew's is 1.3.14. The shim puts
+`~/.local/opt/bun-1.4.5` first on PATH for motoko only.
+
+**Verified on AILANG `v1.7.0` (2026-12-28):**
+- `make check_core`: exit 0; `61/61` core files, `582` `.ail` files with `0` breaches, `9/9` default extensions booted.
+- `make verify_extensions` also passes for `cloud`, `ollama`, `ollama_microrag`, `ollama_12b`, `ollama_35b_v1`.
+  `ailang_only` was not live-tested: `ailang_policy` refuses to boot without `AILANG_AGENT_POLICY`, by design.
+- Live evals: `3/3` completed runs passed (27B `merge_sort` and `higher_order_functions`, 12B `merge_sort`).
+  The 27B `merge_sort` run took 48 turns against a usual 4-5: it kept re-verifying a correct answer.
+- TUI: build passes; `556/560` tests. Two are `.failing` tests that now pass (#2034 is fixed), one was
+  load-dependent and passes alone, one needs an `rg` binary, which the rig does not have.
+
+**Rollback:** `~/go/bin/motoko.bak-20261228` restores `mk-20261217`, but that checkout only starts on
+AILANG v1.0.2, so the binary has to go back too.
+
+**When the rig's AILANG binary moves, run `make check_core` in the canonical checkout.**
