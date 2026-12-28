@@ -199,9 +199,16 @@ func (e *PiExecutor) executeStreaming(ctx context.Context, task *executor.Task, 
 	}
 	// D6: bank the child env's NAME set on every result shape.
 	envNames := executor.EnvNamesDigest(env)
+	extras, err := evalExtraNames(task)
+	if err != nil {
+		return nil, err
+	}
 	defer func() {
 		if out != nil {
 			out.EnvNamesDigest = envNames
+			if task.EvalRun {
+				out.EvalExtras = executor.FormatEvalExtras("pi", extras)
+			}
 		}
 	}()
 	cmd.Env = env

@@ -13,9 +13,9 @@ import (
 // was an executor failure with executor_version and tool_policy both null,
 // because the failure builders started from a blank row.
 func TestWithProvenance_FailedRowKeepsHarnessAndLane(t *testing.T) {
-	res := &executor.Result{Success: false, Error: "pi idle for 3m", ExecutorVersion: "pi@0.85.1", ToolPolicy: []string{"Read", "AilangRun"}, PolicyDigest: "d1"}
+	res := &executor.Result{Success: false, Error: "pi idle for 3m", ExecutorVersion: "pi@0.85.1", ToolPolicy: []string{"Read", "AilangRun"}, PolicyDigest: "d1", EvalExtras: "none"}
 	row := withProvenance(&AgentBenchmarkResult{BenchmarkID: "x", Executor: "pi"}, res)
-	if row.ExecutorVersion != "pi@0.85.1" || row.PolicyDigest != "d1" || !reflect.DeepEqual(row.ToolPolicy, []string{"Read", "AilangRun"}) {
+	if row.ExecutorVersion != "pi@0.85.1" || row.PolicyDigest != "d1" || row.EvalExtras != "none" || !reflect.DeepEqual(row.ToolPolicy, []string{"Read", "AilangRun"}) {
 		t.Fatalf("provenance dropped on a failed row: %+v", row)
 	}
 	if got := withProvenance(&AgentBenchmarkResult{BenchmarkID: "x"}, nil); got.ExecutorVersion != "" {

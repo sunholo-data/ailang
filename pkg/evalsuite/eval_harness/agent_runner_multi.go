@@ -380,6 +380,7 @@ func RunAgentBenchmarkWithExecutor(spec *BenchmarkSpec, config MultiExecutorConf
 		ExecutorVersion:    result.ExecutorVersion,
 		ToolPolicy:         result.ToolPolicy,
 		PolicyDigest:       result.PolicyDigest,
+		EvalExtras:         result.EvalExtras,
 		SessionJSONLPath:   sessionJSONLPath,
 		Executor:           executorName,
 		Success:            success,

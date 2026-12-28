@@ -340,6 +340,11 @@ type Result struct {
 	// in the banked data: a lane whose digest changes inherited a new name.
 	EnvNamesDigest string
 
+	// EvalExtras is what an isolated eval run had switched back on from the
+	// machine's own setup (AILANG_EVAL_EXTRAS), or EvalExtrasNone. Empty means
+	// unmeasured: not an eval, or a harness that is not isolated yet.
+	EvalExtras string
+
 	// Session info
 	SessionID  string // Provider's session identifier
 	Transcript string // Full conversation log

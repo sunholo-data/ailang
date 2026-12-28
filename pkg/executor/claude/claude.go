@@ -299,6 +299,9 @@ func (e *ClaudeExecutor) ExecuteStreaming(ctx context.Context, task *executor.Ta
 	defer func() {
 		if out != nil {
 			out.EnvNamesDigest = envNames
+			if task.EvalRun {
+				out.EvalExtras = executor.EvalExtrasNone // evalIsolationArgs
+			}
 		}
 	}()
 	cmd.Env = childEnv

@@ -167,6 +167,9 @@ type AgentBenchmarkResult struct {
 	// EnvNamesDigest: sha256 of the agent child's env NAME set (never
 	// values). Absent => unmeasured. See executor.Result.EnvNamesDigest.
 	EnvNamesDigest string `json:"env_names_digest,omitempty"`
+	// EvalExtras: help switched back on from the machine's own setup, or "none".
+	// Absent => unmeasured. See executor.Result.EvalExtras.
+	EvalExtras string `json:"eval_extras,omitempty"`
 
 	// SessionJSONLPath is the executor's own session log — the only record of
 	// what the agent was actually TOLD. The banked agent_transcript holds tool

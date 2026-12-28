@@ -26,8 +26,9 @@ Classes: **Gate** = same for every model. **Fact** = same, kept short. **Guidanc
 | Reasoning effort | n/a | registry only | `reasoning_effort` (5 rows) | not compared here |
 | Lean system prompt (pi only) | n/a | registry only | `minimal_harness_context` (2 rows) | not compared here |
 | Motoko extension set | n/a | registry only | `motoko_profile` (35 rows) | not compared here |
+| Installed extras (pi extensions, OpenCode docs server and skills) | n/a | `AILANG_EVAL_EXTRAS` (off since 2026-12-28) | no | not measured |
 
-**Personal setup leaked into Claude agent evals until 2026-12-28, and still reaches pi and OpenCode evals: see §4.**
+**Personal setup leaked into Claude, pi and OpenCode agent evals until 2026-12-28: see §4.**
 
 ## 2. Claude Code sessions in this repo
 
@@ -65,8 +66,8 @@ where planning has nothing to do.
 | Harness | What an eval could load from the rig | Status |
 |---|---|---|
 | Claude | 41 skills (including `use-ailang`, `sprint-*`, `design-doc-creator`), the ailang-parse plugin's 9 tools, personal hooks. No personal `CLAUDE.md` and no brain hooks there | **Measured, and fixed in code** |
-| OpenCode | A permanent connection to the AILANG docs server. The rig runbook asks for it, but rows do not record it | From settings. Transcripts are not saved, so past use is unknown |
-| pi | Skills, templates and context files are already off for evals (#2154). **Extensions are not**: `microrag-context`, `examples-search`, `ail-fmt-autolint`, `ailang-lsp-lite`, `brain-manager` and others, none of which check for an eval except the session gate | From code and settings, not yet run |
+| OpenCode | 52 skills from the Claude and shared agent folders (including `use-ailang`, `sprint-*`), and a permanent connection to the AILANG docs server | **Measured, and fixed in code** |
+| pi | 12 tools beyond read, bash, edit and write: `ailang_run`, `ailang_cli`, `ailang_check`, `builtins_search`, `examples_search`, `web_search`, `web_fetch`, an MCP bridge and others. Skills, templates and context files were already off (#2154) | **Measured, and fixed in code** |
 | Codex, agy, Motoko | | Not checked |
 
 **Claude, how it was tested.** Same short prompt, two launches. The eval-style launch listed the skills, plugin tools and hooks, and
@@ -78,14 +79,23 @@ passed in a real agent eval on the rig.
 rows in the cloud bank) shows a skill or connected server being used. Treat rows before the fix as not isolated, and do not
 compare them with later ones.
 
-**The fix is not live yet.** Evals run from `ailang-ops`, a separate private program pinned to ailang v1.6.3. It needs an ailang
-release and then a version bump there. The same is true of anything added to `models.yml`. This also explains why runs report
-v1.6.3 while `ailang --version` says v1.6.4.
+**Effect on past pi results: real.** Of 1,325 saved pi transcripts, all from the ordinary lane, 146 (11%) mention at least one of the
+extra tools, mostly `ailang_check` (82), `ailang_run` (71) and `ailang_cli` (60). None mentions web search. OpenCode transcripts
+are not saved, so its past use is unknown.
 
-**Open decision (Mark): pi and OpenCode.** The extensions and the docs server may be wanted, but they are undeclared help.
-Recommended: off by default in evals, and each one a named, recorded switch. That starts a new baseline for both harnesses.
+**Switching help back on.** `AILANG_EVAL_EXTRAS` takes names, such as `pi:examples-search,opencode:ailang-docs` or
+`opencode:skills`. Each agent row records them as `eval_extras`, or `none`. An unknown name fails the run. `--microrag on` still loads
+its pi extension. Tested with real agent evals on the rig, off and on, for both harnesses. One run per arm proves the switch, not
+the value of the extra.
 
-**Acceptance, not yet built:** each agent eval row records what was loaded, and a run with anything undeclared is refused.
+**New baselines.** Claude, pi and OpenCode agent rows without `eval_extras` were not isolated. Do not compare them with rows that
+have it. No old rows were changed.
+
+**None of this is live yet.** Evals run from `ailang-ops`, a separate private program pinned to ailang v1.6.3. It needs an ailang
+release, a version bump there, and one line there that copies `eval_extras` onto the row. Anything added to `models.yml` waits for the
+same bump. This also explains why runs report v1.6.3 while `ailang --version` says v1.6.4.
+
+**Still open:** the row records what was asked for. Checking it against what the harness reports it loaded is not built.
 
 ## 5. AILANG World
 
@@ -120,6 +130,6 @@ For the experiments:
 3. **There is no single switchboard.** Settings live in eval flags, environment variables, registry fields, the coordinator
    config and files with no switch.
 
-**Order of work:** (a) finish isolation: ship the Claude fix, decide pi and OpenCode, check Codex, agy, Motoko and World; (b) give every row above a named switch, recorded on each run; (c) factorial
+**Order of work:** (a) finish isolation: release the Claude, pi and OpenCode fixes, then check Codex, agy, Motoko and World; (b) give every row above a named switch, recorded on each run; (c) factorial
 agent runs on existing tasks for prompt, traps card, steps and tools; (d) long, multi-step tasks for the process, reusing the
 staged runner behind `--maintenance-manifest` and the [task pack](m-maintenance-eval-taskpack.md) rather than building another.
