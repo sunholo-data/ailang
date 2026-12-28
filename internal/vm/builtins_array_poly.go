@@ -233,6 +233,45 @@ func builtinArrayAppend(args []bytecode.Value) (bytecode.Value, error) {
 	return packedOrBoxed(append(boxedElems(a), args[1])), nil
 }
 
+// builtinArraySlice implements __array_slice: (Array[a], int, int) -> Array[a]
+// with start/end clamped safely to [0, len].
+func builtinArraySlice(args []bytecode.Value) (bytecode.Value, error) {
+	if err := arity("slice", args, 3); err != nil {
+		return bytecode.Value{}, err
+	}
+	a, err := arrayArg("slice", args, 0)
+	if err != nil {
+		return bytecode.Value{}, err
+	}
+	start, err := intArg("slice", args, 1)
+	if err != nil {
+		return bytecode.Value{}, err
+	}
+	end, err := intArg("slice", args, 2)
+	if err != nil {
+		return bytecode.Value{}, err
+	}
+	n := a.Len()
+	s := max(0, min(start, n))
+	e := max(0, min(end, n))
+	if e <= s {
+		return bytecode.NewArray([]bytecode.Value{}), nil
+	}
+	if a.Floats != nil {
+		fs := make([]float64, e-s)
+		copy(fs, a.Floats[s:e])
+		return bytecode.NewFloatArray(fs), nil
+	}
+	if a.Ints != nil {
+		ns := make([]int64, e-s)
+		copy(ns, a.Ints[s:e])
+		return bytecode.NewIntArray(ns), nil
+	}
+	out := make([]bytecode.Value, e-s)
+	copy(out, a.Elems[s:e])
+	return packedOrBoxed(out), nil
+}
+
 // builtinArrayUpdateMany implements __array_update_many:
 // (Array[a], [(int, a)]) -> Array[a]; later writes win, out of bounds is an
 // error, one copy.

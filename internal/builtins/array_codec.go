@@ -18,6 +18,8 @@ import (
 // end bounds offset + (count-1)*stride + width <= len(b).
 
 func init() {
+	registerArrayEncodeI64LE()
+	registerArrayEncodeU32LE()
 	registerArrayDecodeI64LE()
 	registerArrayDecodeU32LE()
 	registerArrayDecodeF64LEStrided()
@@ -30,7 +32,72 @@ func intArrayType() types.Type {
 	return &types.TArray{Element: types.NewBuilder().Int()}
 }
 
-func registerArrayCodecBuiltin(name, desc string, nargs int, typ func() types.Type, impl func(*effects.EffContext, []eval.Value) (eval.Value, error)) {
+func arrayInts(name string, v eval.Value, pos int) ([]int, error) {
+	arr, ok := v.(*eval.ArrayValue)
+	if !ok {
+		return nil, fmt.Errorf("%s: arg %d must be an Array[int], got %T", name, pos, v)
+	}
+	n := arr.Len()
+	out := make([]int, n)
+	for i := 0; i < n; i++ {
+		e, _ := arr.Get(int64(i))
+		iv, ok := e.(*eval.IntValue)
+		if !ok {
+			return nil, fmt.Errorf("%s: arg %d element %d must be int, got %T", name, pos, i, e)
+		}
+		out[i] = iv.Value
+	}
+	return out, nil
+}
+
+func registerArrayEncodeI64LE() {
+	registerArrayCodecBuiltinSince("_array_encode_i64le",
+		"Pack an Array[int] as little-endian signed 64-bit integer bytes (8 bytes per int)",
+		"v1.7.0",
+		1,
+		func() types.Type {
+			T := types.NewBuilder()
+			return T.Func(intArrayType()).Returns(T.Bytes()).Build()
+		},
+		func(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
+			xs, err := arrayInts("encodeI64LE", args[0], 0)
+			if err != nil {
+				return nil, err
+			}
+			buf := make([]byte, len(xs)*8)
+			for i, x := range xs {
+				binary.LittleEndian.PutUint64(buf[i*8:], uint64(int64(x)))
+			}
+			return &eval.BytesValue{Value: buf}, nil
+		})
+}
+
+func registerArrayEncodeU32LE() {
+	registerArrayCodecBuiltinSince("_array_encode_u32le",
+		"Pack an Array[int] as little-endian unsigned 32-bit integer bytes (4 bytes per int; errors outside 0..4294967295)",
+		"v1.7.0",
+		1,
+		func() types.Type {
+			T := types.NewBuilder()
+			return T.Func(intArrayType()).Returns(T.Bytes()).Build()
+		},
+		func(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
+			xs, err := arrayInts("encodeU32LE", args[0], 0)
+			if err != nil {
+				return nil, err
+			}
+			buf := make([]byte, len(xs)*4)
+			for i, x := range xs {
+				if x < 0 || int64(x) > math.MaxUint32 {
+					return nil, fmt.Errorf("encodeU32LE: element %d value %d out of uint32 range [0, %d]", i, x, uint64(math.MaxUint32))
+				}
+				binary.LittleEndian.PutUint32(buf[i*4:], uint32(x))
+			}
+			return &eval.BytesValue{Value: buf}, nil
+		})
+}
+
+func registerArrayCodecBuiltinSince(name, desc, since string, nargs int, typ func() types.Type, impl func(*effects.EffContext, []eval.Value) (eval.Value, error)) {
 	err := RegisterEffectBuiltin(BuiltinSpec{
 		Module:  "std/array",
 		Name:    name,
@@ -41,7 +108,7 @@ func registerArrayCodecBuiltin(name, desc string, nargs int, typ func() types.Ty
 		Impl:    impl,
 		Metadata: &BuiltinMetadata{
 			Description: desc,
-			Since:       "v1.2.0",
+			Since:       since,
 			Stability:   StabilityExperimental,
 			Tags:        []string{"array", "binary", "decode"},
 			Category:    "array",
@@ -50,6 +117,10 @@ func registerArrayCodecBuiltin(name, desc string, nargs int, typ func() types.Ty
 	if err != nil {
 		panic(fmt.Sprintf("failed to register %s: %v", name, err))
 	}
+}
+
+func registerArrayCodecBuiltin(name, desc string, nargs int, typ func() types.Type, impl func(*effects.EffContext, []eval.Value) (eval.Value, error)) {
+	registerArrayCodecBuiltinSince(name, desc, "v1.2.0", nargs, typ, impl)
 }
 
 func stridedArgs(name string, args []eval.Value) ([]byte, int, int, int, error) {

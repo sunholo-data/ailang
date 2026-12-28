@@ -74,6 +74,11 @@ var HOFBuiltinTable = []HOFBuiltinFunc{
 	hofBuiltinXmlParseFoldStep,       // __xml_parseFoldStep
 	hofBuiltinZipXmlScanFoldFrom,     // __zip_xml_scanFoldFrom
 	hofBuiltinZipXmlScanFoldStepFrom, // __zip_xml_scanFoldStepFrom
+	// Core-2: polymorphic std/array HOFs
+	hofBuiltinArrayMap,    // __array_map
+	hofBuiltinArrayFoldl,  // __array_foldl
+	hofBuiltinArrayFilter, // __array_filter
+	hofBuiltinArraySortBy, // __array_sortBy
 }
 
 // BuiltinTable is the VM-side dispatch table for OpBuiltinCall. The order
@@ -235,6 +240,8 @@ var BuiltinTable = []BuiltinFunc{
 	builtinMathLog2,     // __math_log2
 	builtinMathCbrt,     // __math_cbrt
 	builtinMathHypot,    // __math_hypot
+	// Core-2: polymorphic std/array bulk slice
+	builtinArraySlice, // __array_slice
 }
 
 // builtinUnreachable is `unreachable(msg)`: RT010 with the evaluator's error

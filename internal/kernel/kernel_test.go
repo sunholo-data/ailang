@@ -90,3 +90,38 @@ func TestThinOut(t *testing.T) {
 		}
 	}
 }
+
+// TestArrayFloatIntrinsicsCompile verifies all 10 std/array float kernels compile
+// cleanly in place with zero refusals and no extra host imports.
+func TestArrayFloatIntrinsicsCompile(t *testing.T) {
+	farr := stmt.SliceType{Elem: stmt.PrimitiveType{Kind: stmt.PrimFloat}, Of: stmt.SliceArray}
+	flt := stmt.PrimitiveType{Kind: stmt.PrimFloat}
+	num := stmt.PrimitiveType{Kind: stmt.PrimInt}
+	a := stmt.VarRef{Name: "a"}
+	b := stmt.VarRef{Name: "b"}
+	s := stmt.VarRef{Name: "s"}
+	r := stmt.VarRef{Name: "r"}
+	k := stmt.VarRef{Name: "k"}
+	n := stmt.VarRef{Name: "n"}
+	call := func(name string, args ...stmt.Expr) stmt.Expr {
+		return stmt.Call{Func: stmt.GlobalRef{Module: "std/array", Name: name}, Args: args}
+	}
+	p := &stmt.Program{FuncDecls: []stmt.FuncDecl{
+		{Module: "m", Name: "f_sum", ReturnType: flt, Params: []stmt.Param{{Name: "a", Type: farr}}, Return: call("sum", a)},
+		{Module: "m", Name: "f_dot", ReturnType: flt, Params: []stmt.Param{{Name: "a", Type: farr}, {Name: "b", Type: farr}}, Return: call("dot", a, b)},
+		{Module: "m", Name: "f_argmax", ReturnType: num, Params: []stmt.Param{{Name: "a", Type: farr}}, Return: call("argmax", a)},
+		{Module: "m", Name: "f_scale", ReturnType: farr, Params: []stmt.Param{{Name: "s", Type: flt}, {Name: "a", Type: farr}}, Return: call("scale", s, a)},
+		{Module: "m", Name: "f_add", ReturnType: farr, Params: []stmt.Param{{Name: "a", Type: farr}, {Name: "b", Type: farr}}, Return: call("add", a, b)},
+		{Module: "m", Name: "f_sub", ReturnType: farr, Params: []stmt.Param{{Name: "a", Type: farr}, {Name: "b", Type: farr}}, Return: call("sub", a, b)},
+		{Module: "m", Name: "f_mul", ReturnType: farr, Params: []stmt.Param{{Name: "a", Type: farr}, {Name: "b", Type: farr}}, Return: call("mul", a, b)},
+		{Module: "m", Name: "f_axpy", ReturnType: farr, Params: []stmt.Param{{Name: "s", Type: flt}, {Name: "a", Type: farr}, {Name: "b", Type: farr}}, Return: call("axpy", s, a, b)},
+		{Module: "m", Name: "f_matvec", ReturnType: farr, Params: []stmt.Param{{Name: "a", Type: farr}, {Name: "r", Type: num}, {Name: "k", Type: num}, {Name: "b", Type: farr}}, Return: call("matvec", a, r, k, b)},
+		{Module: "m", Name: "f_matmul", ReturnType: farr, Params: []stmt.Param{{Name: "a", Type: farr}, {Name: "r", Type: num}, {Name: "k", Type: num}, {Name: "b", Type: farr}, {Name: "n", Type: num}}, Return: call("matmul", a, r, k, b, n)},
+	}}
+	why := Explain(p)
+	for name, reason := range why {
+		if reason != "" {
+			t.Errorf("%s refused: %s", name, reason)
+		}
+	}
+}

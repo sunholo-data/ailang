@@ -218,3 +218,48 @@ func TestArrayDecodeStridedBoundsErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestArrayEncodeIntRoundTripAndRangeErrors(t *testing.T) {
+	i64In := eval.NewArray([]eval.Value{
+		&eval.IntValue{Value: math.MinInt64},
+		&eval.IntValue{Value: -42},
+		&eval.IntValue{Value: 0},
+		&eval.IntValue{Value: 1234567890123},
+		&eval.IntValue{Value: math.MaxInt64},
+	})
+	i64Bytes := callBuiltin(t, "_array_encode_i64le", i64In).(*eval.BytesValue)
+	if len(i64Bytes.Value) != 40 {
+		t.Fatalf("encodeI64LE len = %d, want 40", len(i64Bytes.Value))
+	}
+	i64Decoded := unwrapResultOk(t, callBuiltin(t, "_array_decode_i64le", i64Bytes))
+	assertIntArray(t, i64Decoded, math.MinInt64, -42, 0, 1234567890123, math.MaxInt64)
+
+	u32In := eval.NewArray([]eval.Value{
+		&eval.IntValue{Value: 0},
+		&eval.IntValue{Value: 7},
+		&eval.IntValue{Value: math.MaxUint32},
+	})
+	u32Bytes := callBuiltin(t, "_array_encode_u32le", u32In).(*eval.BytesValue)
+	if len(u32Bytes.Value) != 12 {
+		t.Fatalf("encodeU32LE len = %d, want 12", len(u32Bytes.Value))
+	}
+	u32Decoded := unwrapResultOk(t, callBuiltin(t, "_array_decode_u32le", u32Bytes))
+	assertIntArray(t, u32Decoded, 0, 7, math.MaxUint32)
+
+	// Out-of-range uint32 values must fail loudly with index and value.
+	spec, _ := GetSpec("_array_encode_u32le")
+	for _, bad := range []int{-1, math.MaxUint32 + 1} {
+		_, err := spec.Impl(nil, []eval.Value{eval.NewArray([]eval.Value{&eval.IntValue{Value: 5}, &eval.IntValue{Value: bad}})})
+		if err == nil || !strings.Contains(err.Error(), "element 1") || !strings.Contains(err.Error(), "uint32") {
+			t.Errorf("encodeU32LE(%d): want range error naming element 1, got %v", bad, err)
+		}
+	}
+
+	// Empty arrays round-trip to zero bytes.
+	if b := callBuiltin(t, "_array_encode_i64le", eval.NewArray([]eval.Value{})).(*eval.BytesValue); len(b.Value) != 0 {
+		t.Errorf("empty encodeI64LE len = %d, want 0", len(b.Value))
+	}
+	if b := callBuiltin(t, "_array_encode_u32le", eval.NewArray([]eval.Value{})).(*eval.BytesValue); len(b.Value) != 0 {
+		t.Errorf("empty encodeU32LE len = %d, want 0", len(b.Value))
+	}
+}

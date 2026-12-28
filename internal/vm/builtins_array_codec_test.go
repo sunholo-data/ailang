@@ -14,12 +14,16 @@ import (
 
 func TestArrayCodecBuiltinsVMParity(t *testing.T) {
 	names := []string{
+		"__array_encode_i64le",
+		"__array_encode_u32le",
 		"__array_decode_i64le",
 		"__array_decode_u32le",
 		"__array_decode_f64le_strided",
 		"__array_decode_f32le_strided",
 		"__array_decode_i64le_strided",
 		"__array_decode_u32le_strided",
+		"__array_f_matvec",
+		"__array_f_matmul",
 	}
 
 	adaptedIdx := map[string]int{}
@@ -32,9 +36,14 @@ func TestArrayCodecBuiltinsVMParity(t *testing.T) {
 		}
 		// Ensure bytecode compiler compiles calls without EvalOnly fallback (via OpBuiltinCall or OpBuiltinCallExt).
 		var args []stmt.Expr
-		if ir == "__array_decode_i64le" || ir == "__array_decode_u32le" {
+		switch ir {
+		case "__array_encode_i64le", "__array_encode_u32le", "__array_decode_i64le", "__array_decode_u32le":
 			args = []stmt.Expr{stmt.LitString{Value: ""}}
-		} else {
+		case "__array_f_matvec":
+			args = []stmt.Expr{stmt.LitString{Value: ""}, stmt.LitInt{Value: 0}, stmt.LitInt{Value: 0}, stmt.LitString{Value: ""}}
+		case "__array_f_matmul":
+			args = []stmt.Expr{stmt.LitString{Value: ""}, stmt.LitInt{Value: 0}, stmt.LitInt{Value: 0}, stmt.LitString{Value: ""}, stmt.LitInt{Value: 0}}
+		default:
 			args = []stmt.Expr{stmt.LitString{Value: ""}, stmt.LitInt{Value: 0}, stmt.LitInt{Value: 8}, stmt.LitInt{Value: 0}}
 		}
 		img, err := compiler.Compile(&stmt.Program{FuncDecls: []stmt.FuncDecl{{
@@ -61,6 +70,8 @@ func TestArrayCodecBuiltinsVMParity(t *testing.T) {
 		ir   string
 		args []bytecode.Value
 	}{
+		{"__array_encode_i64le", []bytecode.Value{bytecode.NewIntArray([]int64{-42, 0, 12345})}},
+		{"__array_encode_u32le", []bytecode.Value{bytecode.NewIntArray([]int64{0, 7, 4294967295})}},
 		{"__array_decode_i64le", []bytecode.Value{bcBuf}},
 		{"__array_decode_i64le", []bytecode.Value{bytecode.NewBytes(&bytecode.BytesObj{B: buf[:5]})}},
 		{"__array_decode_u32le", []bytecode.Value{bcBuf}},
@@ -72,6 +83,8 @@ func TestArrayCodecBuiltinsVMParity(t *testing.T) {
 		{"__array_decode_i64le_strided", []bytecode.Value{bcBuf, i64(8), i64(8), i64(2)}},
 		{"__array_decode_u32le_strided", []bytecode.Value{bcBuf, i64(16), i64(4), i64(2)}},
 		{"__array_decode_u32le_strided", []bytecode.Value{bcBuf, i64(16), i64(4), i64(5)}},
+		{"__array_f_matvec", []bytecode.Value{bytecode.NewFloatArray([]float64{1, 2, 3, 4, 5, 6}), i64(2), i64(3), bytecode.NewFloatArray([]float64{10, 20, 30})}},
+		{"__array_f_matmul", []bytecode.Value{bytecode.NewFloatArray([]float64{1, 2, 3, 4, 5, 6}), i64(2), i64(3), bytecode.NewFloatArray([]float64{7, 8, 9, 10, 11, 12}), i64(2)}},
 	}
 
 	for _, c := range cases {

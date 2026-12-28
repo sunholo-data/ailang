@@ -46,20 +46,29 @@ _array_decode_u32le_strided : (bytes, int, int, int) -> Result[Array[int], strin
 _array_empty : () -> Array[a]
 _array_encode_f32le : Array[float] -> bytes
 _array_encode_f64le : Array[float] -> bytes
+_array_encode_i64le : Array[int] -> bytes
+_array_encode_u32le : Array[int] -> bytes
 _array_f_add : (Array[float], Array[float]) -> Array[float]
 _array_f_argmax : Array[float] -> int
 _array_f_axpy : (float, Array[float], Array[float]) -> Array[float]
 _array_f_dot : (Array[float], Array[float]) -> float
+_array_f_matmul : (Array[float], int, int, Array[float], int) -> Array[float]
+_array_f_matvec : (Array[float], int, int, Array[float]) -> Array[float]
 _array_f_mul : (Array[float], Array[float]) -> Array[float]
 _array_f_scale : (float, Array[float]) -> Array[float]
 _array_f_sub : (Array[float], Array[float]) -> Array[float]
 _array_f_sum : Array[float] -> float
+_array_filter : (a -> bool ! {...e}, Array[a]) -> Array[a] ! {...e}
+_array_foldl : ((b, a) -> b ! {...e}, b, Array[a]) -> b ! {...e}
 _array_from_list : list[a] -> Array[a]
 _array_get : (Array[a], int) -> a
 _array_length : Array[a] -> int
 _array_make : (int, a) -> Array[a]
+_array_map : (a -> b ! {...e}, Array[a]) -> Array[b] ! {...e}
 _array_scatter_add : (Array[float], list[int], list[float]) -> Array[float]
 _array_set : (Array[a], int, a) -> Array[a]
+_array_slice : (Array[a], int, int) -> Array[a]
+_array_sortBy : ((a, a) -> int ! {...e}, Array[a]) -> Array[a] ! {...e}
 _array_to_list : Array[a] -> list[a]
 _array_unsafe_get : (Array[a], int) -> a
 _array_update_many : (Array[a], list[(int, a)]) -> Array[a]

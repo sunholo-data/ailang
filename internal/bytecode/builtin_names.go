@@ -167,6 +167,8 @@ var BuiltinNames = []string{
 	"__math_log2",
 	"__math_cbrt",
 	"__math_hypot",
+	// Core-2: polymorphic std/array bulk slice
+	"__array_slice",
 }
 
 // HOFBuiltinNames lists builtins that take closure arguments. These are
@@ -199,4 +201,9 @@ var HOFBuiltinNames = []string{
 	"__xml_parseFoldStep",
 	"__zip_xml_scanFoldFrom",
 	"__zip_xml_scanFoldStepFrom",
+	// Core-2: polymorphic std/array HOFs
+	"__array_map",
+	"__array_foldl",
+	"__array_filter",
+	"__array_sortBy",
 }

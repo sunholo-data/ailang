@@ -45,7 +45,7 @@ This follows the same carve-outs as Rust 1.0 ("we reserve the right to fix compi
 
 | Area | Stable | Experimental | Internal | Source of truth |
 |------|-------:|-------------:|---------:|-----------------|
-| Stdlib modules | 17 | 34 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (34 functions) → `.stdlib-golden/` |
+| Stdlib modules | 17 | 34 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (43 functions) → `.stdlib-golden/` |
 | CLI commands | 19 | 28 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
 | Package surface | 12 | 10 | 1 | `internal/pkg` manifest + lockfile code |
 | Hosted MCP tools | 24 | 4 | 0 | `mcp_tools/`, `executor_tools/`, `executor_oauth/`, built-in `submit_feedback` |
@@ -130,14 +130,14 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 | `std/simhash` | Locality-sensitive hashing | niche |
 | `std/debug` | `Debug` ghost-effect logging | ⚠ close call — was Internal; moved because published packages (`sunholo/logging`) and the hosted executor depend on it |
 
-### Experimental functions in Stable modules (34)
+### Experimental functions in Stable modules (43)
 
 | Module | Functions | Why Experimental |
 |--------|-----------|------------------|
 | `std/json` | `repair`, `asBoolLoose`, `getStringArrayStrict`, `getNumberArrayStrict`, `decodeFloatArray` | boundary and niche helpers; no downstream use |
 | `std/string` | `decodeQuotedPrintable`, `foldSlices`, `mapSlicesJoin`, `startsWithIgnoreCase` | niche; `foldSlices`/`mapSlicesJoin` take the function last, unlike every other higher-order export, and may be reordered |
 | `std/list` | `takeMap`, `takeFlatMap` | workarounds for strict evaluation; redundant if fusion lands |
-| `std/array` | `dot`, `axpy`, `scale`, `add`, `sub`, `mul`, `sum`, `argmax`, `scatterAdd`, `accumulate`, `encodeF64LE`, `decodeF64LE`, `encodeF32LE`, `decodeF32LE` | the numerics kernels, still growing; `axpy`/`scale` keep BLAS argument order |
+| `std/array` | `dot`, `axpy`, `scale`, `add`, `sub`, `mul`, `sum`, `argmax`, `scatterAdd`, `accumulate`, `encodeF64LE`, `decodeF64LE`, `encodeF32LE`, `decodeF32LE`, `encodeI64LE`, `encodeU32LE`, `filter`, `foldl`, `map`, `matmul`, `matvec`, `slice`, `sortBy` | the numerics kernels, bulk ops, and binary codecs, still growing; `axpy`/`scale` keep BLAS argument order |
 | `std/math` | `cbrt`, `copysign`, `erf`, `erfc`, `hypot`, `isFinite`, `isInf`, `lgamma`, `log2` | Core-1 deterministic special functions and IEEE-754 helpers; new in v1.7.0 |
 
 ### Deprecated stdlib names
