@@ -68,14 +68,21 @@ func IsInEmbeddedStdlib(module, name string) bool {
 
 // FilterDevStdlibViolations splits violations into those that remain strict
 // floor failures and unreleased-symbol violations that exist in the installed
-// binary's embedded std/. Only ViolationUnknownSymbol entries present in
-// embedded std/ are classified as overlay entries; before-floor violations,
-// removed symbols, and genuine typos remain in remaining.
+// binary's embedded std/. Symbols present in embedded std/ are classified as
+// overlay entries when they are either missing from the tagged ledger
+// (ViolationUnknownSymbol) or recorded under the ledger's current unreleased
+// head version (ViolationBeforeFloor with Introduced == GeneratedFrom()).
+// Older before-floor violations, removed symbols, and genuine typos remain in
+// remaining.
 func FilterDevStdlibViolations(violations []stdlibhistory.Violation) (remaining, overlay []stdlibhistory.Violation) {
+	currentGen := stdlibhistory.Default().GeneratedFrom()
 	for _, v := range violations {
-		if v.Kind == stdlibhistory.ViolationUnknownSymbol && IsInEmbeddedStdlib(v.Module, v.Name) {
-			overlay = append(overlay, v)
-			continue
+		if IsInEmbeddedStdlib(v.Module, v.Name) {
+			if v.Kind == stdlibhistory.ViolationUnknownSymbol ||
+				(v.Kind == stdlibhistory.ViolationBeforeFloor && currentGen != "" && v.Introduced == currentGen) {
+				overlay = append(overlay, v)
+				continue
+			}
 		}
 		remaining = append(remaining, v)
 	}

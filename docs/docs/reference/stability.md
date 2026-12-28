@@ -141,7 +141,7 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 | `std/array` | `dot`, `axpy`, `scale`, `add`, `sub`, `mul`, `sum`, `argmax`, `scatterAdd`, `accumulate`, `encodeF64LE`, `decodeF64LE`, `encodeF32LE`, `decodeF32LE`, `encodeI64LE`, `encodeU32LE`, `filter`, `foldl`, `map`, `matmul`, `matvec`, `slice`, `sortBy` | the numerics kernels, bulk ops, and binary codecs, still growing; `axpy`/`scale` keep BLAS argument order |
 | `std/math` | `cbrt`, `copysign`, `erf`, `erfc`, `hypot`, `isFinite`, `isInf`, `lgamma`, `log2` | Core-1 deterministic special functions and IEEE-754 helpers; new in v1.7.0 |
 | `std/bytes` | `fromHex`, `readU16LE`, `readU16BE`, `readI32LE`, `readI32BE`, `readU32LE`, `readU32BE`, `readI64LE`, `readI64BE`, `readF32LE`, `readF32BE`, `readF64LE`, `readF64BE`, `writeU16LE`, `writeU16BE`, `writeI32LE`, `writeI32BE`, `writeU32LE`, `writeU32BE`, `writeI64LE`, `writeI64BE`, `writeF32LE`, `writeF32BE`, `writeF64LE`, `writeF64BE` | Core-3 binary readers/writers and `fromHex`; new in v1.8.0 |
-| `std/fs` | `stat`, `copyFile`, `glob`, `tempDir`, `createTemp`, `foldLinesStep`, `foldChunksStep` | Core-4 metadata, copy, glob, temp files, and bounded streaming folds; new in v1.8.0 |
+| `std/fs` | `stat`, `copyFile`, `matchGlob`, `tempDir`, `createTemp`, `foldLinesStep`, `foldChunksStep` | Core-4 metadata, copy, glob, temp files, and bounded streaming folds; new in v1.8.0 |
 | `std/datetime` | `formatWith`, `parseFormat`, `formatInTimezone`, `tzOffsetMs`, `tzAbbrev`, `localComponentsInTz`, `parseInTimezone` | Core-5 IANA timezone and strftime/strptime helpers; new in v1.8.0 |
 | `std/rand` | `randomBytes` | Core-6 cryptographically capable random byte generation; new in v1.8.0 |
 
