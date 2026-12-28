@@ -227,6 +227,40 @@ unexplained, so re-measure before D9.
 - It selects **help** only. It can never switch off a gate (D1).
 - `default_prompt_version` is read only by the eval harness today, so real work needs the same lookup.
 
+**f. Attribution: how much of the score does each piece of scaffolding earn?** Saturated benchmarks hide this, because a
+passing score with everything on says nothing about what was needed. Taking support away brings the headroom back. So vary
+the scaffolds together, in every on/off combination, on the same tasks (a factorial design), and give each scaffold its
+average gain over all combinations of the others.
+
+First read, from the E17 runs (percent passing, 95% intervals from resampling the 10 tasks):
+
+| Models | Neither | Retry only | Full prompt only | Both | Credit: prompt | Credit: retry |
+|---|---|---|---|---|---|---|
+| Strongest five | 18 | 98 | 98 | 100 | +41 [28, 51] | +41 [32, 48] |
+| Weaker four | 0 | 0 | 90 | 98 | +94 [88, 99] | +4 [0, 8] |
+| Haiku 4.5 | 0 | 0 | 40 | 50 | +45 [15, 75] | +5 [0, 15] |
+
+For the strongest models prompt and retry are **substitutes**: either one is enough. For the weaker ones they are not, since
+an error message does not help a model that cannot write the language. Leaving one out at a time would have scored both as
+worth about 2 points for the strong models, so that method must not be used to retire scaffolding.
+
+Rules for the full experiment:
+
+- **Report interactions**, not only the average credit. "Either will do" and "both are useless" look alike otherwise.
+- **The task is the unit.** Compare on and off within each task, then across tasks. Extra trials of one task do not replace more tasks.
+- **Score the cheap scaffolds from the same answer.** Save the first attempt; retry and `check --fix` are then applied to it, so
+  they add no combinations.
+- **Also record cost, tokens and first-try success.** They keep separating models after the final score saturates.
+- **Correct for the number of scaffolds tested**, and confirm any winner on tasks not used to find it.
+- **Size** (simulated, 4 scaffolds, 16 combinations, threshold 0.05/4, assumed task spread): 40 tasks once each, 640 answers per
+  model, finds an 11-point effect 75% of the time from a 10% starting score, and a 9-point effect 59% of the time from 45%.
+  Two trials raise those to 97% and 90%. Effects near 5 points stay out of reach (37% at best). Leave-one-out, on the same
+  budget, finds the same effects 28% and 9% of the time.
+- **Hooks, tools, skills and the design/sprint process need agent runs**, so they form a second, smaller experiment.
+
+**Order of remedies.** A gap is fixed at the most general level that works: the language or its error messages, then automatic
+fixes and retries for every model, then help for one model. A per-model note is the last resort.
+
 ### 7. Test the gates too
 
 If gates decide everything, a weak gate is the weakest part of the system, and more so as models get better: their
