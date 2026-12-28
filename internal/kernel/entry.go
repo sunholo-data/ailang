@@ -269,6 +269,9 @@ func (e *entry) flatten(dst []uint64, v *bytecode.Value, t *typ) ([]uint64, bool
 		return append(dst, in.block+hdrSize+first*uint64(t.elem().stride()), uint64(r.len()), in.block), true
 	case kInt:
 		return append(dst, uint64(v.Int)), v.Tag == bytecode.TagInt
+	case kString:
+		e.m.strs = append(e.m.strs, *v)
+		return append(dst, uint64(len(e.m.strs)-1)), v.Tag == bytecode.TagString
 	case kFloat:
 		return append(dst, uint64(v.Int)), v.Tag == bytecode.TagFloat
 	case kBool:
@@ -336,6 +339,8 @@ func (x *exit) value(st []uint64, t *typ) (bytecode.Value, []uint64) {
 	switch t.k {
 	case kInt:
 		return bytecode.NewInt(int64(st[0])), st[1:]
+	case kString:
+		return x.m.strs[st[0]], st[1:]
 	case kFloat:
 		return bytecode.NewFloat(math.Float64frombits(st[0])), st[1:]
 	case kBool:

@@ -15,7 +15,7 @@ var intrinsic = map[string]bool{
 	"std/array.get": true, "std/array.length": true, "std/array.fromList": true, "std/array.toList": true,
 	"std/list.length": true, "std/list.range": true, "std/list.map": true, "std/list.zip": true,
 	"std/list.foldl": true, "std/list.mapAccumL": true, "std/list.zipWith": true,
-	"std/list.reverse": true, "std/list.take": true, "std/list.drop": true, "std/list.filter": true,
+	"std/list.reverse": true, "std/list.take": true, "std/list.drop": true, "std/list.filter": true, "std/list.partition": true,
 	"std/list.any": true, "std/list.all": true, "std/list.flatMap": true, "std/list.concat": true,
 	"std/list.headOr": true, "std/list.lastOr": true, "std/list.nthOr": true,
 	"std/list.head": true, "std/list.last": true, "std/list.nth": true, "std/array.getOpt": true,
@@ -49,6 +49,9 @@ func operator(name string) (stmt.BinOpKind, bool) {
 		return op, true
 	}
 	op, typ, _ := strings.Cut(strings.TrimPrefix(name, "_"), "_")
+	if name == "_eq_String" || name == "_ne_String" {
+		typ = "Int" // binop looks at the type itself
+	}
 	if name[0] != '_' || typ != "Int" && typ != "Float" && typ != "Bool" || typ == "Float" && op == "mod" {
 		return 0, false
 	}
@@ -80,6 +83,7 @@ var hostFuncs = append([]hostFunc{
 	{"toInt", []byte{f64}, []byte{i64}, func(_ context.Context, stack []uint64) {
 		stack[0] = uint64(int64(math.Float64frombits(stack[0])))
 	}},
+	{"sameString", []byte{i64, i64}, []byte{i32}, nil}, // Module.sameString
 }, maths(mathFuncs, mathFuncs2)...)
 
 // mathFuncs are the functions the VM calls: internal/mathx, not math, whose
@@ -131,7 +135,7 @@ func isMaths(name string) bool {
 	switch n {
 	case "PI", "E", "absInt", "floatToInt":
 		return true
-	case "poll", "toInt":
+	case "poll", "toInt", "sameString":
 		return false
 	}
 	for _, h := range hostFuncs {
@@ -150,7 +154,7 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 	if want, ok := map[string]int{
 		"std/array.get": 2, "std/array.length": 1, "std/list.length": 1, "std/array.fromList": 1,
 		"std/array.toList": 1, "std/list.foldl": 3, "std/list.mapAccumL": 3,
-		"std/list.reverse": 1, "std/list.take": 2, "std/list.drop": 2, "std/list.filter": 2, "std/list.any": 2,
+		"std/list.reverse": 1, "std/list.take": 2, "std/list.drop": 2, "std/list.filter": 2, "std/list.partition": 2, "std/list.any": 2,
 		"std/list.all": 2, "std/list.flatMap": 2, "std/list.concat": 2, "std/list.headOr": 2, "std/list.lastOr": 2,
 		"std/list.nthOr": 3, "std/list.head": 1, "std/list.last": 1, "std/list.nth": 2, "std/array.getOpt": 2,
 		"std/option.getOrElse": 2, "std/option.isSome": 1, "std/option.isNone": 1,
@@ -176,6 +180,8 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 		return c.slice(args[0], args[1], name == "std/list.drop")
 	case "std/list.filter":
 		return c.filter(args[0], args[1])
+	case "std/list.partition":
+		return c.partition(args[0], args[1])
 	case "std/list.any", "std/list.all":
 		return c.some(args[0], args[1], name == "std/list.all")
 	case "std/list.flatMap":

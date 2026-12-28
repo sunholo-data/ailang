@@ -27,3 +27,4 @@ Run one from the repository root: `ailang run --entry main --caps IO benchmarks/
 
 **Later the same day** compiled code learned `Option`, chosen because of these programs, so what follows is not evidence of how
 new programs fare. `delivery` went from 0.98x to 16x (1,745 to 92 ms), and `smoothing` stayed at 1.7x.
+Then it learned to carry strings: `spellcheck` 5.2x (1,426 to 268 ms) and `warehouse` 2.6x (1,350 to 511 ms).

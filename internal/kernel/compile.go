@@ -93,7 +93,7 @@ func must(t *typ, err error) *typ {
 
 // selectFuncs compiles every eligible function of p that keep accepts, sorted by
 // name, and says why the others are not eligible.
-func selectFuncs(p *stmt.Program, keep func(name string) bool, adts func(module, name string) *bytecode.ADTType, stress bool) ([]*fn, *helpers, map[string]string) {
+func selectFuncs(p *stmt.Program, keep func(name string) bool, adts func(module, name string) *bytecode.ADTType, stress bool) ([]*fn, *helpers, []string, map[string]string) {
 	ts, all, why := newTypeSet(p, adts), map[string]*fn{}, map[string]string{}
 	hs := newHelpers(0, stress)
 	for i := range p.FuncDecls {
@@ -160,7 +160,7 @@ func selectFuncs(p *stmt.Program, keep func(name string) bool, adts func(module,
 			panic(fmt.Sprintf("kernel: %s compiled once and then not: %v", f.name, err))
 		}
 	}
-	return fs, hs, why
+	return fs, hs, ts.texts, why
 }
 
 func sorted(all map[string]*fn) []*fn {

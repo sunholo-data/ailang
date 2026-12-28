@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
@@ -56,6 +57,35 @@ export pure func go_lists(n: int, k: int) -> Option[[int]] = lists(n)
 	for _, fn := range []string{"found", "rec", "nested", "pair", "many", "total", "ends", "asks", "best", "later", "lists"} {
 		for _, in := range [][2]int64{{0, 0}, {5, 3}, {3, 5}, {4, 4}, {7, -1}, {-2, 1}, {6, 5}, {5, 0}} {
 			sameOnBoth(t, on, "go_"+fn, bytecode.NewInt(in[0]), bytecode.NewInt(in[1]))
+		}
+	}
+}
+
+// TestKernelStrings hands strings through compiled code: from arguments, from
+// literals, in records, lists and arrays, and into results.
+func TestKernelStrings(t *testing.T) {
+	e := kernelProgram(t, "strings", `import std/array as A
+import std/list as L
+type Item = {name: string, n: int}
+pure func items(names: [string], k: int) -> [Item] = L.map(\s. {name: s, n: k}, "extra" :: names)
+export pure func go_items(a: string, b: string, k: int) -> [Item] = items([a, b, a], k)
+pure func bump(xs: Array[Item], who: string) -> Array[Item] = A.fromList(L.map(\x. if x.name == who then {x | n: x.n + 1} else x, A.toList(xs)))
+export pure func go_bump(a: string, b: string, k: int) -> Array[Item] = bump(A.fromList([{name: a, n: k}, {name: b, n: k}, {name: "", n: 0}]), b)
+pure func kind(s: string, k: int) -> (string, int) = match s { "a" => ("first", 1), "" => (s, 2), _ => (if k > 0 then s else "none", 3) }
+export pure func go_kind(a: string, b: string, k: int) -> ((string, int), (string, int)) = (kind(a, k), kind(b, k))
+pure func split(xs: [string], a: string) -> ([string], [string]) = L.partition(\x. x != a, xs)
+export pure func go_split(a: string, b: string, k: int) -> ([string], [string]) = split([a, b, "a", "", b], a)
+`)
+	mustCompile(t, e, "items", "bump", "kind", "split")
+	on := bothEngines(t, e)
+	texts := []string{"", "a", "b", "extra", "none", "naïve \U0001F600", "\x00", strings.Repeat("long", 1000)}
+	for _, fn := range []string{"items", "bump", "kind", "split"} {
+		for _, a := range texts {
+			for _, b := range texts {
+				for k := range int64(2) {
+					sameOnBoth(t, on, "go_"+fn, bytecode.NewString(a), bytecode.NewString(b), bytecode.NewInt(k))
+				}
+			}
 		}
 	}
 }

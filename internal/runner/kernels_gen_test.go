@@ -22,7 +22,7 @@ type genFunc struct {
 
 type genVar struct{ name, typ string }
 
-var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "G", "S", "[int]", "[P]", "Array[int]", "Array[float]", "[[int]]", "([int], [[int]])", "O.Option[int]", "O.Option[P]", "R[float, int]"}
+var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "G", "S", "[int]", "[P]", "Array[int]", "Array[float]", "[[int]]", "([int], [[int]])", "O.Option[int]", "O.Option[P]", "R[float, int]", "string", "[string]", "O.Option[string]", "(string, P)"}
 
 func (g *programGen) pick(xs ...string) string { return xs[g.r.Intn(len(xs))] }
 
@@ -167,7 +167,13 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		if leaf {
 			return g.pick("true", "false")
 		}
-		switch g.r.Intn(6) {
+		switch g.r.Intn(8) {
+		case 5:
+			return "(" + sub("string") + g.pick(" == ", " != ") + sub("string") + ")"
+		case 6:
+			x := g.name()
+			p, xs := g.expr("bool", append(env[:len(env):len(env)], genVar{x, "int"}), depth-1), sub("[int]")
+			return fmt.Sprintf("(match L.partition(\\%s. %s, %s) { (y, n) => L.length(y) < L.length(n) })", x, p, xs)
 		case 4:
 			return "O." + g.pick("isSome", "isNone") + "(" + sub(g.pick("O.Option[int]", "O.Option[P]")) + ")"
 		case 3:
@@ -188,7 +194,7 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		return fmt.Sprintf("{b: %s, i: %s, x: %s}", sub("bool"), sub("int"), sub("float"))
 	case "G":
 		return g.pick("GA", "GB", "GC")
-	case "O.Option[int]", "O.Option[P]":
+	case "O.Option[int]", "O.Option[P]", "O.Option[string]":
 		elem := strings.TrimSuffix(strings.TrimPrefix(typ, "O.Option["), "]")
 		if !leaf {
 			switch g.r.Intn(5) {
@@ -201,6 +207,24 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 			}
 		}
 		return g.pick("None", "Some("+sub(elem)+")", "Some("+sub(elem)+")")
+	case "string":
+		if !leaf {
+			switch g.r.Intn(4) {
+			case 0:
+				return "O.getOrElse(" + sub("O.Option[string]") + ", " + sub("string") + ")"
+			case 1:
+				x, y := g.name(), g.name()
+				return fmt.Sprintf("(match %s { (%s, %s) => %s })", sub("(string, P)"), x, y, x)
+			}
+		}
+		return g.pick(`""`, `"a"`, `"b"`, `"naïve"`, `"a"`)
+	case "[string]":
+		if leaf {
+			return g.pick("[]", `["a", "", "b"]`)
+		}
+		return mapped("string")
+	case "(string, P)":
+		return "(" + sub("string") + ", " + sub("P") + ")"
 	case "R[float, int]":
 		return g.pick("RC", "RB("+sub("float")+")", "RA("+sub("float")+", "+sub("int")+")")
 	case "S":

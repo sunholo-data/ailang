@@ -530,3 +530,21 @@ func (c *gen) elemOpt(list stmt.Expr, index func(l local)) *typ {
 	c.load(out)
 	return t
 }
+
+// partition is the elements that f accepts, and the others. It asks f twice,
+// which cannot show: f is pure, and fails the first time if at all.
+func (c *gen) partition(f, list stmt.Expr) *typ {
+	const name = "$whole"
+	pred, outer := c.lambda(f, 1), c.env
+	l := c.sequence(list)
+	c.env = maps.Clone(outer)
+	defer func() { c.env = outer }()
+	c.env[name] = l
+	yes := c.kept(c.filter(pred, stmt.VarRef{Name: name}))
+	not := pred
+	not.Return = stmt.UnOp{Op: stmt.OpNot, Operand: pred.Return}
+	no := c.kept(c.filter(not, stmt.VarRef{Name: name}))
+	c.load(yes)
+	c.load(no)
+	return must(c.ts.tuple([]*typ{yes.t, no.t}))
+}

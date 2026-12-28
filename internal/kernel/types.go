@@ -20,6 +20,7 @@ const (
 	kList
 	kArray
 	kADT     // a constructor's position, then its fields
+	kString  // its place in Module.strs: compiled code hands strings on and does not look inside
 	kUnknown // the elements of a [], or a type argument, that is not known; there never is a value
 )
 
@@ -74,6 +75,7 @@ var (
 	tInt     = &typ{k: kInt, slots: []byte{i64}}
 	tFloat   = &typ{k: kFloat, slots: []byte{f64}}
 	tBool    = &typ{k: kBool, slots: []byte{i32}}
+	tString  = &typ{k: kString, slots: []byte{i64}}
 	tUnknown = &typ{k: kUnknown, slots: []byte{i64}}
 )
 
@@ -92,6 +94,8 @@ func (t *typ) String() string {
 		return "float"
 	case kBool:
 		return "bool"
+	case kString:
+		return "string"
 	case kUnknown:
 		return "?"
 	case kList:
@@ -121,10 +125,21 @@ type typeSet struct {
 	decls map[string]stmt.TypeDeclKind
 	homes map[string][]string // the modules that declare a type of this name
 	adts  func(module, name string) *bytecode.ADTType
+	texts []string // the string literals; the first is "", which unused places hold
+}
+
+// text is the place of a string literal.
+func (ts *typeSet) text(s string) int {
+	i := slices.Index(ts.texts, s)
+	if i < 0 {
+		i = len(ts.texts)
+		ts.texts = append(ts.texts, s)
+	}
+	return i
 }
 
 func newTypeSet(p *stmt.Program, adts func(module, name string) *bytecode.ADTType) *typeSet {
-	ts := &typeSet{map[string]*typ{}, map[string]stmt.TypeDeclKind{}, map[string][]string{}, adts}
+	ts := &typeSet{map[string]*typ{}, map[string]stmt.TypeDeclKind{}, map[string][]string{}, adts, []string{""}}
 	for _, d := range p.TypeDecls {
 		ts.decls[canon(d.Module, d.Name)] = d.Kind
 		ts.homes[d.Name] = append(ts.homes[d.Name], d.Module)
@@ -227,6 +242,8 @@ func (ts *typeSet) resolve(module string, t stmt.ResolvedType, depth int) (*typ,
 			return tFloat, nil
 		case stmt.PrimBool:
 			return tBool, nil
+		case stmt.PrimString:
+			return tString, nil
 		}
 	case stmt.SliceType:
 		k, ok := map[stmt.SliceKind]kind{stmt.SliceList: kList, stmt.SliceArray: kArray}[t.Of]

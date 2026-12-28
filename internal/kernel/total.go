@@ -49,7 +49,7 @@ func (c *gen) totalExprs(es ...stmt.Expr) bool {
 
 func (c *gen) totalExpr(e stmt.Expr) bool {
 	switch e := e.(type) {
-	case stmt.LitInt, stmt.LitFloat, stmt.LitBool, stmt.LitUnit, stmt.VarRef:
+	case stmt.LitInt, stmt.LitFloat, stmt.LitBool, stmt.LitString, stmt.LitUnit, stmt.VarRef:
 		return true
 	case stmt.UnOp:
 		return c.totalExpr(e.Operand)

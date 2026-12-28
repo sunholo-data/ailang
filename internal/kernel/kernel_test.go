@@ -14,7 +14,7 @@ import (
 // must be a pure function of its arguments.
 func TestImports(t *testing.T) {
 	allowed := map[string]bool{}
-	for _, n := range strings.Fields("poll toInt round exp log log10 tanh sin cos tan atan asin acos sinh cosh asinh acosh atanh expm1 log1p pow atan2") {
+	for _, n := range strings.Fields("poll toInt sameString round exp log log10 tanh sin cos tan atan asin acos sinh cosh asinh acosh atanh expm1 log1p pow atan2") {
 		allowed[n] = true
 	}
 	for _, h := range hostFuncs {
@@ -79,7 +79,7 @@ func TestThinOut(t *testing.T) {
 	add("viaSize", num, call("m", "size", xs))
 	add("viaSame", num, call("std/list", "length", call("m", "same", xs)))
 	add("viaVia", num, call("m", "viaSame", xs))
-	fs, _, why := selectFuncs(p, func(string) bool { return true }, ownTypes(p), false)
+	fs, _, _, why := selectFuncs(p, func(string) bool { return true }, ownTypes(p), false)
 	if len(fs) != 5 {
 		t.Fatalf("not all compiled: %v", why)
 	}

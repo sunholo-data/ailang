@@ -19,6 +19,9 @@ func (c *gen) expr(e stmt.Expr) *typ {
 	case stmt.LitFloat:
 		c.f64c(e.Value)
 		return tFloat
+	case stmt.LitString:
+		c.i64c(int64(c.ts.text(e.Value)))
+		return tString
 	case stmt.LitBool:
 		if e.Value {
 			c.i32c(1)
@@ -279,6 +282,14 @@ func (c *gen) binop(op stmt.BinOpKind, left, right stmt.Expr) *typ {
 			c.op(o)
 			return tBool
 		}
+	}
+	if t == tString && (op == stmt.OpEq || op == stmt.OpNeq) {
+		c.want(right, tString)
+		c.host("sameString")
+		if op == stmt.OpNeq {
+			c.op(opI32Eqz)
+		}
+		return tBool
 	}
 	var ops, compares map[stmt.BinOpKind]byte
 	switch t {

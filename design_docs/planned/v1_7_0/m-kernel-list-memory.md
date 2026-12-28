@@ -238,7 +238,9 @@ tables, about 256 words.
       ([results](../../../benchmarks/numeric/independent3/README.md)): eight programs, no wrong answer, but only two gained 1.4x
       or more and none 2x. What blocks them is `Option`, strings in records, maps, `sortBy` and `contains`.
       `Option`, and any type with parameters, was then added (2026-12-28). `delivery` went from 0.98x to 16x. The others did
-      not change: `smoothing` stays at 1.7x.
+      not change: `smoothing` stays at 1.7x. Then strings, which compiled code carries as a place in a table and does not look
+      into, except for `==`: `golf_drive` 18x, `spellcheck` 5.2x, `warehouse` 2.6x. Still at 1x: `ledger` (maps),
+      `timetable` (`sortBy`) and `sudoku` (`sortBy`, `contains`, lists in constructors).
 
 Speed is measured on the Mac Studio, or on a machine at rest. The laptop was too busy on 2026-12-27 for speed numbers.
 

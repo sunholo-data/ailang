@@ -52,6 +52,8 @@ type Module struct {
 	rt      wazero.Runtime
 	mem     api.Memory
 	globals [nGlobals]api.MutableGlobal
+	strs    []bytecode.Value // the literals, then the strings that came in with this call
+	texts   int              // the number of literals
 }
 
 // Func is one compiled function.
@@ -77,7 +79,7 @@ var Available = sync.OnceValue(func() (err error) {
 
 // Explain says for every function of p why it is not compiled, "" if it is.
 func Explain(p *stmt.Program) map[string]string {
-	fs, _, why := selectFuncs(p, func(string) bool { return true }, ownTypes(p), false)
+	fs, _, _, why := selectFuncs(p, func(string) bool { return true }, ownTypes(p), false)
 	for _, f := range fs {
 		why[f.name] = ""
 	}
@@ -103,8 +105,11 @@ func Compile(p *stmt.Program, o Options) (*Module, error) {
 			return o.Types[i]
 		}
 	}
-	fs, hs, why := selectFuncs(p, o.Keep, adts, o.Stress)
-	m := &Module{Funcs: map[string]*Func{}, Refused: why}
+	fs, hs, texts, why := selectFuncs(p, o.Keep, adts, o.Stress)
+	m := &Module{Funcs: map[string]*Func{}, Refused: why, texts: len(texts)}
+	for _, s := range texts {
+		m.strs = append(m.strs, bytecode.NewString(s))
+	}
 	enter := false
 	for _, f := range fs {
 		enter = enter || f.heavy || o.All
@@ -127,7 +132,11 @@ func Compile(p *stmt.Program, o Options) (*Module, error) {
 func (m *Module) load(ctx context.Context, fs []*fn, hs []*helper, o Options) error {
 	host := m.rt.NewHostModuleBuilder("host")
 	for _, h := range hostFuncs {
-		host = host.NewFunctionBuilder().WithGoFunction(api.GoFunc(h.call), h.params, h.results).Export(h.name)
+		call := h.call
+		if h.name == "sameString" {
+			call = m.sameString
+		}
+		host = host.NewFunctionBuilder().WithGoFunction(api.GoFunc(call), h.params, h.results).Export(h.name)
 	}
 	if _, err := host.Instantiate(ctx); err != nil {
 		return err
@@ -153,6 +162,15 @@ func (m *Module) load(ctx context.Context, fs []*fn, hs []*helper, o Options) er
 	return nil
 }
 
+// sameString compares two strings by their places in strs.
+func (m *Module) sameString(_ context.Context, stack []uint64) {
+	a, b := m.strs[stack[0]].AsString(), m.strs[stack[1]].AsString()
+	stack[0] = 0
+	if a == b {
+		stack[0] = 1
+	}
+}
+
 // Close frees the machine code and the memory.
 func (m *Module) Close() {
 	if m != nil && m.rt != nil {
@@ -171,6 +189,10 @@ func (f *Func) Call(ctx context.Context, args []bytecode.Value, depth, limit int
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	defer func() {
+		clear(m.strs[m.texts:])
+		m.strs = m.strs[:m.texts]
+	}()
 	in := entry{m: m, end: hdrSize}
 	if out := in.lists(args, f.f.params); out != Done {
 		return bytecode.Value{}, out, nil
