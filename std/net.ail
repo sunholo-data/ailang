@@ -104,10 +104,10 @@ export func httpPost(url: string, body: string) -> string ! {Net} =
 --   - Same as httpGet() plus:
 --   - Header validation (blocks hop-by-hop, Host override, etc.)
 --   - Authorization stripped on cross-origin redirects
---   - Method whitelist (GET, POST only in v0.3.8)
+--   - Method whitelist (GET, POST, PUT, PATCH, DELETE, HEAD)
 --
 -- Args:
---   method: String - HTTP method ("GET", "POST")
+--   method: String - HTTP method ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
 --   url: String - Target URL
 --   headers: List[{name, value}] - Custom headers (Authorization, Content-Type, etc.)
 --   body: String - Request body (empty for GET)

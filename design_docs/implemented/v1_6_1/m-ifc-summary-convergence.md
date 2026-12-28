@@ -1,8 +1,8 @@
 # M-IFC-SUMMARY-CONVERGENCE: finite, sound IFC summaries for recursive HOFs, shapes, and state callbacks
 
-**Status:** Implemented (branch `work/ifc`)
+**Status:** Implemented (`v1.6.1`, commit `df8c1b8983` / PR `#2988`, 2026-12-24)
 **Priority:** P0 — blocked `ple-harness` (3 times on 2026-12-24, `bench/ailang_gaps/ifc_summary_size.ail`) and `ohmyailang` (`ui.ail` with `Launch.fresh`, 2026-12-23) with `information-flow analysis limit exceeded (summary size)`.
-**Follows:** [M-IFC-RECURSIVE-LAMBDA-FOLD](../v0_57_1/m-ifc-recursive-lambda-fold.md), [M-IFC-DATA-CALLABLE-PRUNE](../v0_57_2/m-ifc-data-callable-prune.md), and triage reports [ifc-summary-size-mutual-recursion.md](../ailang-core-triage/ifc-summary-size-mutual-recursion.md) and [ifc-summary-size-function-value-in-record-state.md](../ailang-core-triage/ifc-summary-size-function-value-in-record-state.md).
+**Follows:** [M-IFC-RECURSIVE-LAMBDA-FOLD](../../planned/v0_57_1/m-ifc-recursive-lambda-fold.md), [M-IFC-DATA-CALLABLE-PRUNE](../../planned/v0_57_2/m-ifc-data-callable-prune.md), and triage reports [ifc-summary-size-mutual-recursion.md](../../planned/ailang-core-triage/ifc-summary-size-mutual-recursion.md) and [ifc-summary-size-function-value-in-record-state.md](../../planned/ailang-core-triage/ifc-summary-size-function-value-in-record-state.md).
 **Scope:** `internal/types` IFC summary pass only (`ifc_param_bound_struct.go`, `ifc_callable.go`, `ifc_callable_fold.go`, `ifc_summary_local.go`, `ifc_analysis_limits.go`, `ifc_check.go`, `ifc_summary.go`). No syntax, HM type, CoreTI, iface, or codegen changes.
 
 ## Root Cause Analysis (Measured)

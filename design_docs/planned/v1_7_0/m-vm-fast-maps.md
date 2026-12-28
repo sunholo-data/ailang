@@ -1,6 +1,6 @@
 # M-VM-FAST-MAPS: maps and sets near the speed of Python's dict
 
-**Status**: Planned
+**Status**: Implemented (Phases 1–2 shipped in `v1.6.3`, commit `7176221b0d`, 2026-12-25; kept at this path while `v1.7.0`/`v1.8.0` docs, evidence patch, and changelog reference it)
 **Target**: v1.7.0
 **Priority**: P1
 **Estimated**: 4 to 6 agent-days in two phases

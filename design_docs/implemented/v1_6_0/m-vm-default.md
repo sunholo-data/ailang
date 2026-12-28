@@ -1,12 +1,12 @@
 # M-VM-DEFAULT: run AILANG programs on the bytecode VM by default
 
-**Status**: Planned
+**Status**: Implemented (Phases 1–3 shipped in `v1.6.0`, commits `b184a99ed4` & `8dc0e08331`, 2026-12-23; Phases 4–5 absorbed by [M-VM-SINGLE-ENGINE](../../planned/v1_7_0/m-vm-single-engine.md))
 **Target**: v1.6.0
 **Priority**: P1
 **Estimated**: about 700 lines in five small changes, then one release of soak
 **Dependencies**: None blocking. Runtime contracts on the VM ([#2616](https://github.com/sunholo-data/ailang/issues/2616)) stay on the evaluator until that lands
 **Planner-Lane**: codex-ok
-**Replaces**: Phase 4 of [M-VM-COVERAGE](../v0_55_0/m-vm-coverage-letrec-prelude-bridge.md), and carries its decisions F1 and F2
+**Replaces**: Phase 4 of [M-VM-COVERAGE](../../planned/v0_55_0/m-vm-coverage-letrec-prelude-bridge.md), and carries its decisions F1 and F2
 
 ## Problem Statement
 
@@ -230,8 +230,8 @@ tar, zip and HTML can keep crossing; they are correct today and do little work p
 
 - Removing the evaluator. It still loads modules, runs the REPL and tests, checks contracts and serves
   as the reference
-- Contracts on the VM: [M-RUNTIME-CONTRACT-PARITY](../m-runtime-contract-parity.md)
-- Compiling numeric code: [M-WASM-NUMERIC-KERNELS](m-wasm-numeric-kernels.md), better done after this
+- Contracts on the VM: [M-RUNTIME-CONTRACT-PARITY](../../planned/m-runtime-contract-parity.md)
+- Compiling numeric code: [M-WASM-NUMERIC-KERNELS](../../planned/v1_6_0/m-wasm-numeric-kernels.md), better done after this
 
 ## Risks & Mitigations
 

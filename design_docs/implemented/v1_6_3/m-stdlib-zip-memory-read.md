@@ -1,8 +1,8 @@
 # M-STDLIB-ZIP-MEMORY-READ: Pure In-Memory ZIP Reading and Streaming XML Fold
 
-**Status:** Planned (implementing)
-**Target:** v1.6.0
-**Triage Source:** [`design_docs/planned/ailang-core-triage/std-zip-in-memory-read.md`](../ailang-core-triage/std-zip-in-memory-read.md)
+**Status:** Implemented (`v1.6.3`, commit `69f06466ec` / PR `#2985`, 2026-12-24)
+**Target:** v1.6.0 (shipped in v1.6.3)
+**Triage Source:** [`design_docs/planned/ailang-core-triage/std-zip-in-memory-read.md`](../../planned/ailang-core-triage/std-zip-in-memory-read.md)
 **Related:** `ailang#644` (PR #784, `buildArchive` / `buildArchiveWithBytes`), `M-STREAMING-ZIP-XML` (`scanFold` / `scanFoldStep`), `M-VM-PURE-BUILTIN-COVERAGE` (`#1447`)
 
 ## Problem

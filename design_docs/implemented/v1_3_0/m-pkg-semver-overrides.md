@@ -1,13 +1,13 @@
 # Root-Only Dependency `[overrides]` and Semver-Compatibility Guardrails
 
-**Status**: Planned
-**Target**: v1.2.0
+**Status**: Implemented (v1.3.0, commit `c7f344d909` / PR `#2865`, 2026-12-21; Phases 1–3 shipped; Phase 4 `packages.md`/`stability.md` docs remain as minor follow-up)
+**Target**: v1.2.0 (shipped in v1.3.0)
 **Priority**: P1 (High) — additive minor bumps in shared packages currently force cascading no-code republishes across intermediate packages
 **Estimated**: 5 days
-**Dependencies**: Sequence after [m-pkg-path-dep-precedence.md](../v0_60_7/m-pkg-path-dep-precedence.md) (remaining claim-pre-pass and chokepoint invariant work; partial `#2442` root-path precedence already exists on `dev`, V4) and merge with the queued Go-style `replace` scope ([local-dep-replace-override.md](../ailang-core-triage/local-dep-replace-override.md))
-**Change class**: **Package manifest, lockfile, and resolver semantics** (`internal/pkg/manifest.go`, `internal/pkg/resolver.go`, `internal/pkg/lockfile.go`, `internal/pkg/lockcheck.go`, `cmd/registry-validator/validate.go`; covered by the 1.x stability promise on manifest/lockfile format and resolution semantics — quorum review recommended before sprint planning)
+**Dependencies**: Sequence after [m-pkg-path-dep-precedence.md](../../planned/v0_60_7/m-pkg-path-dep-precedence.md) (remaining claim-pre-pass and chokepoint invariant work; partial `#2442` root-path precedence already exists on `dev`, V4) and merge with the queued Go-style `replace` scope ([local-dep-replace-override.md](../../planned/ailang-core-triage/local-dep-replace-override.md))
+**Change class**: **Package manifest, lockfile, and resolver semantics** (`internal/pkg/manifest.go`, `internal/pkg/resolver.go`, `internal/pkg/lockfile.go`, `internal/pkg/lockcheck.go`, `cmd/registry-validator/main.go`; covered by the 1.x stability promise on manifest/lockfile format and resolution semantics — quorum review recommended before sprint planning)
 
-**Source**: GitHub issue `#2687` (`sunholo-data/ailang`), surfaced during the 2026-12-15 package versioning sweep and recorded as D-R in [m-pkg-version-floor-contract.md](../../implemented/v1_1_0/m-pkg-version-floor-contract.md#L85).
+**Source**: GitHub issue `#2687` (`sunholo-data/ailang`), surfaced during the 2026-12-15 package versioning sweep and recorded as D-R in [m-pkg-version-floor-contract.md](../v1_1_0/m-pkg-version-floor-contract.md#L85).
 
 ## Problem Statement
 
@@ -46,7 +46,7 @@ The 1.x stability promise (`docs/docs/reference/stability.md:21,283,291-292`) ex
 - Flat resolution has one version per package name and fails conflicts explicitly;
 - Additive manifest keys may land in a 1.x minor release.
 
-On 2026-12-15, Mark Edmondson recorded the D-R decision on `#2687` in [m-pkg-version-floor-contract.md](../../implemented/v1_1_0/m-pkg-version-floor-contract.md#L85): **ruled Option C (root-only `[overrides]` table; no semver ranges or MVS)**, keeping `"exact pins only"` as a 1.x promise and published dependency contracts inviolable, merged with `local-dep-replace-override.md`, and sequenced after `m-pkg-path-dep-precedence.md`.
+On 2026-12-15, Mark Edmondson recorded the D-R decision on `#2687` in [m-pkg-version-floor-contract.md](../v1_1_0/m-pkg-version-floor-contract.md#L85): **ruled Option C (root-only `[overrides]` table; no semver ranges or MVS)**, keeping `"exact pins only"` as a 1.x promise and published dependency contracts inviolable, merged with `local-dep-replace-override.md`, and sequenced after `m-pkg-path-dep-precedence.md`.
 
 ### Option A — MVS / semver-compatible `^` range resolution
 
@@ -209,19 +209,19 @@ All proposed codes verified unallocated via `grep -rn "PUB028\|OVR001\|OVR002\|O
 
 ### 5. Implementation Plan & Files to Modify
 
-- **Phase 1 — Manifest & schema** (1 day):
-  - `internal/pkg/manifest.go`: add `Override`, `Overrides map[string]Override`, `UnmarshalTOML`, validation rules (`OVR001`).
-  - `internal/pkg/manifest_test.go`: tests for string/table/path/git forms, non-exact rejection, contradictory root `[dependencies]` rejection.
-- **Phase 2 — Resolver & lockfile** (2 days):
+- **Phase 1 — Manifest & schema** (1 day) — **Done (`v1.3.0`, `c7f344d909`)**:
+  - `internal/pkg/manifest.go` & `internal/pkg/overrides.go`: add `Override`, `Overrides map[string]Override`, `UnmarshalTOML`, validation rules (`OVR001`).
+  - `internal/pkg/overrides_test.go`: tests for string/table/path/git forms, non-exact rejection, contradictory root `[dependencies]` rejection.
+- **Phase 2 — Resolver & lockfile** (2 days) — **Done (`v1.3.0`, `c7f344d909`)**:
   - `internal/pkg/resolver.go`: root-only override lookup, `overriddenPins` tracking, ignore-with-warning for non-root `[overrides]`, `OVR002`/`OVR003` diagnostics, `VersionConflictError` suggestion block emitting copy-pasteable `[overrides]` stanza.
   - `internal/pkg/lockfile.go`: add `OverriddenFrom` and `OverrideReason` to `LockedPackage`; sort `OverriddenFrom` in `NewLockFile`.
   - `internal/pkg/lockcheck.go`: copy new fields in `LockedFromResolved` (struct conversion stays identical) and diff them in `packageDrift`.
-  - `internal/pkg/resolver_test.go`, `internal/pkg/lockfile_test.go`, `internal/pkg/lockcheck_test.go`: `#2687` diamond fixture (`0.12.0` vs `0.14.0`), local `{ path }` cross-version fixture, dependency-override-ignored fixture, downgrade/major/stale warning fixtures, determinism check (identical lock bytes across runs), lock drift test.
-- **Phase 3 — CLI & publish gate** (1 day):
+  - `internal/pkg/overrides_test.go`: `#2687` diamond fixture (`0.12.0` vs `0.14.0`), local `{ path }` cross-version fixture, dependency-override-ignored fixture, downgrade/major/stale warning fixtures, determinism check (identical lock bytes across runs), lock drift test.
+- **Phase 3 — CLI & publish gate** (1 day) — **Done (`v1.3.0`, `c7f344d909`)**:
   - `cmd/ailang/pkg_commands.go`: print override summary in `ailang lock` output (`overridden from ...`) and emit `OVR002`/`OVR003` warnings on stderr (preserving `lock --check` read-only contract).
   - `internal/pkg/quality.go` & `cmd/ailang/pkg_publish.go`: add `PUB028` check.
-  - `cmd/registry-validator/validate.go`: enforce `PUB028` server-side on uploaded tarballs (same pattern as `PUB027`).
-- **Phase 4 — Docs & stability notes** (1 day):
+  - `cmd/registry-validator/main.go`: enforce `PUB028` server-side on uploaded tarballs (same pattern as `PUB027`).
+- **Phase 4 — Docs & stability notes** (1 day) — **Pending follow-up**:
   - `docs/docs/guides/packages.md`: document `[overrides]`, precedence order, local patch workflow, and stale-override cleanup.
   - `docs/docs/reference/stability.md`: add `[overrides]` as an additive row under Packages (no existing row weakened).
 
@@ -316,25 +316,25 @@ Touches `internal/pkg/manifest.go`, `internal/pkg/resolver.go`, `internal/pkg/lo
 
 ## Acceptance Criteria
 
-- [ ] Root `[overrides]` accepts exact registry version string, `{ version, reason }`, `{ path, reason }`, and `{ git, tag|rev, subdir, reason }` in `ailang.toml`.
-- [ ] Non-exact version specifiers (`latest`, `^`, `~`, `>`, `<`, `=`) are rejected in both `[dependencies]` and `[overrides]` (`OVR001`).
-- [ ] `#2687` diamond (`root` requires `0.14.0`, `observe@0.2.0` pins `0.12.0`, root sets `[overrides] "sunholo/relativity" = "0.14.0"`) locks with exit 0 and records `overridden_from: ["sunholo/observe@0.2.0->0.12.0"]` in `ailang.lock`.
-- [ ] Cross-version local override (`root` sets `[overrides] "sunholo/social_dynamics" = { path = "../clone" }` at `0.4.1` while transitive pins `0.4.0`) locks with `source: "path"` and the local `content_hash`.
-- [ ] `[overrides]` inside a non-root dependency manifest is ignored and emits `OVR003`.
-- [ ] Major-version jump or downgrade emits `OVR002`; unused override emits `OVR003`.
-- [ ] `ailang publish` and `cmd/registry-validator` reject packages with `{ path }`/`{ git }` `[overrides]` (`PUB028`).
-- [ ] `ailang lock --check` reports drift when `overridden_from` or `override_reason` changes.
-- [ ] `content_hash` validation runs unmodified on overridden packages.
-- [ ] Existing locks without `[overrides]` remain byte-for-byte identical (`ailang.lock/v1`).
-- [ ] All tests pass (`make test`), `make fmt`, `make lint`, and `make check-boundaries` clean.
+- [x] Root `[overrides]` accepts exact registry version string, `{ version, reason }`, `{ path, reason }`, and `{ git, tag|rev, subdir, reason }` in `ailang.toml`.
+- [x] Non-exact version specifiers (`latest`, `^`, `~`, `>`, `<`, `=`) are rejected in both `[dependencies]` and `[overrides]` (`OVR001`).
+- [x] `#2687` diamond (`root` requires `0.14.0`, `observe@0.2.0` pins `0.12.0`, root sets `[overrides] "sunholo/relativity" = "0.14.0"`) locks with exit 0 and records `overridden_from: ["sunholo/observe@0.2.0->0.12.0"]` in `ailang.lock`.
+- [x] Cross-version local override (`root` sets `[overrides] "sunholo/social_dynamics" = { path = "../clone" }` at `0.4.1` while transitive pins `0.4.0`) locks with `source: "path"` and the local `content_hash`.
+- [x] `[overrides]` inside a non-root dependency manifest is ignored and emits `OVR003`.
+- [x] Major-version jump or downgrade emits `OVR002`; unused override emits `OVR003`.
+- [x] `ailang publish` and `cmd/registry-validator` reject packages with `{ path }`/`{ git }` `[overrides]` (`PUB028`).
+- [x] `ailang lock --check` reports drift when `overridden_from` or `override_reason` changes.
+- [x] `content_hash` validation runs unmodified on overridden packages.
+- [x] Existing locks without `[overrides]` remain byte-for-byte identical (`ailang.lock/v1`).
+- [x] All tests pass (`make test`), `make fmt`, `make lint`, and `make check-boundaries` clean.
 
 ## References
 
 - **Motivation**: GitHub issue `#2687` (`sunholo-data/ailang`)
-- **Maintainer D-R ruling**: [m-pkg-version-floor-contract.md](../../implemented/v1_1_0/m-pkg-version-floor-contract.md) (line 85, D-R ruled Option C, 2026-12-15)
-- **Precedence prerequisite**: [m-pkg-path-dep-precedence.md](../v0_60_7/m-pkg-path-dep-precedence.md)
-- **Merged local-override scope**: [local-dep-replace-override.md](../ailang-core-triage/local-dep-replace-override.md)
-- **Prior policy**: [m-pkg-resolver-direct-wins.md](../../implemented/v0_9_11/m-pkg-resolver-direct-wins.md)
+- **Maintainer D-R ruling**: [m-pkg-version-floor-contract.md](../v1_1_0/m-pkg-version-floor-contract.md) (line 85, D-R ruled Option C, 2026-12-15)
+- **Precedence prerequisite**: [m-pkg-path-dep-precedence.md](../../planned/v0_60_7/m-pkg-path-dep-precedence.md)
+- **Merged local-override scope**: [local-dep-replace-override.md](../../planned/ailang-core-triage/local-dep-replace-override.md)
+- **Prior policy**: [m-pkg-resolver-direct-wins.md](../v0_9_11/m-pkg-resolver-direct-wins.md)
 - **Stability promise**: [stability.md](../../../docs/docs/reference/stability.md) (lines 21, 281-300)
 - **Axiom reference**: [Design Axioms](/docs/references/axioms)
 

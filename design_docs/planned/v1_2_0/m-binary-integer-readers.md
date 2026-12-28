@@ -1,12 +1,27 @@
 # M-BINARY-INTEGER-READERS: packed and strided fixed-width integer binary readers in std/bytes and std/array
 
-**Status**: Planned
-**Target**: v1.2.0 (the unreleased changelog waves are already labelled v1.2.0; `changelogs/unreleased/2026-12-20-v1-2-0-wave6-p2-bugs.md` et al.)
+**Status**: Partially Implemented (4/24 int decoders + 2 strided float decoders shipped in `v1.2.0`, commit `b32c99c469` / PR `#2856`; 20 remaining: `std/bytes` scalar readers, BE variants, and `i32`/`u16` decoders)
+**Target**: v1.2.0 (partial shipped); remaining 20 readers targeted for Core-3 / v1.8.0
 **Priority**: P3 (the issue-sweep triage of #2592 says KEEP-ORPHAN (P3); a measured stdlib gap, nothing is broken without it)
 **Estimated**: 2–3 days (5 h Go implementation + unit tests, 4 h std wrappers + parity tests + runnable example, 4 h gates and docs; doubled from the first guess, per house convention)
 **Dependencies**: None hard. Follows the D4 conventions of [M-NUMERICS-VEC-ARRAY-INGEST](../implemented/v0_47_0/m-numerics-vec-array-ingest.md) (implemented): width-in-the-name, `Result` for bulk decode, Err naming byte counts.
 **Source**: issue [#2592](https://github.com/sunholo-data/ailang/issues/2592) (stapledons_godot; tracker: [ai-language-landscape.md](../ai-language-landscape.md), entry "Packed and strided integer binary readers", 2026-12-20). Triage: `design_docs/planned/issue-sweep/2026-12-15.md` row 2592 — "No planned doc for int/strided decode" (verified, V2).
 **Quorum**: trigger 1 does not fire — all Design Freeze items below are resolved in this doc. `ailang design-quorum` is optional per the design-doc-creator skill; the sprint-planner may run it cheaply before planning.
+
+## Implementation Status (Audited 2026-12-28)
+
+Commit `b32c99c469` (`fix(v1.2.0): Wave 8 — 10 P3 issues ... std/array decode ...`, PR `#2856`, shipped in `v1.2.0`) implemented the core `#2592` subset in `internal/builtins/array_codec.go` and `std/array.ail:191-206`:
+
+- **Shipped in `v1.2.0` (`std/array`)**:
+  - [x] Packed LE: `decodeI64LE`, `decodeU32LE` (`_array_decode_i64le`, `_array_decode_u32le`)
+  - [x] Strided LE: `decodeI64LEStrided`, `decodeU32LEStrided` (`_array_decode_i64le_strided`, `_array_decode_u32le_strided`)
+  - [x] Bonus strided float decoders: `decodeF64LEStrided`, `decodeF32LEStrided`
+  - [x] Unit & VM parity tests: `internal/builtins/array_codec_test.go`, `internal/vm/builtins_array_codec_test.go`
+- **Remaining (20 functions unimplemented as of `v1.6.4` / `dev`)**:
+  - [ ] `std/bytes` scalar readers (0/8): `readI64LE`, `readI64BE`, `readI32LE`, `readI32BE`, `readU32LE`, `readU32BE`, `readU16LE`, `readU16BE`
+  - [ ] `std/array` packed decoders (6 remaining): `decodeI64BE`, `decodeI32LE`, `decodeI32BE`, `decodeU32BE`, `decodeU16LE`, `decodeU16BE`
+  - [ ] `std/array` strided decoders (6 remaining): `decodeI64BEStrided`, `decodeI32LEStrided`, `decodeI32BEStrided`, `decodeU32BEStrided`, `decodeU16LEStrided`, `decodeU16BEStrided`
+  - [ ] Runnable example (`examples/runnable/stdlib/array_int_binary_readers.ail`) & reference docs sweep (`stdlib.md`, `arrays.md`)
 
 ## Problem Statement
 
@@ -420,4 +435,4 @@ The auto-search (SimHash + neural) returned no genuinely related doc — its top
 ---
 
 **Document created**: 2026-12-20
-**Last updated**: 2026-12-20
+**Last updated**: 2026-12-28 (status audited against `v1.2.0` commit `b32c99c469` and `std/array.ail` / `std/bytes.ail`)

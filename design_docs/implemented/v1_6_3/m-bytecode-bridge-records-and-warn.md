@@ -1,8 +1,8 @@
 # M-BYTECODE-BRIDGE-RECORDS-AND-WARN: Bridge safety for nominal records and concise fallback note
 
-- **Status**: Implementing (branch `work/bridge`)
+- **Status**: Implemented (`v1.6.3`, commits `405cfb0044` & `617a86ed02` / PR `#2986`, 2026-12-24)
 - **Date**: 2026-12-24
-- **Origin**: [bytecode-bridge-record-result-fallback.md](../ailang-core-triage/bytecode-bridge-record-result-fallback.md) (ple-harness v1.6.0 report)
+- **Origin**: [bytecode-bridge-record-result-fallback.md](../../planned/ailang-core-triage/bytecode-bridge-record-result-fallback.md) (ple-harness v1.6.0 report)
 
 ## Problem
 
