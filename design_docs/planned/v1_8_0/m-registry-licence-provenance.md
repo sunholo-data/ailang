@@ -1,6 +1,6 @@
 # M-REGISTRY-LICENCE-PROVENANCE: licences, sources and withdrawal in the package registry
 
-**Status**: Phases 0 to 2 done 2026-12-28. Phase 3 waits for the rest of D5, Phase 4 for a date
+**Status**: Phases 0 to 2 done 2026-12-28. Phase 3 is decided and not started. Phase 4 waits for a date
 **Target**: v1.8.0
 **Priority**: P1
 **Estimated**: 4 phases, each shipped separately
@@ -36,7 +36,7 @@ A package can be published with no usable licence and no record of what it was b
 | D2 | New checks start as warnings. They block only from a version Mark sets, after our own packages pass | Decides who can publish | human: approved 2026-12-28 | design | med |
 | D3 | The licence text comes from a file in the package, never fetched from `license_url` | Same result on both sides, offline, and the text travels with the code | agent | design | med |
 | D4 | Licence compatibility has three answers: compatible, conflict, needs review. Anything not in the table needs review | Avoids legal claims the tool cannot support | agent | design | low |
-| D5 | Withdrawing leaves a permanent record and never frees the version number | Changes what `unpublish` does | human: partly decided, see freeze | before Phase 3 | high |
+| D5 | Withdrawing leaves a permanent record and never frees the version number | Changes what `unpublish` does | human: decided 2026-12-28, see freeze | before Phase 3 | high |
 | D6 | Text searches (named sources, "clean-room" claims) only ever warn | They will be wrong sometimes | agent | design | low |
 
 ### Design Freeze
@@ -45,7 +45,9 @@ A package can be published with no usable licence and no record of what it was b
 - [x] D2: warnings first
 - [x] D5, who may hide or remove a version: Mark only, for now, so the maintainer (superuser) key. Ruled 2026-12-28. Logins and publisher keys for other people are separate later work; decide then what a publisher may do with their own versions. Today `unpublish` also accepts a scoped key that covers the package, so Phase 3 has to narrow it
 - [x] D5, the contact address for reports: `ailang@sunholo.com`, the address on the terms page. Ruled 2026-12-28
-- [ ] D5, still open: what a hidden version does for projects that already lock it, how long withdrawn files are kept privately, and whether the storage layout may change (V11). **Needed before Phase 3. Phases 0 to 2 do not depend on it.**
+- [x] D5, a hidden version: projects that already lock it keep working, with a warning; it is not offered to new ones. Ruled 2026-12-28
+- [x] D5, removed files: kept privately for 12 months, readable only by Mark, then deleted. The public record stays for good. Ruled 2026-12-28; the period is a choice, not legal advice
+- [x] D5, storage: the layout may change. Clients read the public bucket directly (V11), so removed files move to a private bucket and the public index carries each version's status. Ruled 2026-12-28. Released versions of `ailang` do not know the status: they can still install a hidden version without the warning, and fail on a removed one because the file is gone
 - [ ] The version at which checks start to block. **Not part of this work: the code ships with no date set.**
 
 ## Verification Log
@@ -141,8 +143,8 @@ All are static and assembled in `BuildQualityReport`, used by client and registr
 | State | Search and "latest" | Existing locks | Files |
 |-------|---------------------|----------------|-------|
 | `active` | shown | work | available |
-| `hidden`, during a review | not offered | still work, with a warning (proposal) | available |
-| `removed` | package page shows a neutral notice | fail with a clear error | gone from public storage, kept privately for a set time (proposal) |
+| `hidden`, during a review | not offered | still work, with a warning | available |
+| `removed` | package page shows a neutral notice | fail with a clear error | gone from public storage, kept privately for 12 months |
 
 - Each change adds to a `status` record: date, who, a category (`licence`, `security`, `author-request`, `other`) and a neutral public note. Records are never edited.
 - A removed version keeps its metadata without the files, and its number can never be published again. `rebuild-index` must respect this.
@@ -178,7 +180,7 @@ Latest version of the 140 published packages, 2026-12-28:
 | `PUB038` | 1 |
 | `PUB039` | 64 |
 
-**Phase 3: withdrawal and reporting** (needs D5 and V11)
+**Phase 3: withdrawal and reporting** (D5 and V11 settled 2026-12-28; needs a private bucket)
 
 **Phase 4: blocking** (needs Mark's date, after our packages pass)
 
