@@ -166,6 +166,63 @@ func makeStreamSelectEventsWithType() types.Type {
 	).RowTail("e").Effects("Stream")
 }
 
+// registerStreamSelectEventsFold registers the _stream_select_events_fold builtin
+func registerStreamSelectEventsFold() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/stream",
+		Name:    "_stream_select_events_fold",
+		NumArgs: 4,
+		IsPure:  false,
+		Effect:  "Stream",
+		Type:    makeStreamSelectEventsFoldType,
+		Impl: func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+			return effects.Call(ctx, "Stream", "selectEventsFold", args)
+		},
+
+		Metadata: &BuiltinMetadata{
+			Description: "Run deterministic priority-ordered event loop threading an accumulator value",
+			LongDesc: `Runs the multi-source event loop threading an accumulator value through
+handler(acc, event) -> (nextAcc, keepGoing) and returning (finalAcc, SelectStopReason).
+On HandlerError(msg), returns the last committed accumulator alongside HandlerError(msg).`,
+			Params: []ParamDoc{
+				{Name: "sources", Description: "List of StreamSource handles"},
+				{Name: "opts", Description: "SelectOptions record {idleTimeoutMs: int, maxDurationMs: int}"},
+				{Name: "init", Description: "Initial accumulator value"},
+				{Name: "handler", Description: "Function: (s, StreamEvent) -> (s, bool) ! {e}"},
+			},
+			Returns:   "(s, SelectStopReason)",
+			Since:     "v1.7.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"stream", "async", "select", "fold", "multiplexer", "event-loop"},
+			Category:  "stream",
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _stream_select_events_fold: %v", err))
+	}
+}
+
+// makeStreamSelectEventsFoldType builds the type signature for _stream_select_events_fold
+// Type: ([StreamSource], {idleTimeoutMs: int, maxDurationMs: int}, s, ((s, StreamEvent) -> (s, bool) ! {e})) -> (s, SelectStopReason) ! {Stream, e}
+func makeStreamSelectEventsFoldType() types.Type {
+	T := types.NewBuilder()
+	optsType := T.Record(
+		types.Field("idleTimeoutMs", T.Int()),
+		types.Field("maxDurationMs", T.Int()),
+	)
+	s := T.Var("s")
+	handlerRet := &types.TTuple{Elements: []types.Type{s, T.Bool()}}
+	handlerType := T.Func(s, T.Con("StreamEvent")).Returns(handlerRet).RowTail("e").Effects()
+	return T.Func(
+		T.List(T.Con("StreamSource")), // sources
+		optsType,                      // opts
+		s,                             // init
+		handlerType,                   // handler
+	).Returns(
+		&types.TTuple{Elements: []types.Type{s, T.Con("SelectStopReason")}},
+	).RowTail("e").Effects("Stream")
+}
+
 // registerStreamAsyncExecProcessLines registers the _stream_async_exec_process_lines builtin
 func registerStreamAsyncExecProcessLines() {
 	err := RegisterEffectBuiltin(BuiltinSpec{

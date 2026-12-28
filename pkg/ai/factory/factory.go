@@ -46,6 +46,7 @@ type Client struct {
 	Type      ai.ProviderType
 	Lane      Lane
 	KeySource string // optional non-secret credential source name (e.g. "GOOGLE_API_KEY")
+	Transport *ai.TransportTarget
 }
 
 // Option configures construction.
@@ -161,7 +162,7 @@ func New(name string, opts ...Option) (*Client, error) {
 		if key == "" {
 			lane = LaneUnauthenticated
 		}
-		return &Client{Provider: openai.NewClient(key, copts...), Type: typ, Lane: lane}, nil
+		return &Client{Provider: openai.NewClient(key, copts...), Type: typ, Lane: lane, Transport: bearerTransport("openai", baseURL, key, timeout)}, nil
 
 	case ai.ProviderChatGPT:
 		// Subscription OAuth only: the codex CLI's ChatGPT login. Checked here
@@ -209,7 +210,7 @@ func New(name string, opts ...Option) (*Client, error) {
 		if timeout > 0 {
 			copts = append(copts, openai.WithHTTPTimeout(timeout))
 		}
-		return &Client{Provider: openai.NewClient(key, copts...), Type: typ, Lane: LaneAPIKey}, nil
+		return &Client{Provider: openai.NewClient(key, copts...), Type: typ, Lane: LaneAPIKey, Transport: bearerTransport(string(typ), baseURL, key, timeout)}, nil
 
 	case ai.ProviderAnthropic:
 		// The credential's lane decides the header shape: an OAuth token in
@@ -217,7 +218,8 @@ func New(name string, opts ...Option) (*Client, error) {
 		// is the single source of truth, so this cannot disagree with the
 		// cost classifier (ai.AnthropicLaneIsOAuth).
 		if key := o.key(typ); key != "" {
-			return &Client{Provider: anthropic.NewClient(key, o.anthropicOpts(timeout)...), Type: typ, Lane: LaneAPIKey}, nil
+			p := anthropic.NewClient(key, o.anthropicOpts(timeout)...)
+			return &Client{Provider: p, Type: typ, Lane: LaneAPIKey, Transport: fromTransportProvider(p)}, nil
 		}
 		if o.apiKeyEnv != "" {
 			return nil, fmt.Errorf("%s environment variable required", o.apiKeyEnv)
@@ -236,7 +238,8 @@ func New(name string, opts ...Option) (*Client, error) {
 			copts = append(copts, anthropic.WithOAuth())
 			lane = LaneOAuth
 		}
-		return &Client{Provider: anthropic.NewClient(cred.Value, copts...), Type: typ, Lane: lane}, nil
+		p := anthropic.NewClient(cred.Value, copts...)
+		return &Client{Provider: p, Type: typ, Lane: lane, Transport: fromTransportProvider(p)}, nil
 
 	case ai.ProviderGoogle:
 		// Precedence:
@@ -250,7 +253,8 @@ func New(name string, opts ...Option) (*Client, error) {
 		// 4. Ambient Application Default Credentials (ADC) -> Vertex AI
 		//    fallback, unless WithNoADC / AILANG_AI_NO_ADC=1 disables it.
 		if o.apiKey != "" {
-			return &Client{Provider: gemini.NewClient(o.apiKey, o.geminiOpts(timeout)...), Type: typ, Lane: LaneAPIKey}, nil
+			p := gemini.NewClient(o.apiKey, o.geminiOpts(timeout)...)
+			return &Client{Provider: p, Type: typ, Lane: LaneAPIKey, Transport: fromTransportProvider(p)}, nil
 		}
 		noADC := o.noADC || o.envTrim(config.EnvAINoADC) == "1"
 		if o.gcpProject != "" {
@@ -261,7 +265,7 @@ func New(name string, opts ...Option) (*Client, error) {
 			if adcErr != nil {
 				return nil, fmt.Errorf("Vertex ADC (gcp_project=%q) unavailable: %w", o.gcpProject, adcErr)
 			}
-			return &Client{Provider: client, Type: typ, Lane: LaneADC}, nil
+			return &Client{Provider: client, Type: typ, Lane: LaneADC, Transport: fromTransportProvider(client)}, nil
 		}
 		keySource := o.keyEnv(typ)
 		key := strings.TrimSpace(o.key(typ))
@@ -270,7 +274,8 @@ func New(name string, opts ...Option) (*Client, error) {
 			key = strings.TrimSpace(o.env(config.EnvGeminiAPIKey))
 		}
 		if key != "" {
-			return &Client{Provider: gemini.NewClient(key, o.geminiOpts(timeout)...), Type: typ, Lane: LaneAPIKey, KeySource: keySource}, nil
+			p := gemini.NewClient(key, o.geminiOpts(timeout)...)
+			return &Client{Provider: p, Type: typ, Lane: LaneAPIKey, KeySource: keySource, Transport: fromTransportProvider(p)}, nil
 		}
 		if noADC {
 			return nil, ai.NewAIError(ai.CodeAuthFailed, fmt.Sprintf(
@@ -280,7 +285,7 @@ func New(name string, opts ...Option) (*Client, error) {
 		}
 		client, adcErr := gemini.NewVertexAIClient("", o.geminiOpts(timeout)...)
 		if adcErr == nil {
-			return &Client{Provider: client, Type: typ, Lane: LaneADC}, nil
+			return &Client{Provider: client, Type: typ, Lane: LaneADC, Transport: fromTransportProvider(client)}, nil
 		}
 		return nil, fmt.Errorf("Gemini auth failed: Application Default Credentials (ADC) not configured, and %s is not set.\n"+
 			"  Option 1: gcloud auth application-default login  (recommended, for Vertex AI)\n"+
@@ -310,7 +315,7 @@ func New(name string, opts ...Option) (*Client, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to create Ollama client: %w", err)
 		}
-		return &Client{Provider: client, Type: typ, Lane: LaneLocal}, nil
+		return &Client{Provider: client, Type: typ, Lane: LaneLocal, Transport: fromTransportProvider(client)}, nil
 
 	case ai.ProviderOpenRouter:
 		key, err := o.requireKey(typ)
@@ -324,7 +329,8 @@ func New(name string, opts ...Option) (*Client, error) {
 		if timeout > 0 {
 			copts = append(copts, openrouter.WithHTTPTimeout(timeout))
 		}
-		return &Client{Provider: openrouter.NewClient(key, copts...), Type: typ, Lane: LaneAPIKey}, nil
+		p := openrouter.NewClient(key, copts...)
+		return &Client{Provider: p, Type: typ, Lane: LaneAPIKey, Transport: fromTransportProvider(p)}, nil
 	}
 
 	if o.configDriven != nil {

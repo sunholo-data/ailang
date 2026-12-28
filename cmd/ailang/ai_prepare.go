@@ -157,6 +157,7 @@ func (p preparedRunAI) initialize() (*effects.AIContext, error) {
 	}
 	aiCtx := effects.NewAIContext(ai.NewHandler(client.Provider, p.binding.model, p.opts...)).
 		WithPrimaryProvider(p.binding.provider).
+		WithPrimaryTransport(client.Transport).
 		WithModelResolver(p.binding.resolver)
 	if err := initAIRoutes(aiCtx, p.binding.provider, p.routes, p.binding.models, p.noADC, p.httpTimeout, p.frozen, p.reasoningEffort, p.allowUnverifiedEffort, p.explicitMax); err != nil {
 		return nil, lazyAuthError(err)

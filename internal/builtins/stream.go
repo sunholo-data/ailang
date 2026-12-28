@@ -30,6 +30,7 @@ func init() {
 	registerStreamAsyncReadStdinLines()
 	registerStreamSelectEvents()
 	registerStreamSelectEventsWith()
+	registerStreamSelectEventsFold()
 
 	// M-ASYNC-IO Phase 2: Subprocess stdout as StreamSource
 	registerStreamAsyncExecProcess()

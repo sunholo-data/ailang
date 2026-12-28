@@ -88,4 +88,7 @@ var EffectBuiltinNames = []string{
 	"__ai_step_with_stream_options", "__ai_step_with_stream_options_recorded", "__ai_call_media_result",
 	"__ai_stream_call", "__net_httpRequestWith", "__net_httpRequestBytesWith",
 	"__secret_read", "__web_fetch", "__web_search",
+	// M-AI-PACKAGE-BACKED-PROVIDERS (M1/M2): append-only.
+	"__stream_select_events_fold",
+	"__ai_transport_post_json", "__ai_transport_post_sse_fold", "__ai_transport_report_usage",
 }

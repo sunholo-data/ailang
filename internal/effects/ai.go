@@ -149,12 +149,15 @@ type ModelResolver func(model string) (apiName string, err error)
 // Thread-safety: AIContext is designed for single-threaded use
 // within one evaluation. Create a new context for each step/tick.
 type AIContext struct {
-	lazy             *lazyAIContext
-	handler          AIHandler
-	modelResolver    ModelResolver
-	primaryProvider  string
-	routes           map[string]aiRoute
-	routeModelLookup RouteModelLookup
+	lazy              *lazyAIContext
+	handler           AIHandler
+	modelResolver     ModelResolver
+	primaryProvider   string
+	routes            map[string]aiRoute
+	routeModelLookup  RouteModelLookup
+	primaryTransport  *AITransportTarget
+	routeTransports   map[string]*AITransportTarget
+	lastReportedUsage *AIUsageSummary
 }
 
 // LastRoutingMetadata returns routing info from the underlying handler

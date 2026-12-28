@@ -28,9 +28,11 @@ func InvokeEffect(ctx *effects.EffContext, spec *BuiltinSpec, args []eval.Value)
 				return nil, err
 			}
 		}
-		for _, eff := range enforced {
-			if err := ctx.RequireCapWithBudget(eff, ""); err != nil {
-				return nil, err
+		if !spec.SkipBudget {
+			for _, eff := range enforced {
+				if err := ctx.RequireCapWithBudget(eff, ""); err != nil {
+					return nil, err
+				}
 			}
 		}
 		// This is the single charge point (M-BUDGET-SCOPING-BUG). Inside the

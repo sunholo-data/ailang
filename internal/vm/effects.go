@@ -201,12 +201,32 @@ func (s effectShape) toHost(vm *VM, t types.Type, v bytecode.Value) (eval.Value,
 	if s.opaque[typeVar(t)] {
 		return &opaqueValue{value: v}, nil
 	}
-	if app, ok := t.(*types.TApp); ok && len(app.Args) == 1 && s.opaque[typeVar(app.Args[0])] && v.Tag == bytecode.TagADT {
-		// Continue(state) or Stop(state). The host reads only which of the two.
+	if app, ok := t.(*types.TApp); ok && v.Tag == bytecode.TagADT {
 		con, ok := app.Constructor.(*types.TCon)
-		if a := v.AsADT(); ok && con.Name == "FoldStep" && a.Type != nil && len(a.Fields) == 1 {
-			state := &opaqueValue{value: a.Fields[0]}
-			return &eval.TaggedValue{ModulePath: a.Type.Module, TypeName: a.Type.Name, CtorName: a.Ctor(), Fields: []eval.Value{state}}, nil
+		a := v.AsADT()
+		if ok && a != nil && a.Type != nil {
+			if len(app.Args) == 1 && s.opaque[typeVar(app.Args[0])] && con.Name == "FoldStep" && len(a.Fields) == 1 {
+				// Continue(state) or Stop(state). The host reads only which of the two.
+				state := &opaqueValue{value: a.Fields[0]}
+				return &eval.TaggedValue{ModulePath: a.Type.Module, TypeName: a.Type.Name, CtorName: a.Ctor(), Fields: []eval.Value{state}}, nil
+			}
+			if len(app.Args) == 2 && con.Name == "Result" && len(a.Fields) == 1 {
+				// Result[FoldStep[s], AIError]: preserve opaque state inside Ok(Continue|Stop).
+				var fieldType types.Type
+				switch a.Ctor() {
+				case "Ok":
+					fieldType = app.Args[0]
+				case "Err":
+					fieldType = app.Args[1]
+				}
+				if fieldType != nil {
+					inner, err := s.toHost(vm, fieldType, a.Fields[0])
+					if err != nil {
+						return nil, err
+					}
+					return &eval.TaggedValue{ModulePath: a.Type.Module, TypeName: a.Type.Name, CtorName: a.Ctor(), Fields: []eval.Value{inner}}, nil
+				}
+			}
 		}
 	}
 	if tup, ok := t.(*types.TTuple); ok && v.Tag == bytecode.TagTuple && len(tup.Elements) == len(v.AsTuple()) {

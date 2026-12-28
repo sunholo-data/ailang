@@ -808,6 +808,78 @@
             }
           },
           {
+            "name": "init",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "handler",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "selectEventsFold",
+      "type": "(list[StreamSource],SelectOptions,a,(a,StreamEvent)-\u003e(a,bool))-\u003e(a,SelectStopReason)!{Stream}",
+      "type_rows": "(list[StreamSource],SelectOptions,a,(a,StreamEvent)-\u003e(a,bool)!{b})-\u003e(a,SelectStopReason)!{Stream|b}",
+      "effects": [
+        "Stream"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "sources",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "opts",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
             "name": "handler",
             "label": {
               "constants": [],

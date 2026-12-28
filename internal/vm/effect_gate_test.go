@@ -290,16 +290,30 @@ func TestEffectBuiltinsChargeEachBudgetOnce(t *testing.T) {
 				if errors.As(first.err, &spent) {
 					t.Fatalf("%s: the first call is over @limit=1: %v", engine, first.err)
 				}
-				for _, eff := range c.caps {
-					if n := ctx.Budget.PhysicalUsed(eff); n != 1 {
-						t.Errorf("%s: one call charged %s %d times", engine, eff, n)
+				if c.spec.SkipBudget {
+					for _, eff := range c.caps {
+						if n := ctx.Budget.PhysicalUsed(eff); n != 0 {
+							t.Errorf("%s: SkipBudget builtin charged %s %d times, want 0", engine, eff, n)
+						}
 					}
-				}
-				if n := ctx.OperatorBudgetUsage()[c.spec.Effect]; n != 1 {
-					t.Errorf("%s: one call used %d of the operator budget", engine, n)
-				}
-				if second := call(); !errors.As(second.err, &spent) {
-					t.Errorf("%s: the second call passed @limit=1 (error %q)", engine, errText(second.err))
+					if n := ctx.OperatorBudgetUsage()[c.spec.Effect]; n != 0 {
+						t.Errorf("%s: SkipBudget builtin used %d of the operator budget, want 0", engine, n)
+					}
+					if second := call(); errors.As(second.err, &spent) {
+						t.Errorf("%s: SkipBudget builtin hit @limit=1 on second call: %v", engine, second.err)
+					}
+				} else {
+					for _, eff := range c.caps {
+						if n := ctx.Budget.PhysicalUsed(eff); n != 1 {
+							t.Errorf("%s: one call charged %s %d times", engine, eff, n)
+						}
+					}
+					if n := ctx.OperatorBudgetUsage()[c.spec.Effect]; n != 1 {
+						t.Errorf("%s: one call used %d of the operator budget", engine, n)
+					}
+					if second := call(); !errors.As(second.err, &spent) {
+						t.Errorf("%s: the second call passed @limit=1 (error %q)", engine, errText(second.err))
+					}
 				}
 				runs[engine] = first
 			}

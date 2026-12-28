@@ -1,7 +1,7 @@
 {
   "schema": "ailang.stdlib-history/v1",
-  "generated_from": "v1.6.1",
-  "tag_count": 251,
+  "generated_from": "v1.7.0",
+  "tag_count": 255,
   "rows": [
     {
       "module": "std/ai",
@@ -356,6 +356,78 @@
       "name": "runEventLoop",
       "kind": "func",
       "introduced": "v0.15.0"
+    },
+    {
+      "module": "std/ai/transport",
+      "name": "AIHttpHeader",
+      "kind": "type",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/ai/transport",
+      "name": "AIHttpReply",
+      "kind": "type",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/ai/transport",
+      "name": "AIUsageSummary",
+      "kind": "type",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/ai/transport",
+      "name": "Continue",
+      "kind": "ctor",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/ai/transport",
+      "name": "FoldStep",
+      "kind": "type",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/ai/transport",
+      "name": "SseEvent",
+      "kind": "ctor",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/ai/transport",
+      "name": "SseFrame",
+      "kind": "type",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/ai/transport",
+      "name": "SseLine",
+      "kind": "ctor",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/ai/transport",
+      "name": "Stop",
+      "kind": "ctor",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/ai/transport",
+      "name": "postJson",
+      "kind": "func",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/ai/transport",
+      "name": "postSseFold",
+      "kind": "func",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/ai/transport",
+      "name": "reportUsage",
+      "kind": "func",
+      "introduced": "v1.7.0"
     },
     {
       "module": "std/args",
@@ -3960,6 +4032,12 @@
     },
     {
       "module": "std/stream",
+      "name": "selectEventsFold",
+      "kind": "func",
+      "introduced": "v1.7.0"
+    },
+    {
+      "module": "std/stream",
       "name": "selectEventsWith",
       "kind": "func",
       "introduced": "v1.1.0"
@@ -4978,7 +5056,7 @@
       "module": "std/zip",
       "name": "listEntriesBytes",
       "kind": "pure",
-      "introduced": "v1.6.1"
+      "introduced": "v1.6.3"
     },
     {
       "module": "std/zip",
@@ -4996,13 +5074,13 @@
       "module": "std/zip",
       "name": "readEntryBytesFrom",
       "kind": "pure",
-      "introduced": "v1.6.1"
+      "introduced": "v1.6.3"
     },
     {
       "module": "std/zip",
       "name": "readEntryFrom",
       "kind": "pure",
-      "introduced": "v1.6.1"
+      "introduced": "v1.6.3"
     },
     {
       "module": "std/zip",
@@ -5014,7 +5092,7 @@
       "module": "std/zip",
       "name": "scanFoldFrom",
       "kind": "pure",
-      "introduced": "v1.6.1"
+      "introduced": "v1.6.3"
     },
     {
       "module": "std/zip",
@@ -5026,7 +5104,7 @@
       "module": "std/zip",
       "name": "scanFoldStepFrom",
       "kind": "pure",
-      "introduced": "v1.6.1"
+      "introduced": "v1.6.3"
     }
   ]
 }
