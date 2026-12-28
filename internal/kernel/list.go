@@ -478,3 +478,55 @@ again:
 	c.load(st)
 	return must(c.ts.tuple([]*typ{out.t, st.t}))
 }
+
+// lastIndex is the index of l's last element, -1 if there is none.
+func (c *gen) lastIndex(l local) {
+	c.get(l.i + 1)
+	c.op(opI64ExtendU)
+	c.i64c(1)
+	c.op(opI64Sub)
+}
+
+// option is the value of e, which must be an Option.
+func (c *gen) option(e stmt.Expr) local {
+	o := c.value(e)
+	if o.t.k != kADT || !o.t.adt.is("std/option", "Option") {
+		refuse("%s in place of an Option", o.t)
+	}
+	return o
+}
+
+// elemOpt is Some element index of list, or None where there is none.
+func (c *gen) elemOpt(list stmt.Expr, index func(l local)) *typ {
+	l := c.sequence(list)
+	index(l)
+	i := c.kept(tInt)
+	if l.t.elem() == tUnknown {
+		refuse("an element of []")
+	}
+	d, ok := c.ts.decls["std/option.Option"].(stmt.ADTDecl)
+	if !ok {
+		refuse("an Option")
+	}
+	t := must(c.ts.adt("std/option", "Option", d, []*typ{l.t.elem()}, 0))
+	some, ok1 := t.ctor("Some")
+	none, ok2 := t.ctor("None")
+	if !ok1 || !ok2 {
+		refuse("an Option")
+	}
+	out := c.fresh(t)
+	c.i32c(none)
+	c.zero(l.t.elem())
+	c.store(out)
+	c.get(i.i)
+	c.get(l.i + 1)
+	c.op(opI64ExtendU, 0x54) // i64.lt_u: a negative index is out of range too
+	c.open(opIf, blockVoid)
+	x := c.fetch(l, func() { c.get(i.i) })
+	c.i32c(some)
+	c.load(x)
+	c.store(out)
+	c.end()
+	c.load(out)
+	return t
+}

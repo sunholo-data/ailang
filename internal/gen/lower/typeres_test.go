@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -331,5 +332,17 @@ func TestProjectASTType_PreservesTypeAppArgs(t *testing.T) {
 	}
 	if arg1, ok := named.Args[1].(stmt.PrimitiveType); !ok || arg1.Kind != stmt.PrimString {
 		t.Errorf("arg 1 = %#v, want PrimString", named.Args[1])
+	}
+}
+
+// A field that is just a type parameter is erased in Fields, and named in Params.
+func TestLowerTypeDecl_TypeParams(t *testing.T) {
+	a, b := &ast.TypeVar{Name: "a"}, &ast.TypeVar{Name: "b"}
+	d := LowerTypeDecl(&ast.TypeDecl{Name: "T", TypeParams: []string{"a", "b"}, Definition: &ast.AlgebraicType{Constructors: []*ast.Constructor{
+		{Name: "X", Fields: []*ast.ConstructorField{{Type: &ast.SimpleType{Name: "int"}}, {Type: b}, {Type: a}}},
+		{Name: "Y", Fields: []*ast.ConstructorField{{Type: &ast.ListType{Element: a}}}},
+	}}}).Kind.(stmt.ADTDecl)
+	if d.Params != 2 || !slices.Equal(d.Variants[0].Params, []int{-1, 1, 0}) || d.Variants[1].Param(0) != -1 {
+		t.Errorf("got %+v", d)
 	}
 }

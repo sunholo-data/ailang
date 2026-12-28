@@ -1,6 +1,6 @@
 # M-KERNEL-LIST-MEMORY: lists in lists, `[]` and `::` in compiled code
 
-**Status**: Phases 0 to 3 done 2026-12-27, merged. Left: a third round of independent programs (Phase 4)
+**Status**: Done 2026-12-28, merged. Phase 4 found that `Option` and strings block most everyday programs, see there
 **Target**: v1.7.0 for Phases 0 to 3, v1.8.0 for Phase 4, behind `AILANG_COMPILE` (off by default)
 **Priority**: P1
 **Estimated**: 700 to 1,000 lines in `internal/kernel` and as many of tests (a guess until Phase 0)
@@ -234,7 +234,11 @@ tables, about 256 words.
 - [x] **Phase 1.** Names for list types, and the accessors `headOr`, `lastOr`, `nthOr`, `take`, `drop`. No change to memory.
 - [x] **Phase 2.** Blocks and freeing. Planned to land alone; it landed with Phase 3, and Life and the five were compared as a whole.
 - [x] **Phase 3.** `[]`, `::`, lists in lists, several lists per value, the remaining library functions.
-- [ ] **Phase 4.** Random programs with the new types are done. Left: a third round of independent programs.
+- [x] **Phase 4.** Random programs with the new types, and a third round of independent programs
+      ([results](../../../benchmarks/numeric/independent3/README.md)): eight programs, no wrong answer, but only two gained 1.4x
+      or more and none 2x. What blocks them is `Option`, strings in records, maps, `sortBy` and `contains`.
+      `Option`, and any type with parameters, was then added (2026-12-28). `delivery` went from 0.98x to 16x. The others did
+      not change: `smoothing` stays at 1.7x.
 
 Speed is measured on the Mac Studio, or on a machine at rest. The laptop was too busy on 2026-12-27 for speed numbers.
 

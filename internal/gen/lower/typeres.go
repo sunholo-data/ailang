@@ -6,6 +6,7 @@
 package lower
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -312,6 +313,24 @@ func projectTypeApp(t *ast.TypeApp, depth int) stmt.ResolvedType {
 	}
 }
 
+// fieldParams is stmt.ADTVariant.Params for a constructor.
+func fieldParams(ctor *ast.Constructor, params []string) []int {
+	var out []int
+	for i, f := range ctor.Fields {
+		v, ok := f.Type.(*ast.TypeVar)
+		if !ok {
+			continue
+		}
+		if p := slices.Index(params, v.Name); p >= 0 {
+			if out == nil {
+				out = slices.Repeat([]int{-1}, len(ctor.Fields))
+			}
+			out[i] = p
+		}
+	}
+	return out
+}
+
 // LowerTypeDecl converts an AST type declaration into a Statement IR TypeDecl.
 func LowerTypeDecl(td *ast.TypeDecl) stmt.TypeDecl {
 	result := stmt.TypeDecl{
@@ -330,9 +349,10 @@ func LowerTypeDecl(td *ast.TypeDecl) stmt.TypeDecl {
 			variants[i] = stmt.ADTVariant{
 				Tag:    ctor.Name,
 				Fields: fields,
+				Params: fieldParams(ctor, td.TypeParams),
 			}
 		}
-		result.Kind = stmt.ADTDecl{Variants: variants}
+		result.Kind = stmt.ADTDecl{Variants: variants, Params: len(td.TypeParams)}
 
 	case *ast.RecordType:
 		fields := make([]stmt.RecordField, len(def.Fields))

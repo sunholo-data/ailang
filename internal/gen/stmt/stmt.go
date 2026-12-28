@@ -34,6 +34,7 @@ type TypeDeclKind interface {
 // ADTDecl declares an algebraic data type with variants.
 type ADTDecl struct {
 	Variants []ADTVariant
+	Params   int // number of type parameters
 }
 
 func (ADTDecl) typeDeclKind() {}
@@ -42,6 +43,18 @@ func (ADTDecl) typeDeclKind() {}
 type ADTVariant struct {
 	Tag    string         // Constructor name (e.g., "Some", "None")
 	Fields []ResolvedType // Field types (empty for nullary constructors)
+
+	// Params says which fields are just a type parameter, whose type in Fields
+	// is erased: the position of the parameter, or -1. It is nil if none is.
+	Params []int
+}
+
+// Param is the position of the type parameter that field i is, or -1.
+func (v ADTVariant) Param(i int) int {
+	if v.Params == nil {
+		return -1
+	}
+	return v.Params[i]
 }
 
 // RecordDecl declares a record (struct) type.

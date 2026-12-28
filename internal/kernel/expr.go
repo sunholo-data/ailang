@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
@@ -82,7 +83,7 @@ func (c *gen) expr(e stmt.Expr) *typ {
 		c.isTag(c.value(e.Value), e.Tag)
 		return tBool
 	case stmt.ADTConstructor:
-		return c.construct(e)
+		return c.construct(e, hint)
 	}
 	refuse("%s", strings.TrimPrefix(fmt.Sprintf("%T", e), "stmt."))
 	return nil
@@ -99,20 +100,52 @@ func fieldType(t *typ, name string) *typ {
 	return nil
 }
 
-func (c *gen) construct(e stmt.ADTConstructor) *typ {
+// construct makes a value of a type with constructors. The type arguments come
+// from the fields, and where those do not tell, as for None, from hint, or from
+// where the value turned out to go when the function was written before.
+func (c *gen) construct(e stmt.ADTConstructor, hint *typ) *typ {
 	d, ok := c.ts.decls[canon(e.TypeModule, e.TypeName)].(stmt.ADTDecl)
 	if !ok {
 		refuse("the constructor %s", e.Tag)
 	}
-	t := must(c.ts.adt(e.TypeModule, e.TypeName, d, 0))
-	tag, ok := t.ctor(e.Tag)
-	if !ok || t.adt.arity[tag] != len(e.Args) {
+	at := slices.IndexFunc(d.Variants, func(v stmt.ADTVariant) bool { return v.Tag == e.Tag })
+	if at < 0 || len(d.Variants[at].Fields) != len(e.Args) {
 		refuse("the constructor %s", e.Tag)
+	}
+	if hint != nil && (hint.k != kADT || !hint.adt.is(e.TypeModule, e.TypeName)) {
+		hint = nil
+	}
+	site := c.sites
+	c.sites++
+	params := make([]*typ, d.Params)
+	if hint != nil {
+		copy(params, hint.adt.args)
 	}
 	var args []local
 	for i, a := range e.Args {
+		if hint != nil {
+			c.hint = hint.elems[i]
+		}
 		args = append(args, c.value(a))
-		c.same(t.elems[i], args[i].t)
+		if p := d.Variants[at].Param(i); p >= 0 && params[p] == nil {
+			params[p] = args[i].t
+		}
+	}
+	for p, t := range params {
+		if t == nil {
+			if t = c.f.learned[open{site, p}]; t == nil {
+				t = openArg(site, p)
+			}
+			params[p] = t
+		}
+	}
+	t := must(c.ts.adt(e.TypeModule, e.TypeName, d, params, 0))
+	for i, a := range args {
+		c.same(t.elems[i], a.t)
+	}
+	tag, ok := t.ctor(e.Tag)
+	if !ok {
+		refuse("the constructor %s", e.Tag)
 	}
 	c.i32c(tag)
 	for i := range t.elems {
@@ -120,18 +153,23 @@ func (c *gen) construct(e stmt.ADTConstructor) *typ {
 			c.load(args[i])
 			continue
 		}
-		for _, slot := range t.elems[i].slots { // a field that only others have
-			switch slot {
-			case i64:
-				c.i64c(0)
-			case f64:
-				c.f64c(0)
-			default:
-				c.i32c(0)
-			}
-		}
+		c.zero(t.elems[i]) // a field that only others have
 	}
 	return t
+}
+
+// zero leaves a value of type t on the stack that nothing reads.
+func (c *gen) zero(t *typ) {
+	for _, slot := range t.slots {
+		switch slot {
+		case i64:
+			c.i64c(0)
+		case f64:
+			c.f64c(0)
+		default:
+			c.i32c(0)
+		}
+	}
 }
 
 // value puts e in a local, or finds the one it is in.

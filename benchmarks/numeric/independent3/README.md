@@ -2,7 +2,8 @@
 
 Eight everyday programs, each with a Python version that prints the same. The author, an agent, had the language guide, the
 standard library docs and one line per task. It was told not to look at the repository and not to tune for speed. The tasks
-were fixed before any result was seen. Nothing in the compiler was changed for these programs.
+were fixed before any result was seen. Nothing in the compiler was changed before the
+measurement in the table.
 
 All answers are right with `AILANG_COMPILE` off, `on` and `always`. **Two of eight gain 1.4x or more, none gains 2x, and none
 of the rest changes by more than 5%.** CPU milliseconds, least of seven runs taken in turn, on a busy laptop, so only the ratios
@@ -23,3 +24,6 @@ The last column is the refusal that `ailang disasm` prints for a central functio
 may show another.
 
 Run one from the repository root: `ailang run --entry main --caps IO benchmarks/numeric/independent3/delivery.ail`.
+
+**Later the same day** compiled code learned `Option`, chosen because of these programs, so what follows is not evidence of how
+new programs fare. `delivery` went from 0.98x to 16x (1,745 to 92 ms), and `smoothing` stayed at 1.7x.

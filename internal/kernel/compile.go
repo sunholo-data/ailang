@@ -30,6 +30,8 @@ type fn struct {
 	read   map[int]bool // the parameter slots it reads
 	passed []pass       // those it only hands on
 	thin   map[int]bool // those left out of its calls, see thinOut
+
+	learned map[open]*typ // see learned
 }
 
 // pass is a parameter slot that is slot at of a call of to.
@@ -267,17 +269,41 @@ type gen struct {
 	grew    int    // how often code that takes memory was written
 	lambdas int    // lambdas written, to bound the size of the code
 	line    int
+	sites   int // constructors written
 }
 
-func compileFunc(ts *typeSet, hs *helpers, all map[string]*fn, f *fn) (err error) {
+// maxRewrites bounds how often one function is written again for a type.
+const maxRewrites = 64
+
+func compileFunc(ts *typeSet, hs *helpers, all map[string]*fn, f *fn) error {
+	for range maxRewrites {
+		l, err := writeFunc(ts, hs, all, f)
+		if l == nil {
+			return err
+		}
+		// What comes after this place can be written differently now.
+		maps.DeleteFunc(f.learned, func(o open, _ *typ) bool { return o.site > l.site })
+		if f.learned == nil {
+			f.learned = map[open]*typ{}
+		}
+		f.learned[l.open] = l.t
+	}
+	return fmt.Errorf("line %d: too many values like None", f.fd.Line)
+}
+
+// writeFunc writes the code of f, or says what it learned that changes it.
+func writeFunc(ts *typeSet, hs *helpers, all map[string]*fn, f *fn) (l *learned, err error) {
 	c := &gen{ts: ts, hs: hs, all: all, f: f, env: map[string]local{}, line: f.fd.Line}
 	defer func() {
 		if r := recover(); r != nil {
-			why, ok := r.(refusal)
-			if !ok {
+			switch r := r.(type) {
+			case learned:
+				l = &r
+			case refusal:
+				err = fmt.Errorf("line %d: %s", c.line, string(r))
+			default:
 				panic(r)
 			}
-			err = fmt.Errorf("line %d: %s", c.line, string(why))
 		}
 	}()
 	f.calls, f.tails = map[string]bool{}, map[string]bool{}
@@ -325,7 +351,7 @@ func compileFunc(ts *typeSet, hs *helpers, all map[string]*fn, f *fn) (err error
 	}
 	f.grows = c.grew > 0
 	f.code = c.finish()
-	return nil
+	return nil, nil
 }
 
 func (c *gen) local(slots ...byte) int {
@@ -507,10 +533,17 @@ func (c *gen) cases(v local, cs []stmt.SwitchCase, other []stmt.Stmt) {
 	}
 	c.isTag(v, cs[0].Tag)
 	c.open(opIf, blockVoid)
+	exists := true
 	for _, b := range cs[0].Bindings {
-		c.env[b.Name] = v.field(fmt.Sprint("_", b.FieldIndex))
+		f := v.field(fmt.Sprint("_", b.FieldIndex))
+		c.env[b.Name] = f
+		exists = exists && f.t.open == nil
 	}
-	c.stmts(cs[0].Body)
+	if exists {
+		c.stmts(cs[0].Body)
+	} else { // nothing makes such a value, or the function is written again
+		c.op(opUnreachable)
+	}
 	c.op(opElse)
 	c.env = maps.Clone(outer)
 	c.cases(v, cs[1:], other)

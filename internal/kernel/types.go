@@ -20,7 +20,7 @@ const (
 	kList
 	kArray
 	kADT     // a constructor's position, then its fields
-	kUnknown // the elements of a [] whose type is not known; there never is one
+	kUnknown // the elements of a [], or a type argument, that is not known; there never is a value
 )
 
 // maxWidth bounds the numbers in one value, and so the locals a value needs.
@@ -35,13 +35,32 @@ type typ struct {
 	slots []byte   // the WebAssembly types that hold one value
 	seqs  int      // lists and arrays inside one value
 	adt   *adt     // of a kADT; names and elems are then the fields of all constructors
+	open  *open    // of a type argument that is not known yet
 }
 
 // adt is a type with constructors. Those share their fields: "_0" of one is in
 // the same place as "_0" of another, so they must have the same type.
 type adt struct {
 	value *bytecode.ADTType
-	arity []int // by constructor
+	arity []int  // by constructor
+	args  []*typ // the type arguments: int of an Option[int]
+}
+
+func (a *adt) is(module, name string) bool { return a.value.Module == module && a.value.Name == name }
+
+// open says which type argument is not known: argument param of what the
+// constructor at site makes, as None does not say what it is an Option of.
+type open struct{ site, param int }
+
+// learned is what an open argument turns out to be. join throws it, and
+// compileFunc writes the function again.
+type learned struct {
+	open
+	t *typ
+}
+
+func openArg(site, param int) *typ {
+	return &typ{k: kUnknown, slots: []byte{i64}, open: &open{site, param}}
 }
 
 func (t *typ) ctor(tag string) (int, bool) {
@@ -80,7 +99,14 @@ func (t *typ) String() string {
 	case kArray:
 		return "Array[" + t.elem().String() + "]"
 	case kADT:
-		return t.adt.value.Name
+		if len(t.adt.args) == 0 {
+			return t.adt.value.Name
+		}
+		var as []string
+		for _, a := range t.adt.args {
+			as = append(as, a.String())
+		}
+		return t.adt.value.Name + "[" + strings.Join(as, ", ") + "]"
 	}
 	var fs []string
 	for i, e := range t.elems {
@@ -138,9 +164,21 @@ func (ts *typeSet) seq(k kind, elem *typ) (*typ, error) { return ts.make(k, nil,
 
 // join is the type of what may be an a or a b: they differ at most where one is
 // an empty list of unknown type. Such values look the same under either type.
+// Those of an open type argument do not, so join does not return if it is known now.
 func (ts *typeSet) join(a, b *typ) *typ {
 	switch {
-	case a == b || b == tUnknown:
+	case a == b || b == tUnknown || a.open != nil && b.open != nil:
+		return a
+	case a.open != nil:
+		panic(learned{*a.open, b})
+	case b.open != nil:
+		panic(learned{*b.open, a})
+	case a.k == kADT && b.k == kADT && a.adt.is(b.adt.value.Module, b.adt.value.Name):
+		for i, x := range a.adt.args {
+			if ts.join(x, b.adt.args[i]) != x {
+				refuse("expected %s, got %s", a, b)
+			}
+		}
 		return a
 	case a == tUnknown:
 		return b
@@ -211,16 +249,25 @@ func (ts *typeSet) resolve(module string, t stmt.ResolvedType, depth int) (*typ,
 		}
 		return ts.tuple(elems)
 	case stmt.NamedType:
-		if len(t.Args) > 0 {
-			break
-		}
 		// A type that module does not declare is imported. If the only one of that
 		// name is not the one meant, its values do not fit, and the VM keeps the call.
+		from := module
 		if homes := ts.homes[t.Name]; ts.decls[canon(module, t.Name)] == nil && len(homes) == 1 {
 			module = homes[0]
 		}
 		if d, ok := ts.decls[canon(module, t.Name)].(stmt.ADTDecl); ok {
-			return ts.adt(module, t.Name, d, depth)
+			var args []*typ
+			for _, a := range t.Args {
+				x, err := ts.resolve(from, a, depth+1)
+				if err != nil {
+					return nil, fmt.Errorf("%s with %w", t.Name, err)
+				}
+				args = append(args, x)
+			}
+			return ts.adt(module, t.Name, d, args, depth)
+		}
+		if len(t.Args) > 0 {
+			break
 		}
 		if a, ok := ts.decls[canon(module, t.Name)].(stmt.TypeAliasDecl); ok {
 			return ts.resolve(module, a.Target, depth+1)
@@ -243,12 +290,19 @@ func (ts *typeSet) resolve(module string, t stmt.ResolvedType, depth int) (*typ,
 	return nil, fmt.Errorf("%s", t.GoString())
 }
 
-func (ts *typeSet) adt(module, name string, d stmt.ADTDecl, depth int) (*typ, error) {
+// adt gives the type that d declares, for these type arguments.
+func (ts *typeSet) adt(module, name string, d stmt.ADTDecl, args []*typ, depth int) (*typ, error) {
+	if len(args) != d.Params {
+		return nil, fmt.Errorf("%s of an unknown type", name)
+	}
 	key := "adt " + canon(module, name)
+	for _, a := range args {
+		key += fmt.Sprintf(" %p", a)
+	}
 	if t := ts.made[key]; t != nil {
 		return t, nil
 	}
-	t := &typ{k: kADT, slots: []byte{i32}, adt: &adt{value: ts.adts(module, name)}}
+	t := &typ{k: kADT, slots: []byte{i32}, adt: &adt{value: ts.adts(module, name), args: args}}
 	if t.adt.value == nil || t.adt.value.Handle || len(t.adt.value.Ctors) != len(d.Variants) {
 		return nil, fmt.Errorf("the type %s", name)
 	}
@@ -258,7 +312,13 @@ func (ts *typeSet) adt(module, name string, d stmt.ADTDecl, depth int) (*typ, er
 		}
 		t.adt.arity = append(t.adt.arity, len(v.Fields))
 		for j, f := range v.Fields {
-			x, err := ts.resolve(module, f, depth+1)
+			var x *typ
+			var err error
+			if p := v.Param(j); p >= 0 {
+				x = args[p]
+			} else {
+				x, err = ts.resolve(module, f, depth+1)
+			}
 			switch {
 			case err != nil:
 				return nil, fmt.Errorf("%s with %w", name, err)

@@ -22,7 +22,7 @@ type genFunc struct {
 
 type genVar struct{ name, typ string }
 
-var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "G", "S", "[int]", "[P]", "Array[int]", "Array[float]", "[[int]]", "([int], [[int]])"}
+var genTypes = []string{"int", "float", "bool", "P", "(int, float)", "G", "S", "[int]", "[P]", "Array[int]", "Array[float]", "[[int]]", "([int], [[int]])", "O.Option[int]", "O.Option[P]", "R[float, int]"}
 
 func (g *programGen) pick(xs ...string) string { return xs[g.r.Intn(len(xs))] }
 
@@ -37,8 +37,8 @@ func (g *programGen) name() string { g.names++; return fmt.Sprint("v", g.names) 
 
 func (g *programGen) program() string {
 	var b strings.Builder
-	b.WriteString("import std/array as A\nimport std/list as L\nimport std/math (intToFloat, floatToInt, absInt, sqrt)\n")
-	b.WriteString("type P = {b: bool, i: int, x: float}\ntype G = GA | GB | GC deriving (Eq)\ntype S = SN | SA(int) | SB(int, float)\n")
+	b.WriteString("import std/array as A\nimport std/list as L\nimport std/option as O\nimport std/option (Some, None)\nimport std/math (intToFloat, floatToInt, absInt, sqrt)\n")
+	b.WriteString("type P = {b: bool, i: int, x: float}\ntype G = GA | GB | GC deriving (Eq)\ntype S = SN | SA(int) | SB(int, float)\ntype R[a, b] = RA(a, b) | RB(a) | RC\n")
 	for i := range 6 {
 		f := genFunc{name: fmt.Sprint("f", i), res: g.pick(genTypes...)}
 		for j := range 1 + g.r.Intn(3) {
@@ -83,7 +83,14 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 	}
 	sub := func(t string) string { return g.expr(t, env, depth-1) }
 	if depth > 0 {
-		switch g.r.Intn(11) {
+		switch g.r.Intn(13) {
+		case 7:
+			o, x := g.pick("int", "P"), g.name()
+			return fmt.Sprintf("(match %s { Some(%s) => %s, None => %s })", sub("O.Option["+o+"]"), x, g.expr(typ, append(env[:len(env):len(env)], genVar{x, o}), depth-1), sub(typ))
+		case 8:
+			i, x := g.name(), g.name()
+			both := append(env[:len(env):len(env)], genVar{x, "float"}, genVar{i, "int"})
+			return fmt.Sprintf("(match %s { RA(%s, %s) => %s, RB(%s) => %s, RC => %s })", sub("R[float, int]"), x, i, g.expr(typ, both, depth-1), x, g.expr(typ, both[:len(both)-1], depth-1), sub(typ))
 		case 5:
 			return fmt.Sprintf("(match %s { GB => %s, _ => %s })", sub("G"), sub(typ), sub(typ))
 		case 6:
@@ -128,7 +135,9 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		if leaf {
 			return fmt.Sprint(g.r.Intn(9))
 		}
-		switch g.r.Intn(9) {
+		switch g.r.Intn(10) {
+		case 5:
+			return "O.getOrElse(" + sub("O.Option[int]") + ", " + sub("int") + ")"
 		case 0:
 			return "floatToInt(" + sub("float") + ")"
 		case 1:
@@ -158,7 +167,9 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		if leaf {
 			return g.pick("true", "false")
 		}
-		switch g.r.Intn(5) {
+		switch g.r.Intn(6) {
+		case 4:
+			return "O." + g.pick("isSome", "isNone") + "(" + sub(g.pick("O.Option[int]", "O.Option[P]")) + ")"
 		case 3:
 			return "(" + sub("G") + g.pick(" == ", " != ") + sub("G") + ")"
 		case 0:
@@ -177,6 +188,21 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		return fmt.Sprintf("{b: %s, i: %s, x: %s}", sub("bool"), sub("int"), sub("float"))
 	case "G":
 		return g.pick("GA", "GB", "GC")
+	case "O.Option[int]", "O.Option[P]":
+		elem := strings.TrimSuffix(strings.TrimPrefix(typ, "O.Option["), "]")
+		if !leaf {
+			switch g.r.Intn(5) {
+			case 0:
+				return "L.nth(" + sub("["+elem+"]") + ", " + sub("int") + ")"
+			case 1:
+				return "L." + g.pick("head", "last") + "(" + sub("["+elem+"]") + ")"
+			case 2:
+				return "A.getOpt(A.fromList(" + sub("["+elem+"]") + "), " + sub("int") + ")"
+			}
+		}
+		return g.pick("None", "Some("+sub(elem)+")", "Some("+sub(elem)+")")
+	case "R[float, int]":
+		return g.pick("RC", "RB("+sub("float")+")", "RA("+sub("float")+", "+sub("int")+")")
 	case "S":
 		return g.pick("SN", "SA("+sub("int")+")", "SB("+sub("int")+", "+sub("float")+")")
 	case "(int, float)":

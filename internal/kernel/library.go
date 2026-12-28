@@ -18,6 +18,8 @@ var intrinsic = map[string]bool{
 	"std/list.reverse": true, "std/list.take": true, "std/list.drop": true, "std/list.filter": true,
 	"std/list.any": true, "std/list.all": true, "std/list.flatMap": true, "std/list.concat": true,
 	"std/list.headOr": true, "std/list.lastOr": true, "std/list.nthOr": true,
+	"std/list.head": true, "std/list.last": true, "std/list.nth": true, "std/array.getOpt": true,
+	"std/option.getOrElse": true, "std/option.isSome": true, "std/option.isNone": true,
 }
 
 // builtinNames gives the library function a builtin is the body of.
@@ -150,7 +152,8 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 		"std/array.toList": 1, "std/list.foldl": 3, "std/list.mapAccumL": 3,
 		"std/list.reverse": 1, "std/list.take": 2, "std/list.drop": 2, "std/list.filter": 2, "std/list.any": 2,
 		"std/list.all": 2, "std/list.flatMap": 2, "std/list.concat": 2, "std/list.headOr": 2, "std/list.lastOr": 2,
-		"std/list.nthOr": 3,
+		"std/list.nthOr": 3, "std/list.head": 1, "std/list.last": 1, "std/list.nth": 2, "std/array.getOpt": 2,
+		"std/option.getOrElse": 2, "std/option.isSome": 1, "std/option.isNone": 1,
 	}[name]; ok && len(args) != want {
 		refuse("%s with %d arguments", name, len(args))
 	}
@@ -182,9 +185,29 @@ func (c *gen) library(name string, args []stmt.Expr, hint *typ) *typ {
 	case "std/list.headOr":
 		return c.pick(args[0], func(local) { c.i64c(0) }, args[1])
 	case "std/list.lastOr":
-		return c.pick(args[0], func(l local) { c.get(l.i + 1); c.op(opI64ExtendU); c.i64c(1); c.op(opI64Sub) }, args[1])
+		return c.pick(args[0], c.lastIndex, args[1])
 	case "std/list.nthOr":
 		return c.pick(args[0], func(local) { c.want(args[1], tInt) }, args[2])
+	case "std/list.head":
+		return c.elemOpt(args[0], func(local) { c.i64c(0) })
+	case "std/list.last":
+		return c.elemOpt(args[0], c.lastIndex)
+	case "std/list.nth", "std/array.getOpt":
+		return c.elemOpt(args[0], func(local) { c.want(args[1], tInt) })
+	case "std/option.isSome", "std/option.isNone":
+		c.isTag(c.option(args[0]), strings.TrimPrefix(name, "std/option.is"))
+		return tBool
+	case "std/option.getOrElse":
+		o := c.option(args[0])
+		c.want(args[1], o.t.elem())
+		out := c.kept(o.t.elem())
+		c.isTag(o, "Some")
+		c.open(opIf, blockVoid)
+		c.load(o.field("_0"))
+		c.store(out)
+		c.end()
+		c.load(out)
+		return out.t
 	}
 	if isMaths(name) {
 		return c.maths(strings.TrimPrefix(name, "std/math."), args)
