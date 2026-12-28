@@ -142,7 +142,7 @@ export default function PackageExplorer() {
                 <div className={styles.listCardInfo}>
                   <div className={styles.cardHeader}>
                     <span className={styles.packageName}>{pkg.name}</span>
-                    <span className={styles.version}>v{pkg.latest}</span>
+                    <span className={styles.version}>{pkg.latest ? `v${pkg.latest}` : 'not available'}</span>
                   </div>
                   <p className={styles.summary}>{pkg.ai_summary || 'No description'}</p>
                   <div className={styles.badges}>

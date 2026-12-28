@@ -137,7 +137,7 @@ caller keeps working; new code should use the canonical spelling.
 | `ailang publish` | `ailang pkg publish` | Publish the current package (--key-file PATH or legacy env key) |
 | `ailang search` | `ailang pkg search` | Search the registry by keyword or tag |
 | `ailang tree` | `ailang pkg tree` | Show the dependency tree |
-| `ailang unpublish` | `ailang pkg unpublish` | Remove a package version from the registry |
+| `ailang unpublish` | `ailang pkg unpublish` | Remove, hide or restore a published version (registry maintainers) |
 
 ## Removed commands
 

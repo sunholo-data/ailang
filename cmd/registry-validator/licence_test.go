@@ -63,12 +63,12 @@ func TestPublish_LicenceReportMatchesThePublishers(t *testing.T) {
 // The index follows the latest version, including back to "not declared".
 func TestIndexEntryFollowsTheLatestDeclaration(t *testing.T) {
 	entry := pkg.IndexEntry{Name: "test/x"}
-	declareLicence(&entry, &pkg.MetadataManifest{License: "MIT", Attribution: &pkg.Attribution{
-		Sources: "listed", Source: []pkg.AttributionSource{{Name: "a", Relation: pkg.RelationPortedFrom}}}})
+	describePackage(&entry, &pkg.PackageMetadata{Manifest: pkg.MetadataManifest{License: "MIT", Attribution: &pkg.Attribution{
+		Sources: "listed", Source: []pkg.AttributionSource{{Name: "a", Relation: pkg.RelationPortedFrom}}}}})
 	if entry.License != "MIT" || entry.Attribution == nil || entry.Attribution.Relations[pkg.RelationPortedFrom] != 1 {
 		t.Errorf("entry = %+v", entry)
 	}
-	declareLicence(&entry, &pkg.MetadataManifest{})
+	describePackage(&entry, &pkg.PackageMetadata{})
 	data, err := json.Marshal(entry)
 	if err != nil {
 		t.Fatal(err)

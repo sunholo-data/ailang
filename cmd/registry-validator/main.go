@@ -65,7 +65,14 @@ func main() {
 	defer gcsClient.Close()
 
 	bucketHandle := gcsClient.Bucket(bucket)
+	var private *storage.BucketHandle
+	if name := config.RegistryPrivateBucket(); name != "" {
+		private = gcsClient.Bucket(name)
+	} else {
+		log.Printf("REGISTRY_PRIVATE_BUCKET unset — removing a version is refused")
+	}
 	v := &validator{
+		private:    private,
 		bucket:     bucketHandle,
 		bucketName: bucket,
 		apiKey:     config.RegistryServiceAPIKey(),
@@ -93,6 +100,7 @@ func main() {
 	http.HandleFunc("/publish", v.handlePublish)
 	http.HandleFunc("/unpublish", v.handleUnpublish)
 	http.HandleFunc("/rebuild-index", v.handleRebuildIndex)
+	http.HandleFunc("/admin/version-status", v.handleVersionStatus)
 	http.HandleFunc("/admin/keys", v.handleAdminKeys)
 	http.HandleFunc("/admin/keys/", v.handleAdminKeys)
 	http.HandleFunc("/health", handleHealth)
@@ -110,8 +118,9 @@ func main() {
 type validator struct {
 	bucket     *storage.BucketHandle
 	bucketName string
-	apiKey     string   // superuser key; if set, every write requires a key
-	keys       keyStore // scoped keys; nil → superuser only
+	private    *storage.BucketHandle // removed files; nil → removal refused
+	apiKey     string                // superuser key; if set, every write requires a key
+	keys       keyStore              // scoped keys; nil → superuser only
 	cache      *registryCache
 
 	// v2Streak counts consecutive publishes whose signature identity built
@@ -455,18 +464,20 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 		Quality:             report,
 		LicenseFiles:        qualityInputs.Licence.Files,
 		Manifest: pkg.MetadataManifest{
-			Edition:     manifest.Package.Edition,
-			AILANG:      manifest.Package.AILANG,
-			EffectsMax:  manifest.Effects.Max,
-			Exports:     manifest.Exports.Modules,
-			Stability:   manifest.Stability.Level,
-			AISummary:   getMetaString(manifest.Metadata, "ai_summary"),
-			HasAgentDoc: hasAgentDoc,
-			Repository:  getMetaString(manifest.Metadata, "repository"),
-			Homepage:    getMetaString(manifest.Metadata, "homepage"),
-			LicenseURL:  getMetaString(manifest.Metadata, "license_url"),
-			License:     manifest.Package.License,
-			Attribution: manifest.Attribution,
+			Edition:      manifest.Package.Edition,
+			AILANG:       manifest.Package.AILANG,
+			EffectsMax:   manifest.Effects.Max,
+			Exports:      manifest.Exports.Modules,
+			Stability:    manifest.Stability.Level,
+			AISummary:    getMetaString(manifest.Metadata, "ai_summary"),
+			HasAgentDoc:  hasAgentDoc,
+			Repository:   getMetaString(manifest.Metadata, "repository"),
+			Homepage:     getMetaString(manifest.Metadata, "homepage"),
+			LicenseURL:   getMetaString(manifest.Metadata, "license_url"),
+			Tags:         append([]string{}, getMetaStringSlice(manifest.Metadata, "tags")...),
+			Dependencies: dependencyNames(manifest),
+			License:      manifest.Package.License,
+			Attribution:  manifest.Attribution,
 		},
 	}
 
@@ -507,7 +518,7 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Update index.json
-		if err := v.updateIndex(ctx, manifest, &meta); err != nil {
+		if err := v.addToIndex(ctx, &meta); err != nil {
 			log.Printf("WARNING: Failed to update index.json: %v (package uploaded but index stale)", err)
 		}
 	} else {
@@ -541,151 +552,6 @@ func (v *validator) uploadToGCS(ctx context.Context, path string, data []byte, c
 		return fmt.Errorf("write to %s: %w", path, err)
 	}
 	return writer.Close()
-}
-
-// updateIndex reads index.json, merges the new package entry, and writes back.
-// Uses GCS generation preconditions for optimistic locking — retries on conflict.
-func (v *validator) updateIndex(ctx context.Context, manifest *pkg.PackageManifest, meta *pkg.PackageMetadata) error {
-	const maxRetries = 5
-	for attempt := 0; attempt < maxRetries; attempt++ {
-		if attempt > 0 {
-			// Back off before retry
-			time.Sleep(time.Duration(attempt*200) * time.Millisecond)
-			log.Printf("Retrying index.json update (attempt %d/%d)", attempt+1, maxRetries)
-		}
-
-		err := v.tryUpdateIndex(ctx, manifest, meta)
-		if err == nil {
-			return nil
-		}
-
-		// If the error is a precondition failure (generation mismatch), retry
-		if strings.Contains(err.Error(), "conditionNotMet") || strings.Contains(err.Error(), "generation") {
-			log.Printf("index.json generation conflict, retrying: %v", err)
-			continue
-		}
-
-		// Non-retryable error
-		return err
-	}
-	return fmt.Errorf("failed to update index.json after %d retries (generation conflicts)", maxRetries)
-}
-
-func (v *validator) tryUpdateIndex(ctx context.Context, manifest *pkg.PackageManifest, meta *pkg.PackageMetadata) error {
-	obj := v.bucket.Object("index.json")
-
-	// Read current index with its generation number
-	var index pkg.RegistryIndex
-	var generation int64
-
-	attrs, err := obj.Attrs(ctx)
-	if err == nil {
-		generation = attrs.Generation
-
-		reader, err := obj.NewReader(ctx)
-		if err == nil {
-			data, _ := io.ReadAll(reader)
-			reader.Close()
-			json.Unmarshal(data, &index)
-		}
-	} else {
-		// First publish — create new index
-		index = pkg.RegistryIndex{Schema: "ailang.registry/v1"}
-		generation = 0
-	}
-
-	// Extract dependency names from manifest (M-PKG-AUTONOMOUS-UPDATES)
-	var depNames []string
-	for depName := range manifest.Dependencies {
-		depNames = append(depNames, depName)
-	}
-
-	// Find or create entry for this package
-	found := false
-	for i := range index.Packages {
-		if index.Packages[i].Name == manifest.Package.Name {
-			index.Packages[i].Latest = manifest.Package.Version
-			if !containsString(index.Packages[i].Versions, manifest.Package.Version) {
-				index.Packages[i].Versions = append(index.Packages[i].Versions, manifest.Package.Version)
-			}
-			index.Packages[i].ContractsVerified = meta.Validation.ContractsVerified
-			index.Packages[i].ContractsTotal = meta.Validation.ContractsTotal
-			index.Packages[i].ReleaseKind = manifest.Release.Kind
-			index.Packages[i].Dependencies = depNames
-			index.Packages[i].LastUpdated = meta.PublishedAt
-			index.Packages[i].UpdatedBy = meta.PublishedBy
-			index.Packages[i].Repository = meta.Manifest.Repository
-			index.Packages[i].Homepage = meta.Manifest.Homepage
-			index.Packages[i].LicenseURL = meta.Manifest.LicenseURL
-			declareLicence(&index.Packages[i], &meta.Manifest)
-			// Update metadata fields that may change between versions
-			index.Packages[i].AISummary = getMetaString(manifest.Metadata, "ai_summary")
-			index.Packages[i].Tags = getMetaStringSlice(manifest.Metadata, "tags")
-			index.Packages[i].Effects = manifest.Effects.Max
-			index.Packages[i].Stability = manifest.Stability.Level
-			index.Packages[i].Exports = manifest.Exports.Modules
-			index.Packages[i].HasAgentDoc = meta.Manifest.HasAgentDoc
-			found = true
-			break
-		}
-	}
-
-	if !found {
-		tags := getMetaStringSlice(manifest.Metadata, "tags")
-		entry := pkg.IndexEntry{
-			Name:              manifest.Package.Name,
-			Latest:            manifest.Package.Version,
-			Versions:          []string{manifest.Package.Version},
-			AISummary:         getMetaString(manifest.Metadata, "ai_summary"),
-			Tags:              tags,
-			Effects:           manifest.Effects.Max,
-			Stability:         manifest.Stability.Level,
-			Exports:           manifest.Exports.Modules,
-			ContractsVerified: meta.Validation.ContractsVerified,
-			ContractsTotal:    meta.Validation.ContractsTotal,
-			ReleaseKind:       manifest.Release.Kind,
-			HasAgentDoc:       meta.Manifest.HasAgentDoc,
-			Dependencies:      depNames,
-			LastUpdated:       meta.PublishedAt,
-			UpdatedBy:         meta.PublishedBy,
-			Repository:        meta.Manifest.Repository,
-			Homepage:          meta.Manifest.Homepage,
-			LicenseURL:        meta.Manifest.LicenseURL,
-		}
-		declareLicence(&entry, &meta.Manifest)
-		index.Packages = append(index.Packages, entry)
-	}
-
-	index.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-
-	indexJSON, err := json.MarshalIndent(index, "", "  ")
-	if err != nil {
-		return err
-	}
-
-	// Write with generation precondition — fails if someone else updated since we read
-	var writer *storage.Writer
-	if generation > 0 {
-		writer = obj.If(storage.Conditions{GenerationMatch: generation}).NewWriter(ctx)
-	} else {
-		writer = obj.If(storage.Conditions{DoesNotExist: true}).NewWriter(ctx)
-	}
-	writer.ContentType = "application/json"
-	writer.CacheControl = "no-cache, no-store, must-revalidate" // prevent stale reads
-
-	if _, err := io.Copy(writer, bytes.NewReader(indexJSON)); err != nil {
-		writer.Close()
-		return fmt.Errorf("write index.json: %w", err)
-	}
-	return writer.Close()
-}
-
-// declareLicence copies what the author of the latest version declared into its
-// index entry. Every writer of an entry calls it, so an update and a rebuild
-// agree, and an older version's statement never stays behind.
-func declareLicence(entry *pkg.IndexEntry, m *pkg.MetadataManifest) {
-	entry.License = m.License
-	entry.Attribution = m.Attribution.Summary()
 }
 
 // errString is the omitempty-friendly spelling of an optional error.

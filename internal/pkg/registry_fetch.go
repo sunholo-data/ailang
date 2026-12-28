@@ -93,6 +93,9 @@ func fetchLockedRegistryPackage(client *RegistryClient, p *LockedPackage, dir st
 	if err := placeRegistryPackage(data, dir, p.ContentHash); err != nil {
 		return fmt.Errorf("registry package %s@%s from %s: %w", p.Name, p.Version, client.BaseURL, err)
 	}
+	// A notice on a download that worked, so an unreadable index is no error: a
+	// removed version is stopped by its files being gone.
+	_ = client.WarnIfWithdrawn(os.Stderr, p.Name, p.Version)
 	return nil
 }
 

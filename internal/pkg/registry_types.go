@@ -32,6 +32,10 @@ type IndexEntry struct {
 	// Absent attribution means "not declared".
 	License     string              `json:"license,omitempty"`
 	Attribution *AttributionSummary `json:"attribution,omitempty"`
+	// Withdrawn holds the hidden and removed versions. They are not in Versions
+	// and never Latest, so clients that do not know the field are not offered
+	// them. Latest is "" when nothing else is left.
+	Withdrawn map[string]StatusChange `json:"withdrawn,omitempty"`
 }
 
 // PackageMetadata is the per-version metadata.json from the registry.
@@ -116,6 +120,10 @@ type MetadataManifest struct {
 	Repository  string   `json:"repository,omitempty"`  // Source code URL (M-PKG-METADATA-URLS)
 	Homepage    string   `json:"homepage,omitempty"`    // Documentation/project homepage
 	LicenseURL  string   `json:"license_url,omitempty"` // Full license text URL
+	// For writing the index entry again from this record alone. Null in records
+	// older than the fields, which is why empty lists are written out.
+	Tags         []string `json:"tags"`
+	Dependencies []string `json:"dependencies"`
 	// As declared by the author (M-REGISTRY-LICENCE-PROVENANCE).
 	License     string       `json:"license,omitempty"`
 	Attribution *Attribution `json:"attribution,omitempty"`

@@ -170,6 +170,7 @@ const sidebars = {
           items: [
             'guides/packages',
             'guides/package-publishing',
+            'guides/report-a-package',
             'guides/parallel-agents-one-checkout',
             'guides/autonomous-package-updates',
             'guides/extension-packages',

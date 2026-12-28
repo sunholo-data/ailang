@@ -90,6 +90,10 @@ func pkgInstallCommand(args []string) error {
 		}
 	}
 
+	if err := refuseWithdrawn(client, name, version); err != nil {
+		return err
+	}
+
 	// Download metadata for hash verification
 	fmt.Printf("Fetching %s@%s from %s...\n", name, version, client.BaseURL)
 	meta, err := client.FetchMetadata(name, version)
@@ -118,6 +122,8 @@ func pkgInstallCommand(args []string) error {
 	if err != nil {
 		return err
 	}
+
+	_ = client.WarnIfWithdrawn(os.Stderr, name, version) // an unreadable index was reported above
 
 	// Verify tarball hash
 	actualHash := pkg.TarballHash(tarballData)

@@ -72,7 +72,7 @@ func pkgSubcommands() []Command {
 		{
 			Name:      "unpublish",
 			Authority: []pkg.Authority{pkg.AuthNetwork},
-			Summary:   "Remove a package version from the registry",
+			Summary:   "Remove, hide or restore a published version (registry maintainers)",
 			Run:       pkgUnpublishCommand,
 		},
 		{

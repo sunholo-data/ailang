@@ -21,6 +21,7 @@ type PackageDetailResponse struct {
 // VersionWithHistory pairs a version's metadata with its history.
 type VersionWithHistory struct {
 	Version  string               `json:"version"`
+	Status   *pkg.StatusChange    `json:"status,omitempty"` // hidden or removed
 	Metadata *pkg.PackageMetadata `json:"metadata,omitempty"`
 	History  *pkg.VersionHistory  `json:"history,omitempty"`
 }

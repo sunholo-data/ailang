@@ -86,7 +86,8 @@ func pkgInfoCommand(args []string) error {
 			Attribution *pkg.AttributionSummary `json:"attribution"`
 		} `json:"index"`
 		Versions []struct {
-			Version  string `json:"version"`
+			Version  string            `json:"version"`
+			Status   *pkg.StatusChange `json:"status"`
 			Metadata *struct {
 				PublishedAt string `json:"published_at"`
 				PublishedBy string `json:"published_by"`
@@ -117,7 +118,11 @@ func pkgInfoCommand(args []string) error {
 	if len(idx.Effects) > 0 {
 		effects = strings.Join(idx.Effects, ", ")
 	}
-	fmt.Printf("%s %s\n", bold(idx.Name), cyan("v"+idx.Latest))
+	header := cyan("v" + idx.Latest)
+	if idx.Latest == "" {
+		header = yellow("no version available")
+	}
+	fmt.Printf("%s %s\n", bold(idx.Name), header)
 	fmt.Printf("%s\n\n", idx.AISummary)
 
 	// Manifest
@@ -175,6 +180,7 @@ func pkgInfoCommand(args []string) error {
 		if v.Version == idx.Latest {
 			latest = green(" (latest)")
 		}
+		latest += withdrawnSuffix(v.Status)
 		if v.Metadata != nil {
 			pubDate := v.Metadata.PublishedAt
 			if t, err := time.Parse(time.RFC3339, pubDate); err == nil {
@@ -191,6 +197,14 @@ func pkgInfoCommand(args []string) error {
 	fmt.Printf("\n  %s https://ailang.sunholo.com/docs/packages/%s\n", bold("Browse:"), idx.Name)
 
 	return nil
+}
+
+// withdrawnSuffix marks a hidden or removed version, with its public note.
+func withdrawnSuffix(status *pkg.StatusChange) string {
+	if status == nil {
+		return ""
+	}
+	return yellow(fmt.Sprintf(" (%s: %s)", status.State, status.Note))
 }
 
 // pkgVersionsCommand shows all versions of a package with hashes.
@@ -221,7 +235,8 @@ func pkgVersionsCommand(args []string) error {
 			Latest string `json:"latest"`
 		} `json:"index"`
 		Versions []struct {
-			Version  string `json:"version"`
+			Version  string            `json:"version"`
+			Status   *pkg.StatusChange `json:"status"`
 			Metadata *struct {
 				PublishedAt string `json:"published_at"`
 				PublishedBy string `json:"published_by"`
@@ -258,6 +273,7 @@ func pkgVersionsCommand(args []string) error {
 		if v.Version == detail.Index.Latest {
 			latest = green(" ← latest")
 		}
+		latest += withdrawnSuffix(v.Status)
 		fmt.Printf("%s%s\n", bold("v"+v.Version), latest)
 
 		if v.Metadata != nil {

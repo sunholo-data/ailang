@@ -122,6 +122,9 @@ func pkgDocsCommand(args []string) error {
 	// Find package in index to get latest version
 	for _, p := range index.Packages {
 		if p.Name == name {
+			if p.Latest == "" {
+				return fmt.Errorf("no version of %s is available; 'ailang pkg info %s' shows why", name, name)
+			}
 			tarball, err := client.FetchPackage(name, p.Latest)
 			if err != nil {
 				return fmt.Errorf("failed to download %s: %w", name, err)

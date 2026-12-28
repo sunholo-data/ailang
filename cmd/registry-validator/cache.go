@@ -152,8 +152,11 @@ func (c *registryCache) refreshPackageDetail(ctx context.Context, name string) (
 
 	// Fetch metadata and history for each version
 	var versions []VersionWithHistory
-	for _, ver := range indexEntry.Versions {
+	for _, ver := range allVersions(indexEntry) {
 		vwh := VersionWithHistory{Version: ver}
+		if status, ok := indexEntry.Withdrawn[ver]; ok {
+			vwh.Status = &status
+		}
 
 		// Fetch metadata.json
 		metaPath := fmt.Sprintf("packages/%s/%s/%s/metadata.json", parts[0], parts[1], ver)

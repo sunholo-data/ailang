@@ -120,7 +120,8 @@ VENDOREOF
     mkdir -p "$PKG_STATIC_DIR"
     echo "$PKG_JSON" > "$PKG_STATIC_DIR/index.json"
 
-    if [ "$(echo "$PKG_JSON" | jq -r '.has_agent_doc // false')" = "true" ]; then
+    # .latest is empty when every version is hidden or removed: no guide to fetch.
+    if [ -n "$LATEST" ] && [ "$(echo "$PKG_JSON" | jq -r '.has_agent_doc // false')" = "true" ]; then
 	  AGENT_URL="$REGISTRY_GCS/packages/$VENDOR/$SHORT_NAME/$LATEST/AGENT.md"
 	  if ! curl -sf --max-time 10 "$AGENT_URL" -o "$PKG_STATIC_DIR/AGENT.md" 2>/dev/null; then
 	    rm -f "$PKG_STATIC_DIR/AGENT.md"
@@ -143,7 +144,7 @@ import PackageDetail from '@site/src/components/PackageExplorer/PackageDetail';
 
 | Field | Value |
 |-------|-------|
-| Latest | \`${LATEST}\` |
+| Latest | \`${LATEST:-not available}\` |
 | Stability | ${STABILITY} |
 | Effects | ${EFFECTS_RAW} |
 | Exports | ${EXPORTS_COUNT} modules |

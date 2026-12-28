@@ -35,7 +35,7 @@ export default function VendorIndex({ vendor, packages = [] }) {
           >
             <div className={styles.cardHeader}>
               <span className={styles.packageName}>{shortName}</span>
-              <span className={styles.version}>v{pkg.latest}</span>
+              <span className={styles.version}>{pkg.latest ? `v${pkg.latest}` : 'not available'}</span>
             </div>
             <p className={styles.summary}>{pkg.ai_summary || 'No description'}</p>
             <div className={styles.badges}>

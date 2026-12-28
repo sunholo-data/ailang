@@ -23,6 +23,8 @@ export default function PackageDetail({ packageName, staticData }) {
         </div>
       )}
 
+      <WithdrawnNotice index={liveDetail?.index || staticData} />
+
       {/* Source / Docs / License links */}
       <PackageLinks detail={liveDetail} staticData={staticData} />
 
@@ -77,7 +79,7 @@ export default function PackageDetail({ packageName, staticData }) {
       {versions.length > 0 && (
         <>
           <h3>Version History</h3>
-          <VersionTimeline versions={versions} packageName={packageName} />
+          <VersionTimeline versions={versions} latest={liveDetail?.index?.latest} />
         </>
       )}
 
@@ -114,6 +116,22 @@ function AgentGuide({ packageName, hasAgentDoc }) {
         <button className={styles.agentDocToggle} onClick={() => setExpanded(!expanded)}>{expanded ? 'Hide guide' : 'Show guide'}</button>
         {expanded && <pre className={styles.agentDocPanel}>{content}</pre>}
       </>}
+    </div>
+  );
+}
+
+// Hidden and removed versions, with the registry's public note for each.
+function WithdrawnNotice({ index }) {
+  const withdrawn = Object.entries(index?.withdrawn || {});
+  if (withdrawn.length === 0) return null;
+  return (
+    <div className={styles.staleBanner}>
+      {!index.latest && <p>No version of this package is available.</p>}
+      {withdrawn.map(([version, status]) => (
+        <div key={version}>
+          v{version} is {status.state} ({(status.date || '').slice(0, 10)}, {status.category}): {status.note}
+        </div>
+      ))}
     </div>
   );
 }
@@ -163,11 +181,11 @@ function PackageLinks({ detail, staticData }) {
   );
 }
 
-function VersionTimeline({ versions, packageName }) {
+function VersionTimeline({ versions, latest }) {
   return (
     <div className={styles.timeline}>
-      {[...versions].reverse().map((v, i) => (
-        <TimelineEntry key={v.version} entry={v} isLatest={i === 0} />
+      {[...versions].reverse().map((v) => (
+        <TimelineEntry key={v.version} entry={v} isLatest={v.version === latest} />
       ))}
     </div>
   );
@@ -195,6 +213,7 @@ function TimelineEntry({ entry, isLatest }) {
 
       <div className={styles.timelineHeader}>
         <span className={styles.timelineVersion}>v{entry.version}</span>
+        {entry.status && <span className={styles.timelineDate}>{entry.status.state}</span>}
         <span className={styles.timelineDate}>{publishDate}</span>
         {meta?.published_by && (
           <span className={styles.timelineAuthor}>by {meta.published_by}</span>

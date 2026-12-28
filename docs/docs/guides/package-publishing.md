@@ -133,8 +133,8 @@ Prefer `--key-file PATH` (regular non-symlink file owned by you, mode `0400` or 
 
 | Key Kind | Scope Example | Authority |
 |---|---|---|
-| Scoped (`ailr_...`) | `myorg/*`, `sunholo/my_pkg` | Publish/unpublish matching globs; stamps `published_by` |
-| Superuser | `*` (maintainers only) | Mint/revoke keys (`ailang pkg key create\|list\|revoke`), rebuild index |
+| Scoped (`ailr_...`) | `myorg/*`, `sunholo/my_pkg` | Publish matching globs; stamps `published_by` |
+| Superuser | `*` (maintainers only) | Mint/revoke keys (`ailang pkg key create\|list\|revoke`), hide and remove versions, rebuild index |
 
 <details>
 <summary>GitHub Actions publish workflow & verifying published packages</summary>
@@ -185,14 +185,36 @@ class C change.
 The facade package's `[effects].max` must cover the functions it re-exports: re-exporting
 a `! {Net}` function under `max = []` fails `ailang check` and names the function.
 
+## Hiding and Removing Versions
+
+Only the registry's maintainer can do this. To ask for it, or to report a problem, see [Reporting a package](./report-a-package.md).
+
+| State | Offered by search, `@latest` and `install` | Projects that lock it | Files |
+|---|---|---|---|
+| active | yes | work | available |
+| hidden | no | keep working, with a warning | available |
+| removed | no | fail when they have to download it, with the reason | deleted; kept privately for 12 months |
+
+```bash
+ailang pkg unpublish vendor/name@1.2.0 --hide --category licence   # stop offering it
+ailang pkg unpublish vendor/name@1.2.0 --restore                   # offer it again
+ailang pkg unpublish vendor/name@1.2.0 --category author-request   # remove it, for good
+```
+
+- The date, the category (`licence`, `security`, `author-request`, `other`) and a one-line note are public and are never edited; later changes are added. `--note` sets the note.
+- The record of a removed version stays: what was published, when, and its hashes. **Its number can never be published again.**
+- Copies people already downloaded are not affected, and web caches may serve a removed file for up to an hour.
+- `ailang` 1.7.0 and older do not know these states. They are not offered hidden versions either, but show no warning, and report a removed one as "not found".
+
 ## Current Limitations
 
 - **Central key minting:** No self-serve signup; request a scoped key from maintainers.
-- **Immutable versions:** No version yanking; publish a patch bump (`x.y.(z+1)`) to supersede a broken release.
+- **Immutable versions:** A published version never changes. Publish a patch bump (`x.y.(z+1)`) to supersede a broken release.
 - **Single public registry:** Private packages use `{ path = ... }` or git dependencies inside a repo.
 
 ## Related Guides
 
 - [Package System](./packages.md) — `ailang.toml`, atomic `ailang.lock`, effect ceilings
 - [Autonomous Package Updates](./autonomous-package-updates.md) — downstream PR cascades
+- [Reporting a package](./report-a-package.md) — licence, credit or security problems
 - [Extension Packages](./extension-packages.md) — `experimental` plugin registry generator

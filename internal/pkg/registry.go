@@ -135,7 +135,7 @@ func (rc *RegistryClient) FetchPackage(name, version string) ([]byte, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("package %s@%s not found in registry", name, version)
+		return nil, rc.notFoundError(name, version)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("registry returned HTTP %d for %s@%s", resp.StatusCode, name, version)
@@ -191,6 +191,9 @@ func (rc *RegistryClient) SearchPackages(query string, tagFilter string) ([]Inde
 
 	var results []IndexEntry
 	for _, pkg := range index.Packages {
+		if pkg.Latest == "" {
+			continue // every version is hidden or removed
+		}
 		if tagFilter != "" {
 			if !containsTag(pkg.Tags, tagFilter) {
 				continue
@@ -246,7 +249,7 @@ func (rc *RegistryClient) ResolveLatestVersion(name string) (string, error) {
 	for _, pkg := range index.Packages {
 		if strings.ToLower(pkg.Name) == nameLower {
 			if pkg.Latest == "" {
-				return "", fmt.Errorf("package %q has no latest version in registry", name)
+				return "", fmt.Errorf("package %q has no version available in the registry", name)
 			}
 			return pkg.Latest, nil
 		}

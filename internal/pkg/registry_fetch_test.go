@@ -115,8 +115,9 @@ func TestFetchMissingRegistryPackagesFetchesLockedVersion(t *testing.T) {
 	if err := f.lock.FetchMissingRegistryPackages(); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.requestLog(); len(got) != 1 || got[0] != "/packages/test/lib/0.2.3/package.tar.gz" {
-		t.Fatalf("want exactly one fetch of the locked version, got %v", got)
+	// The index is read once afterwards, to say so if the version is hidden.
+	if got := f.requestLog(); len(got) != 2 || got[0] != "/packages/test/lib/0.2.3/package.tar.gz" || got[1] != "/index.json" {
+		t.Fatalf("want exactly one fetch of the locked version, then the index, got %v", got)
 	}
 	if err := f.lock.ValidateContentHashesFrom(""); err != nil {
 		t.Fatalf("fetched package fails the lock's hash check: %v", err)
@@ -134,7 +135,7 @@ func TestFetchMissingRegistryPackagesFetchesLockedVersion(t *testing.T) {
 	if err := f.lock.FetchMissingRegistryPackages(); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.requestLog(); len(got) != 1 {
+	if got := f.requestLog(); len(got) != 2 {
 		t.Fatalf("cached package fetched again: %v", got)
 	}
 }

@@ -11,6 +11,7 @@ const (
 	EnvRegistryAPI           = "AILANG_REGISTRY_API"
 	EnvRegistryObject        = "AILANG_REGISTRY_OBJECT"
 	EnvRegistryBucket        = "REGISTRY_BUCKET"
+	EnvRegistryPrivateBucket = "REGISTRY_PRIVATE_BUCKET"
 	EnvRegistryServiceAPIKey = "REGISTRY_API_KEY"
 	EnvPublishTimeout        = "AILANG_PUBLISH_TIMEOUT"
 	EnvFirestoreDatabase     = "FIRESTORE_DATABASE"
@@ -33,6 +34,7 @@ var registryVars = []Var{
 	{EnvRegistryAPI, "", AreaRegistry, "Deprecated alias of AILANG_REGISTRY_VALIDATOR, read after it."},
 	{EnvRegistryObject, DefaultRegistryObject, AreaRegistry, "Object name `models publish` writes the model registry to."},
 	{EnvRegistryBucket, "", AreaRegistry, "GCS bucket the registry validator serves; required, the service refuses to start without it."},
+	{EnvRegistryPrivateBucket, "", AreaRegistry, "Private GCS bucket the registry validator moves removed package files to; unset, removing a version is refused."},
 	{EnvRegistryServiceAPIKey, "", AreaRegistry, "Superuser API key the registry validator accepts."},
 	{EnvPublishTimeout, "", AreaRegistry, "HTTP timeout duration for `ailang publish` uploads (e.g. 10m; overridden by --timeout)."},
 	{EnvFirestoreDatabase, "", AreaRegistry, "Firestore database holding scoped registry keys; unset runs the validator superuser-only."},
@@ -63,6 +65,9 @@ func RegistryObject() string { return getOr(EnvRegistryObject) }
 
 // RegistryBucket returns REGISTRY_BUCKET, "" when unset.
 func RegistryBucket() string { return get(EnvRegistryBucket) }
+
+// RegistryPrivateBucket returns REGISTRY_PRIVATE_BUCKET, "" when unset.
+func RegistryPrivateBucket() string { return get(EnvRegistryPrivateBucket) }
 
 // RegistryServiceAPIKey returns REGISTRY_API_KEY, "" when unset.
 func RegistryServiceAPIKey() string { return get(EnvRegistryServiceAPIKey) }

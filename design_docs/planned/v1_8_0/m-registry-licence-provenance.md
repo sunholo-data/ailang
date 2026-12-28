@@ -1,6 +1,6 @@
 # M-REGISTRY-LICENCE-PROVENANCE: licences, sources and withdrawal in the package registry
 
-**Status**: Phases 0 to 2 done 2026-12-28. Phase 3 is decided and not started. Phase 4 waits for a date
+**Status**: Phases 0 to 2 done 2026-12-28. Phase 3 built 2026-12-28, waits for the private bucket and a release. Phase 4 waits for a date
 **Target**: v1.8.0
 **Priority**: P1
 **Estimated**: 4 phases, each shipped separately
@@ -67,7 +67,8 @@ A package can be published with no usable licence and no record of what it was b
 | V11 | How clients download tarballs, and whether the bucket is publicly readable | Downloaded `index.json` and all 140 latest tarballs from `storage.googleapis.com/ailang-registry` with `curl` and no key | The bucket is public and clients read it directly (`FetchIndex`, `FetchPackage`). Hiding a version cannot work in the validator alone: the index and the objects have to change |
 | V12 | An empty blocking version means never | Read `gatesHardFrom`; test with the guard removed | It blocked at every readable version. Fixed: empty returns false first |
 | V13 | Dependencies are at hand when the report is built | Read `NewPackageLoader`, `lockedRegistryDir`; test with two versions | Confirmed for registry and git dependencies, through `ailang.lock`. A path dependency's working copy is not what consumers get, so it counts only if its published version is in the cache |
-| V14 | `rebuild-index` keeps the newest version as latest | Read `handleRebuildIndex` | **No**: it takes the last object listed, so 0.9.0 comes after 0.10.0. Existing behaviour, not changed here; fix it with Phase 3 |
+| V14 | `rebuild-index` keeps the newest version as latest | Read `handleRebuildIndex` | **No**: it takes the last object listed, so 0.9.0 comes after 0.10.0. Fixed in Phase 3: one rule for publishing, withdrawing and rebuilding |
+| V15 | Deleting an object from the public bucket removes it | Listed old generations and requested one with no key, 2026-12-28 | **No**: the bucket keeps old generations, and anyone can list and download them. 120 tarballs deleted by `unpublish` before Phase 3 are still available. Removing now deletes every generation, and also works on versions deleted earlier |
 
 ## Solution Design
 
@@ -146,8 +147,11 @@ All are static and assembled in `BuildQualityReport`, used by client and registr
 | `hidden`, during a review | not offered | still work, with a warning | available |
 | `removed` | package page shows a neutral notice | fail with a clear error | gone from public storage, kept privately for 12 months |
 
-- Each change adds to a `status` record: date, who, a category (`licence`, `security`, `author-request`, `other`) and a neutral public note. Records are never edited.
+- Each change adds to a `status` record (`status.json` beside `metadata.json`): date, who, a category (`licence`, `security`, `author-request`, `other`) and a neutral public note. Records are never edited.
 - A removed version keeps its metadata without the files, and its number can never be published again. `rebuild-index` must respect this.
+- `index.json` lists hidden and removed versions under `withdrawn` and not under `versions`, so released clients are not offered them. `latest` is empty when nothing is left.
+- Order: private copy, record, index, then deletion. It is safe to stop anywhere: asking again for the same state finishes the work and adds nothing to the record.
+- The command uses a new endpoint, `POST /admin/version-status`, and never the old `DELETE /unpublish`: an older server would delete everything even when asked to hide. `DELETE /unpublish` still works for released clients, as "remove".
 - `ailang unpublish` becomes "remove" with these rules. Its help and the publishing guide, which today says there is no yanking, are corrected together.
 - A page explains how to report a problem privately, what happens next, and that a report is not proof.
 
@@ -180,7 +184,12 @@ Latest version of the 140 published packages, 2026-12-28:
 | `PUB038` | 1 |
 | `PUB039` | 64 |
 
-**Phase 3: withdrawal and reporting** (D5 and V11 settled 2026-12-28; needs a private bucket)
+**Phase 3: withdrawal and reporting** (D5 and V11 settled 2026-12-28)
+- [x] Hide, restore and remove: server, command, index, package pages
+- [x] Warnings for locked versions; clear error for removed ones
+- [x] Guide and report page
+- [ ] Private bucket: change prepared in the deployment repository, for Mark to review
+- [ ] After the release: decide about the versions deleted earlier (V15)
 
 **Phase 4: blocking** (needs Mark's date, after our packages pass)
 
@@ -200,7 +209,7 @@ Latest version of the 140 published packages, 2026-12-28:
 - `internal/pkg/manifest.go` - the `[attribution]` table
 - `internal/pkg/registry_types.go` - metadata and index fields
 - `internal/pkg/quality.go` - call the new checks; `QualityInputs` gains the licences of resolved dependencies (732 lines now, so logic goes in the new file)
-- `cmd/registry-validator/main.go` - store the new fields; `unpublish.go` in Phase 3
+- `cmd/registry-validator/main.go` - store the new fields; `withdraw.go` (was `unpublish.go`) and `index.go` in Phase 3
 - `cmd/ailang/pkg_info.go`, `cmd/ailang/pkg_quality.go`, `cmd/ailang/pkg_docs.go` - show them
 - `docs/docs/guides/package-publishing.md` - guide
 
@@ -229,7 +238,7 @@ Must still work: publishing a package with no `[attribution]`; installing any pa
 - [x] An unknown licence or dependency never comes out as compatible (`TST-LIC-06`)
 - [x] v1.7.0 can read and install a package that uses `[attribution]` (`TST-LIC-07`, run by hand on 2026-12-28 against a local file server)
 - [x] No output claims that a licence was verified or that code is original (`TST-LIC-08`)
-- [ ] Phase 3: a removed number cannot be published again, and its record survives `rebuild-index` (`TST-LIC-09`)
+- [x] Phase 3: a removed number cannot be published again, and its record survives `rebuild-index` (`TST-LIC-09`)
 
 ## Testing Strategy
 
