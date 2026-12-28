@@ -1,6 +1,6 @@
 # M-REGISTRY-LICENCE-PROVENANCE: licences, sources and withdrawal in the package registry
 
-**Status**: Phases 0 to 2 done 2026-12-28. Phase 3 waits for D5, Phase 4 for a date
+**Status**: Phases 0 to 2 done 2026-12-28. Phase 3 waits for the rest of D5, Phase 4 for a date
 **Target**: v1.8.0
 **Priority**: P1
 **Estimated**: 4 phases, each shipped separately
@@ -36,14 +36,16 @@ A package can be published with no usable licence and no record of what it was b
 | D2 | New checks start as warnings. They block only from a version Mark sets, after our own packages pass | Decides who can publish | human: approved 2026-12-28 | design | med |
 | D3 | The licence text comes from a file in the package, never fetched from `license_url` | Same result on both sides, offline, and the text travels with the code | agent | design | med |
 | D4 | Licence compatibility has three answers: compatible, conflict, needs review. Anything not in the table needs review | Avoids legal claims the tool cannot support | agent | design | low |
-| D5 | Withdrawing leaves a permanent record and never frees the version number | Changes what `unpublish` does | human: **open**, see freeze | before Phase 3 | high |
+| D5 | Withdrawing leaves a permanent record and never frees the version number | Changes what `unpublish` does | human: partly decided, see freeze | before Phase 3 | high |
 | D6 | Text searches (named sources, "clean-room" claims) only ever warn | They will be wrong sometimes | agent | design | low |
 
 ### Design Freeze
 
 - [x] D1: format as below. Field names settled in Phase 0 against the public source lists of 64 packages (169 projects, 104 publications)
 - [x] D2: warnings first
-- [ ] D5: what a hidden version does for projects that already lock it, who may hide or remove one, how long withdrawn files are kept privately, and the contact address for reports. **Needed before Phase 3. Phases 0 to 2 do not depend on it.**
+- [x] D5, who may hide or remove a version: Mark only, for now, so the maintainer (superuser) key. Ruled 2026-12-28. Logins and publisher keys for other people are separate later work; decide then what a publisher may do with their own versions. Today `unpublish` also accepts a scoped key that covers the package, so Phase 3 has to narrow it
+- [x] D5, the contact address for reports: `ailang@sunholo.com`, the address on the terms page. Ruled 2026-12-28
+- [ ] D5, still open: what a hidden version does for projects that already lock it, how long withdrawn files are kept privately, and whether the storage layout may change (V11). **Needed before Phase 3. Phases 0 to 2 do not depend on it.**
 - [ ] The version at which checks start to block. **Not part of this work: the code ships with no date set.**
 
 ## Verification Log
