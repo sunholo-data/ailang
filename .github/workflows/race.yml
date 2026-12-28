@@ -107,3 +107,32 @@ jobs:
         path: race.log
         if-no-files-found: ignore
         retention-days: 14
+
+  # Generated programs that mean one thing to `ailang verify` and another to the
+  # VM (M-VERIFY-RUNTIME-AGREEMENT M4). ci.yml runs a fixed seed; this searches a
+  # new one each night. A failure names its seed: rerun it with -agree-seed.
+  verifier-agreement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: dev
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: '1.26.12'
+        cache: true
+    - name: Install dependencies
+      run: make deps
+    - name: Install z3 (SMT solver for contract-verification tests)
+      timeout-minutes: 5
+      run: tools/ci/install_z3.sh
+    - name: Compare the verifier with the VM on generated programs
+      env:
+        SEED: ${{ github.run_number }}
+      run: |
+        set -o pipefail
+        z3 --version
+        go test ./internal/smt -run '^TestGeneratedProgramsAgreeWithVM$' -v -timeout 30m -args "-agree-seed=$SEED" -agree-programs=2000 | tee agree.log
+        grep -q '^--- PASS: TestGeneratedProgramsAgreeWithVM' agree.log # a skip is not a pass
