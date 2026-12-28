@@ -1,0 +1,118 @@
+module benchmarks/numeric/independent3/warehouse
+
+-- Go through a year of sales day by day, deciding what to reorder, and report
+-- stock-outs and cost. Money is in pence.
+
+import std/list (mapAccumL, range, map, filter, partition, foldl, sortBy, take, length, forEachE, nthOr, zipWith)
+import std/math (minInt, maxInt)
+import std/string (padLeft, padRight)
+
+type Product = { name: string, unitCost: int, leadDays: int, popularity: int }
+type Delivery = { arrives: int, quantity: int }
+type Costs = { goods: int, ordering: int, storage: int }
+
+type Stock = {
+  product: Product,
+  onHand: int,
+  incoming: [Delivery],
+  recentSales: [int],
+  emptyDays: int,
+  lostSales: int,
+  orders: int,
+  costs: Costs
+}
+
+pure func nextSeed(seed: int) -> int = seed * 48271 % 2147483647
+
+pure func draw(seed: int, lo: int, hi: int) -> (int, int) {
+  let s = nextSeed(seed)
+  (lo + s % (hi - lo + 1), s)
+}
+
+pure func sum(xs: [int]) -> int = foldl(\acc x. acc + x, 0, xs)
+
+pure func makeProduct(seed: int, i: int) -> (Product, int) {
+  let (kind, s1) = draw(seed, 0, 5)
+  let (unitCost, s2) = draw(s1, 50, 4000)
+  let (leadDays, s3) = draw(s2, 2, 12)
+  let (popularity, s4) = draw(s3, 2, 40)
+  let noun = nthOr(["kettle", "lamp", "rug", "chair", "mug", "clock"], kind, "item")
+  ({ name: "${noun}-${padLeft(show(i), 3, "0")}", unitCost: unitCost, leadDays: leadDays, popularity: popularity }, s4)
+}
+
+-- What customers want of each product today: more at weekends and in December.
+pure func makeDemand(products: [Product], seed: int, day: int) -> ([int], int) {
+  let weekend = if day % 7 >= 5 then 150 else 100
+  let season = if day >= 334 then 160 else 100
+  mapAccumL(\s p. {
+    let (percent, s2) = draw(s, 20, 180)
+    (p.popularity * percent * weekend * season / 1000000, s2)
+  }, seed, products)
+}
+
+pure func openStock(p: Product) -> Stock = {
+  product: p,
+  onHand: p.popularity * 10,
+  incoming: [],
+  recentSales: [p.popularity],
+  emptyDays: 0,
+  lostSales: 0,
+  orders: 0,
+  costs: { goods: 0, ordering: 0, storage: 0 }
+}
+
+pure func receive(day: int, stock: Stock) -> Stock {
+  let (arrived, later) = partition(\d. d.arrives <= day, stock.incoming)
+  { stock | onHand: stock.onHand + sum(map(\d. d.quantity, arrived)), incoming: later }
+}
+
+pure func sell(wanted: int, stock: Stock) -> Stock {
+  let sold = minInt(wanted, stock.onHand)
+  let missed = wanted - sold
+  { stock |
+    onHand: stock.onHand - sold,
+    recentSales: take(14, wanted :: stock.recentSales),
+    emptyDays: if missed > 0 then stock.emptyDays + 1 else stock.emptyDays,
+    lostSales: stock.lostSales + missed }
+}
+
+-- Order when what we have and expect will not last the lead time plus two days.
+pure func reorder(day: int, stock: Stock) -> Stock {
+  let p = stock.product
+  let expected = stock.onHand + sum(map(\d. d.quantity, stock.incoming))
+  let recent = sum(stock.recentSales)
+  let days = length(stock.recentSales)
+  let reorderPoint = recent * (p.leadDays + 2) / days
+  if expected > reorderPoint then stock
+  else {
+    let quantity = maxInt(reorderPoint + recent * 14 / days - expected, 10)
+    { stock |
+      incoming: { arrives: day + p.leadDays, quantity: quantity } :: stock.incoming,
+      orders: stock.orders + 1,
+      costs: { stock.costs | goods: stock.costs.goods + quantity * p.unitCost, ordering: stock.costs.ordering + 2500 } }
+  }
+}
+
+pure func payStorage(stock: Stock) -> Stock =
+  { stock | costs: { stock.costs | storage: stock.costs.storage + stock.onHand * 2 } }
+
+pure func runDay(stocks: [Stock], day: int, demand: [int]) -> [Stock] =
+  zipWith(\stock wanted. receive(day, stock) |> sell(wanted, _) |> reorder(day, _) |> payStorage, stocks, demand)
+
+pure func money(pence: int) -> string = "${pence / 100}.${padLeft(show(pence % 100), 2, "0")}"
+
+export func main() -> () ! {IO} {
+  let (products, seed) = mapAccumL(makeProduct, 555, range(0, 900))
+  let (sales, _) = mapAccumL(\s day. {
+    let (demand, s2) = makeDemand(products, s, day)
+    ((day, demand), s2)
+  }, seed, range(0, 365))
+  let final = foldl(\stocks (day, demand). runDay(stocks, day, demand), map(openStock, products), sales)
+  let total = \f. sum(map(f, final))
+  println("products ${length(products)}, orders ${total(\s. s.orders)}, never empty ${length(filter(\s. s.emptyDays == 0, final))}")
+  println("stock-out days ${total(\s. s.emptyDays)}, sales lost ${total(\s. s.lostSales)}")
+  println("goods ${money(total(\s. s.costs.goods))}, ordering ${money(total(\s. s.costs.ordering))}, storage ${money(total(\s. s.costs.storage))}")
+  println("left on the shelves ${total(\s. s.onHand)}, still to arrive ${total(\s. sum(map(\d. d.quantity, s.incoming)))}")
+  let worst = sortBy(\a b. b.lostSales - a.lostSales, final)
+  forEachE(\s. println("  ${padRight(s.product.name, 11, " ")} empty ${s.emptyDays} days, lost ${s.lostSales}"), take(8, worst))
+}

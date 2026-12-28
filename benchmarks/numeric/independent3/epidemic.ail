@@ -1,0 +1,109 @@
+module benchmarks/numeric/independent3/epidemic
+
+-- An illness spreading through a town. People catch it at home, at work or
+-- school, and now and then from anyone in town.
+
+import std/list (mapAccumL, range, map, flatMap, filter, foldl, length, reverse, forEachE)
+import std/map as M
+import std/math (minInt)
+import std/string (padLeft, repeat)
+
+type Health = Susceptible | Exposed(int) | Infectious(int) | Recovered
+type Person = { id: int, household: int, workplace: int, health: Health }
+type DayCount = { day: int, susceptible: int, exposed: int, infectious: int, recovered: int }
+
+-- How many infectious people there are in each place, and in the whole town.
+type Exposure = { homes: Map[int, int], workplaces: Map[int, int], town: int }
+
+pure func nextSeed(seed: int) -> int = seed * 48271 % 2147483647
+
+pure func draw(seed: int, lo: int, hi: int) -> (int, int) {
+  let s = nextSeed(seed)
+  (lo + s % (hi - lo + 1), s)
+}
+
+pure func makeHousehold(seed: int, household: int, workplaces: int) -> ([Person], int) {
+  let (size, s1) = draw(seed, 1, 5)
+  mapAccumL(\s member. {
+    let (workplace, s2) = draw(s, 0, workplaces - 1)
+    ({ id: household * 10 + member, household: household, workplace: workplace, health: Susceptible }, s2)
+  }, s1, range(0, size))
+}
+
+pure func isInfectious(p: Person) -> bool =
+  match p.health {
+    Infectious(_) => true,
+    _ => false
+  }
+
+pure func countBy(place: Person -> int, people: [Person]) -> Map[int, int] =
+  M.fromListWith(\a b. a + b, map(\p. (place(p), 1), people))
+
+pure func measureExposure(people: [Person]) -> Exposure {
+  let sick = filter(isInfectious, people)
+  { homes: countBy(\p. p.household, sick), workplaces: countBy(\p. p.workplace, sick), town: length(sick) }
+}
+
+-- The chance in 10000 that a susceptible person catches the illness today.
+pure func risk(exposure: Exposure, population: int, p: Person) -> int {
+  let home = 900 * M.getOrElse(exposure.homes, p.household, 0)
+  let work = 120 * M.getOrElse(exposure.workplaces, p.workplace, 0)
+  let town = 400 * exposure.town / population
+  minInt(home + work + town, 9000)
+}
+
+pure func liveOneDay(exposure: Exposure, population: int, seed: int, p: Person) -> (Person, int) =
+  match p.health {
+    Susceptible => {
+      let (roll, s1) = draw(seed, 0, 9999)
+      let (incubation, s2) = draw(s1, 2, 5)
+      if roll < risk(exposure, population, p) then ({ p | health: Exposed(incubation) }, s2) else (p, s2)
+    },
+    Exposed(1) => {
+      let (days, s1) = draw(seed, 4, 9)
+      ({ p | health: Infectious(days) }, s1)
+    },
+    Exposed(days) => ({ p | health: Exposed(days - 1) }, seed),
+    Infectious(1) => ({ p | health: Recovered }, seed),
+    Infectious(days) => ({ p | health: Infectious(days - 1) }, seed),
+    Recovered => (p, seed)
+  }
+
+pure func countDay(day: int, people: [Person]) -> DayCount =
+  foldl(\c p. match p.health {
+    Susceptible => { c | susceptible: c.susceptible + 1 },
+    Exposed(_) => { c | exposed: c.exposed + 1 },
+    Infectious(_) => { c | infectious: c.infectious + 1 },
+    Recovered => { c | recovered: c.recovered + 1 }
+  }, { day: day, susceptible: 0, exposed: 0, infectious: 0, recovered: 0 }, people)
+
+-- Run until nobody is ill, or for `lastDay` days; the day counts, oldest first.
+pure func simulate(people: [Person], population: int, seed: int, day: int, lastDay: int, history: [DayCount]) -> [DayCount] {
+  let today = countDay(day, people)
+  if day == lastDay || today.exposed + today.infectious == 0 then reverse(today :: history)
+  else {
+    let exposure = measureExposure(people)
+    let (tomorrow, nextSeed) = mapAccumL(\s p. liveOneDay(exposure, population, s, p), seed, people)
+    simulate(tomorrow, population, nextSeed, day + 1, lastDay, today :: history)
+  }
+}
+
+pure func describe(c: DayCount) -> string =
+  "day ${padLeft(show(c.day), 3, " ")}: ${c.susceptible} well, ${c.exposed} exposed, ${c.infectious} ill, ${c.recovered} recovered"
+
+export func main() -> () ! {IO} {
+  let (households, seed) = mapAccumL(\s h. makeHousehold(s, h, 640), 1918, range(0, 4000))
+  let town = flatMap(\h. h, households)
+  let population = length(town)
+  let firstCases = map(\p. if p.id % 5000 == 0 then { p | health: Infectious(6) } else p, town)
+  let history = simulate(firstCases, population, seed, 0, 200, [])
+  let start = countDay(0, firstCases)
+  let peak = foldl(\best c. if c.infectious > best.infectious then c else best, start, history)
+  let last = foldl(\_ c. c, start, history)
+  println("population ${population} in ${length(households)} households")
+  println("peak ${describe(peak)}")
+  println("end  ${describe(last)}")
+  println("ill person-days ${foldl(\acc c. acc + c.infectious, 0, history)}")
+  forEachE(\c. println("${padLeft(show(c.day), 3, " ")} ${repeat("#", c.infectious * 60 / peak.infectious)}"),
+    filter(\c. c.day % 10 == 0, history))
+}

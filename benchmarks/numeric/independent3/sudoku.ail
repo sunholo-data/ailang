@@ -1,0 +1,106 @@
+module benchmarks/numeric/independent3/sudoku
+
+-- Solve sudoku puzzles by always filling the empty cell with the fewest
+-- possible digits, and backing up when a cell has none.
+
+import std/list (mapAccumL, range, map, flatMap, filter, foldl, contains, sortBy, length, chunk, all, forEachE, take)
+import std/array as A
+import std/string (join)
+
+type Choice = { cell: int, digits: [int] }
+type Step = Solved | Stuck | Try(Choice)
+type Outcome = { solution: Option[Array[int]], tries: int }
+
+pure func nextSeed(seed: int) -> int = seed * 48271 % 2147483647
+
+-- Sort by random keys; ties keep their order.
+pure func shuffle(items: [int], seed: int) -> ([int], int) {
+  let (keyed, last) = mapAccumL(\s item. { let s2 = nextSeed(s); ((s2, item), s2) }, seed, items)
+  (map(\(_, item). item, sortBy(\(a, _) (b, _). a - b, keyed)), last)
+}
+
+-- Rows (or columns) shuffled within each band of three, and the bands shuffled.
+pure func shuffleLines(seed: int) -> ([int], int) {
+  let (bands, s1) = shuffle([0, 1, 2], seed)
+  let (lines, s2) = mapAccumL(\s band. shuffle([band * 3, band * 3 + 1, band * 3 + 2], s), s1, bands)
+  (flatMap(\l. l, lines), s2)
+}
+
+-- A shuffled finished grid with `blanks` cells emptied (0 means empty).
+pure func makePuzzle(seed: int, blanks: int) -> (Array[int], int) {
+  let (rows, s1) = shuffleLines(seed)
+  let (columns, s2) = shuffleLines(s1)
+  let (names, s3) = shuffle(range(1, 10), s2)
+  let digits = A.fromList(names)
+  let full = flatMap(\r. map(\c. A.get(digits, (r * 3 + r / 3 + c) % 9), columns), rows)
+  let (cells, s4) = shuffle(range(0, 81), s3)
+  (A.updateMany(A.fromList(full), map(\cell. (cell, 0), take(blanks, cells))), s4)
+}
+
+-- The other cells in the same row, column or box.
+pure func peersOf(cell: int) -> [int] {
+  let row = cell / 9
+  let column = cell % 9
+  filter(\other. {
+    let r = other / 9
+    let c = other % 9
+    other != cell && (r == row || c == column || (r / 3 == row / 3 && c / 3 == column / 3))
+  }, range(0, 81))
+}
+
+pure func possible(peers: Array[[int]], grid: Array[int], cell: int) -> [int] {
+  let used = map(\p. A.get(grid, p), A.get(peers, cell))
+  filter(\d. not contains(used, d), range(1, 10))
+}
+
+pure func nextStep(peers: Array[[int]], grid: Array[int]) -> Step {
+  let empty = filter(\cell. A.get(grid, cell) == 0, range(0, 81))
+  let choices = map(\cell. { cell: cell, digits: possible(peers, grid, cell) }, empty)
+  match choices {
+    [] => Solved,
+    first :: rest => {
+      let best = foldl(\a b. if length(b.digits) < length(a.digits) then b else a, first, rest)
+      if best.digits == [] then Stuck else Try(best)
+    }
+  }
+}
+
+pure func solve(peers: Array[[int]], grid: Array[int], tries: int) -> Outcome =
+  match nextStep(peers, grid) {
+    Solved => { solution: Some(grid), tries: tries },
+    Stuck => { solution: None, tries: tries },
+    Try(choice) => tryDigits(peers, grid, choice.cell, choice.digits, tries)
+  }
+
+pure func tryDigits(peers: Array[[int]], grid: Array[int], cell: int, digits: [int], tries: int) -> Outcome =
+  match digits {
+    [] => { solution: None, tries: tries },
+    d :: rest => {
+      let outcome = solve(peers, A.set(grid, cell, d), tries + 1)
+      match outcome.solution {
+        Some(_) => outcome,
+        None => tryDigits(peers, grid, cell, rest, outcome.tries)
+      }
+    }
+  }
+
+pure func isValid(peers: Array[[int]], grid: Array[int]) -> bool =
+  all(\cell. {
+    let d = A.get(grid, cell)
+    d > 0 && not contains(map(\p. A.get(grid, p), A.get(peers, cell)), d)
+  }, range(0, 81))
+
+pure func showGrid(grid: Array[int]) -> string =
+  join("/", map(\row. join("", map(\d. show(d), row)), chunk(9, A.toList(grid))))
+
+export func main() -> () ! {IO} {
+  let peers = A.fromList(map(peersOf, range(0, 81)))
+  let (puzzles, _) = mapAccumL(\s _. makePuzzle(s, 58), 31337, range(0, 40))
+  let outcomes = map(\p. solve(peers, p, 0), puzzles)
+  let solved = filter(\o. match o.solution { Some(g) => isValid(peers, g), None => false }, outcomes)
+  println("puzzles ${length(puzzles)}, solved ${length(solved)}, digits tried ${foldl(\acc o. acc + o.tries, 0, outcomes)}")
+  forEachE(\o. match o.solution {
+    Some(g) => println("${o.tries} ${showGrid(g)}"),
+    None => println("${o.tries} no solution")
+  }, outcomes)
+}

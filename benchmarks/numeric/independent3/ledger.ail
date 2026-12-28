@@ -1,0 +1,121 @@
+module benchmarks/numeric/independent3/ledger
+
+-- Match bank payments to invoices. A payment that quotes an invoice number is
+-- matched on that and the amount; the rest are matched on amount and date.
+
+import std/list (mapAccumL, range, map, filterMap, filter, foldl, groupBy, sortBy, take, length, find, forEachE, nthOr)
+import std/map as M
+import std/string (padLeft, words, startsWith, replace, toUpper)
+import std/math (absInt)
+
+type Invoice = { number: string, customer: string, pence: int, due: int }
+type Payment = { id: int, reference: string, pence: int, day: int }
+type Reason = ByReference | ByAmountAndDate
+type Match = { payment: Payment, invoice: Invoice, reason: Reason }
+
+-- open holds the invoices not yet paid, by number
+type Ledger = { open: Map[string, Invoice], matched: [Match], unmatched: [Payment] }
+
+pure func nextSeed(seed: int) -> int = seed * 48271 % 2147483647
+
+pure func draw(seed: int, lo: int, hi: int) -> (int, int) {
+  let s = nextSeed(seed)
+  (lo + s % (hi - lo + 1), s)
+}
+
+pure func customers() -> [string] =
+  ["Ashby Ltd", "Birch & Co", "Corbel", "Dunmore", "Elder Farm", "Foxglove", "Garnet", "Holloway"]
+
+pure func makeInvoice(seed: int, i: int) -> (Invoice, int) {
+  let (who, s1) = draw(seed, 0, 7)
+  let (pounds, s2) = draw(s1, 10, 2500)
+  let (cents, s3) = draw(s2, 0, 3)
+  let (due, s4) = draw(s3, 1, 365)
+  let number = "INV-${padLeft(show(i), 6, "0")}"
+  ({ number: number, customer: nthOr(customers(), who, "?"), pence: pounds * 100 + cents * 25, due: due }, s4)
+}
+
+-- What the customer typed: the number as printed, in lower case, or none at all.
+pure func writeReference(invoice: Invoice, style: int) -> string =
+  match style {
+    0 => "payment ${invoice.number} thanks",
+    1 => invoice.number,
+    2 => "${invoice.customer} ${replace(invoice.number, "INV-", "inv-")}",
+    3 => invoice.customer,
+    _ => "bank transfer"
+  }
+
+-- Most invoices are paid; some short, and a few not at all.
+pure func makePayment(seed: int, invoice: Invoice) -> (Option[Payment], int) {
+  let (fate, s1) = draw(seed, 1, 100)
+  let (style, s2) = draw(s1, 0, 4)
+  let (delay, s3) = draw(s2, -10, 12)
+  let pence = if fate > 92 then invoice.pence - 500 else invoice.pence
+  let payment = { id: s3 % 1000000, reference: writeReference(invoice, style), pence: pence, day: invoice.due + delay }
+  (if fate <= 6 then None else Some(payment), s3)
+}
+
+pure func quotedNumber(reference: string) -> Option[string] =
+  find(\w. startsWith(w, "INV-"), words(toUpper(reference)))
+
+pure func settle(ledger: Ledger, payment: Payment, invoice: Invoice, reason: Reason) -> Ledger =
+  { ledger |
+    open: M.remove(ledger.open, invoice.number),
+    matched: { payment: payment, invoice: invoice, reason: reason } :: ledger.matched }
+
+pure func leaveOver(ledger: Ledger, payment: Payment) -> Ledger =
+  { ledger | unmatched: payment :: ledger.unmatched }
+
+pure func matchByReference(ledger: Ledger, payment: Payment) -> Ledger =
+  match quotedNumber(payment.reference) {
+    None => leaveOver(ledger, payment),
+    Some(number) => match M.lookup(ledger.open, number) {
+      Some(invoice) if invoice.pence == payment.pence => settle(ledger, payment, invoice, ByReference),
+      _ => leaveOver(ledger, payment)
+    }
+  }
+
+-- The open invoice for this amount whose due date is closest, within ten days.
+pure func closestInvoice(ledger: Ledger, sameAmount: [Invoice], payment: Payment) -> Option[Invoice] {
+  let candidates = filter(\i. M.member(ledger.open, i.number) && absInt(i.due - payment.day) <= 10, sameAmount)
+  foldl(\best i. match best {
+    Some(b) if absInt(b.due - payment.day) <= absInt(i.due - payment.day) => best,
+    _ => Some(i)
+  }, None, candidates)
+}
+
+pure func matchByAmount(byAmount: Map[int, [Invoice]], ledger: Ledger, payment: Payment) -> Ledger =
+  match closestInvoice(ledger, M.getOrElse(byAmount, payment.pence, []), payment) {
+    Some(invoice) => settle(ledger, payment, invoice, ByAmountAndDate),
+    None => leaveOver(ledger, payment)
+  }
+
+pure func byDay(a: Payment, b: Payment) -> int = if a.day != b.day then a.day - b.day else a.id - b.id
+
+pure func reconcile(invoices: [Invoice], payments: [Payment]) -> Ledger {
+  let start = { open: M.fromList(map(\i. (i.number, i), invoices)), matched: [], unmatched: [] }
+  let first = foldl(matchByReference, start, sortBy(byDay, payments))
+  let byAmount = groupBy(\i. i.pence, M.values(first.open))
+  foldl(\ledger p. matchByAmount(byAmount, ledger, p), { first | unmatched: [] }, sortBy(byDay, first.unmatched))
+}
+
+pure func money(pence: int) -> string = "${pence / 100}.${padLeft(show(pence % 100), 2, "0")}"
+
+pure func isByReference(m: Match) -> bool = match m.reason { ByReference => true, ByAmountAndDate => false }
+
+export func main() -> () ! {IO} {
+  let (invoices, seed) = mapAccumL(makeInvoice, 90210, range(0, 120000))
+  let (attempts, _) = mapAccumL(makePayment, seed, invoices)
+  let payments = filterMap(\p. p, attempts)
+  let result = reconcile(invoices, payments)
+  let unpaid = M.values(result.open)
+  let quoted = length(filter(isByReference, result.matched))
+  let wrongDay = foldl(\acc m. acc + absInt(m.payment.day - m.invoice.due), 0, result.matched)
+  println("invoices ${length(invoices)}, payments ${length(payments)}")
+  println("matched by reference ${quoted}, by amount and date ${length(result.matched) - quoted}, days off ${wrongDay}")
+  println("unpaid invoices ${length(unpaid)} worth ${money(foldl(\acc i. acc + i.pence, 0, unpaid))}")
+  println("unmatched payments ${length(result.unmatched)} worth ${money(foldl(\acc p. acc + p.pence, 0, result.unmatched))}")
+  let owed = M.fromListWith(\a b. a + b, map(\i. (i.customer, i.pence), unpaid))
+  forEachE(\(customer, pence). println("  ${customer} owes ${money(pence)}"), M.toList(owed))
+  forEachE(\p. println("  left over: day ${p.day} ${money(p.pence)} '${p.reference}'"), take(5, result.unmatched))
+}

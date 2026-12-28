@@ -1,0 +1,102 @@
+module benchmarks/numeric/independent3/spellcheck
+
+-- Suggest the closest dictionary words for a list of misspelt words, using
+-- edit distance.
+
+import std/list (mapAccumL, range, map, filter, sortBy, foldl, take, lastOr, nthOr, length, reverse, forEachE)
+import std/set as S
+import std/string (chars, join, compare, substring, length as strLength)
+import std/math (absInt, minInt)
+
+type Suggestion = { word: string, distance: int }
+type Report = { typed: string, meant: string, suggestions: [Suggestion] }
+
+pure func nextSeed(seed: int) -> int = seed * 48271 % 2147483647
+
+pure func pick(seed: int, options: [string]) -> (string, int) {
+  let s = nextSeed(seed)
+  (nthOr(options, s % length(options), ""), s)
+}
+
+pure func onsets() -> [string] =
+  ["b", "br", "c", "ch", "d", "f", "g", "gr", "h", "l", "m", "n", "p", "pl", "r", "s", "st", "t", "tr", "w"]
+pure func vowels() -> [string] = ["a", "e", "i", "o", "u", "ea", "ou"]
+pure func endings() -> [string] = ["", "n", "r", "s", "t", "ck", "ng"]
+
+pure func makeSyllable(seed: int) -> (string, int) {
+  let (onset, s1) = pick(seed, onsets())
+  let (vowel, s2) = pick(s1, vowels())
+  let (ending, s3) = pick(s2, endings())
+  ("${onset}${vowel}${ending}", s3)
+}
+
+pure func makeWord(seed: int) -> (string, int) {
+  let s = nextSeed(seed)
+  let (syllables, s2) = mapAccumL(\acc _. makeSyllable(acc), s, range(0, 2 + s % 2))
+  (join("", syllables), s2)
+}
+
+-- Drop, double, replace or swap one letter.
+pure func misspellOnce(word: string, seed: int) -> (string, int) {
+  let s1 = nextSeed(seed)
+  let s2 = nextSeed(s1)
+  let size = strLength(word)
+  let at = s1 % (size - 1)
+  let before = substring(word, 0, at)
+  let letter = substring(word, at, at + 1)
+  let after = substring(word, at + 1, size)
+  let changed = match s2 % 4 {
+    0 => "${before}${after}",
+    1 => "${before}${letter}${letter}${after}",
+    2 => "${before}e${after}",
+    _ => "${before}${substring(after, 0, 1)}${letter}${substring(after, 1, strLength(after))}"
+  }
+  (changed, s2)
+}
+
+-- One row of the edit-distance table, from the row above it.
+pure func fillRow(letter: string, target: [string], above: [int], left: int, acc: [int]) -> [int] =
+  match (target, above) {
+    (t :: moreTarget, diagonal :: up :: moreAbove) => {
+      let change = if t == letter then diagonal else diagonal + 1
+      let cell = minInt(change, minInt(up, left) + 1)
+      fillRow(letter, moreTarget, up :: moreAbove, cell, cell :: acc)
+    },
+    _ => reverse(acc)
+  }
+
+pure func editDistance(a: [string], b: [string]) -> int {
+  let firstRow = range(0, length(b) + 1)
+  let (lastRow, _) = foldl(\(row, i) letter. (fillRow(letter, b, row, i, [i]), i + 1), (firstRow, 1), a)
+  lastOr(lastRow, 0)
+}
+
+pure func closer(a: Suggestion, b: Suggestion) -> int =
+  if a.distance != b.distance then a.distance - b.distance else compare(a.word, b.word)
+
+pure func suggest(dictionary: [string], typed: string) -> [Suggestion] {
+  let letters = chars(typed)
+  let similarLength = filter(\w. absInt(strLength(w) - strLength(typed)) <= 2, dictionary)
+  let scored = map(\w. { word: w, distance: editDistance(letters, chars(w)) }, similarLength)
+  take(3, sortBy(closer, filter(\s. s.distance <= 3, scored)))
+}
+
+pure func showSuggestion(s: Suggestion) -> string = "${s.word}/${s.distance}"
+
+export func main() -> () ! {IO} {
+  let (words, seed) = mapAccumL(\s _. makeWord(s), 77, range(0, 1500))
+  let dictionary = S.toList(S.fromList(words))
+  let (typos, _) = mapAccumL(\s _. {
+    let (meant, s1) = pick(s, dictionary)
+    let (once, s2) = misspellOnce(meant, s1)
+    let (twice, s3) = misspellOnce(once, s2)
+    ((meant, if s3 % 3 == 0 then twice else once), s3)
+  }, seed, range(0, 45))
+  let reports = map(\(meant, typed). { typed: typed, meant: meant, suggestions: suggest(dictionary, typed) }, typos)
+  let topHits = filter(\r. match r.suggestions { s :: _ => s.word == r.meant, [] => false }, reports)
+  let listed = filter(\r. foldl(\found s. found || s.word == r.meant, false, r.suggestions), reports)
+  let distances = foldl(\acc r. foldl(\sum s. sum + s.distance, acc, r.suggestions), 0, reports)
+  println("dictionary ${length(dictionary)}, misspelt ${length(reports)}")
+  println("first suggestion right ${length(topHits)}, in the list ${length(listed)}, total distance ${distances}")
+  forEachE(\r. println("${r.typed} -> ${join(" ", map(showSuggestion, r.suggestions))}"), take(12, reports))
+}

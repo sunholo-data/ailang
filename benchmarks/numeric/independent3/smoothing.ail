@@ -1,0 +1,62 @@
+module benchmarks/numeric/independent3/smoothing
+
+-- Find unusual readings in a long temperature series: those far from the
+-- average of the readings just before them.
+
+import std/list (mapAccumL, range, map, filterMap, foldl, take, length, sortBy, forEachE)
+import std/math (sin, sqrt, floor, PI, intToFloat, absFloat)
+import std/string (formatFixed)
+
+type Reading = { hour: int, celsius: float }
+type Unusual = { reading: Reading, expected: float, score: float }
+
+pure func nextSeed(seed: int) -> int = seed * 48271 % 2147483647
+
+-- A daily and a yearly cycle with some noise, and now and then a faulty reading.
+pure func makeReading(seed: int, hour: int) -> (Reading, int) {
+  let s1 = nextSeed(seed)
+  let s2 = nextSeed(s1)
+  let h = intToFloat(hour)
+  let daily = 4.0 * sin(2.0 * PI() * h / 24.0)
+  let yearly = 9.0 * sin(2.0 * PI() * h / 8760.0)
+  let noise = intToFloat(s1 % 2001 - 1000) / 1000.0
+  let fault = match s2 % 500 {
+    0 => 15.0,
+    1 => -12.0,
+    _ => 0.0
+  }
+  let celsius = floor((11.0 + daily + yearly + noise + fault) * 10.0 + 0.5) / 10.0
+  ({ hour: hour, celsius: celsius }, s2)
+}
+
+pure func average(xs: [float]) -> float = foldl(\acc x. acc + x, 0.0, xs) / intToFloat(length(xs))
+
+pure func spread(xs: [float], mean: float) -> float =
+  sqrt(average(map(\x. (x - mean) * (x - mean), xs)))
+
+-- Compare a reading with the window of earlier ones (newest first), then add it.
+pure func judge(size: int, window: [float], reading: Reading) -> (Option[Unusual], [float]) {
+  let next = take(size, reading.celsius :: window)
+  if length(window) < size then (None, next)
+  else {
+    let expected = average(window)
+    let score = absFloat(reading.celsius - expected) / spread(window, expected)
+    (if score > 3.0 then Some({ reading: reading, expected: expected, score: score }) else None, next)
+  }
+}
+
+pure func higherScore(a: Unusual, b: Unusual) -> int =
+  if a.score > b.score then -1 else if a.score < b.score then 1 else a.reading.hour - b.reading.hour
+
+pure func describe(u: Unusual) -> string =
+  "hour ${u.reading.hour}: ${formatFixed(u.reading.celsius, 1)} instead of ${formatFixed(u.expected, 2)} (score ${formatFixed(u.score, 3)})"
+
+export func main() -> () ! {IO} {
+  let (readings, _) = mapAccumL(makeReading, 1234, range(0, 200000))
+  let (judged, _) = mapAccumL(\window r. judge(24, window, r), [], readings)
+  let unusual = filterMap(\u. u, judged)
+  println("readings ${length(readings)}, average ${formatFixed(average(map(\r. r.celsius, readings)), 4)}")
+  println("unusual ${length(unusual)}, total score ${formatFixed(foldl(\acc u. acc + u.score, 0.0, unusual), 4)}")
+  println("hours checksum ${foldl(\h u. (h * 31 + u.reading.hour) % 1000003, 7, unusual)}")
+  forEachE(\u. println(describe(u)), take(10, sortBy(higherScore, unusual)))
+}

@@ -1,0 +1,97 @@
+module benchmarks/numeric/independent3/delivery
+
+-- Order the stops of a delivery van: start with the nearest-neighbour route,
+-- then keep reversing stretches of it while that makes it shorter (2-opt).
+
+import std/list (mapAccumL, range, map, foldl, filter, take, drop, reverse, zipWith)
+import std/array as A
+import std/math (sqrt, intToFloat)
+import std/string (formatFixed, join)
+
+type Stop = { id: int, x: int, y: int }
+
+pure func nextSeed(seed: int) -> int = seed * 48271 % 2147483647
+
+pure func makeStop(seed: int, id: int) -> (Stop, int) {
+  let s1 = nextSeed(seed)
+  let s2 = nextSeed(s1)
+  ({ id: id, x: s1 % 10000, y: s2 % 10000 }, s2)
+}
+
+pure func distance(a: Stop, b: Stop) -> float {
+  let dx = intToFloat(a.x - b.x)
+  let dy = intToFloat(a.y - b.y)
+  sqrt(dx * dx + dy * dy)
+}
+
+-- The length of the round trip that returns to the first stop.
+pure func routeLength(route: [Stop]) -> float =
+  match route {
+    [] => 0.0,
+    depot :: rest => foldl(\acc leg. acc + leg, 0.0, zipWith(distance, route, rest ++ [depot]))
+  }
+
+pure func nearest(from: Stop, first: Stop, others: [Stop]) -> Stop {
+  let (best, _) = foldl(\(best, bestDistance) stop. {
+    let d = distance(from, stop)
+    if d < bestDistance then (stop, d) else (best, bestDistance)
+  }, (first, distance(from, first)), others)
+  best
+}
+
+pure func nearestNeighbour(current: Stop, remaining: [Stop], visited: [Stop]) -> [Stop] =
+  match remaining {
+    [] => reverse(current :: visited),
+    first :: others => {
+      let next = nearest(current, first, others)
+      nearestNeighbour(next, filter(\s. s.id != next.id, remaining), current :: visited)
+    }
+  }
+
+-- Reverse the stops at positions i to j inclusive.
+pure func reverseStretch(route: Array[Stop], i: int, j: int) -> Array[Stop] {
+  let stops = A.toList(route)
+  let middle = reverse(take(j - i + 1, drop(i, stops)))
+  A.fromList(take(i, stops) ++ middle ++ drop(j + 1, stops))
+}
+
+-- The first j for which reversing positions i to j shortens the route.
+pure func findImprovement(route: Array[Stop], i: int, j: int) -> Option[int] =
+  if j >= A.length(route) then None
+  else {
+    let before = A.get(route, i - 1)
+    let first = A.get(route, i)
+    let last = A.get(route, j)
+    let after = A.get(route, (j + 1) % A.length(route))
+    let saving = distance(before, first) + distance(last, after) - distance(before, last) - distance(first, after)
+    if saving > 0.000001 then Some(j) else findImprovement(route, i, j + 1)
+  }
+
+-- One pass over the route; returns the new route and how many reversals it made.
+pure func improvePass(route: Array[Stop], i: int, changes: int) -> (Array[Stop], int) =
+  if i >= A.length(route) - 1 then (route, changes)
+  else match findImprovement(route, i, i + 1) {
+    Some(j) => improvePass(reverseStretch(route, i, j), i, changes + 1),
+    None => improvePass(route, i + 1, changes)
+  }
+
+pure func improve(route: Array[Stop], total: int) -> (Array[Stop], int) {
+  let (better, changes) = improvePass(route, 1, 0)
+  if changes == 0 then (better, total) else improve(better, total + changes)
+}
+
+export func main() -> () ! {IO} {
+  let (stops, _) = mapAccumL(makeStop, 4711, range(0, 900))
+  match stops {
+    [] => println("nothing to deliver"),
+    depot :: others => {
+      let simple = nearestNeighbour(depot, others, [])
+      let (improved, reversals) = improve(A.fromList(simple), 0)
+      let route = A.toList(improved)
+      println("nearest neighbour ${formatFixed(routeLength(simple), 3)}")
+      println("after ${reversals} reversals ${formatFixed(routeLength(route), 3)}")
+      println("first stops ${join(" ", map(\s. show(s.id), take(15, route)))}")
+      println("checksum ${foldl(\h s. (h * 31 + s.id) % 1000003, 7, route)}")
+    }
+  }
+}

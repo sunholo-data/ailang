@@ -1,0 +1,82 @@
+module benchmarks/numeric/independent3/timetable
+
+-- For each department's calendar, choose the non-overlapping meetings with the
+-- highest total priority (weighted interval scheduling).
+
+import std/list (mapAccumL, range, sortBy, foldl, enumerate, map, reverse, take, length)
+import std/array as A
+import std/map as M
+import std/string (join)
+
+type Meeting = { id: int, start: int, finish: int, priority: int }
+type Plan = { total: int, chosen: [Meeting] }
+
+pure func nextSeed(seed: int) -> int = seed * 48271 % 2147483647
+
+-- A number between lo and hi inclusive, and the next seed.
+pure func draw(seed: int, lo: int, hi: int) -> (int, int) {
+  let s = nextSeed(seed)
+  (lo + s % (hi - lo + 1), s)
+}
+
+pure func makeMeeting(seed: int, id: int) -> (Meeting, int) {
+  let (slot, s1) = draw(seed, 0, 959)
+  let (quarters, s2) = draw(s1, 1, 10)
+  let (priority, s3) = draw(s2, 1, 100)
+  let start = slot * 5
+  ({ id: id, start: start, finish: start + quarters * 15, priority: priority }, s3)
+}
+
+pure func byFinish(a: Meeting, b: Meeting) -> int =
+  if a.finish != b.finish then a.finish - b.finish else a.id - b.id
+
+-- How many of the meetings in [lo, hi) of the sorted array finish by `time`.
+pure func countFinishedBy(sorted: Array[Meeting], time: int, lo: int, hi: int) -> int =
+  if lo >= hi then lo
+  else {
+    let mid = (lo + hi) / 2
+    if A.get(sorted, mid).finish <= time
+      then countFinishedBy(sorted, time, mid + 1, hi)
+      else countFinishedBy(sorted, time, lo, mid)
+  }
+
+pure func bestPlan(meetings: [Meeting]) -> Plan {
+  let nothing = { total: 0, chosen: [] }
+  let ordered = sortBy(byFinish, meetings)
+  let sorted = A.fromList(ordered)
+  -- plans maps k to the best plan that uses only the first k meetings
+  let plans = foldl(\plans (i, m). {
+    let before = M.getOrElse(plans, countFinishedBy(sorted, m.start, 0, i), nothing)
+    let without = M.getOrElse(plans, i, nothing)
+    let total = before.total + m.priority
+    let best = if total > without.total then { total: total, chosen: m :: before.chosen } else without
+    M.insert(plans, i + 1, best)
+  }, M.fromList([(0, nothing)]), enumerate(ordered))
+  let best = M.getOrElse(plans, length(ordered), nothing)
+  { best | chosen: reverse(best.chosen) }
+}
+
+pure func overlaps(meetings: [Meeting]) -> bool =
+  match meetings {
+    a :: b :: rest => a.finish > b.start || overlaps(b :: rest),
+    _ => false
+  }
+
+pure func describe(m: Meeting) -> string = "#${m.id} ${m.start}-${m.finish} (${m.priority})"
+
+export func main() -> () ! {IO} {
+  let departments = 800
+  let meetingsEach = 400
+  let (calendars, _) = mapAccumL(\seed _. mapAccumL(makeMeeting, seed, range(0, meetingsEach)), 2024, range(0, departments))
+  let plans = map(bestPlan, calendars)
+  let grandTotal = foldl(\acc p. acc + p.total, 0, plans)
+  let meetingsKept = foldl(\acc p. acc + length(p.chosen), 0, plans)
+  let clashes = foldl(\acc p. if overlaps(p.chosen) then acc + 1 else acc, 0, plans)
+  let checksum = foldl(\acc p. foldl(\h m. (h * 31 + m.id) % 1000003, acc, p.chosen), 7, plans)
+  println("departments ${departments}, meetings kept ${meetingsKept}, priority ${grandTotal}, clashes ${clashes}")
+  println("checksum ${checksum}")
+  match plans {
+    first :: _ => println("first department: ${first.total}: ${join(", ", map(describe, take(5, first.chosen)))}"),
+    [] => println("no departments")
+  }
+}
