@@ -244,61 +244,61 @@ var BuiltinTable = []BuiltinFunc{
 	// Core-2: polymorphic std/array bulk slice
 	builtinArraySlice, // __array_slice
 	// Core-3: std/bytes binary readers/writers + fromHex & bytes-native compression
-	builtinBytesFromHex,             // __bytes_from_hex
-	builtinBytesReadU16LE,           // __bytes_read_u16le
-	builtinBytesReadU16BE,           // __bytes_read_u16be
-	builtinBytesReadI32LE,           // __bytes_read_i32le
-	builtinBytesReadI32BE,           // __bytes_read_i32be
-	builtinBytesReadU32LE,           // __bytes_read_u32le
-	builtinBytesReadU32BE,           // __bytes_read_u32be
-	builtinBytesReadI64LE,           // __bytes_read_i64le
-	builtinBytesReadI64BE,           // __bytes_read_i64be
-	builtinBytesReadF32LE,           // __bytes_read_f32le
-	builtinBytesReadF32BE,           // __bytes_read_f32be
-	builtinBytesReadF64LE,           // __bytes_read_f64le
-	builtinBytesReadF64BE,           // __bytes_read_f64be
-	builtinBytesWriteU16LE,          // __bytes_write_u16le
-	builtinBytesWriteU16BE,          // __bytes_write_u16be
-	builtinBytesWriteI32LE,          // __bytes_write_i32le
-	builtinBytesWriteI32BE,          // __bytes_write_i32be
-	builtinBytesWriteU32LE,          // __bytes_write_u32le
-	builtinBytesWriteU32BE,          // __bytes_write_u32be
-	builtinBytesWriteI64LE,          // __bytes_write_i64le
-	builtinBytesWriteI64BE,          // __bytes_write_i64be
-	builtinBytesWriteF32LE,          // __bytes_write_f32le
-	builtinBytesWriteF32BE,          // __bytes_write_f32be
-	builtinBytesWriteF64LE,          // __bytes_write_f64le
-	builtinBytesWriteF64BE,          // __bytes_write_f64be
-	builtinGzipCompressBytes,        // __gzip_compress_bytes
-	builtinGzipDecompressBytes,      // __gzip_decompress_bytes
-	builtinDeflateCompressBytes,     // __deflate_compress_bytes
-	builtinDeflateDecompressBytes,   // __deflate_decompress_bytes
-	builtinDeflateZlibCompressBytes, // __deflate_zlib_compress_bytes
+	builtinBytesFromHex,               // __bytes_from_hex
+	builtinBytesReadU16LE,             // __bytes_read_u16le
+	builtinBytesReadU16BE,             // __bytes_read_u16be
+	builtinBytesReadI32LE,             // __bytes_read_i32le
+	builtinBytesReadI32BE,             // __bytes_read_i32be
+	builtinBytesReadU32LE,             // __bytes_read_u32le
+	builtinBytesReadU32BE,             // __bytes_read_u32be
+	builtinBytesReadI64LE,             // __bytes_read_i64le
+	builtinBytesReadI64BE,             // __bytes_read_i64be
+	builtinBytesReadF32LE,             // __bytes_read_f32le
+	builtinBytesReadF32BE,             // __bytes_read_f32be
+	builtinBytesReadF64LE,             // __bytes_read_f64le
+	builtinBytesReadF64BE,             // __bytes_read_f64be
+	builtinBytesWriteU16LE,            // __bytes_write_u16le
+	builtinBytesWriteU16BE,            // __bytes_write_u16be
+	builtinBytesWriteI32LE,            // __bytes_write_i32le
+	builtinBytesWriteI32BE,            // __bytes_write_i32be
+	builtinBytesWriteU32LE,            // __bytes_write_u32le
+	builtinBytesWriteU32BE,            // __bytes_write_u32be
+	builtinBytesWriteI64LE,            // __bytes_write_i64le
+	builtinBytesWriteI64BE,            // __bytes_write_i64be
+	builtinBytesWriteF32LE,            // __bytes_write_f32le
+	builtinBytesWriteF32BE,            // __bytes_write_f32be
+	builtinBytesWriteF64LE,            // __bytes_write_f64le
+	builtinBytesWriteF64BE,            // __bytes_write_f64be
+	builtinGzipCompressBytes,          // __gzip_compress_bytes
+	builtinGzipDecompressBytes,        // __gzip_decompress_bytes
+	builtinDeflateCompressBytes,       // __deflate_compress_bytes
+	builtinDeflateDecompressBytes,     // __deflate_decompress_bytes
+	builtinDeflateZlibCompressBytes,   // __deflate_zlib_compress_bytes
 	builtinDeflateZlibDecompressBytes, // __deflate_zlib_decompress_bytes
-	builtinZipListEntriesFromBytes,  // __zip_list_entries_from_bytes
-	builtinZipReadEntryFromBytes,    // __zip_read_entry_from_bytes
-	builtinZipCreateArchiveBytes,    // __zip_create_archive_bytes
+	builtinZipListEntriesFromBytes,    // __zip_list_entries_from_bytes
+	builtinZipReadEntryFromBytes,      // __zip_read_entry_from_bytes
+	builtinZipCreateArchiveBytes,      // __zip_create_archive_bytes
 	// Core-5: std/datetime IANA tz + strftime/strptime & std/json strict decode
-	builtinDtFormatWith,           // __dt_formatWith
-	builtinDtParseFormat,          // __dt_parseFormat
-	builtinDtFormatInTimezone,     // __dt_formatInTimezone
-	builtinDtTzOffsetMs,           // __dt_tzOffsetMs
-	builtinDtTzAbbrev,             // __dt_tzAbbrev
-	builtinDtLocalComponentsInTz,  // __dt_localComponentsInTz
-	builtinDtParseInTimezone,      // __dt_parseInTimezone
-	builtinJsonDecodeStrict,       // __json_decode_strict
+	builtinDtFormatWith,          // __dt_formatWith
+	builtinDtParseFormat,         // __dt_parseFormat
+	builtinDtFormatInTimezone,    // __dt_formatInTimezone
+	builtinDtTzOffsetMs,          // __dt_tzOffsetMs
+	builtinDtTzAbbrev,            // __dt_tzAbbrev
+	builtinDtLocalComponentsInTz, // __dt_localComponentsInTz
+	builtinDtParseInTimezone,     // __dt_parseInTimezone
+	builtinJsonDecodeStrict,      // __json_decode_strict
 	// Core-6: std/crypto SHA-512 / AEAD / Ed25519 / KDF
-	builtinCryptoSha512Hex,      // __crypto_sha512hex
-	builtinCryptoSha512Bytes,    // __crypto_sha512bytes
-	builtinCryptoHmacSha512,     // __crypto_hmacsha512
+	builtinCryptoSha512Hex,       // __crypto_sha512hex
+	builtinCryptoSha512Bytes,     // __crypto_sha512bytes
+	builtinCryptoHmacSha512,      // __crypto_hmacsha512
 	builtinCryptoHmacSha512Bytes, // __crypto_hmacsha512bytes
-	builtinCryptoAesGcmEncrypt,  // __crypto_aes_gcm_encrypt
-	builtinCryptoAesGcmDecrypt,  // __crypto_aes_gcm_decrypt
+	builtinCryptoAesGcmEncrypt,   // __crypto_aes_gcm_encrypt
+	builtinCryptoAesGcmDecrypt,   // __crypto_aes_gcm_decrypt
 	builtinCryptoEd25519FromSeed, // __crypto_ed25519_from_seed
-	builtinCryptoEd25519Sign,    // __crypto_ed25519_sign
-	builtinCryptoEd25519Verify,  // __crypto_ed25519_verify
-	builtinCryptoHkdfSha256,     // __crypto_hkdf_sha256
-	builtinCryptoPbkdf2Sha256,   // __crypto_pbkdf2_sha256
+	builtinCryptoEd25519Sign,     // __crypto_ed25519_sign
+	builtinCryptoEd25519Verify,   // __crypto_ed25519_verify
+	builtinCryptoHkdfSha256,      // __crypto_hkdf_sha256
+	builtinCryptoPbkdf2Sha256,    // __crypto_pbkdf2_sha256
 }
 
 // builtinUnreachable is `unreachable(msg)`: RT010 with the evaluator's error

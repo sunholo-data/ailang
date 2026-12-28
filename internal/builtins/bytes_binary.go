@@ -137,14 +137,22 @@ var bytesIntCodecs = []bytesIntCodecSpec{
 	{
 		readName: "_bytes_read_i32le", writeName: "_bytes_write_i32le", width: 4, signed: true,
 		order: binary.LittleEndian, orderLabel: "little-endian", typeLabel: "i32",
-		read:  func(b []byte) int { return int(int32(binary.LittleEndian.Uint32(b))) },
-		write: func(v int) []byte { var buf [4]byte; binary.LittleEndian.PutUint32(buf[:], uint32(int32(v))); return buf[:] },
+		read: func(b []byte) int { return int(int32(binary.LittleEndian.Uint32(b))) },
+		write: func(v int) []byte {
+			var buf [4]byte
+			binary.LittleEndian.PutUint32(buf[:], uint32(int32(v)))
+			return buf[:]
+		},
 	},
 	{
 		readName: "_bytes_read_i32be", writeName: "_bytes_write_i32be", width: 4, signed: true,
 		order: binary.BigEndian, orderLabel: "big-endian", typeLabel: "i32",
-		read:  func(b []byte) int { return int(int32(binary.BigEndian.Uint32(b))) },
-		write: func(v int) []byte { var buf [4]byte; binary.BigEndian.PutUint32(buf[:], uint32(int32(v))); return buf[:] },
+		read: func(b []byte) int { return int(int32(binary.BigEndian.Uint32(b))) },
+		write: func(v int) []byte {
+			var buf [4]byte
+			binary.BigEndian.PutUint32(buf[:], uint32(int32(v)))
+			return buf[:]
+		},
 	},
 	{
 		readName: "_bytes_read_u32le", writeName: "_bytes_write_u32le", width: 4, signed: false,
@@ -161,14 +169,22 @@ var bytesIntCodecs = []bytesIntCodecSpec{
 	{
 		readName: "_bytes_read_i64le", writeName: "_bytes_write_i64le", width: 8, signed: true,
 		order: binary.LittleEndian, orderLabel: "little-endian", typeLabel: "i64",
-		read:  func(b []byte) int { return int(int64(binary.LittleEndian.Uint64(b))) },
-		write: func(v int) []byte { var buf [8]byte; binary.LittleEndian.PutUint64(buf[:], uint64(int64(v))); return buf[:] },
+		read: func(b []byte) int { return int(int64(binary.LittleEndian.Uint64(b))) },
+		write: func(v int) []byte {
+			var buf [8]byte
+			binary.LittleEndian.PutUint64(buf[:], uint64(int64(v)))
+			return buf[:]
+		},
 	},
 	{
 		readName: "_bytes_read_i64be", writeName: "_bytes_write_i64be", width: 8, signed: true,
 		order: binary.BigEndian, orderLabel: "big-endian", typeLabel: "i64",
-		read:  func(b []byte) int { return int(int64(binary.BigEndian.Uint64(b))) },
-		write: func(v int) []byte { var buf [8]byte; binary.BigEndian.PutUint64(buf[:], uint64(int64(v))); return buf[:] },
+		read: func(b []byte) int { return int(int64(binary.BigEndian.Uint64(b))) },
+		write: func(v int) []byte {
+			var buf [8]byte
+			binary.BigEndian.PutUint64(buf[:], uint64(int64(v)))
+			return buf[:]
+		},
 	},
 }
 
@@ -276,26 +292,42 @@ var bytesFloatCodecs = []bytesFloatCodecSpec{
 	{
 		readName: "_bytes_read_f32le", writeName: "_bytes_write_f32le", width: 4,
 		orderLabel: "little-endian", typeLabel: "f32",
-		read:  func(b []byte) float64 { return float64(math.Float32frombits(binary.LittleEndian.Uint32(b))) },
-		write: func(v float64) []byte { var buf [4]byte; binary.LittleEndian.PutUint32(buf[:], math.Float32bits(float32(v))); return buf[:] },
+		read: func(b []byte) float64 { return float64(math.Float32frombits(binary.LittleEndian.Uint32(b))) },
+		write: func(v float64) []byte {
+			var buf [4]byte
+			binary.LittleEndian.PutUint32(buf[:], math.Float32bits(float32(v)))
+			return buf[:]
+		},
 	},
 	{
 		readName: "_bytes_read_f32be", writeName: "_bytes_write_f32be", width: 4,
 		orderLabel: "big-endian", typeLabel: "f32",
-		read:  func(b []byte) float64 { return float64(math.Float32frombits(binary.BigEndian.Uint32(b))) },
-		write: func(v float64) []byte { var buf [4]byte; binary.BigEndian.PutUint32(buf[:], math.Float32bits(float32(v))); return buf[:] },
+		read: func(b []byte) float64 { return float64(math.Float32frombits(binary.BigEndian.Uint32(b))) },
+		write: func(v float64) []byte {
+			var buf [4]byte
+			binary.BigEndian.PutUint32(buf[:], math.Float32bits(float32(v)))
+			return buf[:]
+		},
 	},
 	{
 		readName: "_bytes_read_f64le", writeName: "_bytes_write_f64le", width: 8,
 		orderLabel: "little-endian", typeLabel: "f64",
-		read:  func(b []byte) float64 { return math.Float64frombits(binary.LittleEndian.Uint64(b)) },
-		write: func(v float64) []byte { var buf [8]byte; binary.LittleEndian.PutUint64(buf[:], math.Float64bits(v)); return buf[:] },
+		read: func(b []byte) float64 { return math.Float64frombits(binary.LittleEndian.Uint64(b)) },
+		write: func(v float64) []byte {
+			var buf [8]byte
+			binary.LittleEndian.PutUint64(buf[:], math.Float64bits(v))
+			return buf[:]
+		},
 	},
 	{
 		readName: "_bytes_read_f64be", writeName: "_bytes_write_f64be", width: 8,
 		orderLabel: "big-endian", typeLabel: "f64",
-		read:  func(b []byte) float64 { return math.Float64frombits(binary.BigEndian.Uint64(b)) },
-		write: func(v float64) []byte { var buf [8]byte; binary.BigEndian.PutUint64(buf[:], math.Float64bits(v)); return buf[:] },
+		read: func(b []byte) float64 { return math.Float64frombits(binary.BigEndian.Uint64(b)) },
+		write: func(v float64) []byte {
+			var buf [8]byte
+			binary.BigEndian.PutUint64(buf[:], math.Float64bits(v))
+			return buf[:]
+		},
 	},
 }
 

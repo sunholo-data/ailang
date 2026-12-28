@@ -27,6 +27,8 @@ const (
 	EnvRedactEnv            = "AILANG_REDACT_ENV"
 	EnvEngineReport         = "AILANG_ENGINE_REPORT"
 	EnvCompile              = "AILANG_COMPILE"
+	EnvCompileTrace         = "AILANG_COMPILE_TRACE"
+	EnvDevStdlib            = "AILANG_DEV_STDLIB"
 	EnvMetrics              = "AILANG_METRICS"
 	EnvMetricsDebug         = "AILANG_METRICS_DEBUG"
 	EnvMetricsVerbose       = "AILANG_METRICS_VERBOSE"
@@ -58,6 +60,8 @@ var compilerVars = []Var{
 	{EnvNetAllowPrivateCIDRs, "", AreaCompiler, "Comma-separated private CIDRs or bare IPs (e.g. 10.20.0.0/16,fd12:3456::/32) permitted for Net requests including Net[scope=public]; --net-allow-private-cidrs overrides it. Never admits cloud metadata (169.254.169.254, fd00:ec2::254), loopback, or link-local."},
 	{EnvNetAllowPrivateHosts, "", AreaCompiler, "Comma-separated hostnames or *.suffix wildcards (e.g. *.privatelink.blob.core.windows.net) permitted to resolve to private IPs for Net requests including Net[scope=public]; --net-allow-private-hosts overrides it. Never admits cloud metadata, loopback, or link-local."},
 	{EnvCompile, "off", AreaCompiler, "Compile functions over numbers to machine code: off, on (once a program has made enough calls), or always (before the first call; for tests). Results are the same."},
+	{EnvCompileTrace, "0", AreaCompiler, "1 logs per-function kernel compilation decisions (compiled vs refused: <reason>) to stderr."},
+	{EnvDevStdlib, "0", AreaCompiler, "1 allows unreleased stdlib symbols present in the installed binary's embedded std/ during stdlib-floor checks (PUB027 info badge instead of gate)."},
 	{EnvEngineReport, "", AreaCompiler, "File `ailang run` writes the engine of the entry function to: vm or evaluator. Set by the eval harness, which banks it on each row; empty writes nothing."},
 	{EnvRedactEnv, "on", AreaCompiler, "off disables redaction of sensitive environment values in traces and errors."},
 	{EnvMetrics, "0", AreaCompiler, "1 collects pipeline phase timings and memory for each compile."},
@@ -128,6 +132,14 @@ func Compile() (string, error) {
 		return "", fmt.Errorf("%s=%q: want off, on or always", EnvCompile, v)
 	}
 }
+
+// CompileTrace reports whether AILANG_COMPILE_TRACE=1 enables kernel
+// compilation tracing on stderr.
+func CompileTrace() bool { return getOr(EnvCompileTrace) == "1" }
+
+// DevStdlib reports whether AILANG_DEV_STDLIB=1 enables the embedded std/
+// overlay for unreleased stdlib symbols during stdlib-floor checks.
+func DevStdlib() bool { return getOr(EnvDevStdlib) == "1" }
 
 // EngineReport returns AILANG_ENGINE_REPORT, "" when nobody asked for a report.
 func EngineReport() string { return get(EnvEngineReport) }

@@ -162,7 +162,18 @@ func pkgDocsCommand(args []string) error {
 func printAgentDoc(w io.Writer, agentDoc []byte, pkgDir string) {
 	fmt.Fprintln(w, string(agentDoc))
 	m, err := pkg.LoadManifest(pkgDir)
-	if err != nil || len(m.Exports.Modules) == 0 {
+	if err != nil {
+		return
+	}
+	if inspiredBy := pkg.MetadataStringSlice(m.Metadata, "inspired_by"); len(inspiredBy) > 0 {
+		fmt.Fprintln(w, "## Inspired By")
+		fmt.Fprintln(w)
+		for _, item := range inspiredBy {
+			fmt.Fprintf(w, "- %s\n", item)
+		}
+		fmt.Fprintln(w)
+	}
+	if len(m.Exports.Modules) == 0 {
 		return
 	}
 	fmt.Fprintln(w, "## Imports (canonical)")

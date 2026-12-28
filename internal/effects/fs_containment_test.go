@@ -229,9 +229,13 @@ var fsContainmentShapes = map[string]containmentShape{
 			return true
 		},
 	},
-	"createTemp":     {args: func(p string) []eval.Value { return []eval.Value{sv(p), sv("x")} }, dirTarget: true, denied: deniedByErr},
-	"foldLinesStep":  {args: func(p string) []eval.Value { return []eval.Value{sv(p), &eval.IntValue{Value: 0}, &eval.BuiltinFunction{Name: "noop"}} }, denied: deniedByErr},
-	"foldChunksStep": {args: func(p string) []eval.Value { return []eval.Value{sv(p), &eval.IntValue{Value: 8}, &eval.IntValue{Value: 0}, &eval.BuiltinFunction{Name: "noop"}} }, denied: deniedByErr},
+	"createTemp": {args: func(p string) []eval.Value { return []eval.Value{sv(p), sv("x")} }, dirTarget: true, denied: deniedByErr},
+	"foldLinesStep": {args: func(p string) []eval.Value {
+		return []eval.Value{sv(p), &eval.IntValue{Value: 0}, &eval.BuiltinFunction{Name: "noop"}}
+	}, denied: deniedByErr},
+	"foldChunksStep": {args: func(p string) []eval.Value {
+		return []eval.Value{sv(p), &eval.IntValue{Value: 8}, &eval.IntValue{Value: 0}, &eval.BuiltinFunction{Name: "noop"}}
+	}, denied: deniedByErr},
 }
 
 // containmentTargets are the routes out. file is a file target, dir a

@@ -20,7 +20,7 @@ const hotCalls = 20_000
 
 // envCompileTrace enables stderr logging of per-function kernel compilation
 // decisions (compiled vs refused: <reason>) when set to "1".
-const envCompileTrace = "AILANG_COMPILE_TRACE"
+const envCompileTrace = config.EnvCompileTrace
 
 func writeKernelTrace(w io.Writer, m *kernel.Module, err error) {
 	if err != nil {
@@ -77,7 +77,7 @@ func attachKernels(machine *vm.VM, e *entryImage, always bool, o kernel.Options)
 		o.Keep = func(name string) bool { return names[name] }
 		var err error
 		m, err = kernel.Compile(e.Source, o)
-		if os.Getenv(envCompileTrace) == "1" {
+		if config.CompileTrace() {
 			writeKernelTrace(os.Stderr, m, err)
 		}
 		if err != nil || len(m.Funcs) == 0 {

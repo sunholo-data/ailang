@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/sunholo-data/ailang/internal/ast"
+	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/lexer"
 	"github.com/sunholo-data/ailang/internal/parser"
 	"github.com/sunholo-data/ailang/internal/stdlibhistory"
@@ -22,11 +23,11 @@ import (
 // historical tagged release ledger (e.g. developing against HEAD before the
 // next release tag regenerates stdlib-history.json). Unset by default so
 // tagged releases and the registry validator keep strict PUB027 enforcement.
-const DevStdlibOverlayEnv = "AILANG_DEV_STDLIB"
+const DevStdlibOverlayEnv = config.EnvDevStdlib
 
 // DevStdlibOverlayEnabled reports whether AILANG_DEV_STDLIB=1 is set.
 func DevStdlibOverlayEnabled() bool {
-	return os.Getenv(DevStdlibOverlayEnv) == "1"
+	return config.DevStdlib()
 }
 
 var (

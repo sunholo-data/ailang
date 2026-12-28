@@ -180,7 +180,11 @@ func builtinBytesWriteU16BE(args []bytecode.Value) (bytecode.Value, error) {
 }
 
 func builtinBytesWriteI32LE(args []bytecode.Value) (bytecode.Value, error) {
-	return vmWriteInt("__bytes_write_i32le", args, func(v int64) []byte { var b [4]byte; binary.LittleEndian.PutUint32(b[:], uint32(int32(v))); return b[:] })
+	return vmWriteInt("__bytes_write_i32le", args, func(v int64) []byte {
+		var b [4]byte
+		binary.LittleEndian.PutUint32(b[:], uint32(int32(v)))
+		return b[:]
+	})
 }
 
 func builtinBytesWriteI32BE(args []bytecode.Value) (bytecode.Value, error) {
@@ -204,19 +208,35 @@ func builtinBytesWriteI64BE(args []bytecode.Value) (bytecode.Value, error) {
 }
 
 func builtinBytesWriteF32LE(args []bytecode.Value) (bytecode.Value, error) {
-	return vmWriteFloat("__bytes_write_f32le", args, func(v float64) []byte { var b [4]byte; binary.LittleEndian.PutUint32(b[:], math.Float32bits(float32(v))); return b[:] })
+	return vmWriteFloat("__bytes_write_f32le", args, func(v float64) []byte {
+		var b [4]byte
+		binary.LittleEndian.PutUint32(b[:], math.Float32bits(float32(v)))
+		return b[:]
+	})
 }
 
 func builtinBytesWriteF32BE(args []bytecode.Value) (bytecode.Value, error) {
-	return vmWriteFloat("__bytes_write_f32be", args, func(v float64) []byte { var b [4]byte; binary.BigEndian.PutUint32(b[:], math.Float32bits(float32(v))); return b[:] })
+	return vmWriteFloat("__bytes_write_f32be", args, func(v float64) []byte {
+		var b [4]byte
+		binary.BigEndian.PutUint32(b[:], math.Float32bits(float32(v)))
+		return b[:]
+	})
 }
 
 func builtinBytesWriteF64LE(args []bytecode.Value) (bytecode.Value, error) {
-	return vmWriteFloat("__bytes_write_f64le", args, func(v float64) []byte { var b [8]byte; binary.LittleEndian.PutUint64(b[:], math.Float64bits(v)); return b[:] })
+	return vmWriteFloat("__bytes_write_f64le", args, func(v float64) []byte {
+		var b [8]byte
+		binary.LittleEndian.PutUint64(b[:], math.Float64bits(v))
+		return b[:]
+	})
 }
 
 func builtinBytesWriteF64BE(args []bytecode.Value) (bytecode.Value, error) {
-	return vmWriteFloat("__bytes_write_f64be", args, func(v float64) []byte { var b [8]byte; binary.BigEndian.PutUint64(b[:], math.Float64bits(v)); return b[:] })
+	return vmWriteFloat("__bytes_write_f64be", args, func(v float64) []byte {
+		var b [8]byte
+		binary.BigEndian.PutUint64(b[:], math.Float64bits(v))
+		return b[:]
+	})
 }
 
 // ============================================================================

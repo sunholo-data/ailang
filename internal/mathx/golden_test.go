@@ -19,7 +19,7 @@ import (
 // goldenSweepDigests is SHA-256 over the output bits of the full sweep corpus
 // (corpus_test.go: specials + 20,000 seeded inputs per function).
 var goldenSweepDigests = map[string]string{
-	"exp":   "fe89300bd21c9818291e5beef7ac50586cff2eae4a30d6f18a30aaa167a79867",
+	"exp":    "fe89300bd21c9818291e5beef7ac50586cff2eae4a30d6f18a30aaa167a79867",
 	"log":    "45a0e2430c5d6352e5e18ad8c71b61f1a94817dad9cff5544c4bd4380ab02c39",
 	"log10":  "d4aa2561766d1bde9f4fe0fcd197fc0d5a70b873c6e17af3dc2db0aa332e1296",
 	"log2":   "5d43c590bbb3cab45199066a0860a508643e80d71c60d1479792c2abb96d2953",
@@ -28,14 +28,14 @@ var goldenSweepDigests = map[string]string{
 	"erfc":   "a5873efcb65057a9732f29fa209788d0966943a9bf73cb40ad2bc55df4ae65e8",
 	"lgamma": "ebe83011e4f1999a4efe1542d99232c107f5c2d316bc9b9c6f9b745d2a0be524",
 	"hypot":  "0893ac8cd49476e8f4d7e4d033e3d56be7b217b872c4454d7222b9a72561973d",
-	"sin":   "ce65dd5b965f8fa155822e6e6005a2e8e9a78c16f00fe17a4ee04c41d4c88984",
-	"cos":   "46688f1534a6f7230ab74805e8f9b6eb98232ad77123e168ca22566074c0b2e0",
-	"tan":   "ff49b06bf803d5b51a2ef231aea3e62eba0829d27b2ee9ff189226e781fd50a9",
-	"asin":  "80610a3648d0ba1cd9e117aa7c3ba1005f1b7f7aa8e1fa5d205f10d5470c5d3e",
-	"acos":  "f4980fd75145baccdcf9455557c29b2de4d4e996f4332c63c1b5825be5627c63",
-	"atan":  "30bbfff640f43681066efafbb92622bd258624ac2e8967acc82f59ad058f7284",
-	"atan2": "20640c4fa01b9696541ad876076311c7a7e465bcbf7bde60cffcf371657a8020",
-	"pow":   "2842390f09049f9f78159e877fe1954f16c9b5cbb3a81ab683dee0abab55b77d",
+	"sin":    "ce65dd5b965f8fa155822e6e6005a2e8e9a78c16f00fe17a4ee04c41d4c88984",
+	"cos":    "46688f1534a6f7230ab74805e8f9b6eb98232ad77123e168ca22566074c0b2e0",
+	"tan":    "ff49b06bf803d5b51a2ef231aea3e62eba0829d27b2ee9ff189226e781fd50a9",
+	"asin":   "80610a3648d0ba1cd9e117aa7c3ba1005f1b7f7aa8e1fa5d205f10d5470c5d3e",
+	"acos":   "f4980fd75145baccdcf9455557c29b2de4d4e996f4332c63c1b5825be5627c63",
+	"atan":   "30bbfff640f43681066efafbb92622bd258624ac2e8967acc82f59ad058f7284",
+	"atan2":  "20640c4fa01b9696541ad876076311c7a7e465bcbf7bde60cffcf371657a8020",
+	"pow":    "2842390f09049f9f78159e877fe1954f16c9b5cbb3a81ab683dee0abab55b77d",
 }
 
 func sweepOutputs() map[string][]float64 {

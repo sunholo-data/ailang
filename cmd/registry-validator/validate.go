@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -139,6 +140,77 @@ func runAilangVerify(dir string) (*pkg.PackageVerifyReport, error) {
 		return nil, decodeErr
 	}
 	return report, nil
+}
+
+// runAilangStrictBytecode checks non-test, non-smoke .ail files in dir using
+// `ailang check --strict-bytecode --relax-modules --json` and returns a
+// deterministic StrictBytecodeResult for QualityReport (PUB030).
+func runAilangStrictBytecode(dir string) *pkg.StrictBytecodeResult {
+	res := &pkg.StrictBytecodeResult{Checked: true, OK: true}
+	var files []string
+	_ = filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return nil
+		}
+		if info.IsDir() {
+			name := info.Name()
+			if path != dir && (strings.HasPrefix(name, ".") || name == "vendor" || name == "node_modules" || name == "tests") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		name := info.Name()
+		if !strings.HasSuffix(name, ".ail") || strings.HasSuffix(name, "_test.ail") || name == pkg.SmokeFile || pkg.IsNamedTestBodyFile(name) {
+			return nil
+		}
+		files = append(files, path)
+		return nil
+	})
+	sort.Strings(files)
+	if len(files) == 0 {
+		return res
+	}
+	seen := make(map[string]bool)
+	for _, f := range files {
+		cmd := exec.Command("ailang", "check", "--strict-bytecode", "--relax-modules", "--json", f)
+		cmd.Dir = dir
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		runErr := cmd.Run()
+		var parsed struct {
+			Passed bool `json:"passed"`
+			Errors []struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"errors"`
+		}
+		if jErr := json.Unmarshal(stdout.Bytes(), &parsed); jErr != nil {
+			if runErr != nil {
+				res.OK = false
+				res.Error = fmt.Sprintf("strict-bytecode %s: %v: %s", filepath.Base(f), runErr, strutil.Truncate(strings.TrimSpace(stderr.String()), 200))
+				return res
+			}
+			continue
+		}
+		for _, e := range parsed.Errors {
+			if e.Code == "BC001" {
+				if !seen[e.Message] {
+					seen[e.Message] = true
+					res.Issues = append(res.Issues, e.Message)
+				}
+			} else if !parsed.Passed && e.Message != "" {
+				res.OK = false
+				res.Error = fmt.Sprintf("%s: %s", filepath.Base(f), e.Message)
+				return res
+			}
+		}
+	}
+	if len(res.Issues) > 0 {
+		sort.Strings(res.Issues)
+		res.OK = false
+	}
+	return res
 }
 
 // rewritePathDepsToRegistry reads ailang.toml, replaces path dependencies with

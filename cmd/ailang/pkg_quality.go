@@ -9,11 +9,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/check"
+	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/pkg"
+	"github.com/sunholo-data/ailang/internal/runner"
 	"github.com/sunholo-data/ailang/internal/smt"
 	"github.com/sunholo-data/ailang/internal/verification"
 )
@@ -135,6 +138,12 @@ func measurePackageQuality(dir string, opts qualityMeasureOptions) (*pkg.Package
 		} else {
 			in.Verify = report
 		}
+		// PUB029: vacuous ensures detector on exported functions.
+		if vac, vacErr := pkg.AuditVacuousContracts(absDir, sourceFiles); vacErr == nil {
+			in.VacuousContracts = vac
+		}
+		// PUB030: strict-bytecode (BC001) coverage check on package sources.
+		in.StrictBytecode = measureStrictBytecode(absDir, sourceFiles)
 	}
 
 	// interface identity
@@ -242,6 +251,64 @@ func runAttestedChecks(absDir string, manifest *pkg.PackageManifest) *pkg.Attest
 	return block
 }
 
+// measureStrictBytecode checks each source file for BC001 evaluator-only
+// functions reachable from the module's declarations under --strict-bytecode.
+func measureStrictBytecode(absDir string, sourceFiles []string) *pkg.StrictBytecodeResult {
+	res := &pkg.StrictBytecodeResult{Checked: true, OK: true}
+	seen := make(map[string]bool)
+	for _, file := range sourceFiles {
+		content, err := os.ReadFile(file)
+		if err != nil {
+			res.OK = false
+			res.Error = fmt.Sprintf("read %s: %v", file, err)
+			return res
+		}
+		cfg := pipeline.Config{
+			DryLink:      true,
+			RelaxModules: true,
+			PackageDir:   absDir,
+		}
+		pr, err := pipeline.Run(cfg, pipeline.Source{Code: string(content), Filename: file})
+		if err != nil {
+			res.OK = false
+			res.Error = fmt.Sprintf("%s: %v", filepath.Base(file), err)
+			return res
+		}
+		if len(pr.Errors) > 0 {
+			res.OK = false
+			res.Error = fmt.Sprintf("%s: %v", filepath.Base(file), pr.Errors[0])
+			return res
+		}
+		entries, sbErr := runner.StrictBytecodeReport(pr)
+		if sbErr != nil {
+			res.OK = false
+			res.Error = fmt.Sprintf("%s: %v", filepath.Base(file), sbErr)
+			return res
+		}
+		for _, e := range entries {
+			loc := e.File
+			if rel, rerr := filepath.Rel(absDir, e.File); rerr == nil && e.File != "" {
+				loc = filepath.ToSlash(rel)
+			}
+			item := e.Name
+			if loc != "" && e.Line > 0 {
+				item = fmt.Sprintf("%s (%s:%d): %s", e.Name, loc, e.Line, e.Reason)
+			} else if e.Reason != "" {
+				item = fmt.Sprintf("%s: %s", e.Name, e.Reason)
+			}
+			if !seen[item] {
+				seen[item] = true
+				res.Issues = append(res.Issues, item)
+			}
+		}
+	}
+	if len(res.Issues) > 0 {
+		sort.Strings(res.Issues)
+		res.OK = false
+	}
+	return res
+}
+
 func printQualityHuman(r *pkg.QualityReport) {
 	tick := func(ok bool) string {
 		if ok {
@@ -254,7 +321,11 @@ func printQualityHuman(r *pkg.QualityReport) {
 	if r.Contracts.Error != "" {
 		fmt.Printf("  contracts: %s not run — %s\n", yellow("·"), r.Contracts.Error)
 	} else {
-		fmt.Printf("  contracts: %s %d/%d verified, %d refuted, %d uncontracted exports (%.1fs)\n", tick(r.Contracts.Counterexample == 0), r.Contracts.Verified, r.Contracts.Total, r.Contracts.Counterexample, r.Contracts.UncontractedExports, r.Contracts.WallSeconds)
+		tierSuffix := ""
+		if r.Contracts.ProofTier != "" {
+			tierSuffix = " [" + r.Contracts.ProofTier + "]"
+		}
+		fmt.Printf("  contracts: %s %d/%d verified, %d refuted, %d uncontracted exports (%.1fs)%s\n", tick(r.Contracts.Counterexample == 0), r.Contracts.Verified, r.Contracts.Total, r.Contracts.Counterexample, r.Contracts.UncontractedExports, r.Contracts.WallSeconds, tierSuffix)
 	}
 	fmt.Printf("  proof scope: verifier reported verified under the encoded model; %s\n", r.Contracts.Evidence.Summary())
 	fmt.Printf("    function reasons: %s\n", verification.ReasonSummary(r.Contracts.ReasonCounts))
@@ -269,6 +340,21 @@ func printQualityHuman(r *pkg.QualityReport) {
 	fmt.Printf("  effects:   max %v  rank_max %s  ceiling_declared %v\n", r.Effects.Max, orDash(r.Effects.RankMax), r.Effects.CeilingDeclared)
 	fmt.Printf("  release:   kind %s  changelog_section %v  measured %s\n", orDash(r.Release.Kind), r.Release.ChangelogSection, measuredLabel(r.Release))
 	fmt.Printf("  docs:      AGENT.md %v  ai_summary %v\n", r.Docs.AgentMD, r.Docs.AISummary)
+	if len(r.Docs.InspiredBy) > 0 {
+		fmt.Printf("  inspired:  %s\n", strings.Join(r.Docs.InspiredBy, ", "))
+	}
+	if r.StrictBytecode != nil {
+		if r.StrictBytecode.Error != "" {
+			fmt.Printf("  bytecode:  %s strict-bytecode error — %s\n", yellow("⚠"), r.StrictBytecode.Error)
+		} else if r.StrictBytecode.OK {
+			fmt.Printf("  bytecode:  %s strict-bytecode clean\n", green("✓"))
+		} else {
+			fmt.Printf("  bytecode:  %s %d strict-bytecode issue(s)\n", yellow("⚠"), len(r.StrictBytecode.Issues))
+		}
+	}
+	if r.Kernels != nil {
+		fmt.Printf("  kernels:   %d/%d WASM numeric kernel eligible\n", r.Kernels.Eligible, r.Kernels.Total)
+	}
 	fmt.Printf("  style:     %d exported funcs, %d pure (%.0f%%)\n", r.Style.ExportedFuncs, r.Style.PureExports, r.Style.PureRatio*100)
 	if r.Tests != nil {
 		fmt.Printf("  tests:     [attested] %d files, %d passed, %d failed, %d skipped%s\n", r.Tests.Files, r.Tests.Passed, r.Tests.Failed, r.Tests.Skipped, noteSuffix(r.Tests.Notes))

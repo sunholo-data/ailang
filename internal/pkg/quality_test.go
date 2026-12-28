@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/sunholo-data/ailang/internal/verification"
 )
 
 func qualityManifest(stability string, effects []string) *PackageManifest {
@@ -229,4 +231,146 @@ func TestBuildQualityReport_SmokeNotRunIsNotAFailure(t *testing.T) {
 	if r := BuildQualityReport(m, ModePublisher, failed, false); !hasCode(r.Gates, "PUB015") {
 		t.Errorf("a smoke that ran and failed must still gate: %v", r.Gates)
 	}
+}
+
+func TestBuildQualityReport_PUB029_VacuousContracts(t *testing.T) {
+	m := qualityManifest("experimental", []string{})
+	in := cleanInputs()
+	in.VacuousContracts = []VacuousContract{
+		{File: "a.ail", Line: 12, Function: "items", Reason: "always-true length bound (length(result) >= 0)"},
+	}
+	r := BuildQualityReport(m, ModePublisher, in, false)
+	if hasCode(r.Gates, "PUB029") || !hasCode(r.Badges, "PUB029") {
+		t.Fatalf("PUB029 must be a warn badge by default: gates=%v badges=%v", r.Gates, r.Badges)
+	}
+	if !strings.Contains(r.Badges[0].Msg, "a.ail:12 items") && !strings.Contains(findingMsg(r.Badges, "PUB029"), "a.ail:12 items") {
+		t.Errorf("PUB029 must include file:line funcName: %+v", r.Badges)
+	}
+	strict := BuildQualityReport(m, ModePublisher, in, true)
+	if !hasCode(strict.Gates, "PUB029") {
+		t.Errorf("--strict must promote PUB029 to a gate: %+v", strict.Gates)
+	}
+}
+
+func TestBuildQualityReport_PUB030_StrictBytecode(t *testing.T) {
+	m := qualityManifest("experimental", []string{})
+	clean := cleanInputs()
+	clean.StrictBytecode = &StrictBytecodeResult{Checked: true, OK: true}
+	rClean := BuildQualityReport(m, ModePublisher, clean, false)
+	if rClean.StrictBytecode == nil || !rClean.StrictBytecode.OK {
+		t.Fatalf("expected clean strict bytecode section: %+v", rClean.StrictBytecode)
+	}
+	if hasCode(rClean.Badges, "PUB030") || hasCode(rClean.Gates, "PUB030") {
+		t.Errorf("clean strict bytecode must not emit PUB030: %+v %+v", rClean.Badges, rClean.Gates)
+	}
+
+	fail := cleanInputs()
+	fail.StrictBytecode = &StrictBytecodeResult{Checked: true, OK: false, Issues: []string{"m.wide: BC001"}}
+	rFail := BuildQualityReport(m, ModePublisher, fail, false)
+	if hasCode(rFail.Gates, "PUB030") || !hasCode(rFail.Badges, "PUB030") {
+		t.Fatalf("PUB030 must be a warn badge by default: gates=%v badges=%v", rFail.Gates, rFail.Badges)
+	}
+	strict := BuildQualityReport(m, ModePublisher, fail, true)
+	if !hasCode(strict.Gates, "PUB030") {
+		t.Errorf("--strict must promote PUB030 to a gate: %+v", strict.Gates)
+	}
+}
+
+func TestBuildQualityReport_PUB031_ProofTierAndPureHygiene(t *testing.T) {
+	if got := ContractProofTier(2, 2); got != "proved" {
+		t.Errorf("ContractProofTier(2,2) = %q, want proved", got)
+	}
+	if got := ContractProofTier(1, 3); got != "partial" {
+		t.Errorf("ContractProofTier(1,3) = %q, want partial", got)
+	}
+	if got := ContractProofTier(0, 3); got != "runtime-only" {
+		t.Errorf("ContractProofTier(0,3) = %q, want runtime-only", got)
+	}
+	if got := ContractProofTier(0, 0); got != "runtime-only" {
+		t.Errorf("ContractProofTier(0,0) = %q, want runtime-only", got)
+	}
+
+	pure := qualityManifest("experimental", []string{})
+	encOnly := cleanInputs()
+	encOnly.Verify = &PackageVerifyReport{
+		Schema:       PackageVerifySchema,
+		Verified:     1,
+		Total:        2,
+		Skipped:      1,
+		ReasonCounts: map[verification.ReasonCode]int{verification.UnsupportedEncoding: 1},
+	}
+	rEnc := BuildQualityReport(pure, ModeServer, encOnly, false)
+	if rEnc.Contracts.ProofTier != "partial" {
+		t.Errorf("ProofTier = %q, want partial", rEnc.Contracts.ProofTier)
+	}
+	if hasCode(rEnc.Badges, "PUB031") {
+		t.Errorf("unsupported_encoding must stay PUB016 info, not PUB031: %+v", rEnc.Badges)
+	}
+	if !hasCode(rEnc.Badges, "PUB016") {
+		t.Errorf("expected PUB016 for skipped encoding: %+v", rEnc.Badges)
+	}
+
+	missing := cleanInputs()
+	missing.Verify = &PackageVerifyReport{
+		Schema:       PackageVerifySchema,
+		Verified:     0,
+		Total:        2,
+		Skipped:      1,
+		Errors:       1,
+		ReasonCounts: map[verification.ReasonCode]int{verification.MissingPostcondition: 1, verification.VerifierError: 1},
+	}
+	rMiss := BuildQualityReport(pure, ModeServer, missing, false)
+	if rMiss.Contracts.ProofTier != "runtime-only" {
+		t.Errorf("ProofTier = %q, want runtime-only", rMiss.Contracts.ProofTier)
+	}
+	if hasCode(rMiss.Gates, "PUB031") || !hasCode(rMiss.Badges, "PUB031") {
+		t.Fatalf("PUB031 must be a warn badge on pure packages: gates=%v badges=%v", rMiss.Gates, rMiss.Badges)
+	}
+	if strict := BuildQualityReport(pure, ModeServer, missing, true); !hasCode(strict.Gates, "PUB031") {
+		t.Errorf("--strict must promote PUB031: %+v", strict.Gates)
+	}
+
+	// Impure packages (non-empty ceiling) and nil ceiling do not trigger PUB031.
+	impure := qualityManifest("experimental", []string{"FS"})
+	if rImpure := BuildQualityReport(impure, ModeServer, missing, false); hasCode(rImpure.Badges, "PUB031") {
+		t.Errorf("impure package must not emit PUB031: %+v", rImpure.Badges)
+	}
+	unlimited := qualityManifest("experimental", nil)
+	if rUnlim := BuildQualityReport(unlimited, ModeServer, missing, false); hasCode(rUnlim.Badges, "PUB031") {
+		t.Errorf("nil ceiling package must emit PUB010, not PUB031: %+v", rUnlim.Badges)
+	}
+}
+
+func TestBuildQualityReport_PUB032_KernelsAndInspiredBy(t *testing.T) {
+	m := qualityManifest("experimental", []string{})
+	m.Metadata["inspired_by"] = []interface{}{"numpy.random", "SplitMix64"}
+	in := cleanInputs()
+	rNone := BuildQualityReport(m, ModePublisher, in, false)
+	if rNone.Kernels != nil || hasCode(rNone.Badges, "PUB032") {
+		t.Errorf("nil kernel eligibility must omit Kernels/PUB032: %+v %+v", rNone.Kernels, rNone.Badges)
+	}
+	if got := strings.Join(rNone.Docs.InspiredBy, ","); got != "numpy.random,SplitMix64" {
+		t.Errorf("Docs.InspiredBy = %q, want numpy.random,SplitMix64", got)
+	}
+
+	in.KernelEligibility = &KernelEligibility{Eligible: 4, Total: 6, Reasons: []string{"fft: boxed Array[Record]"}}
+	r := BuildQualityReport(m, ModePublisher, in, false)
+	if r.Kernels == nil || r.Kernels.Eligible != 4 || r.Kernels.Total != 6 {
+		t.Fatalf("Kernels = %+v, want 4/6", r.Kernels)
+	}
+	if !hasCode(r.Badges, "PUB032") {
+		t.Errorf("expected PUB032 info badge: %+v", r.Badges)
+	}
+	if strict := BuildQualityReport(m, ModePublisher, in, true); hasCode(strict.Gates, "PUB032") {
+		t.Errorf("PUB032 is info and must not gate under --strict: %+v", strict.Gates)
+	}
+}
+
+func findingMsg(fs []Finding, code string) string {
+	for _, f := range fs {
+		if f.Code == code {
+			return f.Msg
+		}
+	}
+	return ""
 }
