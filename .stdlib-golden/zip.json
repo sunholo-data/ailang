@@ -119,6 +119,39 @@
       "ifc": {
         "params": [
           {
+            "name": "entries",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "createArchiveBytes",
+      "type": "(list[{data: bytes, name: string}])-\u003eResult[bytes,string]",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
             "name": "path",
             "label": {
               "constants": [],
@@ -226,6 +259,39 @@
       },
       "name": "listEntriesBytes",
       "type": "(string)-\u003eResult[list[string],string]",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "data",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "listEntriesFromBytes",
+      "type": "(bytes)-\u003eResult[list[string],string]",
       "effects": [],
       "pure": true,
       "tier": "experimental"
@@ -410,6 +476,51 @@
       },
       "name": "readEntryFrom",
       "type": "(string,string)-\u003eResult[string,string]",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "data",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "entry",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "readEntryFromBytes",
+      "type": "(bytes,string)-\u003eResult[bytes,string]",
       "effects": [],
       "pure": true,
       "tier": "experimental"

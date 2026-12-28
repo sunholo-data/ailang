@@ -74,4 +74,51 @@ func TestQualityReportPUB027(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("unreleased embedded stdlib symbol gates by default and badges info with AILANG_DEV_STDLIB=1", func(t *testing.T) {
+		viols := []stdlibhistory.Violation{
+			{
+				Module:        "std/math",
+				Name:          "lgamma",
+				File:          "src/core.ail",
+				Line:          2,
+				Kind:          stdlibhistory.ViolationUnknownSymbol,
+				DeclaredFloor: ">=1.6.1",
+			},
+		}
+
+		// Strict default (unset): hard PUB027 gate.
+		t.Setenv(DevStdlibOverlayEnv, "")
+		strictReport := BuildQualityReport(m, ModePublisher, QualityInputs{
+			CompileOK:             true,
+			CompileFiles:          1,
+			StdlibFloorViolations: viols,
+		}, false)
+		if !hasCode(strictReport.Gates, "PUB027") {
+			t.Fatalf("default mode: expected PUB027 gate for std/math.lgamma, got gates=%+v badges=%+v", strictReport.Gates, strictReport.Badges)
+		}
+
+		// Dev overlay: non-blocking info badge even under --strict.
+		t.Setenv(DevStdlibOverlayEnv, "1")
+		devReport := BuildQualityReport(m, ModePublisher, QualityInputs{
+			CompileOK:             true,
+			CompileFiles:          1,
+			StdlibFloorViolations: viols,
+		}, true)
+		if hasCode(devReport.Gates, "PUB027") {
+			t.Fatalf("dev mode: expected no PUB027 gate even with strict=true, got %+v", devReport.Gates)
+		}
+		foundInfo := false
+		for _, b := range devReport.Badges {
+			if b.Code == "PUB027" && b.Level == "info" && strings.Contains(b.Msg, "std/math.lgamma") && strings.Contains(b.Msg, DevStdlibOverlayEnv) {
+				foundInfo = true
+			}
+		}
+		if !foundInfo {
+			t.Errorf("dev mode: expected info PUB027 badge naming std/math.lgamma and %s, got %+v", DevStdlibOverlayEnv, devReport.Badges)
+		}
+		if devReport.StdlibFloor == nil || len(devReport.StdlibFloor.Violations) != 0 {
+			t.Errorf("dev mode: expected overlay symbol removed from blocking Violations, got %+v", devReport.StdlibFloor)
+		}
+	})
 }

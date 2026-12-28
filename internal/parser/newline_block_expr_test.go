@@ -51,6 +51,30 @@ pure func two(x: int) -> [int] {
 			wantExprs: 2,
 		},
 		{
+			name: "block_ending_array_after_let_newline",
+			src: `module test
+pure func pairArr(x: int) -> Array[int] {
+  let a = x + 1
+  let b = x * 2
+  #[a, b]
+}`,
+			wantExprs: 3,
+		},
+		{
+			name: "block_ending_array_after_let_semicolon",
+			src: `module test
+pure func pairArrSemi(x: int) -> Array[int] {
+  let a = x + 1; let b = x * 2; #[a, b]
+}`,
+			wantExprs: 3,
+		},
+		{
+			name: "equation_body_ending_array_after_let",
+			src: `module test
+pure func pairArrEq(x: int) -> Array[int] = let a = x + 1; let b = x * 2; #[a, b]`,
+			wantExprs: 3,
+		},
+		{
 			name: "block_ending_unit_after_call",
 			src: `module test
 func log(s: string) -> () ! {IO} {

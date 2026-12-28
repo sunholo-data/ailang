@@ -88,4 +88,9 @@ var EffectBuiltinNames = []string{
 	"__ai_step_with_stream_options", "__ai_step_with_stream_options_recorded", "__ai_call_media_result",
 	"__ai_stream_call", "__net_httpRequestWith", "__net_httpRequestBytesWith",
 	"__secret_read", "__web_fetch", "__web_search",
+	// Core-4: std/fs metadata, copy, glob, temp files & streaming folds
+	"__fs_stat", "__fs_copyFile", "__fs_glob", "__fs_tempDir",
+	"__fs_createTemp", "__fs_foldLinesStep", "__fs_foldChunksStep",
+	// Core-6: std/rand.randomBytes
+	"__rand_bytes",
 }

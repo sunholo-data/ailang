@@ -138,3 +138,25 @@ export pure func scanFoldFrom[a](data: string, entry: string, tag: string, init:
 -- Pure counterpart of scanFoldStep.
 export pure func scanFoldStepFrom[a](data: string, entry: string, tag: string, init: a, f: (a, XmlNode) -> FoldStep[a]) -> Result[a, string] =
   _zip_xml_scanFoldStepFrom(data, entry, tag, init, f)
+
+-- ============================================================================
+-- Bytes-native pure in-memory ZIP helpers (Core-3, v1.8.0)
+-- ============================================================================
+
+-- List all entry paths in a raw-bytes ZIP archive held in memory.
+-- Security: 100MB archive limit, 10K entry limit.
+@experimental
+export pure func listEntriesFromBytes(data: bytes) -> Result[[string], string] =
+  _zip_list_entries_from_bytes(data)
+
+-- Read a binary entry as raw bytes from an in-memory ZIP archive.
+-- Security: path traversal rejected, 100MB archive & decompressed entry size limits.
+@experimental
+export pure func readEntryFromBytes(data: bytes, entry: string) -> Result[bytes, string] =
+  _zip_read_entry_from_bytes(data, entry)
+
+-- Build a deterministic in-memory ZIP archive from raw byte entries.
+-- Security: path traversal rejected, 10K entry limit, 100MB per-entry & total content limits.
+@experimental
+export pure func createArchiveBytes(entries: [{ name: string, data: bytes }]) -> Result[bytes, string] =
+  _zip_create_archive_bytes(entries)

@@ -1,24 +1,97 @@
 package pkg
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/lexer"
 	"github.com/sunholo-data/ailang/internal/parser"
 	"github.com/sunholo-data/ailang/internal/stdlibhistory"
+	"github.com/sunholo-data/ailang/internal/types"
+	"github.com/sunholo-data/ailang/std"
 )
+
+// DevStdlibOverlayEnv opts in to allowing unreleased stdlib symbols that exist
+// in the installed binary's embedded std/ but are not yet recorded in the
+// historical tagged release ledger (e.g. developing against HEAD before the
+// next release tag regenerates stdlib-history.json). Unset by default so
+// tagged releases and the registry validator keep strict PUB027 enforcement.
+const DevStdlibOverlayEnv = "AILANG_DEV_STDLIB"
+
+// DevStdlibOverlayEnabled reports whether AILANG_DEV_STDLIB=1 is set.
+func DevStdlibOverlayEnabled() bool {
+	return os.Getenv(DevStdlibOverlayEnv) == "1"
+}
+
+var (
+	embeddedStdlibOnce    sync.Once
+	embeddedStdlibExports map[string]bool
+)
+
+func loadEmbeddedStdlibExports() map[string]bool {
+	embeddedStdlibOnce.Do(func() {
+		exports := make(map[string]bool)
+		_ = fs.WalkDir(std.FS, ".", func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".ail") {
+				return nil
+			}
+			data, rerr := fs.ReadFile(std.FS, path)
+			if rerr != nil {
+				return nil
+			}
+			mod, scanned := stdlibhistory.ScanSource(data)
+			if mod == "" {
+				return nil
+			}
+			for _, exp := range scanned {
+				exports[mod+"."+exp.Name] = true
+			}
+			return nil
+		})
+		embeddedStdlibExports = exports
+	})
+	return embeddedStdlibExports
+}
+
+// IsInEmbeddedStdlib reports whether (module, name) is exported by the current
+// binary's embedded std/*.ail files.
+func IsInEmbeddedStdlib(module, name string) bool {
+	return loadEmbeddedStdlibExports()[module+"."+name]
+}
+
+// FilterDevStdlibViolations splits violations into those that remain strict
+// floor failures and unreleased-symbol violations that exist in the installed
+// binary's embedded std/. Only ViolationUnknownSymbol entries present in
+// embedded std/ are classified as overlay entries; before-floor violations,
+// removed symbols, and genuine typos remain in remaining.
+func FilterDevStdlibViolations(violations []stdlibhistory.Violation) (remaining, overlay []stdlibhistory.Violation) {
+	for _, v := range violations {
+		if v.Kind == stdlibhistory.ViolationUnknownSymbol && IsInEmbeddedStdlib(v.Module, v.Name) {
+			overlay = append(overlay, v)
+			continue
+		}
+		remaining = append(remaining, v)
+	}
+	return remaining, overlay
+}
 
 // AuditStdlibFloor scans every .ail source file under pkgDir and checks all
 // referenced stdlib symbols against the declared [package] ailang floor using
 // the embedded stdlib release ledger (M-PKG-VERSION-FLOOR-CONTRACT, #2685).
 //
 // Empty, "dev", and "unknown" floors return no violations (matching
-// SatisfiesAILANGVersion).
+// SatisfiesAILANGVersion). Built-in structural type constructors owned by a
+// stdlib module (such as `import std/map (Map)` and `import std/array (Array)`)
+// are accepted cleanly. When AILANG_DEV_STDLIB=1 is set, symbols missing from
+// the tagged release ledger that DO exist in the installed binary's embedded
+// std/ are allowed cleanly; stale floors, removed symbols, and unknown typos
+// remain violations.
 func AuditStdlibFloor(pkgDir, floor string) ([]stdlibhistory.Violation, error) {
 	if strings.TrimSpace(floor) == "" {
 		return nil, nil
@@ -49,9 +122,21 @@ func AuditStdlibFloorFiles(pkgDir, floor string, files []string) ([]stdlibhistor
 				shown = filepath.ToSlash(rel)
 			}
 		}
-		refs = append(refs, CollectStdlibImportsFromSource(shown, data)...)
+		for _, ref := range CollectStdlibImportsFromSource(shown, data) {
+			if types.IsStructuralTypeOf(ref.Name, ref.Module) {
+				continue
+			}
+			refs = append(refs, ref)
+		}
 	}
-	return stdlibhistory.Check(floor, refs)
+	viols, err := stdlibhistory.Check(floor, refs)
+	if err != nil {
+		return nil, err
+	}
+	if DevStdlibOverlayEnabled() {
+		viols, _ = FilterDevStdlibViolations(viols)
+	}
+	return viols, nil
 }
 
 // discoverStdlibAuditFiles walks pkgDir for .ail files, skipping hidden

@@ -26,3 +26,10 @@ export func randSeed(seed: int) -> () ! {Rand} = _rand_seed(seed)
 -- uuid4: Generate random UUID v4
 -- Returns RFC 4122 v4 UUID (e.g., "550e8400-e29b-41d4-a716-446655440000")
 export func uuid4() -> string ! {Rand} = _uuid4()
+
+-- randomBytes: Generate n random bytes (0 <= n <= 16 MiB).
+-- Uses crypto/rand.Read in default (os) and crypto modes; draws
+-- deterministically from the per-context seeded PRNG in Rand[mode=seeded]
+-- (requires AILANG_SEED).
+@experimental
+export func randomBytes(n: int) -> Result[bytes, string] ! {Rand} = _rand_bytes(n)

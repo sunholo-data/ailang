@@ -85,33 +85,73 @@ _bytes_concat_list : list[bytes] -> bytes
 _bytes_filename : bytes -> string
 _bytes_from_base64 : string -> Option[bytes]
 _bytes_from_base64url : string -> Option[bytes]
+_bytes_from_hex : string -> Result[bytes, string]
 _bytes_from_ints : list[int] -> bytes
 _bytes_from_string : string -> bytes
 _bytes_length : bytes -> int
 _bytes_mime_type : bytes -> string
+_bytes_read_f32be : (bytes, int) -> Option[float]
+_bytes_read_f32le : (bytes, int) -> Option[float]
+_bytes_read_f64be : (bytes, int) -> Option[float]
+_bytes_read_f64le : (bytes, int) -> Option[float]
+_bytes_read_i32be : (bytes, int) -> Option[int]
+_bytes_read_i32le : (bytes, int) -> Option[int]
+_bytes_read_i64be : (bytes, int) -> Option[int]
+_bytes_read_i64le : (bytes, int) -> Option[int]
+_bytes_read_u16be : (bytes, int) -> Option[int]
+_bytes_read_u16le : (bytes, int) -> Option[int]
+_bytes_read_u32be : (bytes, int) -> Option[int]
+_bytes_read_u32le : (bytes, int) -> Option[int]
 _bytes_slice : (bytes, int, int) -> Option[bytes]
 _bytes_to_base64 : bytes -> string
 _bytes_to_base64url : bytes -> string
 _bytes_to_hex : bytes -> string
 _bytes_to_ints : bytes -> list[int]
 _bytes_to_string : bytes -> string
+_bytes_write_f32be : float -> bytes
+_bytes_write_f32le : float -> bytes
+_bytes_write_f64be : float -> bytes
+_bytes_write_f64le : float -> bytes
+_bytes_write_i32be : int -> bytes
+_bytes_write_i32le : int -> bytes
+_bytes_write_i64be : int -> bytes
+_bytes_write_i64le : int -> bytes
+_bytes_write_u16be : int -> bytes
+_bytes_write_u16le : int -> bytes
+_bytes_write_u32be : int -> bytes
+_bytes_write_u32le : int -> bytes
 _clock_now : () -> int ! {Clock}
 _clock_sleep : int -> () ! {Clock}
 _cog_drain : int -> int ! {Cog}
+_crypto_aes_gcm_decrypt : (bytes, bytes, bytes, bytes) -> Result[bytes, string]
+_crypto_aes_gcm_encrypt : (bytes, bytes, bytes, bytes) -> Result[bytes, string]
 _crypto_constanttimeequal : (string, string) -> bool
+_crypto_ed25519_from_seed : bytes -> Result[{privateKey: bytes, publicKey: bytes}, string]
+_crypto_ed25519_sign : (bytes, bytes) -> Result[bytes, string]
+_crypto_ed25519_verify : (bytes, bytes, bytes) -> bool
+_crypto_hkdf_sha256 : (bytes, bytes, bytes, int) -> Result[bytes, string]
 _crypto_hmacsha256 : (string, string) -> string
 _crypto_hmacsha256bytes : (bytes, bytes) -> bytes
+_crypto_hmacsha512 : (string, string) -> string
+_crypto_hmacsha512bytes : (bytes, bytes) -> bytes
+_crypto_pbkdf2_sha256 : (bytes, bytes, int, int) -> Result[bytes, string]
 _crypto_rsa_verify_jwk : (bytes, bytes, string, string) -> Result[bool, string]
 _crypto_rsa_verify_pkcs1v15 : (bytes, bytes, string) -> Result[bool, string]
 _crypto_sha256bytes : bytes -> string
 _crypto_sha256hex : string -> string
 _crypto_sha256raw : bytes -> bytes
+_crypto_sha512bytes : bytes -> bytes
+_crypto_sha512hex : string -> string
 _debug_check : (bool, string, string) -> () ! {Debug}
 _debug_log : (string, string) -> () ! {Debug}
+_deflate_compress_bytes : (bytes, int) -> Result[bytes, string]
+_deflate_decompress_bytes : bytes -> Result[bytes, string]
 _deflate_deflate : (string, int) -> Result[string, string]
 _deflate_deflateZlib : (string, int) -> Result[string, string]
 _deflate_inflate : string -> Result[string, string]
 _deflate_inflateZlib : string -> Result[string, string]
+_deflate_zlib_compress_bytes : (bytes, int) -> Result[bytes, string]
+_deflate_zlib_decompress_bytes : bytes -> Result[bytes, string]
 _dom_apply_batch : (string, list[DOMPatch]) -> {budget_remaining: int, node_ids: list[string]} ! {DOM}
 _dom_apply_batch_result : (string, list[DOMPatch]) -> Result[{budget_remaining: int, node_ids: list[string]}, {code: string, message: string}] ! {DOM}
 _dom_apply_patch : (string, DOMPatch) -> {budget_remaining: int, node_id: string} ! {DOM}
@@ -120,13 +160,20 @@ _dom_subscribe : (string, list[string], DOMEvent -> () ! {Cog, DOM}) -> () ! {Co
 _dt_add : (int, int, int, int) -> int
 _dt_diffDays : (int, int) -> int
 _dt_formatISODate : int -> string
+_dt_formatInTimezone : (int, string, string) -> Result[string, string]
 _dt_formatMonthShort : int -> string
 _dt_formatRFC3339 : int -> string
 _dt_formatWeekdayFull : int -> string
+_dt_formatWith : (int, string) -> Result[string, string]
+_dt_localComponentsInTz : (int, string) -> Result[{day: int, hour: int, minute: int, month: int, offsetMs: int, second: int, year: int}, string]
 _dt_make : (int, int, int, int, int, int) -> int
+_dt_parseFormat : (string, string) -> Result[int, string]
 _dt_parseISODate : string -> Option[int]
+_dt_parseInTimezone : (string, string, string) -> Result[int, string]
 _dt_parseRFC3339 : string -> Option[int]
 _dt_parts : int -> {day: int, hour: int, minute: int, month: int, second: int, weekday: int, year: int}
+_dt_tzAbbrev : (int, string) -> Result[string, string]
+_dt_tzOffsetMs : (int, string) -> Result[int, string]
 _embedding_decode : bytes -> Option[list[float]]
 _embedding_encode : list[float] -> bytes
 _env_getArgs : () -> list[string] ! {Env}
@@ -138,7 +185,12 @@ _float_to_int : float -> int
 _fs_appendFile : (string, string) -> () ! {FS}
 _fs_appendFileBytes : (string, bytes) -> () ! {FS}
 _fs_appendFileResult : (string, string) -> Result[(), string] ! {FS}
+_fs_copyFile : (string, string) -> Result[int, string] ! {FS}
+_fs_createTemp : (string, string) -> Result[string, string] ! {FS}
 _fs_exists : string -> bool ! {FS}
+_fs_foldChunksStep : (string, int, a, (a, bytes) -> FoldStep[a]) -> Result[a, string] ! {FS}
+_fs_foldLinesStep : (string, a, (a, string) -> FoldStep[a]) -> Result[a, string] ! {FS}
+_fs_glob : string -> Result[list[string], string] ! {FS}
 _fs_isDir : string -> bool ! {FS}
 _fs_isFile : string -> bool ! {FS}
 _fs_listDir : string -> list[string] ! {FS}
@@ -155,6 +207,8 @@ _fs_removeFile : string -> () ! {FS}
 _fs_removeFileResult : string -> Result[(), string] ! {FS}
 _fs_rename : (string, string) -> () ! {FS}
 _fs_renameResult : (string, string) -> Result[(), string] ! {FS}
+_fs_stat : string -> Result[{isDir: bool, isRegular: bool, modTimeMs: int, mode: int, size: int}, string] ! {FS}
+_fs_tempDir : () -> string ! {FS}
 _fs_writeFile : (string, string) -> () ! {FS}
 _fs_writeFileBytes : (string, bytes) -> () ! {FS}
 _fs_writeFileBytesResult : (string, bytes) -> Result[(), string] ! {FS}
@@ -164,8 +218,10 @@ _game_frame_count : () -> int ! {Clock}
 _game_total_time : () -> float ! {Clock}
 _get_header : (a, string) -> Option[string]
 _gzip_compress : (string, int) -> Result[string, string]
+_gzip_compress_bytes : (bytes, int) -> Result[bytes, string]
 _gzip_decompress : string -> Result[string, string]
 _gzip_decompressFile : string -> Result[string, string] ! {FS}
+_gzip_decompress_bytes : bytes -> Result[bytes, string]
 _hamming_distance : (int, int) -> int
 _has_header : (a, string) -> bool
 _html_parse : string -> Result[XmlNode, string]
@@ -182,6 +238,7 @@ _io_readLineOpt : () -> Option[string] ! {IO}
 _io_writeBytes : bytes -> () ! {IO}
 _json_decode : string -> Result[Json, string]
 _json_decode_float_array : string -> Result[Array[float], string]
+_json_decode_strict : string -> Result[Json, string]
 _json_encode : Json -> string
 _json_repair : string -> Result[string, string]
 _list_any : (a -> bool, list[a]) -> bool
@@ -284,6 +341,7 @@ _process_spawn_result : (string, list[string]) -> Result[ProcessHandle, ProcessE
 _process_timeout_ns : () -> int ! {Process}
 _process_write_stdin : (ProcessHandle, bytes) -> Result[(), string] ! {Process}
 _rand_bool : () -> bool ! {Rand}
+_rand_bytes : int -> Result[bytes, string] ! {Rand}
 _rand_float : (float, float) -> float ! {Rand}
 _rand_int : (int, int) -> int ! {Rand}
 _rand_seed : int -> () ! {Rand}
@@ -418,12 +476,15 @@ _zip_buildArchive : list[{content: string, name: string}] -> Result[string, stri
 _zip_buildArchiveWithBytes : list[{data: string, name: string}] -> Result[string, string]
 _zip_createArchive : (string, list[{content: string, name: string}]) -> Result[(), string] ! {FS}
 _zip_createArchiveWithBytes : (string, list[{data: string, name: string}]) -> Result[(), string] ! {FS}
+_zip_create_archive_bytes : list[{data: bytes, name: string}] -> Result[bytes, string]
 _zip_listEntries : string -> Result[list[string], string] ! {FS}
 _zip_listEntriesBytes : string -> Result[list[string], string]
+_zip_list_entries_from_bytes : bytes -> Result[list[string], string]
 _zip_readEntry : (string, string) -> Result[string, string] ! {FS}
 _zip_readEntryBytes : (string, string) -> Result[string, string] ! {FS}
 _zip_readEntryBytesFrom : (string, string) -> Result[string, string]
 _zip_readEntryFrom : (string, string) -> Result[string, string]
+_zip_read_entry_from_bytes : (bytes, string) -> Result[bytes, string]
 _zip_xml_scanFold : (string, string, string, a, (a, XmlNode) -> a) -> Result[a, string] ! {FS}
 _zip_xml_scanFoldFrom : (string, string, string, a, (a, XmlNode) -> a) -> Result[a, string]
 _zip_xml_scanFoldStep : (string, string, string, a, (a, XmlNode) -> FoldStep[a]) -> Result[a, string] ! {FS}

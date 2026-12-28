@@ -301,25 +301,41 @@ func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, 
 	}
 
 	// stdlib floor (server, #2685): every stdlib import must exist across the
-	// entire release range admitted by [package] ailang.
-	if m.Package.AILANG != "" || len(in.StdlibFloorViolations) > 0 || in.StdlibFloorErr != "" {
+	// entire release range admitted by [package] ailang. When AILANG_DEV_STDLIB=1
+	// is set, unreleased symbols present in the installed binary's embedded std/
+	// are reported as a non-blocking info badge instead of blocking PUB027.
+	floorViolations := in.StdlibFloorViolations
+	var devOverlayViolations []stdlibhistory.Violation
+	if in.StdlibFloorErr == "" && len(floorViolations) > 0 && DevStdlibOverlayEnabled() {
+		floorViolations, devOverlayViolations = FilterDevStdlibViolations(floorViolations)
+	}
+	if m.Package.AILANG != "" || len(floorViolations) > 0 || in.StdlibFloorErr != "" {
 		r.StdlibFloor = &StdlibFloorSection{
 			Source:         SourceServer,
 			DeclaredFloor:  m.Package.AILANG,
-			SuggestedFloor: stdlibhistory.MaxSuggestedFloor(in.StdlibFloorViolations),
-			Violations:     in.StdlibFloorViolations,
+			SuggestedFloor: stdlibhistory.MaxSuggestedFloor(floorViolations),
+			Violations:     floorViolations,
 			Error:          in.StdlibFloorErr,
 		}
 	}
+	if len(devOverlayViolations) > 0 {
+		var syms []string
+		for _, v := range devOverlayViolations {
+			syms = append(syms, v.Module+"."+v.Name)
+		}
+		sort.Strings(syms)
+		r.badge("PUB027", "info", fmt.Sprintf("allowed %d unreleased stdlib symbol(s) from embedded std/ via %s=1: %s",
+			len(devOverlayViolations), DevStdlibOverlayEnv, strings.Join(syms, ", ")))
+	}
 	if in.StdlibFloorErr != "" {
 		r.gate("PUB027", "stdlib floor audit failed: "+firstLine(in.StdlibFloorErr))
-	} else if len(in.StdlibFloorViolations) > 0 {
+	} else if len(floorViolations) > 0 {
 		var lines []string
-		for _, v := range in.StdlibFloorViolations {
+		for _, v := range floorViolations {
 			lines = append(lines, stdlibhistory.FormatViolation(v))
 		}
 		r.gate("PUB027", fmt.Sprintf("stdlib import below declared floor (%d violation(s)):\n    %s",
-			len(in.StdlibFloorViolations), strings.Join(lines, "\n    ")))
+			len(floorViolations), strings.Join(lines, "\n    ")))
 	}
 
 	// root [overrides] check (#2687): local/git overrides are never reproducible
