@@ -1,6 +1,6 @@
 # M-CORE4: `std/fs` Metadata, Temp Files, Globs & Streaming Folds
 
-- **Status**: Implemented (awaiting `@core-integrator` wiring into `bytecode.EffectBuiltinNames` & golden regeneration)
+- **Status**: Implementing (Core-4 wired into `std/fs`, `internal/effects`, `internal/builtins`, `internal/vm`, and `bytecode.EffectBuiltinNames`)
 - **Target**: `v1.8.0` (`@experimental`, `Since: "v1.8.0"`)
 - **Capability**: `! {FS}`
 - **Owner**: Core-4 (`std/fs`)
@@ -21,7 +21,7 @@ export type FileInfo = { size: int, modTimeMs: int, isDir: bool, isRegular: bool
 @experimental
 export func stat(path: string) -> Result[FileInfo, string] ! {FS}
 export func copyFile(src: string, dst: string) -> Result[int, string] ! {FS}
-export func glob(pattern: string) -> Result[[string], string] ! {FS}
+export func matchGlob(pattern: string) -> Result[[string], string] ! {FS}
 export func tempDir() -> string ! {FS}
 export func createTemp(dir: string, prefix: string) -> Result[string, string] ! {FS}
 export func foldLinesStep[a](path: string, init: a, step: (a, string) -> FoldStep[a]) -> Result[a, string] ! {FS}

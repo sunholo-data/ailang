@@ -159,6 +159,7 @@ var compileReads = map[string]string{
 	"internal/pkg config.AilangHome":                                     resolution,
 	"internal/pkg config.CheckpointRoot":                                 resolution,
 	"internal/pkg config.DefaultRegistryURL":                             resolution,
+	"internal/pkg config.DevStdlib":                                      notCompile,
 	"internal/pkg config.PackageRoot":                                    resolution,
 	"internal/pkg config.RegistryURL":                                    resolution,
 	"internal/pkg os.Environ":                                            resolution,

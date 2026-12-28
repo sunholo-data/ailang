@@ -346,6 +346,15 @@ func fsCreateTemp(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Check targetDir before generating a random filename so missing-directory
+	// errors are deterministic across VM and evaluator traces on all OSes.
+	info, err := b.Stat(targetDir)
+	if err != nil {
+		return fsMakeErr(fmt.Sprintf("cannot create temp file: %v", err)), nil
+	}
+	if !info.IsDir() {
+		return fsMakeErr(fmt.Sprintf("cannot create temp file: %s is not a directory", targetDir)), nil
+	}
 
 	var rnd [8]byte
 	for range fsTempAttempts {

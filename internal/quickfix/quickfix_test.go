@@ -63,16 +63,16 @@ func TestComputeEdits_MechanicalFixes(t *testing.T) {
 	})
 
 	t.Run("missing_stdlib_import_single_module", func(t *testing.T) {
-		src := "module m\nexport pure func f(xs: [int]) -> int = foldl(\\a b. a + b, 0, xs)\n"
+		src := "module m\nexport pure func f(xs: [int]) -> int = foldr(\\x acc. x + acc, 0, xs)\n"
 		edits := ComputeEdits(Diagnostic{
 			Code:    "ERROR",
-			Message: "undefined variable: foldl at m.ail:2:40",
+			Message: "undefined variable: foldr at m.ail:2:40",
 		}, "m.ail", src)
 		if len(edits) != 1 {
 			t.Fatalf("got %d edits, want 1", len(edits))
 		}
 		got, n := ApplyEdits(src, edits)
-		if n != 1 || !strings.Contains(got, "import std/list (foldl)\n") {
+		if n != 1 || !strings.Contains(got, "import std/list (foldr)\n") {
 			t.Fatalf("missing import failed: n=%d got:\n%s", n, got)
 		}
 	})

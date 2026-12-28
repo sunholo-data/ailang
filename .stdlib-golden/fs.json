@@ -412,41 +412,6 @@
       "ifc": {
         "params": [
           {
-            "name": "pattern",
-            "label": {
-              "constants": [],
-              "variables": []
-            },
-            "forbidden": [],
-            "applied": {
-              "constants": [],
-              "variables": []
-            }
-          }
-        ],
-        "return": {
-          "constants": [],
-          "variables": []
-        },
-        "has_return_label": false,
-        "intrinsic": {
-          "constants": [],
-          "variables": []
-        },
-        "declassify": []
-      },
-      "name": "glob",
-      "type": "(string)-\u003eResult[list[string],string]!{FS}",
-      "effects": [
-        "FS"
-      ],
-      "pure": false,
-      "tier": "experimental"
-    },
-    {
-      "ifc": {
-        "params": [
-          {
             "name": "path",
             "label": {
               "constants": [],
@@ -547,6 +512,41 @@
       ],
       "pure": false,
       "tier": "stable"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "pattern",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "matchGlob",
+      "type": "(string)-\u003eResult[list[string],string]!{FS}",
+      "effects": [
+        "FS"
+      ],
+      "pure": false,
+      "tier": "experimental"
     },
     {
       "ifc": {

@@ -278,12 +278,12 @@ export func stat(path: string) -> Result[FileInfo, string] ! {FS} = _fs_stat(pat
 @experimental
 export func copyFile(src: string, dst: string) -> Result[int, string] ! {FS} = _fs_copyFile(src, dst)
 
--- glob: Find paths matching a pattern (*, ?, [...]; no **), sorted deterministically.
+-- matchGlob: Find paths matching a pattern (*, ?, [...]; no **), sorted deterministically.
 -- Sandboxed calls walk the confined root handle so symlinks cannot escape.
 -- @requires FS capability
 -- @sandbox Respects AILANG_FS_SANDBOX
 @experimental
-export func glob(pattern: string) -> Result[[string], string] ! {FS} = _fs_glob(pattern)
+export func matchGlob(pattern: string) -> Result[[string], string] ! {FS} = _fs_glob(pattern)
 
 -- tempDir: Return the sandbox root when AILANG_FS_SANDBOX is active, else os.TempDir().
 -- @requires FS capability

@@ -52,9 +52,9 @@ export pure func code(c: Color) -> int =
 		},
 		{
 			name:            "missing_stdlib_import",
-			src:             "module fixture\nexport pure func f(xs: [int]) -> int = foldl(\\a b. a + b, 0, xs)\n",
+			src:             "module fixture\nexport pure func f(xs: [int]) -> int = foldr(\\x acc. x + acc, 0, xs)\n",
 			wantCode:        "ERROR",
-			wantNewTextSub:  "import std/list (foldl)",
+			wantNewTextSub:  "import std/list (foldr)",
 			wantTitlePrefix: "Add",
 		},
 		{
@@ -189,10 +189,10 @@ func TestCodeAction_ParityWithQuickFix(t *testing.T) {
 		},
 		{
 			name: "missing_stdlib_import",
-			src:  "module m\nexport pure func f(xs: [int]) -> int = foldl(\\a b. a + b, 0, xs)\n",
+			src:  "module m\nexport pure func f(xs: [int]) -> int = foldr(\\x acc. x + acc, 0, xs)\n",
 			diag: quickfix.Diagnostic{
 				Code:    "ERROR",
-				Message: "undefined variable: foldl at m.ail:2:40",
+				Message: "undefined variable: foldr at m.ail:2:40",
 				Line:    2,
 				Column:  40,
 			},

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -68,8 +69,10 @@ func TestFSExtraStat(t *testing.T) {
 	if got := rec.Fields["isRegular"].(*eval.BoolValue).Value; !got {
 		t.Errorf("isRegular = false, want true")
 	}
-	if got := rec.Fields["mode"].(*eval.IntValue).Value; got != 0o644 {
-		t.Errorf("mode = %o, want 644", got)
+	if runtime.GOOS != "windows" {
+		if got := rec.Fields["mode"].(*eval.IntValue).Value; got != 0o644 {
+			t.Errorf("mode = %o, want 644", got)
+		}
 	}
 
 	res, err = Call(ctx, "FS", "stat", []eval.Value{&eval.StringValue{Value: "sub"}})
@@ -325,8 +328,10 @@ func TestFSExtraTempDirAndCreateTemp(t *testing.T) {
 	if !strings.HasPrefix(p1, dir+string(filepath.Separator)+"job-") || !strings.HasSuffix(p1, ".tmp") {
 		t.Errorf("unexpected temp path %q", p1)
 	}
-	if info, err := os.Stat(p1); err != nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("temp file stat err=%v mode=%v, want 0600", err, info)
+	if info, err := os.Stat(p1); err != nil {
+		t.Errorf("temp file stat err=%v", err)
+	} else if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("temp file mode=%o, want 0600", info.Mode().Perm())
 	}
 
 	// Prefix without '*' appends random suffix and yields unique name.

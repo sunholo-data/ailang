@@ -108,7 +108,7 @@ func TestRunCheckFix_EndToEnd(t *testing.T) {
 import std/string (show)
 
 export pure func sumAll(xs: [int]) -> int =
-  foldl(\acc x. acc + x, 0, xs)
+  foldr(\x acc. x + acc, 0, xs)
 `
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)

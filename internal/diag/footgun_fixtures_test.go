@@ -145,15 +145,14 @@ export func main() -> int { f() }
 	},
 	{
 		// TYPE error (not parse) — the fix substring comes from the ImportSuggester
-		// hint wired in TestMain above. Assert a STABLE substring ("exported by
-		// std/list"), NOT the full "std/list, std/option, std/result" comma list,
-		// which shifts as stdlib exports change.
+		// hint wired in TestMain above. Uses foldr (uniquely exported by std/list)
+		// so the "import std/list (foldr)" hint stays stable as other stdlib modules grow.
 		name:   "stdlib_import_hint",
-		code:   "undefined variable: map",
-		fix:    "exported by std/list",
+		code:   "undefined variable: foldr",
+		fix:    "import std/list (foldr)",
 		status: "covered", // promoted by m-diagnostic-coverage (M-DIAG-FIXTURE-PROMOTION)
 		src: `module benchmark/solution
-export func main() -> list[int] { map(\x. x, [1,2,3]) }
+export func main() -> int { foldr(\x acc. x + acc, 0, [1,2,3]) }
 `,
 	},
 	{
