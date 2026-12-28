@@ -19,7 +19,8 @@ import (
 const AssetsDir = "assets"
 
 // CreateTarball creates a deterministic tar.gz of a package directory.
-// Includes: ailang.toml, *.ail files, AGENT.md, _smoke.ail, anything under assets/.
+// Includes: ailang.toml, *.ail files, AGENT.md, CHANGELOG.md, _smoke.ail, anything
+// under assets/, and licence and notice files (isLicenceFile).
 // Excludes: .git, tests/, ailang.lock.
 // Files are sorted and timestamps zeroed for determinism.
 func CreateTarball(packageDir string) ([]byte, error) {
@@ -42,8 +43,7 @@ func CreateTarball(packageDir string) ([]byte, error) {
 
 		// Skip directories and excluded paths
 		if info.IsDir() {
-			base := filepath.Base(path)
-			if base == ".git" || base == "tests" || base == "test" || IsNestedPackageRoot(path, packageDir) {
+			if skipPackageDir(path, packageDir) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -67,7 +67,8 @@ func CreateTarball(packageDir string) ([]byte, error) {
 			strings.HasSuffix(rel, ".ail"),
 			rel == "AGENT.md",
 			rel == ChangelogFile, // M-PKG-QUALITY-LADDER M4
-			strings.HasPrefix(relForward, AssetsDir+"/"):
+			strings.HasPrefix(relForward, AssetsDir+"/"),
+			packableLicenceFile(packageDir, relForward):
 			files = append(files, relForward)
 		}
 
@@ -115,6 +116,12 @@ func CreateTarball(packageDir string) ([]byte, error) {
 	}
 
 	return buf.Bytes(), nil
+}
+
+// skipPackageDir reports whether a directory is never part of the package in root.
+func skipPackageDir(path, root string) bool {
+	base := filepath.Base(path)
+	return base == ".git" || base == "tests" || base == "test" || IsNestedPackageRoot(path, root)
 }
 
 // isTarPathTraversal reports whether a tar entry name is unsafe to extract:
