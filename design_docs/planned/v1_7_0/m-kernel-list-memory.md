@@ -260,6 +260,39 @@ compiled code used it up: about 0.75 s is copying. With `updateMany` compiled, t
 should go (an estimate; `updateMany` itself will cost something). The Python version does the Householder steps without forming the
 full m × m matrix Q, so that row compares algorithms and not only languages.
 
+### Arrays that are changed, and constructors that hold lists
+
+Added 2026-12-28, in `array_write.go` and `types.go`.
+
+- **`make`, `set` and `updateMany`** make one copy, as on the VM. An index out of range leaves the call to the VM, which gives the
+  error. The list of writes is not built when it is a map of something. `accumulate`, `append` and `empty` are still refused.
+- **A type with constructors has a place for the fields of each of them.** Constructors share a place only for fields of the same
+  type without lists. A field that holds lists never shares one: `Ok([])` may not know its element type yet, and where the
+  fields lie must not depend on that. Places that the value's own constructor lacks are zero, which is `[]`. The limit of 64
+  numbers a value still holds, and recursive types are still refused.
+- **The lowering now names the constructor of a field in a nested pattern** (`FieldAccess.Ctor`), because `_0` of `Ok` and `_0` of
+  `Err` are different places. It also no longer erases the type of a record field `Option[T]`, a leftover of the Go emitter
+  that kept `survival`'s and `hypothesis`' results out of compiled code.
+- **A branch of a pattern that no value can reach** because nothing says what type it would have, as `Err(e)` for a value that
+  is always `Ok`, becomes `unreachable`. Before, the function was refused.
+
+Whole process, CPU time in ms (minimum of 5 or 4 alternating runs, the machine in use by others). "Before" has functions without
+arguments:
+
+| Program | VM | before | after | plain Python 3.14.5 |
+|---|---|---|---|---|
+| `glm` | 6421 | 1376 | 470 | 74 |
+| `survival` | 261 | 111 | 80 | 98 |
+| `linalg`, `solve` | | 196 | 84 | |
+| `linalg`, `rank` by SVD | | 152 | 62 | |
+| `fft` | | 71 | 48 | |
+| `ml-cluster`, `kmeans` | | 59 | 43 | |
+| `hypothesis` | | 61 | 65 | |
+
+`distributions`, `ode`, `optimize`, `dsp` and the 23 programs in `benchmarks/numeric` do not change by more than the noise, except
+`smoothing` (8% faster). `ode` and `optimize` take functions as arguments, which is what refuses them. Random programs now write to
+arrays and use such constructors: 43,200 calls, no difference.
+
 ### Names for list types
 
 `type Row = [float]` reaches the kernel as a `NamedType` whose declaration is a `TypeAliasDecl`. `typeSet.resolve` looks only at
