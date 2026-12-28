@@ -140,7 +140,7 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		case 4:
 			return "absInt(" + sub("int") + ")"
 		}
-		return "(" + sub("int") + " " + g.pick("+", "-", "*", "/", "%", "<<", ">>") + " " + sub("int") + ")"
+		return "(" + sub("int") + " " + g.pick("+", "-", "*", "/", "%", "<<", ">>", "&", "^") + " " + sub("int") + ")"
 	case "float":
 		if leaf {
 			return g.pick("0.0", "1.5", "2.0", "0.1")
@@ -168,7 +168,7 @@ func (g *programGen) expr(typ string, env []genVar, depth int) string {
 		case 2:
 			return "(" + sub("float") + " " + g.pick("<", ">", "==", "<=") + " " + sub("float") + ")"
 		}
-		return "(" + sub("int") + " " + g.pick("<", ">", "==", "!=", ">=") + " " + sub("int") + ")"
+		return "(" + sub("int") + " " + g.pick("<", "<=", ">", "==", "!=", ">=") + " " + sub("int") + ")"
 	case "P":
 		if !leaf && g.r.Intn(3) == 0 {
 			v := g.name()

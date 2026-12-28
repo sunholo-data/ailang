@@ -261,6 +261,13 @@ func (c *gen) binop(op stmt.BinOpKind, left, right stmt.Expr) *typ {
 	if o, ok := ops[op]; ok {
 		c.want(right, t)
 		c.op(o)
+		if op == stmt.OpBitAnd {
+			// Or with zero changes nothing, but keeps wazero from joining the
+			// and with a comparison to zero: it gets 0 < (a & b) wrong, on
+			// arm64 and amd64 (wazero issue 2620, open on 2026-12-28).
+			c.i64c(0)
+			c.op(intOps[stmt.OpBitOr])
+		}
 		return t
 	}
 	c.same(tInt, t)
