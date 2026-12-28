@@ -77,6 +77,9 @@ func Run(args []string, setupAI AISetupFunc) error {
 	oauthIssuerFlag := fs.String("oauth-issuer", "", "OAuth authorization server for @mcp_auth(\"oauth2\") tools on /mcp/connect/")
 	serverInfoFlag := fs.String("server-info", "", "Service identity for MCP serverInfo, the A2A card and OpenAPI info.version: name=N,title=T,version=V,icon=/path-or-https-URL (default name ailang-api, version = this binary)")
 	mcpConnectOnlyFlag := fs.Bool("mcp-connect-only", false, "Serve tools only on /mcp/connect/, each behind the OAuth Bearer gate: no /mcp/, and plain HTTP serves @nomcp routes only")
+	var mcpInclude clikit.MultiFlag
+	fs.Var(&mcpInclude, "mcp-include", "Promote a dependency module to the MCP tool surface (repeatable; unknown module fails startup)")
+	includeImportsFlag := fs.Bool("include-imports", false, "Expose imported local dependency modules on all auto-generated surfaces with a startup WARN")
 	mcpSubjectRPMFlag := fs.Int("mcp-subject-rpm", 0, "Gated /mcp/connect/ tool calls allowed per verified subject per minute (429 + Retry-After beyond it; needs an identity @mcp_token_verifier). 0 = off")
 	mcpSubjectBurstFlag := fs.Int("mcp-subject-burst", 0, "Burst for --mcp-subject-rpm (default: the rpm value)")
 	helpFlag := fs.Bool("help", false, "Show help for serve-api command")
@@ -219,6 +222,8 @@ func Run(args []string, setupAI AISetupFunc) error {
 
 		MCPSubjectRPM:   *mcpSubjectRPMFlag,
 		MCPSubjectBurst: *mcpSubjectBurstFlag,
+		MCPInclude:      mcpInclude,
+		IncludeImports:  *includeImportsFlag,
 
 		NoIntrospection: *noIntrospectionFlag,
 		StaticCache:     staticCache,
@@ -263,7 +268,10 @@ func PrintHelp() {
 	fmt.Println("Each exported function becomes a POST endpoint at /api/{module}/{function}.")
 	fmt.Println()
 	fmt.Println("Arguments:")
-	fmt.Println("  <path...>            One or more .ail files or directories to load. The project root is")
+	fmt.Println("  <path...>            One or more .ail files or directories to load. Only files named here")
+	fmt.Println("                       or under named directories are exposed on auto-generated surfaces;")
+	fmt.Println("                       imported local dependencies stay internal unless opted in via")
+	fmt.Println("                       @mcp, --mcp-include, --include-imports, or @route. The project root is")
 	fmt.Println("                       the directory given, or further out when a module header requires it")
 	fmt.Println()
 	fmt.Println("Options:")
@@ -297,6 +305,8 @@ func PrintHelp() {
 	fmt.Println("  --no-feedback-tool   Suppress the built-in submit_feedback MCP tool (exact tool surface)")
 	fmt.Println("  --oauth-issuer URL   OAuth authorization server for @mcp_auth(\"oauth2\") tools on /mcp/connect/")
 	fmt.Println("  --mcp-connect-only   Tools only on /mcp/connect/, all behind the Bearer gate (no /mcp/; HTTP serves @nomcp routes only)")
+	fmt.Println("  --mcp-include MOD    Promote a dependency module to the MCP tool surface (repeatable; unmatched fails startup)")
+	fmt.Println("  --include-imports    Expose imported local dependencies on all auto-generated surfaces (legacy mode, logs WARN)")
 	fmt.Println("  --mcp-subject-rpm N  Gated /mcp/connect/ calls per verified subject per minute; beyond it 429 + Retry-After")
 	fmt.Println("                       before the tool runs. Needs a verifier returning Option[{subject, client_id, scopes}]")
 	fmt.Println("  --mcp-subject-burst N  Burst for --mcp-subject-rpm (default: the rpm value)")
@@ -336,6 +346,14 @@ func PrintHelp() {
 	fmt.Println("  Use @noexpose to hide exported functions from HTTP (still importable by other modules):")
 	fmt.Println("    @noexpose")
 	fmt.Println("    export func generateApiKey(userId: string) -> string ! {IO}")
+	fmt.Println()
+	fmt.Println("  Use @nomcp to hide an exported function from MCP tools only (HTTP/OpenAPI/A2A unaffected):")
+	fmt.Println("    @nomcp")
+	fmt.Println("    export func oauthCallback(req: HttpRequest) -> string ! {IO}")
+	fmt.Println()
+	fmt.Println("  Use @mcp to opt a single export from an imported dependency module into MCP tools:")
+	fmt.Println("    @mcp")
+	fmt.Println("    export func signHook(payload: string) -> string ! {IO}")
 	fmt.Println()
 	fmt.Println("  Use --routes-only to limit the API surface to @route-annotated functions only:")
 	fmt.Println("    ailang serve-api --routes-only ./api/")

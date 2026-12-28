@@ -53,6 +53,9 @@ func (s *Server) buildAgentCard(r *http.Request) map[string]any {
 
 	for _, modPath := range modPaths {
 		modInfo := modByRel[modPath]
+		if !s.includeImports && !modInfo.Entry {
+			continue
+		}
 		for _, export := range modInfo.Exports {
 			if export.Arity < 0 {
 				continue
@@ -205,9 +208,12 @@ func (s *Server) handleA2ATaskSend(w http.ResponseWriter, req *a2aRequest) {
 	funcName := parts[len(parts)-1]
 	modulePath := strings.Join(parts[:len(parts)-1], "/")
 
-	// Verify module and function exist.
+	// Verify module and function exist (entry modules only unless --include-imports).
 	s.mu.RLock()
 	modInfo, ok := s.findModuleByRelPath(modulePath)
+	if ok && !s.includeImports && !modInfo.Entry {
+		ok = false
+	}
 	s.mu.RUnlock()
 	if !ok {
 		a2aError(w, req.ID, -32602, fmt.Sprintf("module %q not loaded", modulePath))

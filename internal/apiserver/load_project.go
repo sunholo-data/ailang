@@ -26,6 +26,7 @@ import (
 // dep-discovery is structurally impossible because there is no
 // dep-discovery.
 func (s *Server) LoadProject(ctx context.Context, basePath string) error {
+	s.recordEntryDir(basePath)
 	// Discover all .ail files in basePath.
 	var files []string
 	err := filepath.Walk(basePath, func(path string, info os.FileInfo, err error) error {

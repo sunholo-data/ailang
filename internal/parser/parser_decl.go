@@ -14,7 +14,7 @@ import (
 // Returns the parsed annotation, or nil on error.
 // Supported annotations: @verify(depth: N), @route("METHOD", "/path"),
 // @mcp_name("name"), @optional("param", ...), @allow_empty_ok("why"), @raw,
-// @nowrap, @noexpose, @nomcp, @deprecated("replacement"[, "note"]), @experimental
+// @nowrap, @noexpose, @nomcp, @mcp, @deprecated("replacement"[, "note"]), @experimental
 func (p *Parser) parseAnnotation() *ast.Annotation {
 	pos := p.curPos()
 	// We're at '@', consume it
@@ -23,7 +23,7 @@ func (p *Parser) parseAnnotation() *ast.Annotation {
 	if !p.curTokenIs(lexer.IDENT) {
 		p.report("PAR_INVALID_ATTRIBUTE",
 			fmt.Sprintf("expected annotation name after '@', got '%s'", p.curToken.Literal),
-			"Use @verify(depth: N), @route(\"METHOD\", \"/path\"), @mcp_name(\"name\"), @mcp_title(\"Title\"), @mcp_hints(\"readOnly\", ...), @mcp_auth(\"oauth2\"), @mcp_secret(\"param\"), @mcp_file(\"param\"), @mcp_ui_resource(\"ui://svc/name\", \"self\"), @mcp_ui(\"ui://svc/name\"), @mcp_app_only, @mcp_token_verifier, @mcp_agent_only, @optional(\"param\"), @raw, @nowrap, @noexpose, or @nomcp")
+			"Use @verify(depth: N), @route(\"METHOD\", \"/path\"), @mcp_name(\"name\"), @mcp_title(\"Title\"), @mcp_hints(\"readOnly\", ...), @mcp_auth(\"oauth2\"), @mcp_secret(\"param\"), @mcp_file(\"param\"), @mcp_ui_resource(\"ui://svc/name\", \"self\"), @mcp_ui(\"ui://svc/name\"), @mcp_app_only, @mcp_token_verifier, @mcp_agent_only, @optional(\"param\"), @raw, @nowrap, @noexpose, @nomcp, or @mcp")
 		return nil
 	}
 
@@ -62,6 +62,10 @@ func (p *Parser) parseAnnotation() *ast.Annotation {
 		// @nomcp is a parameterless annotation — hide from the MCP tool surface
 		// only (HTTP, OpenAPI, and A2A remain unaffected).
 		return &ast.Annotation{Name: "nomcp", Pos: pos}
+	case "mcp":
+		// @mcp is a parameterless annotation — opt an exported function from a
+		// dependency module into the MCP tool surface (M-SERVEAPI-ENTRY-SURFACE D3).
+		return &ast.Annotation{Name: "mcp", Pos: pos}
 	case "mcp_auth":
 		return p.parseStringListAnnotation(pos, "mcp_auth", 1, 1,
 			"PAR_MCP_AUTH_ARG", "@mcp_auth expects one string literal: \"oauth2\" or \"noauth\"",
@@ -136,8 +140,8 @@ func (p *Parser) parseAnnotation() *ast.Annotation {
 		return &ast.Annotation{Name: ast.AnnotationExperimental, Pos: pos}
 	default:
 		p.report("PAR_UNKNOWN_ATTRIBUTE",
-			fmt.Sprintf("unknown attribute '@%s'; supported: @verify, @route, @mcp_name, @mcp_title, @mcp_hints, @mcp_auth, @mcp_secret, @mcp_file, @mcp_ui_resource, @mcp_ui, @mcp_app_only, @mcp_token_verifier, @mcp_agent_only, @optional, @allow_empty_ok, @raw, @nowrap, @noexpose, @nomcp, @deprecated, @experimental", name),
-			"Use @verify(depth: N), @route(\"METHOD\", \"/path\"), @mcp_name(\"name\"), @mcp_title(\"Title\"), @mcp_hints(\"readOnly\", ...), @mcp_auth(\"oauth2\"), @mcp_secret(\"param\"), @mcp_file(\"param\"), @mcp_ui_resource(\"ui://svc/name\", \"self\"), @mcp_ui(\"ui://svc/name\"), @mcp_app_only, @mcp_token_verifier, @mcp_agent_only, @optional(\"param\", ...), @allow_empty_ok(\"rationale\"), @raw, @nowrap, @noexpose, or @nomcp")
+			fmt.Sprintf("unknown attribute '@%s'; supported: @verify, @route, @mcp_name, @mcp_title, @mcp_hints, @mcp_auth, @mcp_secret, @mcp_file, @mcp_ui_resource, @mcp_ui, @mcp_app_only, @mcp_token_verifier, @mcp_agent_only, @optional, @allow_empty_ok, @raw, @nowrap, @noexpose, @nomcp, @mcp, @deprecated, @experimental", name),
+			"Use @verify(depth: N), @route(\"METHOD\", \"/path\"), @mcp_name(\"name\"), @mcp_title(\"Title\"), @mcp_hints(\"readOnly\", ...), @mcp_auth(\"oauth2\"), @mcp_secret(\"param\"), @mcp_file(\"param\"), @mcp_ui_resource(\"ui://svc/name\", \"self\"), @mcp_ui(\"ui://svc/name\"), @mcp_app_only, @mcp_token_verifier, @mcp_agent_only, @optional(\"param\", ...), @allow_empty_ok(\"rationale\"), @raw, @nowrap, @noexpose, @nomcp, or @mcp")
 		return nil
 	}
 }

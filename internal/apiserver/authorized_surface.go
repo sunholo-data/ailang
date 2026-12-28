@@ -52,7 +52,7 @@ func (s *Server) routesOnlyHint() string {
 			switch {
 			case exp.RoutePath != "":
 				routed++
-			case exp.Arity >= 0 && loadedExportMember(false, exp):
+			case exp.Arity >= 0 && (s.includeImports || mod.Entry) && loadedExportMember(false, exp):
 				auto++
 			}
 		}

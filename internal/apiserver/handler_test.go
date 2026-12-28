@@ -39,6 +39,7 @@ func serverWithModule(modPath string, exports ...ExportInfo) *Server {
 		modules: map[string]*ModuleInfo{
 			modPath: {
 				Path:    modPath,
+				Entry:   true,
 				Exports: exports,
 			},
 		},
