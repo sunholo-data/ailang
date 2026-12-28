@@ -17,6 +17,7 @@ const ForallBuiltin = "$contract_forall"
 // contracts when they run. Each clause becomes a function of its own, which
 // AddContracts returns: it takes the parameters, and for ensures the result too.
 // Only a run with --verify-contracts asks for them, so other code is unchanged.
+// ContractClauses returns the same functions and leaves decls as they are.
 func AddContracts(decls []stmt.FuncDecl, prog *core.Program, cti types.CoreTypeInfo) []stmt.FuncDecl {
 	if prog == nil {
 		return nil
@@ -49,6 +50,18 @@ func AddContracts(decls []stmt.FuncDecl, prog *core.Program, cti types.CoreTypeI
 	return checks
 }
 
+// ContractClauses returns the functions that compute the contract clauses of decls,
+// for a caller that calls them itself (`ailang test`). ClauseName names them.
+func ContractClauses(decls []stmt.FuncDecl, prog *core.Program, cti types.CoreTypeInfo) []stmt.FuncDecl {
+	return AddContracts(slices.Clone(decls), prog, cti)
+}
+
+// ClauseName is the name of the function for a clause of the function owner. The
+// clauses of a contract are numbered together, in source order.
+func ClauseName(owner string, kind core.ContractKind, n int) string {
+	return fmt.Sprintf("%s$%s%d", owner, kind, n)
+}
+
 func contractChecks(fd *stmt.FuncDecl, value core.CoreExpr, contracts []*core.Contract, cti types.CoreTypeInfo) (checks []stmt.FuncDecl, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -72,7 +85,7 @@ func contractChecks(fd *stmt.FuncDecl, value core.CoreExpr, contracts []*core.Co
 	}
 	add := func(kind core.ContractKind, c *core.Contract) stmt.ContractClause {
 		check := contractCheck(lam, c.Expr, kind == core.EnsuresKind, cti)
-		check.Name = fmt.Sprintf("%s$%s%d", fd.Name, kind, len(checks))
+		check.Name = ClauseName(fd.Name, kind, len(checks))
 		check.File, check.Line = fd.File, fd.Line
 		checks = append(checks, check)
 		return stmt.ContractClause{Check: check.Name, Function: owner, Message: c.Message, Location: c.Location}

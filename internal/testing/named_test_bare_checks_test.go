@@ -173,8 +173,8 @@ func TestEngineParity_BareCheckFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			path := writeEngineSource(t, fixture, string(src))
-			ev := runEngine(t, path, false, false, 0)
-			bc := runEngine(t, path, true, false, 0)
+			ev := runEngine(t, path, onEvaluator, 0)
+			bc := runEngine(t, path, onVM, 0)
 			if got, want := outcomes(bc), outcomes(ev); !reflect.DeepEqual(got, want) {
 				t.Errorf("bytecode report differs from evaluator report\nbytecode:  %+v\nevaluator: %+v", got, want)
 			}

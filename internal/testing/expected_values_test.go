@@ -1,41 +1,12 @@
 package testing
 
 import (
-	"github.com/sunholo-data/ailang/internal/ast"
-	"github.com/sunholo-data/ailang/internal/core"
-	"github.com/sunholo-data/ailang/internal/eval"
 	"os"
 	"strings"
 	"testing"
-)
 
-func TestExpectedCompositeValues(t *testing.T) {
-	lit := &ast.Literal{Kind: ast.IntLit, Value: int64(2)}
-	cases := []struct {
-		name string
-		expr ast.Expr
-		want eval.Value
-	}{
-		{"list", &ast.List{Elements: []ast.Expr{lit}}, &eval.ListValue{Elements: []eval.Value{&eval.IntValue{Value: 2}}}},
-		{"empty", &ast.List{}, &eval.ListValue{}},
-		{"tuple", &ast.Tuple{Elements: []ast.Expr{lit, lit}}, &eval.TupleValue{Elements: []eval.Value{&eval.IntValue{Value: 2}, &eval.IntValue{Value: 2}}}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			e := NewExecutor("")
-			got, err := e.EvaluateExpectedExpr(tc.expr)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !e.CompareValues(got, tc.want) {
-				t.Fatalf("got %v, want %v", got, tc.want)
-			}
-			if e.CompareValues(got, &eval.IntValue{Value: 99}) {
-				t.Fatal("mismatch passed")
-			}
-		})
-	}
-}
+	"github.com/sunholo-data/ailang/internal/ast"
+)
 
 func TestInlineExpectedValuesFixture(t *testing.T) {
 	source, err := os.ReadFile("testdata/inline_expected_values.ail")
@@ -73,49 +44,6 @@ func TestUnsupportedRowsFailBeforeCompilation(t *testing.T) {
 	}
 }
 
-func TestHarnessConversionReturnsErrors(t *testing.T) {
-	for _, expr := range []ast.Expr{&ast.Lambda{}, &ast.List{Elements: []ast.Expr{&ast.Lambda{}}}} {
-		if _, err := astExprToCore(expr); err == nil {
-			t.Fatalf("accepted %T", expr)
-		}
-		row := TestCase{Body: []ast.Expr{&ast.Tuple{Elements: []ast.Expr{expr, &ast.Literal{Kind: ast.UnitLit}}}}}
-		if _, err := BuildInlineTestHarness(core.RecBinding{Name: "f"}, []TestCase{row}); err == nil {
-			t.Fatal("single harness accepted unsupported input")
-		}
-		if _, err := BuildClusterTestHarness(&PureCluster{FuncName: "f"}, []TestCase{row}); err == nil {
-			t.Fatal("cluster harness accepted unsupported input")
-		}
-	}
-}
-
-// Grammar/evaluation parity uses real bindings: acceptance guarantees syntax,
-// while unresolved names and ill-typed calls remain runtime errors.
-func TestRowGrammarEvaluationParity(t *testing.T) {
-	_, r := newRoundTripEvaluator(t)
-	lit := &ast.Literal{Kind: ast.IntLit, Value: int64(2)}
-	exprs := []ast.Expr{
-		lit, &ast.Literal{Kind: ast.UnitLit}, &ast.Literal{Kind: ast.FloatLit, Value: 2.5},
-		&ast.Literal{Kind: ast.StringLit, Value: "hi"}, &ast.Literal{Kind: ast.BoolLit, Value: true},
-		&ast.Identifier{Name: "SPRING"},
-		&ast.FuncCall{Func: &ast.Identifier{Name: "Para"}, Args: []ast.Expr{&ast.Literal{Kind: ast.StringLit, Value: "hi"}}},
-		&ast.Tuple{Elements: []ast.Expr{lit, lit}}, &ast.List{Elements: []ast.Expr{lit}},
-		&ast.Record{Fields: []*ast.Field{{Name: "value", Value: lit}}},
-		&ast.UnaryOp{Op: "-", Expr: lit},
-		&ast.BinaryOp{Op: "+", Left: lit, Right: lit}, &ast.Lambda{}, &ast.FuncLit{},
-		&ast.Let{}, &ast.LetRec{}, &ast.Block{}, &ast.If{}, &ast.Match{}, &ast.Array{},
-		&ast.RecordAccess{}, &ast.RecordUpdate{}, &ast.Error{}, &ast.QuasiQuote{},
-		&ast.Send{}, &ast.Recv{}, &ast.ForallExpr{},
-		&ast.List{Elements: []ast.Expr{&ast.Lambda{}}},
-	}
-	for _, expr := range exprs {
-		problem := ast.RowExprSupported(expr)
-		_, err := r.executor.EvaluateExpectedExpr(expr)
-		if (problem == nil) != (err == nil) {
-			t.Errorf("%T: grammar=%v evaluation=%v", expr, problem, err)
-		}
-	}
-}
-
 func TestCompositeExpectedMismatchFailsRow(t *testing.T) {
 	res := runInlineTestsOnSource(t, `module mismatch
 export func values(x: int) -> list[int] ! {}
@@ -136,5 +64,42 @@ test "neighbor" { id(3) == 3 }
 `)
 	if res.TotalTests != 3 || res.PassedTests != 2 || res.FailedTests != 1 {
 		t.Fatalf("invalid row contaminated neighbors: %+v", res)
+	}
+}
+
+// Every form that the grammar of rows accepts can be evaluated, on both engines:
+// as an argument and as an expected value.
+func TestRowGrammarEvaluationParity(t *testing.T) {
+	path := writeEngineSource(t, "forms.ail", `module forms
+
+type Season = SPRING | AUTUMN
+type Block = Para(string) | Pair(int, Season)
+
+pure func same[a](x: a) -> a
+  tests [
+    (2, 2), (-2, -2), (2.5, 2.5), (-2.5, -2.5), ("hi", "hi"), (true, true),
+    (SPRING, SPRING), (Para("hi"), Para("hi")), (Pair(1, AUTUMN), Pair(1, AUTUMN)),
+    ([2], [2]), ([[1], [2, 3]], [[1], [2, 3]]), ({value: 2, at: [SPRING]}, {value: 2, at: [SPRING]})
+  ]
+{ x }
+
+pure func first(p: (int, string)) -> int
+  tests [ ((1, "a"), 1) ]
+{ match p { (n, _) => n } }
+
+pure func unit(u: ()) -> () tests [ ((), ()) ] { u }
+
+pure func seven() -> int tests [ ((), 7) ] { 7 }
+`)
+	for _, on := range []testEngine{onEvaluator, onlyVM} {
+		res := runEngine(t, path, on, 0)
+		if res.TotalTests != 15 || res.PassedTests != 15 {
+			for _, tr := range res.Tests {
+				if tr.Status != StatusPass {
+					t.Errorf("%s: %s: %s", on, tr.Name, tr.Error)
+				}
+			}
+			t.Errorf("%s: %d of %d rows passed, want 15 of 15", on, res.PassedTests, res.TotalTests)
+		}
 	}
 }

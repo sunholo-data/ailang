@@ -194,7 +194,7 @@ func TestStrictTestReportsEvalOnlyHelper(t *testing.T) {
 		t.Fatalf("strict test passed with an evaluator-only helper:\n%s\n%s", out, errOut)
 	}
 	all := out + errOut
-	if !strings.Contains(all, "reachable from the test body") || !strings.Contains(all, "widetest.wideRec is evaluator-only") || strings.Contains(all, "vm: CALL") {
+	if !strings.Contains(all, "reachable from the test;") || !strings.Contains(all, "widetest.wideRec is evaluator-only") || strings.Contains(all, "vm: CALL") {
 		t.Errorf("strict test must report the helper as BC001:\n%s", all)
 	}
 	if !strings.Contains(all, "1 passed, 1 failed") {

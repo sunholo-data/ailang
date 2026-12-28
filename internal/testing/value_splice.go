@@ -14,7 +14,7 @@ import (
 // value kind it has no splice arm for (the default arm), so callers can turn a
 // refusal into a loud property failure rather than fabricating a unit literal
 // (see m-property-generator-coverage-lane-b1-sprint-plan.md §M2).
-func (r *Runner) valueToLiteral(value eval.Value) (ast.Expr, error) {
+func valueToLiteral(value eval.Value) (ast.Expr, error) {
 	switch v := value.(type) {
 	case *eval.IntValue:
 		return &ast.Literal{
@@ -40,7 +40,7 @@ func (r *Runner) valueToLiteral(value eval.Value) (ast.Expr, error) {
 		// Convert list elements
 		elements := make([]ast.Expr, len(v.Elements))
 		for i, elem := range v.Elements {
-			lit, err := r.valueToLiteral(elem)
+			lit, err := valueToLiteral(elem)
 			if err != nil {
 				return nil, err
 			}
@@ -63,7 +63,7 @@ func (r *Runner) valueToLiteral(value eval.Value) (ast.Expr, error) {
 		sort.Strings(names)
 		fields := make([]*ast.Field, 0, len(names))
 		for _, name := range names {
-			lit, err := r.valueToLiteral(v.Fields[name])
+			lit, err := valueToLiteral(v.Fields[name])
 			if err != nil {
 				return nil, err
 			}
@@ -76,7 +76,7 @@ func (r *Runner) valueToLiteral(value eval.Value) (ast.Expr, error) {
 	case *eval.TupleValue:
 		elements := make([]ast.Expr, len(v.Elements))
 		for i, elem := range v.Elements {
-			lit, err := r.valueToLiteral(elem)
+			lit, err := valueToLiteral(elem)
 			if err != nil {
 				return nil, err
 			}
@@ -93,7 +93,7 @@ func (r *Runner) valueToLiteral(value eval.Value) (ast.Expr, error) {
 		}
 		args := make([]ast.Expr, len(v.Fields))
 		for i, field := range v.Fields {
-			lit, err := r.valueToLiteral(field)
+			lit, err := valueToLiteral(field)
 			if err != nil {
 				return nil, err
 			}

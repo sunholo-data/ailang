@@ -56,7 +56,7 @@ func propsByName(res *SuiteResult) map[string]PropertyResult {
 // generated case as a call to one compiled function, in the file's batch.
 func TestForall_RunsEveryCase(t *testing.T) {
 	path := writeEngineSource(t, "forallfix.ail", forallFixture)
-	res, exec := runWithExecutor(t, path, false, false)
+	res, exec := runWithExecutor(t, path, onVM)
 	if exec.pipelineRuns != 1 {
 		t.Errorf("compiles = %d, want 1 (named test and properties share the batch)", exec.pipelineRuns)
 	}
@@ -120,7 +120,7 @@ property "fine too" {
   forall(n: int) => n == n
 }
 `)
-	res, _ := runWithExecutor(t, path, false, false)
+	res, _ := runWithExecutor(t, path, onVM)
 	props := propsByName(res)
 	if p := props["ill typed"]; p.Status != StatusFail || !strings.Contains(p.Error, "property does not compile") ||
 		!strings.Contains(p.Error, path+":6 (property)") || strings.Contains(p.Error, "ailang-namedtest-") {
@@ -137,7 +137,7 @@ property "fine too" {
 	}
 }
 
-// runEngineSeed runs the file on the evaluator under a master seed.
+// runEngineSeed runs the file under a master seed.
 func runEngineSeed(t *testing.T, path string, seed int64) *SuiteResult {
 	t.Helper()
 	src, err := os.ReadFile(path)

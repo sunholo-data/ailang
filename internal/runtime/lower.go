@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/sunholo-data/ailang/internal/ast"
+	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/gen/lower"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
 	"github.com/sunholo-data/ailang/internal/loader"
@@ -18,11 +19,12 @@ import (
 //
 // pkgName affects only diagnostics and disassembly headers.
 func LowerModules(modules map[string]*loader.LoadedModule, pkgName string) (*stmt.Program, error) {
-	return lowerModules(modules, pkgName, false)
+	return lowerModules(modules, pkgName, nil)
 }
 
-// lowerModules is LowerModules. With contracts, the functions check theirs.
-func lowerModules(modules map[string]*loader.LoadedModule, pkgName string, contracts bool) (*stmt.Program, error) {
+// lowerModules is LowerModules. If contracts is not nil, it makes the functions for
+// the contract clauses of a module: lower.AddContracts or lower.ContractClauses.
+func lowerModules(modules map[string]*loader.LoadedModule, pkgName string, contracts func([]stmt.FuncDecl, *core.Program, types.CoreTypeInfo) []stmt.FuncDecl) (*stmt.Program, error) {
 	prog := &stmt.Program{Package: pkgName}
 	// In sorted order, so that the image is the same on every run.
 	ids := make([]string, 0, len(modules))
@@ -53,8 +55,8 @@ func lowerModules(modules map[string]*loader.LoadedModule, pkgName string, contr
 		if err != nil {
 			return nil, fmt.Errorf("lower module %s: %w", id, err)
 		}
-		if contracts {
-			modProg.FuncDecls = append(modProg.FuncDecls, lower.AddContracts(modProg.FuncDecls, mod.Core, cti)...)
+		if contracts != nil {
+			modProg.FuncDecls = append(modProg.FuncDecls, contracts(modProg.FuncDecls, mod.Core, cti)...)
 		}
 		for i := range modProg.FuncDecls {
 			modProg.FuncDecls[i].Module = id

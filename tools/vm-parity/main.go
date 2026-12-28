@@ -22,6 +22,7 @@
 //
 //	go run ./tools/vm-parity --bin bin/ailang            # the gate
 //	go run ./tools/vm-parity --bin bin/ailang --write    # rewrite both files; review the diff
+//	go run ./tools/vm-parity --bin bin/ailang --tests    # `ailang test`, on every file with tests
 package main
 
 import (
@@ -92,8 +93,13 @@ func main() {
 	parallel := flag.Int("parallel", min(max(6, runtime.NumCPU()), 12), "runs at once")
 	timeout := flag.Duration("timeout", 60*time.Second, "limit for one run")
 	only := flag.String("only", "", "only programs whose path contains this text")
+	tests := flag.Bool("tests", false, "compare the reports of ailang test on every file with tests instead")
 	flag.Parse()
-	if err := gate(*bin, *only, *parallel, *timeout, *write); err != nil {
+	run := func() error { return gate(*bin, *only, *parallel, *timeout, *write) }
+	if *tests {
+		run = func() error { return gateTests(*bin, *only, *parallel, *timeout) }
+	}
+	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "vm-parity:", err)
 		os.Exit(1)
 	}

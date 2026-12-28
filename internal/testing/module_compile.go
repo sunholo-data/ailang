@@ -1,12 +1,11 @@
 package testing
 
 import (
-	"os"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
-	"github.com/sunholo-data/ailang/internal/pipeline"
 )
 
 // A module that does not compile cannot run any of its tests: every inline
@@ -14,17 +13,11 @@ import (
 // one failure per test ("failed to extract function binding: …", six times
 // for six tests) buried the one error that mattered, and since #2248 a
 // contract type error (TC_CONTRACT_001) is such a module error. So it is
-// reported once, as itself, in place of every test — with no extra compile:
+// reported once, as itself, in place of every test: when the shared compile
+// (named_batch.go) failed at a position in the module's own source, or in a
+// dependency's, and not in a function for a test.
 //
-//   - when the named-test batch failed at a position in the module's own
-//     source, or in a dependency's (none inside a test entry), that error
-//     is the module's;
-//   - when there is no batch, the file's inline rows share one memoized
-//     compile of the module (memo key "binding", ExtractFunctionBinding),
-//     which is run first and its error reported.
-//
-// Module-less files are left alone: their inline rows compile a different
-// text per function (effectful functions stripped).
+// Module-less files are left alone.
 
 // moduleErrorOutsideEntries reports whether a batch compile error points only
 // into the stripped module (lines 1..baseLines of the batched source) or into
@@ -41,6 +34,10 @@ func moduleErrorOutsideEntries(msg string, baseLines int) bool {
 	if len(matches) > 0 {
 		return true
 	}
+	// The functions for tests import nothing.
+	if strings.Contains(msg, "module loading error: ") {
+		return true
+	}
 	// No position in the batched file: a dependency's error names its own
 	// file. An entry's effect error carries no position at all.
 	return anySourcePos.MatchString(msg)
@@ -49,37 +46,13 @@ func moduleErrorOutsideEntries(msg string, baseLines int) bool {
 // anySourcePos matches a "file.ail:line" position anywhere in a message.
 var anySourcePos = regexp.MustCompile(`\.ail:\d+`)
 
-// inlineModuleConfig is the pipeline configuration of the shared inline-row
-// compile of a module file (ExtractFunctionBinding's module case).
-func (e *Executor) inlineModuleConfig() pipeline.Config {
-	return pipeline.Config{
-		SkipTestRowValidation: true,
-		Mode:                  pipeline.ModeCheck,
-		RelaxModules:          true,
-	}
-}
-
 // moduleCompileFailure returns the module's own compile error (positions in
 // the user's file), or "" when it compiles or this check does not apply.
-func (e *Executor) moduleCompileFailure(hasInline bool) string {
+func (e *Executor) moduleCompileFailure() string {
 	if e.sourceFile == nil || e.sourceFile.Module == nil {
 		return ""
 	}
-	if e.batchFailure != nil {
-		return e.batchModuleError
-	}
-	if e.batch != nil || !hasInline {
-		return ""
-	}
-	src, err := os.ReadFile(e.modulePath)
-	if err != nil {
-		return "" // each test reports the unreadable source itself
-	}
-	if _, err := e.runInlineCompile("binding", e.inlineModuleConfig(),
-		pipeline.Source{Code: string(src), Filename: e.modulePath}); err != nil {
-		return err.Error()
-	}
-	return ""
+	return strings.TrimPrefix(e.batchModuleError, "pipeline error: ")
 }
 
 // moduleCompileResult is the single failure that stands for every test of a
@@ -91,13 +64,4 @@ func moduleCompileResult(file *ast.File, modulePath, msg string) TestResult {
 		Error:    "no test ran: " + msg,
 		Location: modulePath,
 	}
-}
-
-func hasInlineRows(suite *TestSuite) bool {
-	for _, tc := range suite.Tests {
-		if tc.IsInline {
-			return true
-		}
-	}
-	return false
 }

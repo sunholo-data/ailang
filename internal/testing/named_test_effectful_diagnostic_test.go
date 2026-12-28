@@ -19,8 +19,8 @@ test "effectful helper" { %s }
 test "pure sibling" { true }
 property "effectful property" { forall(n: int) => %s }
 `, helper, body, body))
-		for _, mode := range [][2]bool{{false, false}, {true, false}, {true, true}} {
-			res, _ := runWithExecutor(t, path, mode[0], mode[1])
+		for _, on := range []testEngine{onEvaluator, onVM, onlyVM} {
+			res, _ := runWithExecutor(t, path, on)
 			tests := byName(res)
 			if tests["pure sibling"].Status != StatusPass {
 				t.Fatalf("sibling: %+v", res.Tests)
@@ -57,7 +57,7 @@ property "effectful property" { forall(n: int) => %s }
 func TestNamedTestEffect_Mapper(t *testing.T) {
 	e := &Executor{modulePath: "repro.ail"}
 	ent := namedEntry{title: "example", testLine: 7, label: "test body"}
-	for _, symbol := range []string{"__namedtest_0", "__namedtest_entry", "__namedtest_prop_2", "$tmp19"} {
+	for _, symbol := range []string{"__namedtest_0", "__namedtest_alone", "__namedtest_prop_2", "$tmp19"} {
 		input := fmt.Sprintf("pipeline error: Effect checking failed for function '%s'\n  Missing effects: FS, IO\n  Current signature: func %s(...) -> T\n  Suggested fix: func %s(...) -> T ! {FS, IO}\n", symbol, symbol, symbol)
 		got := e.mapEntryEffectError(input, ent)
 		if !strings.Contains(got, "Missing effects: FS, IO") || !strings.Contains(got, "--caps FS,IO") || strings.Contains(got, symbol) {
@@ -83,8 +83,8 @@ import std/fs (readFile)
 func check() -> bool = readFile("missing") != ""
 test "uses helper" { check() }
 `)
-	for _, mode := range [][2]bool{{false, false}, {true, false}, {true, true}} {
-		res, _ := runWithExecutor(t, path, mode[0], mode[1])
+	for _, on := range []testEngine{onEvaluator, onVM, onlyVM} {
+		res, _ := runWithExecutor(t, path, on)
 		msg := res.Tests[0].Error
 		if !strings.Contains(msg, "Effect checking failed for function 'check'") || !strings.Contains(msg, "Missing effects: FS") || !strings.Contains(msg, path+":3:") || strings.Contains(msg, "undefined variable") || strings.Contains(msg, "checked pure") || strings.Contains(msg, "ailang-namedtest-") {
 			t.Fatalf("invalid helper: %s", msg)
@@ -94,8 +94,8 @@ test "uses helper" { check() }
 
 func TestNamedTestEffect_StrictFailureIsUserError(t *testing.T) {
 	path := engineFixtureFrom(t, "testdata/strip/named_test_effectful_direct.ail")
-	res, _ := runWithExecutor(t, path, true, true)
-	if len(res.NamedBatchFailures) != 1 || res.NamedBatchFailures[0].HarnessBug || res.Engine.StrictFailures != 1 || res.Engine.VMBodies != 0 {
+	res, _ := runWithExecutor(t, path, onlyVM)
+	if len(res.NamedBatchFailures) != 1 || res.NamedBatchFailures[0].HarnessBug || res.Engine != (EngineStats{}) {
 		t.Fatalf("strict routing: %+v, %+v", res.NamedBatchFailures, res.Engine)
 	}
 }

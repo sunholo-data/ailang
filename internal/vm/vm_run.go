@@ -13,11 +13,14 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 	if proto == nil {
 		return bytecode.Value{}, &VMError{Msg: "nil entry prototype", Func: "<entry>"}
 	}
-	if len(args) != int(proto.NumParams) {
+	if n := proto.Arity(); len(args) != n {
 		return bytecode.Value{}, &VMError{
-			Msg:  fmt.Sprintf("entry expected %d args, got %d", proto.NumParams, len(args)),
+			Msg:  fmt.Sprintf("entry expected %d args, got %d", n, len(args)),
 			Func: proto.Name,
 		}
+	}
+	if proto.WideParams > 0 {
+		args = []bytecode.Value{bytecode.NewTuple(args)}
 	}
 	proto, err := vm.startTrace(proto)
 	if err != nil {

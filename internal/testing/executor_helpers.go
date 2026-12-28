@@ -508,11 +508,14 @@ func printOperand(expr ast.Expr) string {
 
 // injectADTConstructors injects ADT constructor bindings into the evaluator
 func (e *Executor) injectADTConstructors(evaluator *eval.CoreEvaluator) {
+	e.bindConstructors(evaluator.Env())
+}
+
+// bindConstructors binds the constructors in the scope of the module under test.
+func (e *Executor) bindConstructors(env *eval.Environment) {
 	if e.sourceFile == nil {
 		return
 	}
-
-	env := evaluator.Env()
 	// Lowest precedence first (INLINE-TESTS-SCOPE): the implicit prelude's
 	// constructors, then imported ones, then the module's own ADTs below.
 	e.bindPreludeAndImportedCtors(env)

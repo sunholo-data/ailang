@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/core"
+	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/lexer"
 	"github.com/sunholo-data/ailang/internal/parser"
 )
@@ -40,56 +41,42 @@ func propertyByName(t *testing.T, result *SuiteResult, name string) PropertyResu
 	return PropertyResult{}
 }
 
-func TestFindAllLoweredContractPredicates_OrderAndAssociation(t *testing.T) {
-	runner, suite := runnerAndSuiteFromSource(t, `module ordered
+func TestContractOf_OrderOfClauses(t *testing.T) {
+	for _, evaluator := range []bool{true, false} {
+		runner, suite := runnerAndSuiteFromSource(t, `module ordered
 export func g(x: int, y: int) -> bool ! {}
 requires { x > 0, y > 0 }
 ensures { result == true } { x > 0 }
 export func h(x: int) -> bool ! {}
 ensures { result == true } { true }
 `)
-	runner.RunSuite(suite)
-
-	var g PropertyCase
-	for _, property := range suite.Properties {
-		if property.FunctionCtx == "g" {
-			g = property
-			break
+		runner.executor.evaluator, runner.executor.strictBytecode = evaluator, !evaluator
+		g, err := runner.executor.contractOf("g")
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	predicates := runner.findAllLoweredContractPredicates(g, core.RequiresKind)
-	if len(predicates) != 2 {
-		t.Fatalf("g requires predicate count = %d, want 2", len(predicates))
-	}
-	if predicates[0] == predicates[1] {
-		t.Fatal("source-ordered requires predicates unexpectedly alias")
-	}
-	params := []EnsuresParam{
-		{Name: "x", Value: &core.Lit{Value: int64(1)}},
-		{Name: "y", Value: &core.Lit{Value: int64(-1)}},
-	}
-	first, err := runner.executor.EvaluateRequiresHarnessFromCore(params, predicates[0])
-	if err != nil {
-		t.Fatalf("evaluate first predicate: %v", err)
-	}
-	second, err := runner.executor.EvaluateRequiresHarnessFromCore(params, predicates[1])
-	if err != nil {
-		t.Fatalf("evaluate second predicate: %v", err)
-	}
-	if first.String() != "true" || second.String() != "false" {
-		t.Fatalf("predicate order = %v, %v; want x > 0 then y > 0", first, second)
-	}
-}
-
-func TestFindAllLoweredContractPredicates_ZeroRequires(t *testing.T) {
-	runner, suite := runnerAndSuiteFromSource(t, `module zero_requires
-export func h(x: int) -> bool ! {}
-ensures { result == true } { true }
-`)
-	runner.RunSuite(suite)
-	predicates := runner.findAllLoweredContractPredicates(suite.Properties[0], core.RequiresKind)
-	if len(predicates) != 0 {
-		t.Fatalf("h requires predicate count = %d, want 0", len(predicates))
+		if g.requires != 2 || g.ensures != 1 {
+			t.Fatalf("g has %d requires and %d ensures, want 2 and 1", g.requires, g.ensures)
+		}
+		args := []eval.Value{&eval.IntValue{Value: 1}, &eval.IntValue{Value: -1}}
+		for i, want := range []string{"true", "false"} {
+			if got, err := g.clause(core.RequiresKind, i, args); err != nil || got.String() != want {
+				t.Errorf("evaluator=%t: requires %d = %v, %v; want %s", evaluator, i, got, err, want)
+			}
+		}
+		if holds, err := g.requiresHold(args); holds || err != nil {
+			t.Errorf("evaluator=%t: requires holds = %t, %v; want false", evaluator, holds, err)
+		}
+		if h, err := runner.executor.contractOf("h"); err != nil || h.requires != 0 || h.ensures != 1 {
+			t.Errorf("h = %+v, %v; want 0 requires and 1 ensures", h, err)
+		}
+		// Each property names its own clause.
+		for i, want := range []int{0, 1, 0, 0} {
+			p := suite.Properties[i]
+			if got := clauseIndex(p, p.Property.Kind); got != want {
+				t.Errorf("%s: clause %d, want %d", p.Name, got, want)
+			}
+		}
 	}
 }
 
@@ -193,8 +180,10 @@ ensures { result == true } { true }
 }
 
 func TestEnsuresRequiresEvaluationErrorFailsLoudly(t *testing.T) {
-	runner := NewRunner("requires_error.ail")
-	_, err := runner.allRequiresHold(nil, []core.CoreExpr{&core.Lit{Value: int64(1)}})
+	contract := &contractUnderTest{requires: 1, call: func(core.ContractKind, int, []eval.Value) (eval.Value, error) {
+		return &eval.IntValue{Value: 1}, nil
+	}}
+	_, err := contract.requiresHold(nil)
 	if err == nil || !strings.Contains(err.Error(), "requires predicate must return bool") {
 		t.Fatalf("error = %v, want loud non-boolean requires failure", err)
 	}

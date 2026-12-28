@@ -3,6 +3,7 @@ package testing
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -19,6 +20,7 @@ type WitnessReplayer struct {
 	exec    *Executor
 	file    *ast.File
 	timeout time.Duration
+	loading sync.Mutex // a replay that did not finish in time still runs
 }
 
 // ReplayArg is one input: the parameter name and its value as a literal.
@@ -59,45 +61,34 @@ func (w *WitnessReplayer) Replay(funcName string, args []ReplayArg) (violated bo
 }
 
 func (w *WitnessReplayer) replay(funcName string, args []ReplayArg) (bool, string) {
-	binding, err := w.exec.ExtractFunctionBinding(funcName, w.file)
+	w.loading.Lock()
+	contract, err := w.exec.contractOf(funcName)
+	w.loading.Unlock()
 	if err != nil {
 		return false, fmt.Sprintf("could not load %s: %v", funcName, err)
 	}
-	meta := w.exec.LastDeclMeta(funcName)
-	if meta == nil {
+	if contract.requires+contract.ensures == 0 {
 		return false, "no contracts found at runtime"
 	}
-	params := make([]EnsuresParam, len(args))
+	values := make([]eval.Value, len(args))
 	shown := make([]string, len(args))
 	for i, a := range args {
-		v, err := astExprToCore(a.Literal)
-		if err != nil {
+		if values[i], err = w.exec.literalValue(a.Literal); err != nil {
 			return false, fmt.Sprintf("input %s: %v", a.Name, err)
 		}
-		params[i] = EnsuresParam{Name: a.Name, Value: v}
 		shown[i] = fmt.Sprintf("%s = %s", a.Name, PrintAILANGSource(a.Literal)) // () for unit, not <nil>
 	}
 	input := strings.Join(shown, ", ")
 
-	for _, c := range meta.Contracts {
-		if c == nil || c.Kind != core.RequiresKind {
-			continue
-		}
-		v, err := w.exec.EvaluateRequiresHarnessFromCore(params, c.Expr)
-		if err != nil {
-			return false, fmt.Sprintf("requires could not be evaluated on %s: %v", input, err)
-		}
-		if b, ok := v.(*eval.BoolValue); !ok || !b.Value {
-			return false, fmt.Sprintf("the solver's input %s does not satisfy requires at runtime", input)
-		}
+	holds, err := contract.requiresHold(values)
+	if err != nil {
+		return false, fmt.Sprintf("requires could not be evaluated on %s: %v", input, err)
 	}
-	clause := 0
-	for _, c := range meta.Contracts {
-		if c == nil || c.Kind != core.EnsuresKind {
-			continue
-		}
-		clause++
-		v, err := w.exec.EvaluateEnsuresHarnessFromCore(*binding, params, c.Expr)
+	if !holds {
+		return false, fmt.Sprintf("the solver's input %s does not satisfy requires at runtime", input)
+	}
+	for i := range contract.ensures {
+		v, err := contract.clause(core.EnsuresKind, i, values)
 		if err != nil {
 			// A runtime error is not a postcondition failure in the verifier's
 			// partial-correctness model; it decides nothing here.
@@ -108,8 +99,57 @@ func (w *WitnessReplayer) replay(funcName string, args []ReplayArg) (bool, strin
 			return false, fmt.Sprintf("ensures returned %T", v)
 		}
 		if !b.Value {
-			return true, fmt.Sprintf("ensures clause %d is false for %s", clause, input)
+			return true, fmt.Sprintf("ensures clause %d is false for %s", i+1, input)
 		}
 	}
 	return false, fmt.Sprintf("contracts hold at runtime for %s", input)
+}
+
+// literalValue is the value of an input that the verifier found: a literal, a
+// constructor without fields, or a list, a tuple or a record of them.
+func (e *Executor) literalValue(expr ast.Expr) (eval.Value, error) {
+	all := func(exprs []ast.Expr) ([]eval.Value, error) {
+		out := make([]eval.Value, len(exprs))
+		for i, x := range exprs {
+			var err error
+			if out[i], err = e.literalValue(x); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	}
+	switch x := expr.(type) {
+	case *ast.List:
+		vs, err := all(x.Elements)
+		return &eval.ListValue{Elements: vs}, err
+	case *ast.Tuple:
+		vs, err := all(x.Elements)
+		return &eval.TupleValue{Elements: vs}, err
+	case *ast.Record:
+		fields := make(map[string]eval.Value, len(x.Fields))
+		for _, f := range x.Fields {
+			v, err := e.literalValue(f.Value)
+			if err != nil {
+				return nil, err
+			}
+			fields[f.Name] = v
+		}
+		return &eval.RecordValue{Fields: fields}, nil
+	case *ast.Identifier:
+		env := eval.NewEnvironment()
+		e.bindConstructors(env)
+		if v, ok := env.Get(x.Name); ok {
+			if ctor, ok := v.(*eval.TaggedValue); ok {
+				return ctor, nil
+			}
+		}
+		return nil, fmt.Errorf("%s is not a constructor without fields in this module", x.Name)
+	case *ast.Literal:
+		c, err := astExprToCore(x)
+		if err != nil {
+			return nil, err
+		}
+		return eval.NewCoreEvaluator().Eval(c)
+	}
+	return nil, fmt.Errorf("%T is not a literal", expr)
 }

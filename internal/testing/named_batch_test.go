@@ -14,16 +14,16 @@ import (
 
 // runCounted runs every test in the file at path and also returns how many
 // named-test pipeline compiles the run took (M-TEST-RUNNER-COMPILE-ONCE).
-func runCounted(t *testing.T, path string, bytecode, strict bool) (*SuiteResult, int) {
+func runCounted(t *testing.T, path string, on testEngine) (*SuiteResult, int) {
 	t.Helper()
-	res, exec := runWithExecutor(t, path, bytecode, strict)
+	res, exec := runWithExecutor(t, path, on)
 	return res, exec.pipelineRuns
 }
 
 // runWithExecutor runs every test in the file at path, as
 // RunTestsFromFileWithConfig does, and also returns the executor so a test
 // can read its compile counters.
-func runWithExecutor(t *testing.T, path string, bytecode, strict bool) (*SuiteResult, *Executor) {
+func runWithExecutor(t *testing.T, path string, on testEngine) (*SuiteResult, *Executor) {
 	t.Helper()
 	src, err := os.ReadFile(path)
 	if err != nil {
@@ -35,7 +35,7 @@ func runWithExecutor(t *testing.T, path string, bytecode, strict bool) (*SuiteRe
 		t.Fatalf("parse %s: %v", path, errs)
 	}
 	cfg := TestConfig{WorkspaceRoot: filepath.Dir(path), SeedMode: SeedModeMaster, MasterSeed: 1,
-		Bytecode: bytecode, StrictBytecode: strict}
+		Evaluator: on == onEvaluator, StrictBytecode: on == onlyVM}
 	declared := ""
 	if file.Module != nil {
 		declared = file.Module.Path
@@ -69,16 +69,16 @@ test "a" { double(1) == 2 }
 test "b" { double(2) == 4 }
 test "c" { assert double(3) == 6; true }
 `)
-	for _, bc := range []bool{false, true} {
-		res, runs := runCounted(t, path, bc, false)
+	for _, on := range bothEngines {
+		res, runs := runCounted(t, path, on)
 		if runs != 1 {
-			t.Errorf("bytecode=%v: %d named-test compiles, want 1", bc, runs)
+			t.Errorf("%s: %d named-test compiles, want 1", on, runs)
 		}
 		if res.PassedTests != 3 || len(res.NamedBatchFailures) != 0 {
-			t.Errorf("bytecode=%v: passed=%d batchFailures=%v", bc, res.PassedTests, res.NamedBatchFailures)
+			t.Errorf("%s: passed=%d batchFailures=%v", on, res.PassedTests, res.NamedBatchFailures)
 		}
-		if bc && res.Engine.VMBodies != 3 {
-			t.Errorf("VM bodies = %d, want 3 (%s)", res.Engine.VMBodies, res.Engine.Summary())
+		if on == onVM && res.Engine.OnVM != 3 {
+			t.Errorf("%d tests on the VM, want 3 (%s)", res.Engine.OnVM, res.Engine.Summary())
 		}
 	}
 }
@@ -88,10 +88,10 @@ test "c" { assert double(3) == 6; true }
 // and a polymorphic let. testdata/named_batch/mixed.ail is the V15 fixture.
 func TestNamedBatch_OutcomesMatchPerBody(t *testing.T) {
 	path := engineFixtureFrom(t, filepath.Join("testdata", "named_batch", "mixed.ail"))
-	for _, bc := range []bool{false, true} {
-		res, runs := runCounted(t, path, bc, false)
+	for _, on := range bothEngines {
+		res, runs := runCounted(t, path, on)
 		if runs != 1 {
-			t.Errorf("bytecode=%v: %d compiles, want 1", bc, runs)
+			t.Errorf("%s: %d compiles, want 1", on, runs)
 		}
 		got := byName(res)
 		want := map[string]string{
@@ -106,16 +106,16 @@ func TestNamedBatch_OutcomesMatchPerBody(t *testing.T) {
 		for name, msg := range want {
 			tr, ok := got[name]
 			if !ok {
-				t.Fatalf("bytecode=%v: no result for %q", bc, name)
+				t.Fatalf("%s: no result for %q", on, name)
 			}
 			if msg == "" {
 				if tr.Status != StatusPass {
-					t.Errorf("bytecode=%v %q: %s %s, want pass", bc, name, tr.Status, tr.Error)
+					t.Errorf("%s %q: %s %s, want pass", on, name, tr.Status, tr.Error)
 				}
 				continue
 			}
 			if tr.Status != StatusFail || !strings.Contains(tr.Error, msg) {
-				t.Errorf("bytecode=%v %q: %s %q, want fail containing %q", bc, name, tr.Status, tr.Error, msg)
+				t.Errorf("%s %q: %s %q, want fail containing %q", on, name, tr.Status, tr.Error, msg)
 			}
 		}
 	}
@@ -132,7 +132,7 @@ test "good one" { double(2) == 4 }
 test "ill typed" { double("a") == 4 }
 test "good two" { double(3) == 6 }
 `)
-	res, runs := runCounted(t, path, false, false)
+	res, runs := runCounted(t, path, onVM)
 	if runs != 4 { // the failed batch, then one per body
 		t.Errorf("%d compiles, want 4", runs)
 	}
@@ -176,7 +176,7 @@ pure func __namedtest_0() -> int = 1
 
 test "uses it" { __namedtest_0() == 1 }
 `)
-	res, _ := runCounted(t, path, false, false)
+	res, _ := runCounted(t, path, onVM)
 	if res.PassedTests != 1 {
 		t.Errorf("test must still run per body: %+v", res.Tests)
 	}
@@ -203,13 +203,13 @@ func TestNamedBatch_NonBoolBodyStaysInBatch(t *testing.T) {
 test "passes" { true }
 test "non-bool body" { 1.5 }
 `)
-	for _, bc := range []bool{false, true} {
-		res, runs := runCounted(t, path, bc, false)
+	for _, on := range bothEngines {
+		res, runs := runCounted(t, path, on)
 		if runs != 1 || len(res.NamedBatchFailures) != 0 {
-			t.Errorf("bytecode=%v: compiles=%d batchFailures=%+v, want 1 and none", bc, runs, res.NamedBatchFailures)
+			t.Errorf("%s: compiles=%d batchFailures=%+v, want 1 and none", on, runs, res.NamedBatchFailures)
 		}
 		if tr := byName(res)["non-bool body"]; tr.Status != StatusFail || !strings.Contains(tr.Error, "expected bool result") {
-			t.Errorf("bytecode=%v: non-bool body: %s %q", bc, tr.Status, tr.Error)
+			t.Errorf("%s: non-bool body: %s %q", on, tr.Status, tr.Error)
 		}
 	}
 }
@@ -234,8 +234,8 @@ test "in a function" { safeDiv(1, 0) == 0 }
 
 test "in the body" { 1 / 0 == 0 }
 `)
-	for _, bc := range []bool{false, true} {
-		res, _ := runCounted(t, path, bc, false)
+	for _, on := range bothEngines {
+		res, _ := runCounted(t, path, on)
 		got := byName(res)
 		for name, want := range map[string]string{
 			"in a function": path + ":10:",
@@ -243,7 +243,7 @@ test "in the body" { 1 / 0 == 0 }
 		} {
 			tr := got[name]
 			if tr.Status != StatusFail || !strings.Contains(tr.Error, want) || strings.Contains(tr.Error, "ailang-namedtest-") {
-				t.Errorf("bytecode=%v %q: %q, want a position %q and no temp path", bc, name, tr.Error, want)
+				t.Errorf("%s %q: %q, want a position %q and no temp path", on, name, tr.Error, want)
 			}
 		}
 	}

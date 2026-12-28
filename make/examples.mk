@@ -27,12 +27,15 @@ verify-examples: build ## Verify examples in examples/runnable/ (CI gate — fai
 		if [ "$$mrc" != "0" ]; then echo "❌ verify-examples: manifest statistics/modules/coverage validation failed (exit $$mrc)"; exit $$mrc; fi; \
 		echo "✅ verify-examples: all examples pass and manifest is in sync"
 
-.PHONY: vm-parity vm-parity-compiled vm-parity-update
+.PHONY: vm-parity vm-parity-compiled vm-parity-tests vm-parity-update
 vm-parity: build ## Both engines agree on output, errors, refusals, budgets, recursion limits and traces, and match tests/vm_corpus/results.json (~40s)
 	@go run ./tools/vm-parity --bin bin/ailang
 
 vm-parity-compiled: build ## vm-parity with every function that can be machine code compiled before its first call
 	@AILANG_COMPILE=always go run ./tools/vm-parity --bin bin/ailang
+
+vm-parity-tests: build ## `ailang test` reports the same on both engines, for every file with tests (~40s)
+	@go run ./tools/vm-parity --bin bin/ailang --tests
 
 vm-parity-update: build ## Rewrite tests/vm_corpus/exceptions.json and results.json after a meant change or a new program (~2min); review the diff
 	@go run ./tools/vm-parity --bin bin/ailang --write

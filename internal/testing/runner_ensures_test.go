@@ -10,8 +10,8 @@ import (
 	"github.com/sunholo-data/ailang/internal/parser"
 )
 
-// runEnsuresFromSource writes the source to a temp file (ExtractFunctionBinding
-// re-reads source from disk), then elaborates, runs the test runner, and
+// runEnsuresFromSource writes the source to a temp file (the executor reads
+// the source from disk), then elaborates, runs the test runner, and
 // returns aggregated results.
 func runEnsuresFromSource(t *testing.T, src string) *SuiteResult {
 	t.Helper()

@@ -37,14 +37,10 @@ func TestNestedBlockChecks_FailOnTheVM(t *testing.T) {
 		"nested_block_letpattern.ail",
 		"nested_block_debug_lambda.ail",
 	}
-	for _, strict := range []bool{false, true} {
-		mode := "bytecode"
-		if strict {
-			mode = "strict-bytecode"
-		}
+	for _, on := range []testEngine{onVM, onlyVM} {
 		for _, fixture := range failing {
-			t.Run(mode+"/"+fixture, func(t *testing.T) {
-				res := runEngine(t, nestedFixtureOnDisk(t, fixture), true, strict, 0)
+			t.Run(string(on)+"/"+fixture, func(t *testing.T) {
+				res := runEngine(t, nestedFixtureOnDisk(t, fixture), on, 0)
 				if res.FailedTests != 1 || res.PassedTests != 0 {
 					t.Fatalf("want 0 passed / 1 failed, got %d/%d", res.PassedTests, res.FailedTests)
 				}
@@ -52,17 +48,17 @@ func TestNestedBlockChecks_FailOnTheVM(t *testing.T) {
 				if !strings.HasPrefix(errText, "test check failed: `") {
 					t.Fatalf("failed for the wrong reason: %s", errText)
 				}
-				if res.Engine.VMBodies != 1 || res.Engine.FallbackBodies != 0 || res.Engine.StrictFailures != 0 {
+				if res.Engine.OnVM != 1 || res.Engine.OnEvaluator != 0 || res.Engine.StrictFailures != 0 {
 					t.Fatalf("want the body to run on the VM with no fallback, got %+v", res.Engine)
 				}
 			})
 		}
-		t.Run(mode+"/nested_block_all_pass.ail", func(t *testing.T) {
-			res := runEngine(t, nestedFixtureOnDisk(t, "nested_block_all_pass.ail"), true, strict, 0)
+		t.Run(string(on)+"/nested_block_all_pass.ail", func(t *testing.T) {
+			res := runEngine(t, nestedFixtureOnDisk(t, "nested_block_all_pass.ail"), on, 0)
 			if res.PassedTests != 1 || res.FailedTests != 0 {
 				t.Fatalf("want 1 passed, got %d/%d: %s", res.PassedTests, res.FailedTests, firstFailureError(res))
 			}
-			if res.Engine.VMBodies != 1 || res.Engine.FallbackBodies != 0 {
+			if res.Engine.OnVM != 1 || res.Engine.OnEvaluator != 0 {
 				t.Fatalf("want the body to run on the VM with no fallback, got %+v", res.Engine)
 			}
 		})
@@ -78,8 +74,8 @@ func TestNestedBlockChecks_PerBodyPath(t *testing.T) {
 	src := "module m\n\nexport pure func add_one(n: int) -> int { n + 1 }\n\n" +
 		"test \"nested\" {\n  if true then {\n    add_one(1) == 99;\n    add_one(1) == 2\n  } else false\n}\n\n" +
 		"test \"breaks the batch\" {\n  add_one(\"x\") == 2\n}\n"
-	for _, bytecode := range []bool{false, true} {
-		res := runEngine(t, writeEngineSource(t, "m.ail", src), bytecode, false, 0)
+	for _, on := range bothEngines {
+		res := runEngine(t, writeEngineSource(t, "m.ail", src), on, 0)
 		var nested *TestResult
 		for i := range res.Tests {
 			if res.Tests[i].Name == "nested" {
@@ -87,9 +83,9 @@ func TestNestedBlockChecks_PerBodyPath(t *testing.T) {
 			}
 		}
 		if nested == nil || nested.Status != StatusFail || !strings.HasPrefix(nested.Error, "test check failed: `") {
-			t.Fatalf("bytecode=%v: want the nested check's own failure, got %+v", bytecode, nested)
+			t.Fatalf("%s: want the nested check's own failure, got %+v", on, nested)
 		}
-		if bytecode && res.Engine.VMBodies != 1 {
+		if on == onVM && res.Engine.OnVM != 1 {
 			t.Fatalf("the nested check's halt must count as a VM run, got %+v", res.Engine)
 		}
 	}
@@ -112,11 +108,11 @@ func TestNestedChecks_LocalBinderCannotCapture(t *testing.T) {
 	for name, binder := range binders {
 		src := "module m\n\nexport pure func add_one(n: int) -> int { n + 1 }\n\n" +
 			"test \"t\" {\n" + binder + "  if true then {\n    add_one(1) == 99;\n    add_one(1) == 2\n  } else false\n}\n"
-		for _, bytecode := range []bool{false, true} {
+		for _, on := range bothEngines {
 			t.Run(name, func(t *testing.T) {
-				res := runEngine(t, writeEngineSource(t, "m.ail", src), bytecode, false, 0)
+				res := runEngine(t, writeEngineSource(t, "m.ail", src), on, 0)
 				if res.FailedTests != 1 {
-					t.Fatalf("a binder named unreachable let the false check pass (bytecode=%v)", bytecode)
+					t.Fatalf("a binder named unreachable let the false check pass (%s)", on)
 				}
 				if errText := firstFailureError(res); !strings.Contains(errText, "may not bind `unreachable`") {
 					t.Fatalf("want the reserved-binder refusal, got: %s", errText)
@@ -126,7 +122,7 @@ func TestNestedChecks_LocalBinderCannotCapture(t *testing.T) {
 	}
 	// Control: the same binder with no nested check is not refused.
 	ok := "module m\n\ntest \"t\" {\n  let unreachable = 1;\n  unreachable == 1\n}\n"
-	if res := runEngine(t, writeEngineSource(t, "m.ail", ok), false, false, 0); res.PassedTests != 1 {
+	if res := runEngine(t, writeEngineSource(t, "m.ail", ok), onEvaluator, 0); res.PassedTests != 1 {
 		t.Fatalf("a body with no nested check must not be refused: %s", firstFailureError(res))
 	}
 }
@@ -144,12 +140,12 @@ func TestHarnessPrintsInterpolationsHygienically(t *testing.T) {
 	}
 	for name, check := range cases {
 		src := "module m\n\ntest \"t\" {\n  let show = \\x. \"1\";\n  " + check + "\n}\n"
-		for _, bytecode := range []bool{false, true} {
+		for _, on := range bothEngines {
 			t.Run(name, func(t *testing.T) {
-				res := runEngine(t, writeEngineSource(t, "m.ail", src), bytecode, false, 0)
+				res := runEngine(t, writeEngineSource(t, "m.ail", src), on, 0)
 				if res.FailedTests != 1 || !strings.Contains(firstFailureError(res), "expected true, got false") {
-					t.Fatalf("a local show captured an interpolation hole (bytecode=%v): %d passed, %s",
-						bytecode, res.PassedTests, firstFailureError(res))
+					t.Fatalf("a local show captured an interpolation hole (%s): %d passed, %s",
+						on, res.PassedTests, firstFailureError(res))
 				}
 			})
 		}
@@ -157,9 +153,9 @@ func TestHarnessPrintsInterpolationsHygienically(t *testing.T) {
 	// The joins are marked too (#2533): a local concat_String must not
 	// capture them once the harness re-parses the body.
 	join := "module m\n\ntest \"t\" {\n  let concat_String = func(a: string, b: string) -> string { \"X\" };\n  \"a${2}\" == \"a2\"\n}\n"
-	for _, bytecode := range []bool{false, true} {
-		if res := runEngine(t, writeEngineSource(t, "m.ail", join), bytecode, false, 0); res.PassedTests != 1 {
-			t.Fatalf("a local concat_String captured an interpolation join (bytecode=%v): %s", bytecode, firstFailureError(res))
+	for _, on := range bothEngines {
+		if res := runEngine(t, writeEngineSource(t, "m.ail", join), on, 0); res.PassedTests != 1 {
+			t.Fatalf("a local concat_String captured an interpolation join (%s): %s", on, firstFailureError(res))
 		}
 	}
 }
@@ -175,20 +171,20 @@ func TestNestedChecks_UnreadableHoleUnderLocalShow(t *testing.T) {
 	boundShow := "module m\n\ntest \"t\" {\n  let show = \\x. \"1\";\n" + body + "}\n"
 	boundConcat := "module m\n\ntest \"t\" {\n  let concat_String = func(a: string, b: string) -> string { \"X\" };\n" + body + "}\n"
 	boundInMatchArm := "module m\n\ntest \"t\" {\n  let r = \"abc\";\n  let res = match Some(\"1\") {\n    Some(show) => \"x${show(\"a${concat_String(r, \"\\x7d\")}b\")}y\",\n    None => \"\"\n  };\n  res == \"xaabc}by\"\n}\n"
-	for _, bytecode := range []bool{false, true} {
-		if res := runEngine(t, writeEngineSource(t, "m.ail", plain), bytecode, false, 0); res.PassedTests != 1 {
-			t.Fatalf("bytecode=%v: an unreadable hole with no local show must run and pass: %s", bytecode, firstFailureError(res))
+	for _, on := range bothEngines {
+		if res := runEngine(t, writeEngineSource(t, "m.ail", plain), on, 0); res.PassedTests != 1 {
+			t.Fatalf("%s: an unreadable hole with no local show must run and pass: %s", on, firstFailureError(res))
 		}
 		for name, tc := range map[string]struct{ src, want string }{
 			"local show":          {boundShow, "`show` (bound at"},
 			"local concat_String": {boundConcat, "`concat_String` (bound at"},
 			"match arm show":      {boundInMatchArm, "`show` (bound at"},
 		} {
-			res := runEngine(t, writeEngineSource(t, "m.ail", tc.src), bytecode, false, 0)
+			res := runEngine(t, writeEngineSource(t, "m.ail", tc.src), on, 0)
 			errText := firstFailureError(res)
 			if res.FailedTests != 1 || !strings.HasPrefix(errText, "the test harness cannot run this body: the interpolation hole") ||
 				!strings.Contains(errText, tc.want) {
-				t.Fatalf("%s, bytecode=%v: want one clear harness error mentioning %s, got: %s", name, bytecode, tc.want, errText)
+				t.Fatalf("%s, %s: want one clear harness error mentioning %s, got: %s", name, on, tc.want, errText)
 			}
 		}
 	}
@@ -206,12 +202,12 @@ func TestNestedChecks_UnrelatedShowOrConcatNotRefused(t *testing.T) {
 		"other match arm binds show":     "module m\n\ntest \"t\" {\n  let r = \"abc\";\n  let _unused = match Some(1) { Some(show) => show, None => 0 };\n  \"x${show(\"a${concat_String(r, \"\\x7d\")}b\")}y\" == \"xaabc}by\"\n}\n",
 	}
 	for name, src := range cases {
-		for _, bytecode := range []bool{false, true} {
+		for _, on := range bothEngines {
 			t.Run(name, func(t *testing.T) {
-				res := runEngine(t, writeEngineSource(t, "m.ail", src), bytecode, false, 0)
+				res := runEngine(t, writeEngineSource(t, "m.ail", src), on, 0)
 				if res.PassedTests != 1 || res.FailedTests != 0 {
-					t.Fatalf("bytecode=%v: unrelated binder must not refuse unreadable hole: %d passed, %d failed: %s",
-						bytecode, res.PassedTests, res.FailedTests, firstFailureError(res))
+					t.Fatalf("%s: unrelated binder must not refuse unreadable hole: %d passed, %d failed: %s",
+						on, res.PassedTests, res.FailedTests, firstFailureError(res))
 				}
 			})
 		}
@@ -232,10 +228,10 @@ func TestNestedChecks_UserUnreachableIsNotACheck(t *testing.T) {
 			fake + " == \"x\"\n}\n",
 	}
 	for name, src := range srcs {
-		for _, bytecode := range []bool{false, true} {
-			res := runEngine(t, writeEngineSource(t, "m.ail", src), bytecode, false, 0)
+		for _, on := range bothEngines {
+			res := runEngine(t, writeEngineSource(t, "m.ail", src), on, 0)
 			if errText := firstFailureError(res); !strings.HasPrefix(errText, "evaluation error: RT010") {
-				t.Fatalf("%s, bytecode=%v: an impersonated check was reported as a lowered one: %s", name, bytecode, errText)
+				t.Fatalf("%s, %s: an impersonated check was reported as a lowered one: %s", name, on, errText)
 			}
 		}
 	}

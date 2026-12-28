@@ -376,21 +376,20 @@ func runPackageTests(dir string, formatStr string, colorEnabled bool, allowSkips
 	}
 }
 
-// reportTestEngine names, on stderr, where named-test bodies ran under
-// --bytecode, so an evaluator fallback is never silent. Stdout (including
-// --json) is identical across engines.
+// reportTestEngine names, on stderr, the engine that ran the tests: if the run
+// asked for one by name, or if the evaluator had to run some of them, so that this
+// is never silent. Stdout (including --json) does not depend on the engine.
 //
-// It also names every file whose named tests could not share one compile
+// It also names every file whose tests could not share one compile
 // (M-TEST-RUNNER-COMPILE-ONCE D1): those files fall back to one compile per
 // test, which is correct but slow, and the slowdown must not be silent.
 func reportTestEngine(res *ailangTesting.SuiteResult, cfg ailangTesting.TestConfig) {
 	for _, f := range res.NamedBatchFailures {
 		fmt.Fprintf(os.Stderr, "%s %s\n", yellow("→"), f.Notice())
 	}
-	if !cfg.Bytecode {
-		return
+	if cfg.ReportEngine || res.Engine.OnEvaluator > 0 {
+		fmt.Fprintf(os.Stderr, "%s %s\n", cyan("→"), res.Engine.Summary())
 	}
-	fmt.Fprintf(os.Stderr, "%s %s\n", cyan("→"), res.Engine.Summary())
 }
 
 // printTestHelp shows help for the test command.
@@ -408,11 +407,10 @@ func printTestHelp() {
 	fmt.Println("  --allow-skips      Exit 0 even if all tests were skipped (default: exit 1)")
 	fmt.Println("  --seed N           Master seed for property generation (signed int64; replayable)")
 	fmt.Println("  --random-seed      Read one master seed from crypto/rand and report it for replay")
-	fmt.Println("  --max-recursion-depth N  Evaluator call-depth limit for test bodies (default 10000, as ailang run)")
-	fmt.Println("  --bytecode         Run named-test bodies on the bytecode VM where they compile;")
-	fmt.Println("                     others fall back to the evaluator (inline tests and properties")
-	fmt.Println("                     always use the evaluator). Outcomes and seeds are identical.")
-	fmt.Println("  --strict-bytecode  As --bytecode, but a body the VM cannot run fails its test")
+	fmt.Println("  --max-recursion-depth N  Recursion limit for tests (default 10000, as ailang run)")
+	fmt.Println("  --bytecode         Name the bytecode VM, the default engine, and report which engine ran the tests")
+	fmt.Println("  --strict-bytecode  As --bytecode, but a test that the VM cannot run fails")
+	fmt.Println("  --evaluator        Run the tests on the evaluator instead. Outcomes and seeds are the same")
 	fmt.Println()
 	fmt.Println("Examples:")
 	fmt.Println("  ailang test                    # Run all tests in current directory")

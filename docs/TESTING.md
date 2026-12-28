@@ -31,7 +31,7 @@ property "addition is commutative" {
 ailang test                             # Run all tests in current directory
 ailang test hello_test.ail              # Run a single file
 ailang test --package .                 # Run package *_test.ail suite
-ailang test --bytecode .                # Run named tests on bytecode VM
+ailang test --evaluator .               # On the evaluator instead of the bytecode VM
 ailang test --json .                    # Emit JSON report to stdout
 ailang test --seed 0 hello_test.ail     # Replay with deterministic seed
 ailang test --random-seed .             # Draw and print a fresh master seed

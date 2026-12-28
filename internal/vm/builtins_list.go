@@ -24,7 +24,7 @@ func builtinListNth(args []bytecode.Value) (bytecode.Value, error) {
 	elems := args[0].AsList()
 	i := int(args[1].Int)
 	if i < 0 || i >= len(elems) {
-		return bytecode.Value{}, fmt.Errorf("_list_nth: index %d out of range [0,%d)", i, len(elems))
+		return bytecode.Value{}, fmt.Errorf("_list_nth: index %d out of bounds for list of length %d", i, len(elems))
 	}
 	return elems[i], nil
 }

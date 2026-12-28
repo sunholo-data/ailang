@@ -6,22 +6,14 @@ import (
 	"github.com/sunholo-data/ailang/internal/core"
 )
 
-// astExprToCore is the lightweight harness converter. Contracts can use binary
-// operators here; inline rows use the stricter ast.RowExprSupported gate.
+// astExprToCore converts the literal of a generated value to Core, for the
+// contract expressions of the evaluator (harness.go).
 func astExprToCore(expr ast.Expr) (core.CoreExpr, error) {
-	return astExprToCoreWithImports(expr, nil)
-}
-
-// astExprToCoreWithImports converts an AST expression to Core, resolving any
-// imported bare identifiers (or symbol aliases) in imports to qualified
-// core.VarGlobal references so they resolve through CombinedResolver in the
-// module-scoped harness evaluator.
-func astExprToCoreWithImports(expr ast.Expr, imports map[string]core.GlobalRef) (core.CoreExpr, error) {
 	node := core.CoreNode{NodeID: nextNodeID()}
 	children := func(exprs []ast.Expr) ([]core.CoreExpr, error) {
 		out := make([]core.CoreExpr, len(exprs))
 		for i, child := range exprs {
-			c, err := astExprToCoreWithImports(child, imports)
+			c, err := astExprToCore(child)
 			if err != nil {
 				return nil, err
 			}
@@ -37,9 +29,6 @@ func astExprToCoreWithImports(expr ast.Expr, imports map[string]core.GlobalRef) 
 		}
 		return &core.Lit{CoreNode: node, Kind: kind, Value: e.Value}, nil
 	case *ast.Identifier:
-		if ref, ok := imports[e.Name]; ok {
-			return &core.VarGlobal{CoreNode: node, Ref: ref}, nil
-		}
 		return &core.Var{CoreNode: node, Name: e.Name}, nil
 	case *ast.Tuple:
 		elems, err := children(e.Elements)
@@ -56,7 +45,7 @@ func astExprToCoreWithImports(expr ast.Expr, imports map[string]core.GlobalRef) 
 	case *ast.Record:
 		fields := make(map[string]core.CoreExpr, len(e.Fields))
 		for _, field := range e.Fields {
-			val, err := astExprToCoreWithImports(field.Value, imports)
+			val, err := astExprToCore(field.Value)
 			if err != nil {
 				return nil, err
 			}
@@ -64,7 +53,7 @@ func astExprToCoreWithImports(expr ast.Expr, imports map[string]core.GlobalRef) 
 		}
 		return &core.Record{CoreNode: node, Fields: fields}, nil
 	case *ast.FuncCall:
-		fn, err := astExprToCoreWithImports(e.Func, imports)
+		fn, err := astExprToCore(e.Func)
 		if err != nil {
 			return nil, err
 		}
@@ -74,17 +63,17 @@ func astExprToCoreWithImports(expr ast.Expr, imports map[string]core.GlobalRef) 
 		}
 		return &core.App{CoreNode: node, Func: fn, Args: args}, nil
 	case *ast.UnaryOp:
-		operand, err := astExprToCoreWithImports(e.Expr, imports)
+		operand, err := astExprToCore(e.Expr)
 		if err != nil {
 			return nil, err
 		}
 		return &core.UnOp{CoreNode: node, Op: e.Op, Operand: operand}, nil
 	case *ast.BinaryOp:
-		left, err := astExprToCoreWithImports(e.Left, imports)
+		left, err := astExprToCore(e.Left)
 		if err != nil {
 			return nil, err
 		}
-		right, err := astExprToCoreWithImports(e.Right, imports)
+		right, err := astExprToCore(e.Right)
 		if err != nil {
 			return nil, err
 		}

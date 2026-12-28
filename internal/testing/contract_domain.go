@@ -8,6 +8,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/gen/lower"
 )
 
 // runEnsuresProperty executes an ensures-clause property test.
@@ -58,22 +59,15 @@ func (r *Runner) runEnsuresProperty(propCase PropertyCase) PropertyResult {
 		return result
 	}
 
-	// Extract the Core function binding (re-uses the inline-tests path).
-	// This also caches the elaborated + lowered DeclMeta on the executor.
-	binding, err := r.executor.ExtractFunctionBinding(propCase.FunctionCtx, r.executor.sourceFile)
+	contract, err := r.executor.contractOf(propCase.FunctionCtx)
 	if err != nil {
 		result.Status = StatusFail
-		result.Error = fmt.Sprintf("failed to extract function binding for %s: %v", propCase.FunctionCtx, err)
+		result.Error = err.Error()
 		result.Duration = time.Since(start)
 		return result
 	}
-
-	// M-DX26 Phase 5.1: Pull the *already-lowered* ensures predicate from Core.Meta
-	// instead of converting the surface AST predicate ourselves. This lets arithmetic
-	// operators (`+`, `*`) in predicates work — they get rewritten to typed dictionary
-	// calls during the standard OpLowering pass that runs over Meta.Contracts.
-	loweredPredicate := r.findLoweredContractPredicate(propCase, ast.EnsuresKind, core.EnsuresKind)
-	if loweredPredicate == nil {
+	clause := clauseIndex(propCase, ast.EnsuresKind)
+	if clause < 0 || clause >= contract.ensures {
 		result.Status = StatusFail
 		result.Error = fmt.Sprintf("could not locate lowered ensures predicate for %s", propCase.FunctionCtx)
 		result.Duration = time.Since(start)
@@ -97,38 +91,15 @@ func (r *Runner) runEnsuresProperty(propCase PropertyCase) PropertyResult {
 	}
 
 	rng := newRNG(r.propertySeed(propCase.Name))
-	requires := r.findAllLoweredContractPredicates(propCase, core.RequiresKind)
 
 	for result.TestsRun < requiredAccepted && result.GeneratedInputs < maxAttempts {
 		result.GeneratedInputs++
 		generatedValues := make([]eval.Value, len(generators))
-		ensuresParams := make([]EnsuresParam, len(generators))
 		for i, gen := range generators {
-			v := gen.Generate(rng)
-			generatedValues[i] = v
-			lit, err := r.valueToLiteral(v)
-			if err != nil {
-				// Loud failure, never a skip: a skip here would re-open the
-				// vacuous hole this milestone exists to close.
-				result.Status = StatusFail
-				result.Error = fmt.Sprintf("test %d: %v", result.GeneratedInputs-1, err)
-				result.Duration = time.Since(start)
-				return result
-			}
-			valueCore, err := astExprToCore(lit)
-			if err != nil {
-				result.Status = StatusFail
-				result.Error = err.Error()
-				result.Duration = time.Since(start)
-				return result
-			}
-			ensuresParams[i] = EnsuresParam{
-				Name:  params[i].Name,
-				Value: valueCore,
-			}
+			generatedValues[i] = gen.Generate(rng)
 		}
 
-		requiresHold, err := r.allRequiresHold(ensuresParams, requires)
+		requiresHold, err := contract.requiresHold(generatedValues)
 		if err != nil {
 			result.Status = StatusFail
 			result.Error = fmt.Sprintf("test %d: %v", result.GeneratedInputs-1, err)
@@ -141,7 +112,7 @@ func (r *Runner) runEnsuresProperty(propCase PropertyCase) PropertyResult {
 		}
 
 		result.TestsRun++
-		boolValueRaw, err := r.executor.EvaluateEnsuresHarnessFromCore(*binding, ensuresParams, loweredPredicate)
+		boolValueRaw, err := contract.clause(core.EnsuresKind, clause, generatedValues)
 		if err != nil {
 			result.Status = StatusFail
 			result.Error = fmt.Sprintf("test %d: %v", result.GeneratedInputs-1, err)
@@ -180,31 +151,68 @@ func (r *Runner) runEnsuresProperty(propCase PropertyCase) PropertyResult {
 	return result
 }
 
-// findAllLoweredContractPredicates returns every lowered contract predicate of
-// coreKind for the property case's function, preserving source order.
-func (r *Runner) findAllLoweredContractPredicates(propCase PropertyCase, coreKind core.ContractKind) []core.CoreExpr {
-	if propCase.Function == nil {
-		return nil
-	}
-	meta := r.executor.LastDeclMeta(propCase.FunctionCtx)
-	if meta == nil {
-		return nil
-	}
-
-	var predicates []core.CoreExpr
-	for _, contract := range meta.Contracts {
-		if contract.Kind == coreKind {
-			predicates = append(predicates, contract.Expr)
-		}
-	}
-	return predicates
+// contractUnderTest is the contract of one function, ready to be computed for inputs.
+type contractUnderTest struct {
+	call              contractCall
+	requires, ensures int // clauses
 }
 
-// allRequiresHold evaluates requires predicates in source order and stops at
-// the first false result. Evaluation failures and non-boolean results fail loud.
-func (r *Runner) allRequiresHold(params []EnsuresParam, predicates []core.CoreExpr) (bool, error) {
-	for _, predicate := range predicates {
-		value, err := r.executor.EvaluateRequiresHarnessFromCore(params, predicate)
+// contractOf finds the contract of a function of the module under test.
+func (e *Executor) contractOf(name string) (*contractUnderTest, error) {
+	in, err := e.contractCompile()
+	if err != nil {
+		return nil, fmt.Errorf("failed to compile the module of %s: %w", name, err)
+	}
+	e.modules, e.rootModule = in.modules, in.root
+	c := &contractUnderTest{}
+	predicates := map[core.ContractKind][]core.CoreExpr{}
+	if meta := in.res.Artifacts.Core.Meta[name]; meta != nil {
+		for _, contract := range meta.Contracts {
+			predicates[contract.Kind] = append(predicates[contract.Kind], contract.Expr)
+		}
+	}
+	c.requires, c.ensures = len(predicates[core.RequiresKind]), len(predicates[core.EnsuresKind])
+	if c.requires+c.ensures == 0 {
+		return c, nil
+	}
+	var call contractCall
+	onEvaluator, err := e.choose(func() error {
+		program, err := in.vm(e.maxRecursionDepth)
+		if err == nil {
+			call, err = program.vmContractCall(name, clauseNames(name, in.res.Artifacts.Core.Meta[name]))
+		}
+		return err
+	})
+	if onEvaluator {
+		call, err = e.evaluatorContract(in, name, predicates)
+	}
+	c.call = func(kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
+		if err != nil {
+			return nil, e.mappedTo(in, namedEntry{}, err)
+		}
+		v, err := call(kind, index, args)
+		if err != nil {
+			return nil, e.mappedTo(in, namedEntry{}, err)
+		}
+		return v, nil
+	}
+	return c, nil
+}
+
+// clause computes a clause, for ensures after calling the function.
+func (c *contractUnderTest) clause(kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
+	v, err := c.call(kind, index, args)
+	if err != nil {
+		return nil, fmt.Errorf("ensures harness evaluation failed: %w", err)
+	}
+	return v, nil
+}
+
+// requiresHold computes the requires clauses in source order and stops at the
+// first that is false. An error, or a result that is no bool, fails loudly.
+func (c *contractUnderTest) requiresHold(args []eval.Value) (bool, error) {
+	for i := range c.requires {
+		value, err := c.clause(core.RequiresKind, i, args)
 		if err != nil {
 			return false, fmt.Errorf("requires predicate evaluation failed: %w", err)
 		}
@@ -217,6 +225,104 @@ func (r *Runner) allRequiresHold(params []EnsuresParam, predicates []core.CoreEx
 		}
 	}
 	return true, nil
+}
+
+// clauseIndex is the position of a contract property among the clauses of its kind.
+// The elaborator keeps their order, and leaves out only forall properties.
+func clauseIndex(propCase PropertyCase, kind ast.ContractKind) int {
+	n := 0
+	for _, p := range propCase.Function.Properties {
+		if p == propCase.Property {
+			return n
+		}
+		if p.Kind == kind {
+			n++
+		}
+	}
+	return -1
+}
+
+// contractCompile is the compile that the tests of the file share, or one of the
+// module alone. A replay has no tests (witness_replay.go).
+func (e *Executor) contractCompile() (*testCompile, error) {
+	if e.batch != nil {
+		return e.batch.testCompile, nil
+	}
+	if e.contracts == nil && e.contractsErr == nil {
+		e.contracts, e.contractsErr = e.compileAlone(nil)
+	}
+	return e.contracts, e.contractsErr
+}
+
+// clauseNames are the functions for the clauses of a contract (lower.ContractClauses).
+func clauseNames(owner string, meta *core.DeclMeta) map[core.ContractKind][]string {
+	if meta == nil {
+		return nil
+	}
+	names := map[core.ContractKind][]string{}
+	for i, c := range meta.Contracts {
+		names[c.Kind] = append(names[c.Kind], lower.ClauseName(owner, c.Kind, i))
+	}
+	return names
+}
+
+// bindingOf finds a top-level function in Core.
+func bindingOf(prog *core.Program, name string) (core.RecBinding, bool) {
+	for _, decl := range prog.Decls {
+		switch d := decl.(type) {
+		case *core.LetRec:
+			for _, b := range d.Bindings {
+				if b.Name == name {
+					return b, true
+				}
+			}
+		case *core.Let:
+			if d.Name == name {
+				return core.RecBinding{Name: name, Value: d.Value}, true
+			}
+		}
+	}
+	return core.RecBinding{}, false
+}
+
+// evaluatorContract computes clauses as Core expressions around the function.
+func (e *Executor) evaluatorContract(c *testCompile, name string, predicates map[core.ContractKind][]core.CoreExpr) (contractCall, error) {
+	binding, ok := bindingOf(c.res.Artifacts.Core, name)
+	if !ok {
+		return nil, fmt.Errorf("function '%s' not found in Core program", name)
+	}
+	var names []string
+	for _, f := range e.sourceFile.Funcs {
+		if f.Name == binding.Name {
+			for _, p := range f.Params {
+				names = append(names, p.Name)
+			}
+			break
+		}
+	}
+	return func(kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
+		params := make([]EnsuresParam, len(args))
+		for i, v := range args {
+			lit, err := valueToLiteral(v)
+			if err != nil {
+				return nil, err
+			}
+			value, err := astExprToCore(lit)
+			if err != nil {
+				return nil, err
+			}
+			params[i] = EnsuresParam{Name: names[i], Value: value}
+		}
+		harness := BuildRequiresPropertyHarnessFromCore(params, predicates[kind][index])
+		if kind == core.EnsuresKind {
+			harness = BuildEnsuresPropertyHarnessFromCore(binding, params, predicates[kind][index])
+		}
+		ev, err := e.newHarnessEvaluator()
+		if err != nil {
+			return nil, err
+		}
+		return ev.EvalCoreProgram(&core.Program{Decls: []core.CoreExpr{harness}})
+	}, nil
 }
 
 // capabilityEffects lists the effects in fd's declared row that need a granted

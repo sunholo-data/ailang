@@ -7,17 +7,10 @@ import (
 	"github.com/sunholo-data/ailang/internal/eval"
 )
 
-// newSpliceRunner returns a bare Runner whose valueToLiteral method can be
-// exercised directly.
-func newSpliceRunner() *Runner {
-	return NewRunner("value_splice_test.ail")
-}
-
 // TestValueToLiteral_UnitValue verifies that a UnitValue splices to a UnitLit
 // literal.
 func TestValueToLiteral_UnitValue(t *testing.T) {
-	r := newSpliceRunner()
-	expr, err := r.valueToLiteral(&eval.UnitValue{})
+	expr, err := valueToLiteral(&eval.UnitValue{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -34,8 +27,7 @@ func TestValueToLiteral_UnitValue(t *testing.T) {
 // TestValueToLiteral_RecordValue verifies that a RecordValue splices to an
 // ast.Record with a field per entry and sorted field order.
 func TestValueToLiteral_RecordValue(t *testing.T) {
-	r := newSpliceRunner()
-	expr, err := r.valueToLiteral(&eval.RecordValue{
+	expr, err := valueToLiteral(&eval.RecordValue{
 		Fields: map[string]eval.Value{
 			"x": &eval.IntValue{Value: 1},
 			"y": &eval.IntValue{Value: 2},
@@ -60,8 +52,7 @@ func TestValueToLiteral_RecordValue(t *testing.T) {
 // TestValueToLiteral_TupleValue verifies that a TupleValue splices to an
 // ast.Tuple keeping element order.
 func TestValueToLiteral_TupleValue(t *testing.T) {
-	r := newSpliceRunner()
-	expr, err := r.valueToLiteral(&eval.TupleValue{
+	expr, err := valueToLiteral(&eval.TupleValue{
 		Elements: []eval.Value{
 			&eval.IntValue{Value: 7},
 			&eval.BoolValue{Value: true},
@@ -88,8 +79,7 @@ func TestValueToLiteral_TupleValue(t *testing.T) {
 // splices to a bare *ast.Identifier (a FuncCall over a nullary constructor
 // would die at runtime with "cannot apply non-function value").
 func TestValueToLiteral_TaggedValue_Nullary(t *testing.T) {
-	r := newSpliceRunner()
-	expr, err := r.valueToLiteral(&eval.TaggedValue{
+	expr, err := valueToLiteral(&eval.TaggedValue{
 		ModulePath: "test",
 		TypeName:   "Season",
 		CtorName:   "SPRING",
@@ -111,8 +101,7 @@ func TestValueToLiteral_TaggedValue_Nullary(t *testing.T) {
 // TestValueToLiteral_TaggedValue_Nary verifies that an n-ary TaggedValue
 // splices to an *ast.FuncCall over the constructor identifier.
 func TestValueToLiteral_TaggedValue_Nary(t *testing.T) {
-	r := newSpliceRunner()
-	expr, err := r.valueToLiteral(&eval.TaggedValue{
+	expr, err := valueToLiteral(&eval.TaggedValue{
 		ModulePath: "test",
 		TypeName:   "Block",
 		CtorName:   "Para",
@@ -154,8 +143,7 @@ func TestValueToLiteral_TaggedValue_Nary(t *testing.T) {
 // TestValueToLiteral_Nested verifies that composite values recurse through
 // valueToLiteral: a record containing a tuple containing a list.
 func TestValueToLiteral_Nested(t *testing.T) {
-	r := newSpliceRunner()
-	expr, err := r.valueToLiteral(&eval.RecordValue{
+	expr, err := valueToLiteral(&eval.RecordValue{
 		Fields: map[string]eval.Value{
 			"outer": &eval.TupleValue{
 				Elements: []eval.Value{
@@ -204,7 +192,6 @@ func TestValueToLiteral_Nested(t *testing.T) {
 // many iterations so that a broken unsorted implementation (ranging directly
 // over the map) cannot pass by a map-order fluke.
 func TestValueToLiteral_RecordFieldOrderSorted(t *testing.T) {
-	r := newSpliceRunner()
 	// Chosen so the sorted order differs from typical random map orders.
 	names := []string{"zebra", "apple", "mango", "banana"}
 	want := []string{"apple", "banana", "mango", "zebra"}
@@ -214,7 +201,7 @@ func TestValueToLiteral_RecordFieldOrderSorted(t *testing.T) {
 		for _, n := range names {
 			fields[n] = &eval.IntValue{Value: 1}
 		}
-		expr, err := r.valueToLiteral(&eval.RecordValue{Fields: fields})
+		expr, err := valueToLiteral(&eval.RecordValue{Fields: fields})
 		if err != nil {
 			t.Fatalf("iteration %d: unexpected error: %v", i, err)
 		}

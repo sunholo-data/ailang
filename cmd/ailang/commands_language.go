@@ -258,9 +258,10 @@ func runTestCommand(args []string) error {
 	allowSkipsFlag := testFlags.Bool("allow-skips", false, "Exit 0 even when all tests are skipped (default: skipped-only suites exit 1)")
 	seedFlag := testFlags.Int64("seed", 0, "Master seed for property generation (signed int64)")
 	randomSeedFlag := testFlags.Bool("random-seed", false, "Read one master seed from crypto/rand and report it")
-	maxRecursionDepthFlag := testFlags.Int("max-recursion-depth", 10000, "Maximum evaluator recursion depth for test bodies (same as ailang run)")
-	bytecodeFlag := testFlags.Bool("bytecode", false, "Run named-test bodies on the bytecode VM where they compile (evaluator fallback otherwise)")
-	strictBytecodeFlag := testFlags.Bool("strict-bytecode", false, "Like --bytecode, but fail a test body instead of falling back to the evaluator")
+	maxRecursionDepthFlag := testFlags.Int("max-recursion-depth", 10000, "Maximum recursion depth for tests (same as ailang run)")
+	bytecodeFlag := testFlags.Bool("bytecode", false, "Name the bytecode VM, the default engine, and report which engine ran the tests")
+	evaluatorFlag := testFlags.Bool("evaluator", false, "Run the tests on the evaluator instead of the bytecode VM. Cannot be combined with --bytecode or --strict-bytecode")
+	strictBytecodeFlag := testFlags.Bool("strict-bytecode", false, "Like --bytecode, but fail a test that the VM cannot run instead of running it on the evaluator")
 	helpTestFlag := testFlags.Bool("help", false, "Show help for test command")
 
 	// Flags may appear before, between or after the paths (ExitOnError handles
@@ -296,6 +297,10 @@ func runTestCommand(args []string) error {
 		fmt.Fprintln(os.Stderr, "Error: --seed and --random-seed cannot be used together")
 		os.Exit(2)
 	}
+	if *evaluatorFlag && (*bytecodeFlag || *strictBytecodeFlag) {
+		fmt.Fprintln(os.Stderr, "Error: --evaluator cannot be combined with --bytecode or --strict-bytecode")
+		os.Exit(2)
+	}
 	// Capture os.Getwd() ONCE, before any path walking.
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -303,7 +308,7 @@ func runTestCommand(args []string) error {
 		os.Exit(1)
 	}
 	cfg := ailangTesting.TestConfig{WorkspaceRoot: cwd, SeedMode: ailangTesting.SeedModeDerived, MasterSeed: 0, MaxRecursionDepth: *maxRecursionDepthFlag,
-		Bytecode: *bytecodeFlag || *strictBytecodeFlag, StrictBytecode: *strictBytecodeFlag}
+		Evaluator: *evaluatorFlag, StrictBytecode: *strictBytecodeFlag, ReportEngine: *bytecodeFlag || *strictBytecodeFlag}
 	switch {
 	case seedSet:
 		cfg.SeedMode, cfg.MasterSeed = ailangTesting.SeedModeMaster, *seedFlag

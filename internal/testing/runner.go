@@ -1,7 +1,6 @@
 package testing
 
 import (
-	"errors"
 	"fmt"
 	"math/rand"
 	"path/filepath"
@@ -59,7 +58,7 @@ func NewRunnerWithConfig(modulePath string, cfg TestConfig, moduleIdentity strin
 		moduleIdentity: moduleIdentity,
 	}
 	r.executor.maxRecursionDepth = cfg.MaxRecursionDepth
-	r.executor.bytecode = cfg.Bytecode || cfg.StrictBytecode
+	r.executor.evaluator = cfg.Evaluator
 	r.executor.strictBytecode = cfg.StrictBytecode
 	// Bind the generator seam to the built-in derivation after the Runner value
 	// exists, so the method value binds to the right receiver. Tests may
@@ -78,10 +77,10 @@ func (r *Runner) propertySeed(name string) int64 {
 func (r *Runner) RunSuite(suite *TestSuite) *SuiteResult {
 	result := NewSuiteResult(suite.ModulePath)
 
-	// Run all tests. Named tests share one compile (named_batch.go).
-	r.executor.prepareNamedTests(suite.Tests, suite.Properties)
+	// Run all tests. They share one compile (named_batch.go).
+	r.executor.prepareTests(suite.Tests, suite.Properties)
 	if len(suite.Tests)+len(suite.Properties) > 0 {
-		if msg := r.executor.moduleCompileFailure(hasInlineRows(suite)); msg != "" { // module_compile.go
+		if msg := r.executor.moduleCompileFailure(); msg != "" { // module_compile.go
 			result.AddTestResult(moduleCompileResult(r.executor.sourceFile, r.executor.modulePath, msg))
 			return result
 		}
@@ -98,7 +97,7 @@ func (r *Runner) RunSuite(suite *TestSuite) *SuiteResult {
 	}
 	// After the properties: a forall property compiled alone also counts
 	// toward deciding whether a batch failure was the harness's fault.
-	if f := r.executor.finishNamedTests(); f != nil {
+	if f := r.executor.finishTests(); f != nil {
 		result.NamedBatchFailures = append(result.NamedBatchFailures, *f)
 	}
 
@@ -114,123 +113,12 @@ func (r *Runner) runTest(testCase TestCase) TestResult {
 		Location: testCase.Location.String(),
 	}
 
-	// For inline tests, use the harness-based approach
 	if testCase.IsInline {
-		for _, expr := range testCase.Body {
-			if problem := ast.RowExprSupported(expr); problem != nil {
-				result.Status = StatusFail
-				result.Error = fmt.Sprintf("%s at %s: %s", testCase.Name, problem.Pos, problem)
-				result.Duration = time.Since(start)
-				return result
-			}
-		}
-		// Get source file from executor (must be set via SetSourceFile)
-		if r.executor.sourceFile == nil {
-			result.Status = StatusFail
-			result.Error = "source file not set on executor (call SetSourceFile first)"
-			result.Duration = time.Since(start)
-			return result
-		}
-
-		// Extract function binding from source
-		binding, err := r.executor.ExtractFunctionBinding(testCase.FunctionCtx, r.executor.sourceFile)
-		if err != nil {
-			result.Status = StatusFail
-			result.Error = fmt.Sprintf("failed to extract function binding: %v", err)
-			result.Duration = time.Since(start)
-			return result
-		}
-
-		// #2392: if this row instantiates a non-default numeric variant
-		// (e.g. inc$numF for a float row of `pure func inc(x) = x + 1`),
-		// invoke that compiled variant in both harnesses. Re-extracting
-		// hits the memoized compile so no extra pipeline run happens.
-		targetFunc := testCase.FunctionCtx
-		if variant := r.executor.inlineRowVariant(testCase.Name); variant != "" {
-			if vbinding, verr := r.executor.extractFunctionBinding(testCase.FunctionCtx, variant, r.executor.sourceFile); verr == nil {
-				binding = vbinding
-				targetFunc = variant
-				testCase.VariantName = variant
-			}
-		}
-
-		// Check if function has cross-function dependencies
-		// If so, use cluster evaluation to include all dependencies
-		var actualsTuple *eval.TupleValue
-		cluster, clusterErr := r.executor.ExtractPureClusterForFunction(targetFunc)
-		var purityErr *PurityError
-		if errors.As(clusterErr, &purityErr) {
-			// The function under test is effectful. Inline tests run
-			// without capabilities, so this is the test's failure — never a
-			// fallback to the single-binding harness, which would only die
-			// later on the missing capability.
-			result.Status = StatusFail
-			result.Error = purityErr.Error()
-			result.Duration = time.Since(start)
-			return result
-		}
-		if clusterErr == nil && cluster != nil && cluster.HasDependencies() {
-			// Function has dependencies - use cluster harness
-			actualsTuple, err = r.executor.EvaluateInlineTestsWithCluster(cluster, []TestCase{testCase})
-			if err != nil {
-				result.Status = StatusFail
-				result.Error = fmt.Sprintf("cluster harness evaluation failed: %v", err)
-				result.Duration = time.Since(start)
-				return result
-			}
-		} else {
-			// No dependencies or cluster extraction failed - use single-binding harness
-			actualsTuple, err = r.executor.EvaluateInlineTestsWithHarness(*binding, []TestCase{testCase})
-			if err != nil {
-				result.Status = StatusFail
-				result.Error = fmt.Sprintf("harness evaluation failed: %v", err)
-				result.Duration = time.Since(start)
-				return result
-			}
-		}
-
-		// Compare each actual to expected
-		for i, expr := range testCase.Body {
-			// Expected format: Tuple with 2 elements (input, expected)
-			tuple, ok := expr.(*ast.Tuple)
-			if !ok || len(tuple.Elements) != 2 {
-				result.Status = StatusFail
-				result.Error = fmt.Sprintf("inline test %d: expected (input, expected) tuple, got %T", i, expr)
-				result.Duration = time.Since(start)
-				return result
-			}
-
-			expected := tuple.Elements[1]
-
-			// Get actual value from tuple
-			if i >= len(actualsTuple.Elements) {
-				result.Status = StatusFail
-				result.Error = fmt.Sprintf("test %d: harness returned %d values, expected at least %d", i, len(actualsTuple.Elements), i+1)
-				result.Duration = time.Since(start)
-				return result
-			}
-			actualValue := actualsTuple.Elements[i]
-
-			// Evaluate expected through the same module-scoped machinery as inputs.
-			expectedValue, err := r.executor.EvaluateExpectedExpr(expected)
-			if err != nil {
-				result.Status = StatusFail
-				result.Error = fmt.Sprintf("test %d: failed to evaluate expected: %v", i, err)
-				result.Duration = time.Since(start)
-				return result
-			}
-
-			// Compare values
-			if !r.executor.CompareValues(actualValue, expectedValue) {
-				result.Status = StatusFail
-				result.Error = fmt.Sprintf("test %d: expected %s, got %s", i, eval.Show(expectedValue), eval.Show(actualValue))
-				result.Duration = time.Since(start)
-				return result
-			}
-		}
-
-		// All tests passed
 		result.Status = StatusPass
+		if err := r.runRow(testCase); err != nil {
+			result.Status = StatusFail
+			result.Error = err.Error()
+		}
 	} else {
 		// Named test blocks: test "name" { <expr> }
 		// Each expression in the body must evaluate to bool true.
@@ -240,6 +128,21 @@ func (r *Runner) runTest(testCase TestCase) TestResult {
 
 	result.Duration = time.Since(start)
 	return result
+}
+
+// runRow compares the actual with the expected value of an inline row.
+func (r *Runner) runRow(testCase TestCase) error {
+	if err := r.executor.rowProblem(testCase); err != nil {
+		return err
+	}
+	got, want, err := r.executor.evaluateRow(testCase)
+	if err != nil {
+		return err
+	}
+	if !equalValues(got, want) {
+		return fmt.Errorf("test 0: expected %s, got %s", eval.Show(want), eval.Show(got))
+	}
+	return nil
 }
 
 // runNamedTest executes a named test block: test "name" { <expr> }
@@ -448,18 +351,15 @@ func (r *Runner) runRequiresProperty(propCase PropertyCase) PropertyResult {
 		return result
 	}
 
-	// We still need ExtractFunctionBinding to populate LastDeclMeta with the
-	// elaborated + lowered Contracts. The returned binding itself is unused for
-	// requires (we never call the function).
-	if _, err := r.executor.ExtractFunctionBinding(propCase.FunctionCtx, r.executor.sourceFile); err != nil {
+	contract, err := r.executor.contractOf(propCase.FunctionCtx)
+	if err != nil {
 		result.Status = StatusFail
-		result.Error = fmt.Sprintf("failed to extract function binding for %s: %v", propCase.FunctionCtx, err)
+		result.Error = err.Error()
 		result.Duration = time.Since(start)
 		return result
 	}
-
-	loweredPredicate := r.findLoweredContractPredicate(propCase, ast.RequiresKind, core.RequiresKind)
-	if loweredPredicate == nil {
+	clause := clauseIndex(propCase, ast.RequiresKind)
+	if clause < 0 || clause >= contract.requires {
 		result.Status = StatusFail
 		result.Error = fmt.Sprintf("could not locate lowered requires predicate for %s", propCase.FunctionCtx)
 		result.Duration = time.Since(start)
@@ -484,30 +384,12 @@ func (r *Runner) runRequiresProperty(propCase PropertyCase) PropertyResult {
 
 	for result.TestsRun < requiredAccepted && result.GeneratedInputs < maxAttempts {
 		result.GeneratedInputs++
-		harnessParams := make([]EnsuresParam, len(generators))
+		values := make([]eval.Value, len(generators))
 		for i, gen := range generators {
-			v := gen.Generate(rng)
-			lit, err := r.valueToLiteral(v)
-			if err != nil {
-				result.Status = StatusFail
-				result.Error = fmt.Sprintf("test %d: %v", result.GeneratedInputs-1, err)
-				result.Duration = time.Since(start)
-				return result
-			}
-			valueCore, err := astExprToCore(lit)
-			if err != nil {
-				result.Status = StatusFail
-				result.Error = err.Error()
-				result.Duration = time.Since(start)
-				return result
-			}
-			harnessParams[i] = EnsuresParam{
-				Name:  params[i].Name,
-				Value: valueCore,
-			}
+			values[i] = gen.Generate(rng)
 		}
 
-		boolValueRaw, err := r.executor.EvaluateRequiresHarnessFromCore(harnessParams, loweredPredicate)
+		boolValueRaw, err := contract.clause(core.RequiresKind, clause, values)
 		if err != nil {
 			result.Status = StatusFail
 			result.Error = fmt.Sprintf("test %d: %v", result.GeneratedInputs-1, err)
@@ -544,56 +426,6 @@ func (r *Runner) runRequiresProperty(propCase PropertyCase) PropertyResult {
 	result.Status = StatusPass
 	result.Duration = time.Since(start)
 	return result
-}
-
-// findLoweredContractPredicate locates the lowered Core predicate for a
-// requires- or ensures-PropertyCase by counting its position among same-kind
-// properties on the function and indexing into the cached DeclMeta's same-kind
-// Contracts.
-//
-// The elaborator skips forall properties when emitting Contracts (file_funcs.go),
-// so requires/ensures contracts are emitted in their original source order.
-// Within same-kind entries, the i-th one in propCase.Function.Properties matches
-// the i-th same-kind Contract in DeclMeta.Contracts.
-func (r *Runner) findLoweredContractPredicate(propCase PropertyCase, astKind ast.ContractKind, coreKind core.ContractKind) core.CoreExpr {
-	if propCase.Function == nil {
-		return nil
-	}
-	meta := r.executor.LastDeclMeta(propCase.FunctionCtx)
-	if meta == nil {
-		return nil
-	}
-
-	// Count which same-kind-index this PropertyCase has among the function's properties.
-	contractIndex := -1
-	target := propCase.Property
-	count := 0
-	for _, p := range propCase.Function.Properties {
-		if p.Kind != astKind {
-			continue
-		}
-		if p == target {
-			contractIndex = count
-			break
-		}
-		count++
-	}
-	if contractIndex < 0 {
-		return nil
-	}
-
-	// Walk DeclMeta.Contracts taking the n-th same-kind one.
-	count = 0
-	for _, c := range meta.Contracts {
-		if c.Kind != coreKind {
-			continue
-		}
-		if count == contractIndex {
-			return c.Expr
-		}
-		count++
-	}
-	return nil
 }
 
 // showValues renders a list of values the way `show` renders a list of them,

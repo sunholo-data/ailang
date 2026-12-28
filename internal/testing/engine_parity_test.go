@@ -1,6 +1,6 @@
 package testing
 
-// Engine parity for `ailang test --bytecode` (#1487): a suite must report the
+// Engine parity for `ailang test` (#1487): a suite must report the
 // same outcomes, error text, property counterexamples and seeds on the
 // evaluator and on the bytecode VM.
 
@@ -40,9 +40,20 @@ func writeEngineSource(t *testing.T, name, src string) string {
 	return path
 }
 
-// runEngine runs the file at path with the given engine flags, a fixed
+// testEngine is the engine that a test in this package asks for.
+type testEngine string
+
+const (
+	onEvaluator testEngine = "evaluator" // --evaluator
+	onVM        testEngine = "vm"        // the default
+	onlyVM      testEngine = "strict vm" // --strict-bytecode
+)
+
+var bothEngines = []testEngine{onEvaluator, onVM}
+
+// runEngine runs the file at path on the given engine, a fixed
 // master seed and the given recursion limit (0 = default).
-func runEngine(t *testing.T, path string, bytecode, strict bool, maxDepth int) *SuiteResult {
+func runEngine(t *testing.T, path string, on testEngine, maxDepth int) *SuiteResult {
 	t.Helper()
 	src, err := os.ReadFile(path)
 	if err != nil {
@@ -58,8 +69,8 @@ func runEngine(t *testing.T, path string, bytecode, strict bool, maxDepth int) *
 		SeedMode:          SeedModeMaster,
 		MasterSeed:        1487,
 		MaxRecursionDepth: maxDepth,
-		Bytecode:          bytecode,
-		StrictBytecode:    strict,
+		Evaluator:         on == onEvaluator,
+		StrictBytecode:    on == onlyVM,
 	}
 	res, err := RunTestsFromFileWithConfig(path, file, cfg)
 	if err != nil {
@@ -96,13 +107,13 @@ func TestEngineParity_SameReportOnBothEngines(t *testing.T) {
 	for _, fixture := range []string{"mixed.ail", "sweep.ail"} {
 		t.Run(fixture, func(t *testing.T) {
 			path := engineFixture(t, fixture)
-			ev := runEngine(t, path, false, false, 0)
-			bc := runEngine(t, path, true, false, 0)
+			ev := runEngine(t, path, onEvaluator, 0)
+			bc := runEngine(t, path, onVM, 0)
 
 			if ev.FailedTests == 0 {
 				t.Fatalf("fixture has no failing test; parity over passes only proves little")
 			}
-			if bc.Engine.VMBodies == 0 {
+			if bc.Engine.OnVM == 0 {
 				t.Fatalf("no body ran on the VM (%s); the comparison would be evaluator vs evaluator", bc.Engine.Summary())
 			}
 			if ev.Engine != (EngineStats{}) {
@@ -115,21 +126,18 @@ func TestEngineParity_SameReportOnBothEngines(t *testing.T) {
 	}
 }
 
-// The mixed fixture covers each route: bodies the VM runs (including one that
-// calls an evaluator-only helper through the bridge, an ADT match, and a
-// non-bool body) and a body that falls back (a runtime error).
-//
-// The non-bool body ran on the evaluator until M-TEST-RUNNER-COMPILE-ONCE:
-// its VM entry was annotated `-> bool`, so its compile failed. Batched
-// entries carry no return annotation, so the VM runs it and reports the same
-// "expected bool result" the evaluator does.
+// The mixed fixture has every kind of test, and all but one run on the VM: a
+// function that the VM cannot run sends the test that calls it to the evaluator.
 func TestEngineParity_MixedFixtureRoutes(t *testing.T) {
-	bc := runEngine(t, engineFixture(t, "mixed.ail"), true, false, 0)
-	want := EngineStats{VMBodies: 9, FallbackBodies: 1}
+	bc := runEngine(t, engineFixture(t, "mixed.ail"), onVM, 0)
+	want := EngineStats{OnVM: 13, OnEvaluator: 1} // 10 tests, 2 rows and 2 contracts
 	got := bc.Engine
-	got.FirstFallback = ""
+	got.FirstReason = ""
 	if got != want {
 		t.Errorf("engine stats = %+v, want %+v (%s)", bc.Engine, want, bc.Engine.Summary())
+	}
+	if !strings.Contains(bc.Engine.FirstReason, "secondOf") {
+		t.Errorf("the reason %q does not name the function", bc.Engine.FirstReason)
 	}
 	if len(bc.Properties) != 2 {
 		t.Fatalf("want 2 ensures properties, got %d", len(bc.Properties))
@@ -145,14 +153,14 @@ func TestEngineParity_MixedFixtureRoutes(t *testing.T) {
 	}
 }
 
-// --strict-bytecode fails exactly the bodies the VM cannot run, names the
+// --strict-bytecode fails exactly the tests the VM cannot run, names the
 // flag, and leaves every other outcome as the evaluator reports it.
 func TestEngineParity_StrictFailsOnlyNonVMBodies(t *testing.T) {
 	path := engineFixture(t, "mixed.ail")
-	ev := runEngine(t, path, false, false, 0)
-	st := runEngine(t, path, true, true, 0)
+	ev := runEngine(t, path, onEvaluator, 0)
+	st := runEngine(t, path, onlyVM, 0)
 
-	strictOnly := map[string]bool{"runtime error": true, "bridged helper": true}
+	strictOnly := map[string]bool{"bridged helper": true}
 	evByName := map[string]TestResult{}
 	for _, tr := range outcomes(ev).Tests {
 		evByName[tr.Name] = tr
@@ -168,8 +176,8 @@ func TestEngineParity_StrictFailsOnlyNonVMBodies(t *testing.T) {
 			t.Errorf("%q under strict: %+v, want the evaluator's %+v", tr.Name, tr, want)
 		}
 	}
-	if st.Engine.StrictFailures != 2 || st.Engine.FallbackBodies != 0 {
-		t.Errorf("strict engine stats = %+v, want 2 strict failures and no fallback", st.Engine)
+	if st.Engine.StrictFailures != 1 || st.Engine.OnEvaluator != 0 {
+		t.Errorf("strict engine stats = %+v, want 1 strict failure and none on the evaluator", st.Engine)
 	}
 	if !reflect.DeepEqual(outcomes(st).Properties, outcomes(ev).Properties) {
 		t.Errorf("properties differ under strict mode")
@@ -189,14 +197,14 @@ test "500 deep" {
   sumTo(500) == 125250
 }
 `)
-	if r := runEngine(t, path, true, true, 100); r.FailedTests != 1 || !strings.Contains(r.Tests[0].Error, "RT_REC_003") {
+	if r := runEngine(t, path, onlyVM, 100); r.FailedTests != 1 || !strings.Contains(r.Tests[0].Error, "RT_REC_003") {
 		t.Errorf("strict VM with limit 100: failed=%d error=%q; want RT_REC_003", r.FailedTests, r.Tests[0].Error)
 	}
-	if r := runEngine(t, path, true, true, 1000); r.PassedTests != 1 {
+	if r := runEngine(t, path, onlyVM, 1000); r.PassedTests != 1 {
 		t.Errorf("strict VM with limit 1000: %+v; want a pass", r.Tests)
 	}
-	ev := runEngine(t, path, false, false, 100)
-	bc := runEngine(t, path, true, false, 100)
+	ev := runEngine(t, path, onEvaluator, 100)
+	bc := runEngine(t, path, onVM, 100)
 	if ev.FailedTests != 1 || !reflect.DeepEqual(outcomes(bc), outcomes(ev)) {
 		t.Errorf("limit 100: evaluator %+v, bytecode %+v; want the same failure", ev.Tests, bc.Tests)
 	}

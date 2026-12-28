@@ -40,7 +40,7 @@ export func main() -> int ! {} { 0 }
 // asserts the resulting eval.Value is structurally equal to v.
 func assertRoundTrip(t *testing.T, r *Runner, evaluator *eval.CoreEvaluator, v eval.Value) {
 	t.Helper()
-	lit, err := r.valueToLiteral(v)
+	lit, err := valueToLiteral(v)
 	if err != nil {
 		t.Fatalf("valueToLiteral(%T): %v", v, err)
 	}

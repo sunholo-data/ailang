@@ -17,16 +17,13 @@ test "closure after block sees outer" { { let r = 1; let s = { let r = 2; r }; l
 
 test "global after shadow" { { let s = { let r = 2; r }; r() + s } == 9 }
 `)
-	for _, eng := range []struct {
-		name             string
-		bytecode, strict bool
-	}{{"eval", false, false}, {"bytecode", true, false}, {"strict", true, true}} {
-		r := runEngine(t, path, eng.bytecode, eng.strict, 0)
+	for _, on := range []testEngine{onEvaluator, onVM, onlyVM} {
+		r := runEngine(t, path, on, 0)
 		if r.PassedTests != 3 {
 			for _, tr := range r.Tests {
-				t.Logf("%s: %q %s %s", eng.name, tr.Name, tr.Status, tr.Error)
+				t.Logf("%s: %q %s %s", on, tr.Name, tr.Status, tr.Error)
 			}
-			t.Errorf("%s: %d of 3 tests passed", eng.name, r.PassedTests)
+			t.Errorf("%s: %d of 3 tests passed", on, r.PassedTests)
 		}
 	}
 }

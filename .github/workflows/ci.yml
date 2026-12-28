@@ -722,6 +722,9 @@ jobs:
     - name: So does machine code (M-WASM-NUMERIC-KERNELS)
       run: make vm-parity-compiled
 
+    - name: So do tests (TST-ONEENG-06)
+      run: make vm-parity-tests
+
     - name: Verify example determinism (traces)
       id: verify-traces
       if: always()  # still print the trace signal even when the gate above is red

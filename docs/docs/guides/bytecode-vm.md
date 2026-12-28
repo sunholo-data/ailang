@@ -9,10 +9,9 @@ reviewBy: 2027-03-23
 AILANG has two engines that run the same programs:
 
 - **The bytecode VM**, which compiles the program to bytecode first and runs it on a
-  register-based virtual machine written in Go. `ailang run` uses it by default.
+  register-based virtual machine written in Go. `ailang run` and `ailang test` use it by default.
 - **The evaluator**, which walks the program's Core IR directly. It is the reference
-  implementation of the language. You ask for it with `--evaluator`, and `ailang test`
-  still uses it by default.
+  implementation of the language. You ask for it with `--evaluator`.
 
 Releases up to v1.5.0 ran programs on the evaluator unless you passed `--bytecode`.
 
@@ -55,7 +54,8 @@ checks the VM's output against the evaluator's.
 | `ailang run --evaluator file.ail` | Evaluator | Not applicable |
 
 `--strict-bytecode` implies `--bytecode`. Both also work on `ailang test`, where
-they apply to each test body. To find evaluator-only functions without running anything:
+a test that the VM cannot run is a failure under `--strict-bytecode`, and otherwise
+runs on the evaluator, which is reported. To find evaluator-only functions without running anything:
 
 ```bash
 ailang check --strict-bytecode file.ail

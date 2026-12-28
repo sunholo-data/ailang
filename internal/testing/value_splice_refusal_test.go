@@ -54,6 +54,7 @@ func refusalRunnerFromSource(t *testing.T, src string, gen func(ast.Type) (Gener
 	runner := NewRunner(path)
 	runner.executor.SetSourceFile(file)
 	runner.genForType = gen
+	runner.executor.evaluator = true // the VM takes values as they are
 	return runner, suite
 }
 
@@ -61,8 +62,7 @@ func refusalRunnerFromSource(t *testing.T, src string, gen func(ast.Type) (Gener
 // valueToLiteral and asserts a non-nil error that names the Go type. This is
 // the default refusal arm itself; it needs no seam.
 func TestRefusal_N1_DirectCall(t *testing.T) {
-	r := newSpliceRunner()
-	_, err := r.valueToLiteral(unspliceableFuncValue())
+	_, err := valueToLiteral(unspliceableFuncValue())
 	if err == nil {
 		t.Fatal("expected non-nil error for unspliceable value, got nil")
 	}

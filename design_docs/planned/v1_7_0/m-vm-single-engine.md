@@ -16,7 +16,7 @@ lot of work, some of it unseen:
 - Every run loaded its modules on the evaluator, also with `--strict-bytecode`. The evaluator computed a
   top-level value such as `let table = fib(24)`, and the VM computed it again when it was read. *Phase 2
   ended this.*
-- `ailang test`, the REPL, the browser build, `serve-api` and Go embedding run on the evaluator.
+- The REPL, the browser build, `serve-api` and Go embedding run on the evaluator.
 - So do runtime contracts, and files without a `module` line.
 
 Users get two speeds, and a program can be tested on one engine and run on another. Every engine feature
@@ -239,8 +239,8 @@ Estimates are agent-days. Every phase ships alone, and every phase ends with the
   - [x] **3a contracts (about 7, other document).** Done 2026-12-28. Each clause is compiled as a function of its
         own, only for a run with `--verify-contracts`, and the VM calls it when the checked function starts or
         returns (`internal/gen/lower/contracts.go`, `internal/vm/contracts.go`). The gate runs every program that
-        has contracts with the flag too. *Exit:* `CTR004` is no longer raised. `serve-api` and `ailang test` check
-        contracts on the evaluator until Phases 4 and 5.
+        has contracts with the flag too. *Exit:* `CTR004` is no longer raised. `serve-api` checks
+        contracts on the evaluator until Phase 5.
   - [x] **3b traces (2 to 3).** The compiler notes each call's name and labels beside the code
         (`internal/bytecode/trace_sites.go`), and a traced run uses a copy of the program that records them
         (`internal/vm/trace.go`). *Exit:* `vmTraceGuard` is deleted (TST-ONEENG-05).
@@ -248,9 +248,15 @@ Estimates are agent-days. Every phase ships alone, and every phase ends with the
         of a function that no program can name, and runs like any entry function (`internal/runner/script.go`).
         `ModeEval` no longer runs files; `embed.Eval` still uses it, until 5a. *Exit:* `ModeEval` is deleted, and the scripts among
         the examples leave the exceptions list.
-- [ ] **Phase 4: `ailang test` (4 to 6).** This is Phase 5 of M-VM-DEFAULT. First the default for named
-      tests, which ships alone. Then inline rows and properties. Then contract properties and `verify`
-      replay, after 3a. *Exit:* TST-ONEENG-06.
+- [x] **Phase 4: `ailang test` (4 to 6).** Done 2026-12-28. This is Phase 5 of M-VM-DEFAULT. Named tests, rows,
+      properties, contract properties and `verify` replay run on the VM, and `--evaluator` runs them on the
+      evaluator. Everything a test runs is a function of the module under test, from one compile per file:
+      a row became two generated functions, and a contract clause is compiled as one, beside a function that
+      does not check it (`internal/testing/vm_program.go`, `named_batch.go`, `inline_rows.go`). The Core harness
+      for rows is gone. The one for contracts serves `--evaluator` only, and goes with it in Phase 6.
+      *Exit:* TST-ONEENG-06 (`make vm-parity-tests`: 309 files, 2,739 tests and properties). It leaves out
+      three fixtures of the verifier that loop for ever, on both engines. Left for later:
+      `core.Program.InlineRowVariants` has no reader any more (`internal/pipeline/numeric_variants_rows.go`).
 - [ ] **Phase 5: hosts.** Two parallel parts, after Phase 2.
   - [ ] **5a `pkg/embed` and `serve-api` (3 to 5).** *Exit:* TST-ONEENG-07 and -08.
   - [ ] **5b REPL and browser (6 to 9).** *Exit:* TST-ONEENG-09, and the browser build is at most 8% larger.
@@ -322,7 +328,7 @@ refusals and trace marks), `internal/diag/closure_test.go` (~40, the import test
 
 - [ ] Refusals, budgets and traces are compared in CI: TST-ONEENG-01, -02
 - [ ] Runs load and execute on the VM only: TST-ONEENG-03, -04, -05
-- [ ] Tests run on the engine that programs use: TST-ONEENG-06
+- [x] Tests run on the engine that programs use: TST-ONEENG-06
 - [ ] Servers and embedders are isolated and do not repeat work: TST-ONEENG-07, -08
 - [ ] The REPL and the browser build behave as before: TST-ONEENG-09
 - [ ] The evaluator is in no shipped binary and stays complete: TST-ONEENG-10, -11, -12

@@ -1,6 +1,6 @@
 module mixed
 
--- Engine-parity fixture for `ailang test --bytecode` (#1487): every outcome
+-- Engine-parity fixture for `ailang test` (#1487): every outcome
 -- kind the harness reports — pass, false, failed assert, runtime error,
 -- non-bool body, inline tests, ensures properties with a counterexample —
 -- must be reported identically on the evaluator and on the bytecode VM.
@@ -80,9 +80,8 @@ test "non-bool body" {
   add_one(41)
 }
 
--- The test makes a function that holds this literal evaluator-only, so a VM
--- body calls it through the harness bridge. Its signature is int -> int, which
--- the bridge carries, so the calling test body stays on the VM.
+-- The Go test makes a function that holds this literal evaluator-only, so this
+-- test runs on the evaluator (and fails under --strict-bytecode).
 export pure func secondOf(n: int) -> int {
   let _ = "@EVALUATOR_ONLY@";
   1 + n

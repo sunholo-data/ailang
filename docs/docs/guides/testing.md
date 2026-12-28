@@ -14,7 +14,7 @@ AILANG supports three deterministic testing forms — **inline `tests [...]`**, 
 flowchart LR
     T["test / tests [...] / property"] --> P["Purity & Type Check"]
     P --> G["Generate 100 Cases (Seeded PRNG)"]
-    G --> R["Run evaluator, or --bytecode VM"]
+    G --> R["Run on the bytecode VM"]
     R -->|Fail| S["Shrink to Minimal Counterexample"]
     S --> Replay["Emit Replay Seed (--seed N)"]
     R -->|Pass| OK["Pass Report / --json"]
@@ -208,15 +208,15 @@ ailang test                             # All tests in current dir (recursive)
 ailang test tests/                      # Directory
 ailang test file1.ail file2.ail         # Multiple files
 ailang test --package .                 # Every *_test.ail via ailang.toml
-ailang test --bytecode .                # Named tests on the VM, the engine of `ailang run` (tests default to the evaluator)
+ailang test --evaluator .               # On the evaluator instead of the bytecode VM; same report
 ailang test --json .                    # Pure JSON on stdout (progress on stderr)
 ailang test --no-color .                # Plain output for logs
 ailang test --seed -6170952522490737774 fail_test.ail
 ```
 
-### Batch Compilation of Named Tests
+### Batch Compilation
 
-All `test "…"` blocks in a file share one compile, then each runs on a fresh evaluator (or fresh VM under `--bytecode`). If a shared compile fails, `ailang test` falls back to compiling each test individually so only the failing test reports an error (recorded in JSON under `named_test_batch_failures`).
+All tests in a file share one compile: `test "…"` blocks, rows, properties and contracts. Each then runs on a fresh VM. If a shared compile fails, `ailang test` falls back to compiling each test individually so only the failing test reports an error (recorded in JSON under `named_test_batch_failures`).
 
 ### Exit Codes
 

@@ -11,9 +11,11 @@ import (
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/gen/lower"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
 	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/loader"
+	"github.com/sunholo-data/ailang/internal/types"
 	"github.com/sunholo-data/ailang/internal/vm"
 )
 
@@ -44,8 +46,21 @@ var ErrNotCompiled = errors.New("not in the compiled program")
 // the results of the pipeline, and must have been preloaded into rt. The program
 // checks contracts if the effect context of rt says so now.
 func (rt *ModuleRuntime) CompileProgram(modulePath string, modules map[string]*loader.LoadedModule, exports ...string) (*Code, error) {
-	ctx := rt.EffContext()
-	source, err := lowerModules(modules, modulePath, ctx != nil && ctx.IsContractCheckingEnabled())
+	if ctx := rt.EffContext(); ctx != nil && ctx.IsContractCheckingEnabled() {
+		return rt.compileProgram(modulePath, modules, lower.AddContracts, exports)
+	}
+	return rt.compileProgram(modulePath, modules, nil, exports)
+}
+
+// CompileWithClauses is CompileProgram for a caller that calls contract clauses
+// itself: exports may name them (lower.ClauseName), and the functions check nothing.
+func (rt *ModuleRuntime) CompileWithClauses(modulePath string, modules map[string]*loader.LoadedModule, exports ...string) (*Code, error) {
+	return rt.compileProgram(modulePath, modules, lower.ContractClauses, exports)
+}
+
+func (rt *ModuleRuntime) compileProgram(modulePath string, modules map[string]*loader.LoadedModule,
+	contracts func([]stmt.FuncDecl, *core.Program, types.CoreTypeInfo) []stmt.FuncDecl, exports []string) (*Code, error) {
+	source, err := lowerModules(modules, modulePath, contracts)
 	if err != nil {
 		return nil, err
 	}

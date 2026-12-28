@@ -10,15 +10,15 @@ import (
 
 // Match the compiler's heading, never arbitrary mentions of generated symbols.
 // Property entries share the same purity contract as named-test entries.
-var entryEffectHeading = regexp.MustCompile(`(?:^|\n|: )Effect checking failed for function '(__namedtest_(?:[0-9]+|prop_[0-9]+|entry)|\$tmp[0-9]+)'\n`)
+var entryEffectHeading = regexp.MustCompile(`(?:^|\n|: )Effect checking failed for function '(__namedtest_(?:prop_|got_|want_)?(?:[0-9]+|alone)|\$tmp[0-9]+)'\n`)
 
 func (e *Executor) mapEntryEffectError(msg string, ent namedEntry) string {
 	if !entryEffectHeading.MatchString(msg) {
 		return msg
 	}
 	kind := "named test"
-	if ent.label == "property" {
-		kind = "property"
+	if ent.label != "test body" {
+		kind = ent.label
 	}
 	var detail []string
 	var caps string
@@ -42,18 +42,14 @@ func (e *Executor) mapEntryCompileError(msg string, ent namedEntry, lines []int)
 	return e.mapEntryEffectError(e.mapPositions(msg, ent, lines), ent)
 }
 
-// Recover the original construct for the legacy per-body engine API.
-func (e *Executor) entryForBody(body []ast.Expr) namedEntry {
-	ent := namedEntry{label: "test body"}
-	if len(body) == 0 || e.sourceFile == nil {
-		return ent
-	}
-	for _, d := range e.sourceFile.Decls {
-		if td, ok := d.(*ast.TestDecl); ok && len(td.Body) > 0 && td.Body[0] == body[0] {
-			ent.title = td.Name
-			ent.testLine = td.Pos.Line
-			break
+// titleOf finds the name and line of the test block with this body.
+func (e *Executor) titleOf(body []ast.Expr) (string, int) {
+	if e.sourceFile != nil {
+		for _, d := range e.sourceFile.Decls {
+			if td, ok := d.(*ast.TestDecl); ok && len(td.Body) > 0 && td.Body[0] == body[0] {
+				return td.Name, td.Pos.Line
+			}
 		}
 	}
-	return ent
+	return "", 0
 }

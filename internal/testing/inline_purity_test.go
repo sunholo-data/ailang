@@ -1,7 +1,6 @@
 package testing
 
 import (
-	"errors"
 	"strings"
 	"testing"
 )
@@ -14,6 +13,7 @@ import (
 //   - answer, pure, whose dependency closure holds the effectful render only as
 //     a stored record field it never calls (accepted: the shape of
 //     examples/runnable/explicit_empty_callback_contracts.ail);
+//   - anyEffect, whose row variable is not a demand (accepted);
 //   - usesHelper -> helper, both pure (accepted, the plain positive control).
 const effectfulClusterSource = `module effectful_cluster
 
@@ -47,6 +47,9 @@ pure func answer() -> int
   h.probe(41)
 }
 
+func anyEffect(x: int) -> int ! {e}
+  tests [ (4, 4) ] { x }
+
 pure func helper(x: int) -> int { x + 1 }
 
 pure func usesHelper(x: int) -> int
@@ -54,43 +57,6 @@ pure func usesHelper(x: int) -> int
   helper(x)
 }
 `
-
-// TestExtractPureClusterForFunction_RejectsEffectful is the live-path purity
-// gate: the extractor the runner calls must not return a "pure" cluster for an
-// effectful function, and must not reject a pure one for storing an effectful
-// value it never calls.
-func TestExtractPureClusterForFunction_RejectsEffectful(t *testing.T) {
-	r, _ := parseDeriveFixture(t, effectfulClusterSource)
-
-	for _, fn := range []string{"work", "selfEff"} {
-		cluster, err := r.executor.ExtractPureClusterForFunction(fn)
-		var purityErr *PurityError
-		if !errors.As(err, &purityErr) {
-			t.Fatalf("%s: want *PurityError, got cluster=%v err=%v", fn, cluster, err)
-		}
-		if cluster != nil {
-			t.Errorf("%s: want nil cluster alongside a PurityError, got %v", fn, cluster.Names)
-		}
-		if purityErr.FuncUnderTest != fn || len(purityErr.Effects) != 1 || purityErr.Effects[0] != "IO" {
-			t.Errorf("%s: PurityError = %+v, want FuncUnderTest=%s Effects=[IO]", fn, purityErr, fn)
-		}
-	}
-
-	for fn, wantNames := range map[string][]string{
-		"usesHelper": {"usesHelper", "helper"},
-		"answer":     {"answer", "build", "inc", "render"},
-	} {
-		cluster, err := r.executor.ExtractPureClusterForFunction(fn)
-		if err != nil {
-			t.Fatalf("%s: unexpected error %v", fn, err)
-		}
-		for _, name := range wantNames {
-			if !cluster.Names[name] {
-				t.Errorf("%s cluster = %v, missing %s", fn, cluster.Names, name)
-			}
-		}
-	}
-}
 
 // TestRunner_EffectfulInlineTestReportsPurityError checks the caller side:
 // the runner reports the purity rejection as the test's failure instead of
@@ -115,7 +81,7 @@ func TestRunner_EffectfulInlineTestReportsPurityError(t *testing.T) {
 			t.Errorf("%s_test_1: error still comes from the capability-less harness: %q", fn, tr.Error)
 		}
 	}
-	for _, name := range []string{"usesHelper_test_1", "answer_test_1"} {
+	for _, name := range []string{"usesHelper_test_1", "answer_test_1", "anyEffect_test_1"} {
 		if tr := byName[name]; tr.Status != StatusPass {
 			t.Errorf("%s: status=%v error=%q, want PASS", name, tr.Status, tr.Error)
 		}

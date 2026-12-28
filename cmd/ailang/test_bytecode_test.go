@@ -1,7 +1,7 @@
 package main
 
-// `ailang test --bytecode` / `--strict-bytecode` (#1487), end to end: the JSON
-// report on stdout is the evaluator's, and stderr names where bodies ran.
+// The engine flags of `ailang test` (#1487), end to end: the JSON report on stdout
+// is the same on both engines, and stderr names the engine when asked to.
 
 import (
 	"encoding/json"
@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func TestTestCommandBytecodeFlags(t *testing.T) {
+func TestTestCommandEngineFlags(t *testing.T) {
 	bin := buildAilang(t)
 	dir := t.TempDir()
 	file := filepath.Join(dir, "engine_test.ail")
@@ -52,26 +52,30 @@ test "runtime error" { 1 / 0 == 0 }
 		return m
 	}
 
-	evOut, evErr, evExit := runAilangBin(t, bin, "test", "--json", "--no-color", file)
-	// Flags after the path, as parseTestArgs allows.
-	bcOut, bcErr, bcExit := runAilangBin(t, bin, "test", "--json", "--no-color", file, "--bytecode")
-	if evExit == 0 || bcExit != evExit {
-		t.Fatalf("exit codes: evaluator %d, bytecode %d; want the same non-zero code\nstderr:\n%s\n%s", evExit, bcExit, evErr, bcErr)
+	evOut, evErr, evExit := runAilangBin(t, bin, "test", "--evaluator", "--json", "--no-color", file)
+	if evExit == 0 || strings.Contains(evErr, "bytecode:") {
+		t.Fatalf("--evaluator: exit %d, want non-zero and no engine line:\n%s", evExit, evErr)
 	}
-	if got, want := report(bcOut), report(evOut); !reflect.DeepEqual(got, want) {
-		t.Errorf("--bytecode JSON report differs\nbytecode:  %v\nevaluator: %v", got, want)
-	}
-	if strings.Contains(evErr, "bytecode:") {
-		t.Errorf("evaluator run printed an engine summary:\n%s", evErr)
-	}
-	// The non-bool body runs on the VM (its batched entry carries no `-> bool`,
-	// M-TEST-RUNNER-COMPILE-ONCE); the runtime error falls back.
-	if !strings.Contains(bcErr, "bytecode: 3 named-test bodies ran on the VM, 1 fell back to the evaluator") {
-		t.Errorf("stderr does not report where bodies ran:\n%s", bcErr)
+	for _, tc := range []struct{ flag, summary string }{
+		{"--no-color", ""}, // the default engine is not worth a line
+		{"--bytecode", "bytecode: 4 ran on the VM, 0 on the evaluator"},
+		{"--strict-bytecode", "bytecode: 4 ran on the VM, 0 on the evaluator"},
+	} {
+		// Flags after the path, as parseTestArgs allows.
+		out, errOut, exit := runAilangBin(t, bin, "test", "--json", file, tc.flag)
+		if exit != evExit {
+			t.Errorf("%s: exit %d, want %d", tc.flag, exit, evExit)
+		}
+		if got, want := report(out), report(evOut); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: the report differs\nvm:        %v\nevaluator: %v", tc.flag, got, want)
+		}
+		if tc.summary == "" && strings.Contains(errOut, "bytecode:") || !strings.Contains(errOut, tc.summary) {
+			t.Errorf("%s: stderr %q, want %q", tc.flag, errOut, tc.summary)
+		}
 	}
 
-	stOut, stErr, _ := runAilangBin(t, bin, "test", "--strict-bytecode", "--json", "--no-color", file)
-	if !strings.Contains(stOut, "--strict-bytecode") || !strings.Contains(stErr, "1 failed under --strict-bytecode") {
-		t.Errorf("--strict-bytecode did not fail the non-VM body loudly\nstdout:\n%s\nstderr:\n%s", stOut, stErr)
+	if _, errOut, exit := runAilangBin(t, bin, "test", "--evaluator", "--strict-bytecode", file); exit != 2 ||
+		!strings.Contains(errOut, "--evaluator cannot be combined") {
+		t.Errorf("both engines: exit %d, %q", exit, errOut)
 	}
 }

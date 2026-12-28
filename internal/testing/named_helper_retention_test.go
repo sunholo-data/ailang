@@ -20,10 +20,10 @@ func unused() -> string ! {FS} = readFile("does-not-exist")
 test "helpers" { inc(1) == 2 && twice(2) == 4 && empty(3) == 3 }
 property "increment" { forall(n: int) => inc(n) == n + 1 }
 `)
-	for _, bc := range []bool{false, true} {
-		res, exec := runWithExecutor(t, path, bc, false)
+	for _, on := range bothEngines {
+		res, exec := runWithExecutor(t, path, on)
 		if byName(res)["helpers"].Status != StatusPass || propsByName(res)["increment"].Status != StatusPass {
-			t.Fatalf("bytecode=%v: %+v %+v", bc, res.Tests, res.Properties)
+			t.Fatalf("%s: %+v %+v", on, res.Tests, res.Properties)
 		}
 		// Force the property's single-entry fallback and compare seeded behavior.
 		exec.batch = nil
@@ -50,7 +50,7 @@ func TestForall_UnannotatedHelperSeededFallback(t *testing.T) {
 export func inc(x: int) -> int { x + 1 }
 property "small increment" { forall(n: int) => inc(n) < 50 }
 `)
-	batched, _ := runWithExecutor(t, path, false, false)
+	batched, _ := runWithExecutor(t, path, onVM)
 	src, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ property "small increment" { forall(n: int) => inc(n) < 50 }
 	if err := os.WriteFile(path, src, 0600); err != nil {
 		t.Fatal(err)
 	}
-	fallback, _ := runWithExecutor(t, path, false, false)
+	fallback, _ := runWithExecutor(t, path, onVM)
 	a, b := propsByName(batched)["small increment"], propsByName(fallback)["small increment"]
 	if len(fallback.NamedBatchFailures) != 1 || a.Status != StatusFail || a.Status != b.Status || a.Seed != b.Seed || a.TestsRun != b.TestsRun || a.Error != b.Error || a.FailingInput != b.FailingInput {
 		t.Fatalf("seeded batch/fallback mismatch: %+v / %+v", a, b)

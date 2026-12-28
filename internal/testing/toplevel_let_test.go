@@ -13,6 +13,7 @@ package testing
 // evaluator: a root value `let` built from an imported one never finished.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,8 +82,8 @@ func TestImportedTopLevelLetChain(t *testing.T) {
 		name string
 		cfg  TestConfig
 	}{
-		{"evaluator", TestConfig{}},
-		{"bytecode", TestConfig{Bytecode: true}},
+		{"evaluator", TestConfig{Evaluator: true}},
+		{"vm", TestConfig{StrictBytecode: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := runToplevelLetFixture(t, "a_test.ail", tc.cfg)
@@ -101,17 +102,16 @@ func TestRootTopLevelLetChain(t *testing.T) {
 // binding's own error — the message `ailang run` prints — not a later
 // "undefined variable".
 func TestTopLevelLetErrorSurfaces(t *testing.T) {
-	r := runToplevelLetFixture(t, "broken_test.ail", TestConfig{})
-	if r.FailedTests != 1 {
-		t.Fatalf("expected the test to fail, got %d failures / %d passes", r.FailedTests, r.PassedTests)
-	}
-	msg := firstFailureError(r)
-	for _, want := range []string{"failed to evaluate let bad in module broken", "integer division by zero"} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("error %q does not contain %q", msg, want)
-		}
-	}
-	if strings.Contains(msg, "undefined variable") {
-		t.Errorf("error %q reports the symptom, not the binding's own failure", msg)
+	for _, evaluator := range []bool{true, false} {
+		t.Run(fmt.Sprintf("evaluator=%t", evaluator), func(t *testing.T) {
+			r := runToplevelLetFixture(t, "broken_test.ail", TestConfig{Evaluator: evaluator})
+			if r.FailedTests != 1 {
+				t.Fatalf("expected the test to fail, got %d failures / %d passes", r.FailedTests, r.PassedTests)
+			}
+			const want = "evaluation error: failed to evaluate let bad in module broken: RT001: integer division by zero"
+			if msg := firstFailureError(r); !strings.HasPrefix(msg, want) {
+				t.Errorf("error %q, want %q", msg, want)
+			}
+		})
 	}
 }
