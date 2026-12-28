@@ -1,8 +1,9 @@
 # Scaffold inventory: what we add around a model, and what can be switched off
 
-**Status**: Audit, 2026-12-28. Read from code and settings on the laptop; nothing was run for it. Companion to
+**Status**: Audit, 2026-12-28. Read from code and settings, plus a few short Claude runs on the rig (§4). Companion to
 [M-SCAFFOLD-BY-STRENGTH](m-scaffold-by-strength.md), which decides what to do with it.
-**Not covered**: anything only the rig can show (it was down). That includes Motoko's extension list per profile . Also not covered: Codex and Gemini settings, and the mission loop's own skill text.
+**Not covered**: Motoko's extension list per profile, whether Codex and agy evals load personal settings, and the mission loop's
+own skill text. The rig was checked on 2026-12-28 (§4).
 
 Classes: **Gate** = same for every model. **Fact** = same, kept short. **Guidance** = must earn its place.
 **Plumbing** = telemetry and housekeeping, not aimed at the model.
@@ -26,8 +27,7 @@ Classes: **Gate** = same for every model. **Fact** = same, kept short. **Guidanc
 | Lean system prompt (pi only) | n/a | registry only | `minimal_harness_context` (2 rows) | not compared here |
 | Motoko extension set | n/a | registry only | `motoko_profile` (35 rows) | not compared here |
 
-**Isolation is not yet confirmed: see §4.** `pkg/executor/claude/claude.go` deliberately passes no settings flag and sets no
-separate config directory, so by reading, whatever is in the machine's own `~/.claude` loads into a Claude agent eval.
+**Personal setup leaked into Claude agent evals until 2026-12-28, and still reaches pi and OpenCode evals: see §4.**
 
 ## 2. Claude Code sessions in this repo
 
@@ -60,24 +60,32 @@ whatever the model or the size of the task. The only way to skip it is to send t
 against a plain brief was found**, and the eval suite cannot make one today: its agent tasks are mostly one small program,
 where planning has nothing to do.
 
-## 4. Isolation check on the rig
+## 4. Isolation check on the rig (2026-12-28)
 
-Evals normally run on the rig, so that is where isolation matters. On the laptop, `~/.claude` holds AILANG syntax tips and
-hooks that inject past notes; that says nothing about the rig. One known lead: on the rig, `~/.claude/skills` links to
-`mission-control`, `sprint-*` and `design-doc-creator` ([harness mission loop](m-harness-mission-loop.md), V12).
-The rig was down on 2026-12-28. When it is back:
+| Harness | What an eval could load from the rig | Status |
+|---|---|---|
+| Claude | 41 skills (including `use-ailang`, `sprint-*`, `design-doc-creator`), the ailang-parse plugin's 9 tools, personal hooks. No personal `CLAUDE.md` and no brain hooks there | **Measured, and fixed in code** |
+| OpenCode | A permanent connection to the AILANG docs server. The rig runbook asks for it, but rows do not record it | From settings. Transcripts are not saved, so past use is unknown |
+| pi | Skills, templates and context files are already off for evals (#2154). **Extensions are not**: `microrag-context`, `examples-search`, `ail-fmt-autolint`, `ailang-lsp-lite`, `brain-manager` and others, none of which check for an eval except the session gate | From code and settings, not yet run |
+| Codex, agy, Motoko | | Not checked |
 
-1. **Look, no model calls.** For each harness that runs evals, list its user-level instructions, hooks, skills, plugins and MCP
-   servers: Claude (`~/.claude`, `~/.ailang/hooks`), Codex, opencode, pi, agy and Motoko's active profile.
-2. **Read what loaded.** Do one Claude agent eval through `eval-suite` and read the stream's opening event for skills, plugins and
-   MCP servers, plus any hook output.
-3. **Prove the check can see a leak.** Put a nonsense codeword in the `CLAUDE.md` of a throwaway config directory and ask for it.
-   It must be found with that directory in use, and not found with the isolated launch.
-4. **If it leaks, fix the launcher and mark affected rows.** Reuse World's flags (§5). Do not delete past results: record which
-   Claude agent rows ran without isolation, since comparisons between Claude and other models may be affected.
+**Claude, how it was tested.** Same short prompt, two launches. The eval-style launch listed the skills, plugin tools and hooks, and
+repeated a codeword planted in the workspace. World's headless flags removed them all, and the codeword was not found. The eval
+fix uses `--setting-sources project`, so a benchmark's own files and the format-hook switch still work; both arms of that switch
+passed in a real agent eval on the rig.
 
-**Acceptance:** each agent eval row records what was loaded (instructions, hooks, skills, plugins, MCP servers), and a run with
-anything undeclared is refused.
+**Effect on past Claude results: unknown.** The extra material was available, but none of the 36 saved transcripts (of 82 Claude agent
+rows in the cloud bank) shows a skill or connected server being used. Treat rows before the fix as not isolated, and do not
+compare them with later ones.
+
+**The fix is not live yet.** Evals run from `ailang-ops`, a separate private program pinned to ailang v1.6.3. It needs an ailang
+release and then a version bump there. The same is true of anything added to `models.yml`. This also explains why runs report
+v1.6.3 while `ailang --version` says v1.6.4.
+
+**Open decision (Mark): pi and OpenCode.** The extensions and the docs server may be wanted, but they are undeclared help.
+Recommended: off by default in evals, and each one a named, recorded switch. That starts a new baseline for both harnesses.
+
+**Acceptance, not yet built:** each agent eval row records what was loaded, and a run with anything undeclared is refused.
 
 ## 5. AILANG World
 
@@ -112,6 +120,6 @@ For the experiments:
 3. **There is no single switchboard.** Settings live in eval flags, environment variables, registry fields, the coordinator
    config and files with no switch.
 
-**Order of work:** (a) run the isolation check on the rig and in World, and fix what leaks; (b) give every row above a named switch, recorded on each run; (c) factorial
+**Order of work:** (a) finish isolation: ship the Claude fix, decide pi and OpenCode, check Codex, agy, Motoko and World; (b) give every row above a named switch, recorded on each run; (c) factorial
 agent runs on existing tasks for prompt, traps card, steps and tools; (d) long, multi-step tasks for the process, reusing the
 staged runner behind `--maintenance-manifest` and the [task pack](m-maintenance-eval-taskpack.md) rather than building another.

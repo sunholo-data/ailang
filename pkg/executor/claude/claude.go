@@ -177,7 +177,7 @@ func (e *ClaudeExecutor) ExecuteStreaming(ctx context.Context, task *executor.Ta
 	}
 
 	// Build command arguments
-	// Note: We do NOT pass --settings here. Claude Code will load project's
+	// Note: outside evals (evalIsolationArgs) we do NOT pass --settings. Claude Code loads the project's
 	// .claude/settings.json naturally, which has the telemetry hooks configured.
 	// This ensures coordinator worktree sessions use the same hooks as interactive sessions.
 	//
@@ -194,6 +194,12 @@ func (e *ClaudeExecutor) ExecuteStreaming(ctx context.Context, task *executor.Ta
 		"--verbose",
 		"--model", e.getModel(task),
 	)
+
+	isolation, err := evalIsolationArgs(task)
+	if err != nil {
+		return nil, err
+	}
+	args = append(args, isolation...)
 
 	// Permission handling: Cloud environments may have restrictive settings.json files
 	// with permission.allow lists that override --permission-mode. For cloud tasks,
