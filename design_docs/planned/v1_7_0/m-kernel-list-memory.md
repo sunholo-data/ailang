@@ -1,7 +1,7 @@
 # M-KERNEL-LIST-MEMORY: lists in lists, `[]` and `::` in compiled code
 
 **Status**: Phases 0 to 3 done 2026-12-27, merged. Left: a third round of independent programs (Phase 4)
-**Target**: v1.7.0, behind `AILANG_COMPILE` (off by default)
+**Target**: v1.7.0 for Phases 0 to 3, v1.8.0 for Phase 4, behind `AILANG_COMPILE` (off by default)
 **Priority**: P1
 **Estimated**: 700 to 1,000 lines in `internal/kernel` and as many of tests (a guess until Phase 0)
 **Dependencies**: [M-WASM-NUMERIC-KERNELS](../v1_6_0/m-wasm-numeric-kernels.md) Phases 1 and 2, done

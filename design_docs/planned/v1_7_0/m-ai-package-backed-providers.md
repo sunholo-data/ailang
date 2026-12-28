@@ -1,7 +1,7 @@
 # M-AI-PACKAGE-BACKED-PROVIDERS: Pure AILANG Wire Codecs over a Host-Keyed, Metered `! {AI}` Transport Seam
 
 **Status**: Planned
-**Target**: v1.7.0
+**Target**: v1.8.0 (moved from v1.7.0, released 2026-12-28 without it)
 **Priority**: P1 (High — unblocks GPT-6 Luna `/v1/responses` tool steps, eliminates Go-core release bottlenecks for vendor API shifts, and preserves World secret confinement + telemetry)
 **Estimated**: 10–14 days across 4 milestones (M1: 2–3 d; M2: 3–4 d; M3: 2–3 d; M4: 3–4 d)
 **Dependencies**: Composes with (does not block) `M-AI-REASONING-EFFORT-OPT-IN` (`v1.6.4` pre-Dec-29 operator opt-in); builds on `M-AI-PROVIDER-CONFIG` (`v0.15.0`), `M-AI-PROVIDER-SURFACE-V1-2` (shipped in `std/ai.ail`), `M-STD-STREAM-PROCESS-LIFECYCLE` (`v1.1.0`), and `--ai-host` / `--ai-route` / `--ai-stub-fixtures` infrastructure.

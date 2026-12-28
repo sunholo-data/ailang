@@ -1,7 +1,7 @@
 # M-VERIFY-RUNTIME-AGREEMENT: check what `ailang verify` proves against what the VM does
 
 **Status**: In progress. M1 and M2 done 2026-12-28; M3 and M4 planned
-**Target**: v1.7.0. M1 fixes a live soundness bug and can ship in the next patch release
+**Target**: v1.7.0 for M1 and M2, v1.8.0 for M3 and M4
 **Priority**: P0 for M1 (a false VERIFIED), P1 for the rest
 **Estimated**: M1 half a day, M2 2 days, M3 2 days, M4 2 days. These are guesses, not measurements
 **Dependencies**: None for M1, M2 and M4. M3 uses the evaluator until properties move to the VM ([M-VM-SINGLE-ENGINE](m-vm-single-engine.md) Phase 3)

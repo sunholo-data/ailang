@@ -1,7 +1,7 @@
 # M-NUMERIC-WORKLOADS: find out what fast number code would make possible
 
 **Status**: Planned. Phase 1 done 2026-12-25: three of five programs pass, so the rule says build. **Mark approved building it, and wazero, on 2026-12-25**
-**Target**: v1.7.0
+**Target**: v1.8.0 for what is left (v1.7.0 was released 2026-12-28)
 **Priority**: P1
 **Estimated**: one session for Phase 1. Phase 2 is estimated in M-WASM-NUMERIC-KERNELS and revised from the results
 **Dependencies**: [M-WASM-NUMERIC-KERNELS](../v1_6_0/m-wasm-numeric-kernels.md) Phase 0, done
