@@ -204,7 +204,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 | `pkg bin` | pkg | `bin` | List or uninstall `[bin]` command shims. ⚠ close call — added in v0.40.0 |
 
 - **Experimental flags on Stable commands:** `run --bytecode`, `run --policy`, `--ai*` / `--routing-*` / `--allow-routing`, `--budget-report`, resource caps (`--max-memory`, `--net-*`, `--fs-max-bytes`, `--process-allowlist`), `check --format agent`, and `ai-check` JSON report schema (`--no-verify`).
-- **Stable contract behaviour:** `check --verify` exit codes follow [Contracts Guide](/docs/guides/contracts#exit-codes); `ailang run` checks contracts only with `--verify-contracts` (evaluator only; refused with `CTR004` on `--bytecode`).
+- **Stable contract behaviour:** `check --verify` exit codes follow [Contracts Guide](/docs/guides/contracts#exit-codes); `ailang run` checks contracts only with `--verify-contracts`.
 
 ### Experimental CLI (27)
 

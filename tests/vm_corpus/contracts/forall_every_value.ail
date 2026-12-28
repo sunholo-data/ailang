@@ -1,0 +1,15 @@
+module tests/vm_corpus/contracts/forall_every_value
+
+-- contract error: contract violation: ensures failed in upTo
+import std/io (println)
+
+pure func upTo(n: int, bad: int) -> int
+ensures { forall i: 0..n => i != bad } {
+  n
+}
+
+export func main() -> () ! {IO} {
+  println(show(upTo(5, 5)))
+  println(show(upTo(0, 0)))
+  println(show(upTo(5, 4)))
+}

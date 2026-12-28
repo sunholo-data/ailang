@@ -278,7 +278,7 @@ func (fc *funcCompiler) compileExprIntoSlot(e stmt.Expr, dst uint8) error {
 //   - everything else → compile as a value and emit OpReturn
 //
 // A function that declares a frame (proto.Frame: @limit/@min, Rand mode,
-// Net scope) never emits OpTailCall: its frame must stay pushed for the
+// Net scope, ensures) never emits OpTailCall: its frame must stay pushed for the
 // callee's whole extent, as on the evaluator, which never replaces a moded
 // frame (eval_apply.go). Its tail calls are an ordinary CALL + RETURN. So are
 // those of a top-level value.
@@ -326,7 +326,7 @@ func (fc *funcCompiler) compileReturnExpr(e stmt.Expr) error {
 }
 
 // tailCalls reports whether a call may take the place of the function's frame.
-func (fc *funcCompiler) tailCalls() bool { return fc.proto.Frame == nil && !fc.value }
+func (fc *funcCompiler) tailCalls() bool { return fc.proto.Frame.Replaceable() && !fc.value }
 
 func (fc *funcCompiler) compileTailReturn(call stmt.Call) (bool, error) {
 	arity := len(call.Args)

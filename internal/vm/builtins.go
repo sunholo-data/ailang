@@ -74,6 +74,7 @@ var HOFBuiltinTable = []HOFBuiltinFunc{
 	hofBuiltinXmlParseFoldStep,       // __xml_parseFoldStep
 	hofBuiltinZipXmlScanFoldFrom,     // __zip_xml_scanFoldFrom
 	hofBuiltinZipXmlScanFoldStepFrom, // __zip_xml_scanFoldStepFrom
+	contractForall,                   // $contract_forall
 }
 
 // BuiltinTable is the VM-side dispatch table for OpBuiltinCall. The order

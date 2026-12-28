@@ -1,0 +1,14 @@
+module tests/vm_corpus/contracts/ensures_fails_to_run
+
+-- contract error: postcondition evaluation error at
+import std/io (println)
+
+pure func f(x: int) -> int
+ensures { 10 % result >= 0 } {
+  x - x
+}
+
+export func main() -> () ! {IO} {
+  println("before")
+  println(show(f(4)))
+}

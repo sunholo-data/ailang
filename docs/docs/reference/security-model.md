@@ -84,11 +84,10 @@ See the [IFC Labels guide](/docs/guides/ifc-labels) for examples and rules.
 
 ## Contracts & Z3 Static Verification
 
-Functions may carry `requires { ... }` and `ensures { ... }` clauses checked statically by Z3 (`ailang verify` / `ailang check --verify`) or dynamically on the evaluator (`ailang run --verify-contracts`).
+Functions may carry `requires { ... }` and `ensures { ... }` clauses checked statically by Z3 (`ailang verify` / `ailang check --verify`) or dynamically (`ailang run --verify-contracts`).
 
 - **Bounded & model-scoped proofs:** Recursive functions and `map`/`filter`/`foldl` lambdas are unrolled to bounded depth unless bounded by `requires`; `int` is encoded as unbounded SMT `Int` (potential 64-bit runtime wraps surface as `int_overflow` caveats, or violations under `--int-model=int64`), and `float` inputs are assumed non-NaN.
 - **Precondition trust:** `requires` is assumed when proving a function's own `ensures` and checked at calls made by *verified* callers; unverified callers and ordinary `ailang run` without `--verify-contracts` do not check `requires`.
-- **Bytecode VM restriction:** `--verify-contracts` is evaluator-only and is refused alongside `--bytecode` / `--strict-bytecode` (`CTR004`, exit 2).
 - **Exit codes:** `0` for `verified`, `no_obligations`, or `partial` (unless `--strict`); `1` for `unproved`, `inconclusive` (unless `--allow-inconclusive`), `counterexample`, `error`, or missing Z3 (`unavailable`); `2` for usage errors. See [Contracts & Verification](/docs/guides/contracts#exit-codes).
 
 ---

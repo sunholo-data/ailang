@@ -12,6 +12,7 @@ var binaryIntOperatorBuiltins = map[string]stmt.BinOpKind{
 	"shiftRight_Int":        stmt.OpShr,
 	"shiftRightLogical_Int": stmt.OpUshr,
 	"mod_Int":               stmt.OpMod,
+	"div_Int":               stmt.OpDiv, // in a forall, which has no dictionaries
 }
 
 func lowerIntOperatorBuiltin(name string, args []stmt.Expr) stmt.Expr {

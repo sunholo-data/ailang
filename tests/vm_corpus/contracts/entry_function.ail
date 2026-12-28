@@ -1,0 +1,9 @@
+module tests/vm_corpus/contracts/entry_function
+
+-- contract error: contract violation: requires failed in main
+import std/io (println)
+
+export func main() -> () ! {IO}
+requires { 1 + 1 == 3 } {
+  println("no")
+}

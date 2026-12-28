@@ -1,0 +1,23 @@
+module tests/vm_corpus/contracts/called_from_closure
+
+-- contract error: contract violation: ensures failed in bad
+import std/io (println)
+
+type S = { v: int, xs: [int] } deriving (Eq)
+
+pure func bump(s: S) -> S
+requires { s.v >= 0 }
+ensures { result.v == s.v + 1, result != s, result == { v: s.v + 1, xs: s.xs } } {
+  { s | v: s.v + 1 }
+}
+
+pure func bad(s: S) -> S
+ensures { result.xs == [] } {
+  let go = \s. bump(s)
+  go(go(s))
+}
+
+export func main() -> () ! {IO} {
+  println(show(bump({ v: 1, xs: [1] })))
+  println(show(bad({ v: 1, xs: [1] })))
+}

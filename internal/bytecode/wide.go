@@ -181,7 +181,7 @@ func (img *BytecodeImage) validateWide(p *FuncPrototype, ip int, inst Instructio
 	case WideClosure:
 		return nested(arg(2))
 	case WideTailCall:
-		if p.Frame != nil {
+		if !p.Frame.Replaceable() {
 			return bad("tail call in a function holding a %s frame", p.Frame)
 		}
 	}

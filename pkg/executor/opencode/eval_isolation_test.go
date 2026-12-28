@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -21,6 +22,9 @@ func fakeOpenCode(t *testing.T, body string) string {
 }
 
 func TestEvalIsolationEnv(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip(skipWindows)
+	}
 	oc := fakeOpenCode(t, `echo '{"mcp":{"ailang-docs":{"enabled":true},"other":{}},"provider":{"x":{"apiKey":"s3cret"}}}'`)
 	eval := &executor.Task{EvalRun: true}
 	for _, tc := range []struct{ extras, wantEnv, wantExtras string }{

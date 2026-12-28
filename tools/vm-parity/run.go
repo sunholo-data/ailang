@@ -35,7 +35,8 @@ type setup struct {
 	// steady seeds the random source, so that a trace can be compared with
 	// another run and with a saved result. The clock stays real, whatever
 	// --virtual-time says; readTrace takes its values out.
-	steady bool
+	steady    bool
+	contracts bool // --verify-contracts
 }
 
 // runner starts the binary under test, at most cap(slots) at once.
@@ -65,6 +66,9 @@ func (s setup) args(engine string) []string {
 	}
 	if s.steady {
 		args = append(args, "--virtual-time", "--seed", "7")
+	}
+	if s.contracts {
+		args = append(args, "--verify-contracts")
 	}
 	return append(args, s.file)
 }

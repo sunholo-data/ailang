@@ -668,15 +668,8 @@ func (e *CoreEvaluator) evalCoreForall(fa *core.Forall) (Value, error) {
 	}
 
 	lo, hi := loInt.Value, hiInt.Value
-	if lo >= hi {
-		return &BoolValue{Value: true}, nil
-	}
-
-	// Compute span via unsigned subtraction to avoid signed overflow when
-	// lo < 0 and hi > 0 (e.g. math.MinInt..math.MaxInt).
-	span := uint64(hi) - uint64(lo)
-	if span > maxForallIterations {
-		return nil, fmt.Errorf("forall range %d..%d (%d iterations) exceeds runtime limit of %d", lo, hi, span, maxForallIterations)
+	if err := CheckForallRange(int64(lo), int64(hi)); err != nil {
+		return nil, err
 	}
 
 	oldEnv := e.env
@@ -700,4 +693,13 @@ func (e *CoreEvaluator) evalCoreForall(fa *core.Forall) (Value, error) {
 	}
 
 	return &BoolValue{Value: true}, nil
+}
+
+// CheckForallRange refuses a bounded forall over too many values to try.
+func CheckForallRange(lo, hi int64) error {
+	// Unsigned, because hi - lo may not fit: math.MinInt..math.MaxInt.
+	if span := uint64(hi) - uint64(lo); lo < hi && span > maxForallIterations {
+		return fmt.Errorf("forall range %d..%d (%d iterations) exceeds runtime limit of %d", lo, hi, span, maxForallIterations)
+	}
+	return nil
 }

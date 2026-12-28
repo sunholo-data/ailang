@@ -94,9 +94,10 @@ If the compiler ever meets a function it cannot compile, the function is marked 
 a normal run hands it to the evaluator, `--bytecode` names it on stderr, and `--strict-bytecode`
 fails with [`BC001`](/docs/reference/errors/bc001).
 
-One thing runs only on the evaluator: **runtime contracts.** `--verify-contracts` runs the program on the
-evaluator, and with `--bytecode` is refused with `CTR004` (exit 2). Static verification with
-`ailang check --verify` is not affected.
+**Runtime contracts** are checked on both engines. With `--verify-contracts`, the compiler also compiles the
+`requires` and `ensures` clauses, and the VM runs them when a function starts and when it returns. Without the
+flag they are not in the compiled program and cost nothing. A function with an `ensures` clause has something
+left to do when it returns, so its tail calls count towards the recursion limit.
 
 Error messages are the same on both engines. Where the evaluator gives no position, the VM adds
 the function and line, and `--verbose` also names the instruction. A trace says which engine ran

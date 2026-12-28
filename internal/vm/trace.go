@@ -273,7 +273,7 @@ func (vm *VM) runTraced(frame *Frame, inst bytecode.Instruction) (*Frame, error)
 	}
 	vm.Stack = append(vm.Stack, callee)
 	if err := vm.enterFrameModes(callee); err != nil {
-		return nil, vm.errWrap(callee, "CALL: ", err, inst)
+		return nil, vm.errWrap(callee, "", err, inst)
 	}
 	frame.IP = c.next
 	return callee, nil
@@ -425,7 +425,7 @@ func (vm *VM) tracedTailCall(frame *Frame, c *tracedCall, record bool) (*Frame, 
 		frame.resetWith(c.proto, c.args, c.closure.Captures)
 	}
 	if err := vm.enterFrameModes(frame); err != nil {
-		return nil, vm.errWrap(frame, "TAIL_CALL: ", err, c.inst)
+		return nil, vm.errWrap(frame, "", err, c.inst)
 	}
 	return frame, nil
 }

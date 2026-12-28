@@ -231,7 +231,7 @@ func (vm *VM) callWide(frame *Frame, inst bytecode.Instruction, args []bytecode.
 		vm.Stack = append(vm.Stack, frame)
 	}
 	if err := vm.enterFrameModes(frame); err != nil {
-		return nil, vm.errWrap(frame, "CALL: ", err, inst)
+		return nil, vm.errWrap(frame, "", err, inst)
 	}
 	return frame, nil
 }

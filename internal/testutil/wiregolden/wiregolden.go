@@ -78,6 +78,11 @@ func NewServer(t *testing.T, replies ...Reply) *Server {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	// The start page of the Mac Studio asks every local port what runs there.
+	if strings.HasPrefix(r.UserAgent(), "SunholoHome/") {
+		http.NotFound(w, r)
+		return
+	}
 	body, _ := io.ReadAll(r.Body)
 	s.mu.Lock()
 	n := len(s.got)

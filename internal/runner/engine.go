@@ -5,6 +5,8 @@ import (
 	"os"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/effects"
+	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/runtime"
 	ailtrace "github.com/sunholo-data/ailang/internal/trace"
 )
@@ -48,11 +50,13 @@ func SelectEngine(opts Options, preferVM bool) EngineChoice {
 		return EngineChoice{Engine: EngineEvaluator, Reason: "--evaluator"}
 	case !preferVM:
 		return EngineChoice{Engine: EngineEvaluator, Reason: "default"}
-	case opts.VerifyContracts:
-		return EngineChoice{Engine: EngineEvaluator, Reason: "--verify-contracts runs on the evaluator (#2616)"}
 	}
 	return EngineChoice{Engine: EngineVM, Reason: "default", Auto: true}
 }
+
+// The evaluator checks contracts only if its effect context is an
+// eval.ContractChecker, and says nothing if it is not. So say it here.
+var _ eval.ContractChecker = (*effects.EffContext)(nil)
 
 // fallbackWarning is the one line for a whole program that asked for the VM
 // and runs on the evaluator.

@@ -200,6 +200,9 @@ The remote MCP at `mcp.ailang.sunholo.com` exposes 14+ structured tools (`ailang
 
 Verified live: with the v0.10.0-slim seed prompt that names the MCP tools, gemma4:26b uses them — observed `ailang-docs_stdlib_search` calls with queries like `"if"` and `"for"`. The agent is genuinely discovering syntax dynamically.
 
+**Since 2026-12-28 agent evals switch this server off** so results do not depend on the machine. To use it in an eval, set
+`AILANG_EVAL_EXTRAS=opencode:ailang-docs`; the row records it as `eval_extras`. Your own opencode sessions are unaffected.
+
 If MCP is unreachable, opencode logs the error and continues; agent falls back to shelling out to `ailang docs` / `ailang examples` CLI.
 
 ## Healthy-rig signatures (what "working" looks like)

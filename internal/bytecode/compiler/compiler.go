@@ -141,6 +141,7 @@ func compile(prog *stmt.Program, roots []string) (*bytecode.BytecodeImage, error
 		funcIdx[canonical] = idx
 		decls[canonical] = fd
 	}
+	addContracts(img, prog, funcIdx)
 	edges := make(map[int]map[int]bool, len(prog.FuncDecls))
 
 	// Phase 2: compile each function body. Per M-BYTECODE-2D M3, a per-function
@@ -232,6 +233,7 @@ func compile(prog *stmt.Program, roots []string) (*bytecode.BytecodeImage, error
 			// intact so the bridge can still resolve and call it.
 			markEvalOnly(proto, compileErr.Error())
 		} else {
+			referClauses(proto, fc.edges)
 			edges[topIdx] = fc.edges
 		}
 	}
@@ -242,6 +244,8 @@ func compile(prog *stmt.Program, roots []string) (*bytecode.BytecodeImage, error
 	} else {
 		compileFrom(img, prog, funcIdx, edges, roots, compileDecl)
 	}
+
+	markUncheckable(img)
 
 	// Phase 2b: a native function must not reach an evaluator-only one with
 	// a value the bridge cannot carry (bridge_safety.go).

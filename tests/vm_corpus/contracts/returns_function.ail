@@ -1,0 +1,14 @@
+module tests/vm_corpus/contracts/returns_function
+
+-- contract error: contract violation: requires failed in add
+import std/io (println)
+
+pure func add(a: int) -> int -> int
+requires { a > 0 } {
+  \b. a + b
+}
+
+export func main() -> () ! {IO} {
+  println(show(add(1)(2)))
+  println(show(add(0)(2)))
+}

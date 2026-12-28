@@ -1,0 +1,14 @@
+module tests/vm_corpus/contracts/forall_too_long
+
+-- contract error: forall range 0..200000 (200000 iterations) exceeds runtime limit of 100000
+import std/io (println)
+
+pure func f(n: int) -> int
+ensures { forall i: 0..n => forall j: i..n => i <= j } {
+  n
+}
+
+export func main() -> () ! {IO} {
+  println(show(f(40)))
+  println(show(f(200000)))
+}

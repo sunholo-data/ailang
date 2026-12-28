@@ -23,7 +23,7 @@ func TestSelectEngine(t *testing.T) {
 		{"--evaluator", Options{Evaluator: true}, EngineChoice{EngineEvaluator, "--evaluator", false}, EngineChoice{EngineEvaluator, "--evaluator", false}},
 		{"--bytecode", Options{BytecodeMode: true}, EngineChoice{EngineVM, "--bytecode", false}, EngineChoice{EngineVM, "--bytecode", false}},
 		{"--strict-bytecode", Options{BytecodeMode: true, StrictBytecode: true}, EngineChoice{EngineVM, "--strict-bytecode", false}, EngineChoice{EngineVM, "--strict-bytecode", false}},
-		{"--verify-contracts", Options{VerifyContracts: true}, EngineChoice{EngineEvaluator, "default", false}, EngineChoice{EngineEvaluator, "--verify-contracts runs on the evaluator (#2616)", false}},
+		{"--verify-contracts", Options{VerifyContracts: true}, EngineChoice{EngineEvaluator, "default", false}, EngineChoice{EngineVM, "default", true}},
 	} {
 		if got := SelectEngine(tc.opts, false); got != tc.now {
 			t.Errorf("%s today: %+v, want %+v", tc.name, got, tc.now)

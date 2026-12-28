@@ -4,6 +4,7 @@
 //
 //   - output, exit code and error text, with almost everything granted
 //   - the trace, with exactly the capabilities and the recursion depth it needs
+//   - the trace with contracts checked, if the program has any
 //   - the refusal when one needed capability is taken away
 //   - the refusal when the budget of one effect is one too small, with values hidden
 //   - the refusal when the recursion limit is one too small
@@ -297,7 +298,16 @@ func (r *runner) runChecks(p *program, checks []check, atOnce, write bool) {
 		if c.name == deepTrace {
 			p.calls = min(onEval.Trace.Calls, onVM.Trace.Calls)
 		}
-		p.settle(c.name, judge(c, onEval, onVM))
+		problems := judge(c, onEval, onVM)
+		if c.name == contracts && !onVM.TimedOut {
+			// A clause that does not compile leaves its function to the evaluator.
+			for n, why := range observe(onVM.Stderr, "").Crosses {
+				if p.found.Crosses[n] == "" {
+					problems = append(problems, n+" ran on the evaluator: "+why)
+				}
+			}
+		}
+		p.settle(c.name, problems)
 	}
 	for name := range p.known.Differs {
 		if !slices.ContainsFunc(checks, func(c check) bool { return c.name == name }) {

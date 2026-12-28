@@ -106,9 +106,10 @@ func positioned(err error) bool {
 	var mf *ailerrors.MatchFailureError
 	var inner *VMError
 	var limit *eval.RecursionLimitError
+	var contract *contractError
 	// The VMError first: it is the nearest one in a chain of nested callbacks,
 	// and each search for something absent walks the whole chain.
-	return errors.As(err, &inner) || errors.As(err, &limit) ||
+	return errors.As(err, &inner) || errors.As(err, &limit) || errors.As(err, &contract) ||
 		errors.As(err, &dz) && dz.Pos != "" || errors.As(err, &mf) && mf.Pos != ""
 }
 

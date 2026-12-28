@@ -353,7 +353,7 @@ func (img *BytecodeImage) ValidatePrototype(protoIdx int) error {
 		}
 		// A TAIL_CALL would replace the frame and drop the pushed modes
 		// before the callee runs; the VM refuses it at run time too.
-		if p.Frame != nil && (inst.Op() == OpTailCall || inst.Op() == OpTailCallDirect) {
+		if !p.Frame.Replaceable() && (inst.Op() == OpTailCall || inst.Op() == OpTailCallDirect) {
 			return fmt.Errorf("bytecode: proto %q (idx %d): ip %d: TAIL_CALL in a function holding a %s frame", p.Name, protoIdx, ip, p.Frame)
 		}
 	}

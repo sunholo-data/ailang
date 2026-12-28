@@ -1,0 +1,12 @@
+module tests/vm_corpus/contracts/recursion_limit_holds
+import std/io (println)
+
+pure func up(n: int) -> int = if n == 0 then 0 else 1 + up(n - 1)
+
+pure func g(n: int) -> int
+requires { up(3) == 3 }
+ensures { result == n && up(2) == 2 } {
+  if n == 0 then 0 else 1 + g(n - 1)
+}
+
+export func main() -> () ! {IO} = println(show(g(9995)))

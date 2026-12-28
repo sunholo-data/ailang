@@ -189,4 +189,5 @@ var HOFBuiltinNames = []string{
 	"__xml_parseFoldStep",
 	"__zip_xml_scanFoldFrom",
 	"__zip_xml_scanFoldStepFrom",
+	"$contract_forall", // lower.ForallBuiltin
 }

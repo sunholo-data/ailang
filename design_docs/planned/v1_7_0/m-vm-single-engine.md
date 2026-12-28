@@ -235,10 +235,12 @@ Estimates are agent-days. Every phase ships alone, and every phase ends with the
       `Program`; `Program.NewVM` gives a VM for one run. A run on the VM does not even make an evaluator. If a
       program has a function that the compiler could not compile, the evaluator still loads it. The browser
       build links the compiler and the VM from now on, before it uses them: it grew by 4.7% of the 8% in 5b.
-- [ ] **Phase 3: `run` without the evaluator.** Three parallel parts.
-  - [ ] **3a contracts (about 7, other document).** M4 to M7 of M-RUNTIME-CONTRACT-PARITY. The crashes that M2 and M3
-        describe no longer happen. *Exit:* its own
-        criteria, and `CTR004` is no longer raised.
+- [x] **Phase 3: `run` without the evaluator.** Three parallel parts.
+  - [x] **3a contracts (about 7, other document).** Done 2026-12-28. Each clause is compiled as a function of its
+        own, only for a run with `--verify-contracts`, and the VM calls it when the checked function starts or
+        returns (`internal/gen/lower/contracts.go`, `internal/vm/contracts.go`). The gate runs every program that
+        has contracts with the flag too. *Exit:* `CTR004` is no longer raised. `serve-api` and `ailang test` check
+        contracts on the evaluator until Phases 4 and 5.
   - [x] **3b traces (2 to 3).** The compiler notes each call's name and labels beside the code
         (`internal/bytecode/trace_sites.go`), and a traced run uses a copy of the program that records them
         (`internal/vm/trace.go`). *Exit:* `vmTraceGuard` is deleted (TST-ONEENG-05).

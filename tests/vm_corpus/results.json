@@ -3445,6 +3445,286 @@
   },
   "depth": 2
  },
+ "tests/vm_corpus/contracts/budget_and_contract.ail": {
+  "exit": 0,
+  "stdout": [
+   "say",
+   "1",
+   "say",
+   "again",
+   "2",
+   "say",
+   "again",
+   "3"
+  ],
+  "trace": "4c2c175098eacdf8",
+  "uses": {
+   "IO": 8
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/contracts/called_by_builtin.ail": {
+  "exit": 0,
+  "stdout": [
+   "[2, 4, 6]",
+   "6",
+   "[2, 120, 6]"
+  ],
+  "trace": "0dcae9d7740a3537",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/called_from_closure.ail": {
+  "exit": 0,
+  "stdout": [
+   "{v: 2, xs: [1]}",
+   "{v: 3, xs: [1]}"
+  ],
+  "trace": "ccc869314fe8430e",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/contracts/contract_before_min_budget.ail": {
+  "exit": 0,
+  "stdout": [
+   "x",
+   "9"
+  ],
+  "trace": "632b238f9bb0c808",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
+ "tests/vm_corpus/contracts/ensures_fails_to_run.ail": {
+  "exit": 0,
+  "stdout": [
+   "before",
+   "0"
+  ],
+  "trace": "af3e0358dfe7afd7",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/ensures_keeps_frame.ail": {
+  "exit": 0,
+  "stdout": [
+   "0",
+   "0"
+  ],
+  "trace": "61621073bb1967df",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/entry_function.ail": {
+  "exit": 0,
+  "stdout": [
+   "no"
+  ],
+  "trace": "5e70cdba0085406e",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/forall_every_value.ail": {
+  "exit": 0,
+  "stdout": [
+   "5",
+   "0",
+   "5"
+  ],
+  "trace": "5bf9db2eba4a367c",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/forall_fails_to_run.ail": {
+  "exit": 0,
+  "stdout": [
+   "3"
+  ],
+  "trace": "af88272f1b3b5274",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/forall_too_long.ail": {
+  "exit": 0,
+  "stdout": [
+   "40",
+   "200000"
+  ],
+  "trace": "5594f9253bfdd5e5",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/many_variables.ail": {
+  "exit": 0,
+  "stdout": [
+   "36585",
+   "171315"
+  ],
+  "trace": "8137bc4aca739a15",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/mutual_tail_calls.ail": {
+  "exit": 0,
+  "stdout": [
+   "false",
+   "true",
+   "true"
+  ],
+  "trace": "7f813436235cbd21",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/polymorphic.ail": {
+  "exit": 0,
+  "stdout": [
+   "2",
+   "b",
+   "1.5",
+   "4.0",
+   "6"
+  ],
+  "trace": "3ad9fa377a0ad48b",
+  "uses": {
+   "IO": 5
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/recursion_limit_holds.ail": {
+  "exit": 0,
+  "stdout": [
+   "9995"
+  ],
+  "trace": "eed72882f9e10224",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 9996
+ },
+ "tests/vm_corpus/contracts/recursion_limit_in_clause.ail": {
+  "exit": 0,
+  "stdout": [
+   "9996"
+  ],
+  "trace": "48fc2ccc3da9a8d2",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 9997
+ },
+ "tests/vm_corpus/contracts/requires_fails_to_run.ail": {
+  "exit": 0,
+  "stdout": [
+   "0"
+  ],
+  "trace": "8ea369bc2fb3287d",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/requires_keeps_tail_calls.ail": {
+  "exit": 0,
+  "stdout": [
+   "8999",
+   "20000"
+  ],
+  "trace": "89fa21f518de4fed",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/returns_function.ail": {
+  "exit": 0,
+  "stdout": [
+   "3",
+   "2"
+  ],
+  "trace": "7495faa10db1b52d",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/shadowed_names.ail": {
+  "exit": 0,
+  "stdout": [
+   "6",
+   "0"
+  ],
+  "trace": "9991898a74768168",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/top_level_value.ail": {
+  "exit": 0,
+  "stdout": [
+   "3"
+  ],
+  "trace": "d4b901554e16fbd7",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/with_250_parameters.ail": {
+  "exit": 0,
+  "stdout": [
+   "250"
+  ],
+  "trace": "eab13b37fb79408e",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/with_251_parameters.ail": {
+  "exit": 0,
+  "stdout": [
+   "251"
+  ],
+  "trace": "0bcb4c2f2d44af88",
+  "uses": {
+   "IO": 1
+  },
+  "depth": 1
+ },
+ "tests/vm_corpus/contracts/with_251_parameters_nested.ail": {
+  "exit": 0,
+  "stdout": [
+   "251",
+   "251"
+  ],
+  "trace": "bb15313452e07a79",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
  "tests/vm_corpus/effects/budget_function_literal.ail": {
   "exit": 0,
   "stdout": [

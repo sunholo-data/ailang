@@ -1,0 +1,14 @@
+module tests/vm_corpus/contracts/requires_keeps_tail_calls
+
+-- contract error: contract violation: requires failed in count
+import std/io (println)
+
+pure func count(n: int, acc: int) -> int
+requires { acc < 9000 } {
+  if n == 0 then acc else count(n - 1, acc + 1)
+}
+
+export func main() -> () ! {IO} {
+  println(show(count(8999, 0)))
+  println(show(count(20000, 0)))
+}

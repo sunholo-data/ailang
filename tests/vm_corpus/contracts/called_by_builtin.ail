@@ -1,0 +1,22 @@
+module tests/vm_corpus/contracts/called_by_builtin
+
+-- contract error: _list_map: callback error at index 1: contract violation: ensures failed in pos
+import std/io (println)
+import std/list (map, filter, foldl)
+
+pure func pos(x: int) -> int
+requires { x > 0 }
+ensures { result > x, result < 100 } {
+  x * 2
+}
+
+pure func add(a: int, b: int) -> int
+ensures { result == a + b } {
+  b + a
+}
+
+export func main() -> () ! {IO} {
+  println(show(map(pos, [1, 2, 3])))
+  println(show(foldl(add, 0, [1, 2, 3])))
+  println(show(map(pos, [1, 60, 3])))
+}

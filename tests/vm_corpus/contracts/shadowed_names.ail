@@ -1,0 +1,21 @@
+module tests/vm_corpus/contracts/shadowed_names
+
+-- contract error: contract violation: ensures failed in f
+import std/io (println)
+import std/option (Option, Some, None)
+
+pure func f(result: int, x: int) -> int
+requires { result > 0, let x = result in x > 0 }
+ensures { let y = result in y > x, match Some(result) {
+  Some(x) => x > 1,
+  None => false
+} } {
+  let x = x + result
+  let result = x * 2
+  result
+}
+
+export func main() -> () ! {IO} {
+  println(show(f(1, 2)))
+  println(show(f(1, 0 - 1)))
+}

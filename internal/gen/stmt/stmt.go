@@ -122,6 +122,16 @@ type FrameMode struct {
 	Mins     map[string]int // @min budgets, by effect
 	RandMode string         // "seeded" or "crypto"; "" = none
 	NetScope string         // "public"; "" = none
+
+	// The contract to check when the function starts and when it returns
+	// (lower.AddContracts); empty unless the run asked for it.
+	Requires, Ensures []ContractClause
+}
+
+// ContractClause is a requires or ensures clause.
+type ContractClause struct {
+	Check                       string // the function of the same module that computes it
+	Function, Message, Location string // what a violation says
 }
 
 // Param is a function parameter.
