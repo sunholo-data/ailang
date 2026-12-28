@@ -91,9 +91,14 @@ the value of the extra.
 **New baselines.** Claude, pi and OpenCode agent rows without `eval_extras` were not isolated. Do not compare them with rows that
 have it. No old rows were changed.
 
-**None of this is live yet.** Evals run from `ailang-ops`, a separate private program pinned to ailang v1.6.3. It needs an ailang
-release, a version bump there, and one line there that copies `eval_extras` onto the row. Anything added to `models.yml` waits for the
-same bump. This also explains why runs report v1.6.3 while `ailang --version` says v1.6.4.
+**Goes live with the next ailang release (Mark, 2026-12-28).** Scheduled evals run from `ailang-ops`, a separate private program
+pinned to ailang v1.6.3, so they are not isolated until then. That also puts the new baseline on a release boundary. After the
+release: bump the version in `ailang-ops`, and merge its `eval-extras` branch, one line that copies `eval_extras` onto the row.
+Anything added to `models.yml` waits for the same bump.
+
+**Until then, use the source build on the rig** for this programme's runs: `~/dev/sunholo-data/eval-next/bin`, first on `PATH`.
+`eval-next/ailang-ops/build-next.sh` rebuilds it from the ailang checkout beside it, in under 20 seconds. The rig's installed programs
+are untouched. Keep its results out of the rotation folders.
 
 **Still open:** the row records what was asked for. Checking it against what the harness reports it loaded is not built.
 
