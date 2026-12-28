@@ -1,10 +1,10 @@
 # M-VM-FULL-COVERAGE: every function runs on the bytecode VM
 
-**Status**: Implemented (packages A–F shipped in `v1.6.2`, commits `405cfb0044`–`fc33bbb2a2`; `vm_gaps.txt` is empty; kept at this path while `v1.7.0`/`v1.8.0` docs and changelog reference it)
+**Status**: Implemented (packages A–F shipped in `v1.6.2`, commits `405cfb0044`–`fc33bbb2a2`; `vm_gaps.txt` is empty)
 **Target**: v1.7.0
 **Priority**: P1
 **Estimated**: 5 to 8 agent-days, most of it in parallel
-**Dependencies**: [M-VM-DEFAULT](../../implemented/v1_6_0/m-vm-default.md) (the switch, shipped in v1.6.0)
+**Dependencies**: [M-VM-DEFAULT](../v1_6_0/m-vm-default.md) (the switch, shipped in v1.6.0)
 **Planner-Lane**: opus-required for package B, codex-ok for the others
 
 ## Result (2026-12-24)
@@ -25,7 +25,7 @@ Two projects reported this within a day of v1.6.0:
 
 - **ohmyailang** misses only `_stream_select_events_with`, and five functions including `main` move.
 - **ple-harness** loads a record through an evaluator-only function, and `main` moves
-  ([triage](../ailang-core-triage/bytecode-bridge-record-result-fallback.md)).
+  ([triage](../../planned/ailang-core-triage/bytecode-bridge-record-result-fallback.md)).
 
 ## Goals
 
@@ -169,5 +169,5 @@ violated. Net +2.
 
 ## Related Documents
 
-- [M-VM-DEFAULT](../../implemented/v1_6_0/m-vm-default.md): made the VM the default; its Phase 4 watches for reports
-- [Triage: record results](../ailang-core-triage/bytecode-bridge-record-result-fallback.md): covered by package B
+- [M-VM-DEFAULT](../v1_6_0/m-vm-default.md): made the VM the default; its Phase 4 watches for reports
+- [Triage: record results](../../planned/ailang-core-triage/bytecode-bridge-record-result-fallback.md): covered by package B

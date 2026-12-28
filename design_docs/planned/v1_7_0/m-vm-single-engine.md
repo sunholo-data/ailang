@@ -4,7 +4,7 @@
 **Target**: v1.7.0 for Phases 1, 2 and 3b, v1.8.0 for the other moves. The evaluator leaves the shipped binary in v1.8.0 at the earliest
 **Priority**: P1
 **Estimated**: 26 to 41 agent-days, plus about 7 for runtime contracts, which has its own document. All estimates here are guesses, not measurements
-**Dependencies**: [M-VM-FULL-COVERAGE](m-vm-full-coverage.md) (its packages have landed; this plan starts where it ends), [M-RUNTIME-CONTRACT-PARITY](../m-runtime-contract-parity.md) (#2616)
+**Dependencies**: [M-VM-FULL-COVERAGE](../../implemented/v1_6_2/m-vm-full-coverage.md) (its packages have landed; this plan starts where it ends), [M-RUNTIME-CONTRACT-PARITY](../m-runtime-contract-parity.md) (#2616)
 **Planner-Lane**: opus-required
 **Absorbs**: Phases 4 and 5 of [M-VM-DEFAULT](../../implemented/v1_6_0/m-vm-default.md)
 
@@ -375,6 +375,6 @@ Measured on `443233918`, 2026-12-24, on a shared M4 Max. Timings are the best of
 
 ## Related Documents
 
-- [M-VM-FULL-COVERAGE](m-vm-full-coverage.md): built-ins, values and functions across the engines. Comes first
+- [M-VM-FULL-COVERAGE](../../implemented/v1_6_2/m-vm-full-coverage.md): built-ins, values and functions across the engines. Comes first
 - [M-VM-DEFAULT](../../implemented/v1_6_0/m-vm-default.md): made the VM the default. Its Phases 4 and 5 are done here
 - [M-BYTECODE-VM-PARITY-BUGS](../v1_0_0/m-bytecode-vm-parity-bugs.md): an earlier list of engine differences
