@@ -57,6 +57,7 @@ func (c *ModelsConfig) Validate() error {
 		}
 	}
 
+	problems = append(problems, c.validateAILANGProfiles(names)...)
 	problems = append(problems, c.validateAliases()...)
 	problems = append(problems, c.validateOpenRouterProvider(names)...)
 
@@ -116,6 +117,37 @@ func (c *ModelsConfig) validateOpenRouterProvider(names []string) []string {
 			continue
 		}
 		seen[m.APIName] = name
+	}
+	return problems
+}
+
+// validateAILANGProfiles refuses a suggestion with no measurement behind it, so
+// a hand-typed prompt choice cannot pass as an onboarding result.
+func (c *ModelsConfig) validateAILANGProfiles(names []string) []string {
+	var problems []string
+	for _, name := range names {
+		p := c.Models[name].AILANGProfile
+		if p == nil {
+			continue
+		}
+		if p.MeasuredOn == "" {
+			problems = append(problems, fmt.Sprintf("model %q: ailang_profile has no measured_on", name))
+		}
+		prompts := make([]string, 0, len(p.FirstTryPct))
+		for prompt := range p.FirstTryPct {
+			prompts = append(prompts, prompt)
+		}
+		sort.Strings(prompts)
+		for _, prompt := range prompts {
+			if pct := p.FirstTryPct[prompt]; pct < 0 || pct > 100 || p.Runs[prompt] <= 0 {
+				problems = append(problems, fmt.Sprintf(
+					"model %q: ailang_profile prompt %q has %d%% over %d runs", name, prompt, pct, p.Runs[prompt]))
+			}
+		}
+		if _, measured := p.FirstTryPct[p.SuggestedPrompt]; p.SuggestedPrompt != "" && !measured {
+			problems = append(problems, fmt.Sprintf(
+				"model %q: ailang_profile suggests %q, which it did not measure", name, p.SuggestedPrompt))
+		}
 	}
 	return problems
 }

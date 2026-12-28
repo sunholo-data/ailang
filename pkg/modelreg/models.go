@@ -36,10 +36,21 @@ type ModelConfig struct {
 	DefaultPromptVersion     string         `yaml:"default_prompt_version,omitempty"`  // Fallback AILANG teaching prompt version when CLI --prompt-version is empty (e.g., "ft-compact-v1" for 16k fine-tunes)
 	DefaultMicrorag          string         `yaml:"default_microrag,omitempty"`        // Per-model μRAG default ("on"|"off"); "off" disables μRAG injection for fine-tuned models even in mixed-cohort runs
 	MinimalHarnessContext    bool           `yaml:"minimal_harness_context,omitempty"` // Use lean system prompt on pi (LeanSystemPrompt) and omit the front-loaded dialect-traps card
+	AILANGProfile            *AILANGProfile `yaml:"ailang_profile,omitempty"`          // Measured AILANG knowledge and the least help that was enough. A suggestion: nothing selects a prompt from it yet.
 	OpenRouterProvider       map[string]any `yaml:"openrouter_provider,omitempty"`     // OpenRouter `provider` routing options (only, order, ignore, sort, preferred_min_throughput, …) sent on every request for this api_name, whichever harness or row; see https://openrouter.ai/docs/guides/routing/provider-selection. Set it on ONE row per api_name (Validate refuses two different blocks). Record the measurement behind it in a comment
 	Pricing                  Pricing        `yaml:"pricing"`
 	Budgets                  Budgets        `yaml:"budgets"` // M-EVAL-COST-AND-SPEED-BUDGETS (v0.16.0): cost-aware budget overrides
 	Notes                    string         `yaml:"notes"`
+}
+
+// AILANGProfile is what onboarding measured about a model's existing AILANG
+// knowledge (.claude/skills/model-manager/scripts/ailang_profile.ail). It may
+// only ever choose help, such as a prompt; it must never switch a gate.
+type AILANGProfile struct {
+	MeasuredOn      string         `yaml:"measured_on"`      // AILANG release the runs were made on
+	FirstTryPct     map[string]int `yaml:"first_try_pct"`    // prompt version -> percent right with no retry
+	Runs            map[string]int `yaml:"runs"`             // prompt version -> runs behind that percent
+	SuggestedPrompt string         `yaml:"suggested_prompt"` // smallest prompt that was good enough; empty = none was
 }
 
 // Pricing represents model pricing information

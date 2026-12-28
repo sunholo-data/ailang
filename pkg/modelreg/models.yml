@@ -715,6 +715,11 @@ models:
     env_var: "OPENAI_API_KEY"
     agent_cli: "codex"
     max_output_tokens: 65536  # Eval headroom convention. Provider ceiling is 128000.
+    ailang_profile:  # written from ailang_profile.ail output; a suggestion, nothing reads it yet
+      measured_on: "v1.6.3"
+      first_try_pct: {ft-none: 30, note-string-concat: 100}
+      runs: {ft-none: 20, note-string-concat: 20}
+      suggested_prompt: "note-string-concat"
     pricing:
       input_per_1k: 0.008
       output_per_1k: 0.040
@@ -779,6 +784,11 @@ models:
     env_var: "OPENAI_API_KEY"
     agent_cli: "codex"  # codex-cli 0.169.0 verified 2026-11-17 — see notes
     max_output_tokens: 65536  # M-EVAL-TOKEN-HEADROOM convention; declared ceiling is 128000
+    ailang_profile:  # written from ailang_profile.ail output; a suggestion, nothing reads it yet
+      measured_on: "v1.6.3"
+      first_try_pct: {ft-none: 15, note-string-concat: 100}
+      runs: {ft-none: 20, note-string-concat: 20}
+      suggested_prompt: "note-string-concat"
     pricing:
       input_per_1k: 0.002     # $2.00 per 1M = $0.002 per 1K
       output_per_1k: 0.010    # $10.00 per 1M = $0.010 per 1K
@@ -1954,6 +1964,11 @@ models:
     # The advertised 1M output is the context-window budget, not a per-request limit.
     max_output_tokens: 32768
     model_family: "gemini-4"
+    ailang_profile:  # written from ailang_profile.ail output; a suggestion, nothing reads it yet
+      measured_on: "v1.6.3"
+      first_try_pct: {ft-none: 15, note-string-concat: 94}
+      runs: {ft-none: 19, note-string-concat: 19}
+      suggested_prompt: "note-string-concat"
     pricing:
       # BILLED rates, not the docs' "introductory $2/$10 through 2026-11-30", which
       # has never been billed: every Argon SKU line in the billing export since

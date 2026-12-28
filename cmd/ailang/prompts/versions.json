@@ -1126,6 +1126,17 @@
         "evidence_example": ""
       }
     },
+    "note-string-concat": {
+      "file": "prompts/note-string-concat.md",
+      "hash": "d324b87e6d5ea6b96346afd3db4d01c1fd7e2dcc5a40db5945be90fc5de42805",
+      "description": "One line plus one difference note: ++ joins lists only (experimental, never active)",
+      "created": "2026-12-28",
+      "tags": [
+        "experimental",
+        "difference-note"
+      ],
+      "notes": "For models that already know pre-v0.13 AILANG. Evidence: design_docs/planned/m-scaffold-by-strength.md 6e; select with --prompt-version"
+    },
     "ft-none": {
       "file": "prompts/ft-none.md",
       "hash": "e88b1ccf3df5fa696e5e697624c375f980ae96f4a28da0e19619dd31203954a1",

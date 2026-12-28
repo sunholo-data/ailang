@@ -567,7 +567,7 @@ That rule is about not clobbering results; it is not a reason to add models.
 
 ### 6. Document the Model
 
-**Update relevant documentation:**
+**First, for models past the gates:** measure which AILANG it already knows, [resources/ailang_profile.md](resources/ailang_profile.md). **Update relevant documentation:**
 - Add model to this skill's resource guide
 - Note any special parameters (e.g., `max_completion_tokens` for GPT-5.1)
 - Document authentication requirements

@@ -209,15 +209,18 @@ or unneeded one causes new failures. The note is found by measurement:
 it by hand, and it names its evidence:
 
 ```yaml
-ailang_profile:            # proposed; written by onboarding
-  measured_on: "v1.6.4"    # AILANG version
-  served_model: "gpt-6.2-sol"
-  evidence: "<eval run id>"
-  first_try: {none: 0.15, note: 1.00}
-  prompt: one-line         # one-line | compact | mid | full
-  notes: [string-concat]   # ids of shared, tested notes
-  auto_fix: true
+ailang_profile:
+  measured_on: "v1.6.3"    # AILANG release, as recorded in the runs
+  first_try_pct: {ft-none: 15, note-string-concat: 100}
+  runs: {ft-none: 20, note-string-concat: 20}
+  suggested_prompt: "note-string-concat"   # smallest prompt with 18+ runs, 80%+, within 5 points of the best
 ```
+
+**Built 2026-12-28, as a suggestion only:** `ailang_profile.ail` in the model-manager skill prints this block and refuses a
+note tested on the tasks it was written from. Astra, Sol and Argon carry one in `models.yml`; the registry refuses a
+suggestion it has no measurement for. Nothing reads it yet. Still missing: auto-fix, the staleness check (TST-SCAF-10), and
+the served model, which standard-mode runs do not record. The runs say v1.6.3 although the installed binary reported v1.6.4;
+unexplained, so re-measure before D9.
 
 - Notes are **shared and named**, so one fix to `string-concat` reaches every model that uses it.
 - The profile expires when the served model changes, or when an AILANG release breaks something. Then onboarding reruns.
@@ -394,7 +397,6 @@ No new top-level command.
 | TST-SCAF-06 | No rung can turn off a gate, and no task can exceed its compute budget |
 | TST-SCAF-07 | Planted defects at three levels of subtlety are run through every gate, and catch rates are recorded before the pilot |
 | TST-SCAF-08 | A proposed test that is wrong, flaky, duplicate or already covered is refused admission |
-
 | TST-SCAF-09 | A note is refused if it was only tested on the tasks used to write it, or if it lowers any model that uses it |
 | TST-SCAF-10 | A profile whose served model or AILANG version no longer matches is reported as stale, never silently used |
 

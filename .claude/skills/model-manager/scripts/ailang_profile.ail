@@ -1,0 +1,166 @@
+module ailang_profile
+
+-- How much AILANG does each model already know, and what is the least help it needs?
+-- Prints a suggestion per model. Changes nothing.
+--
+--   AILANG_RELAX_MODULES=1 ailang run --quiet --caps IO,FS,Env --entry main ailang_profile.ail <learn-dir> <arm-dir>...
+--
+-- learn-dir  one-line prompt, no retry: its first-try errors say what a note should cover.
+-- arm-dir    one eval-suite output per prompt, SMALLEST PROMPT FIRST, on other benchmarks
+--            than learn-dir. A note tested on the tasks it was written from proves nothing.
+
+import std/io (println, eprintln, exit)
+import std/fs (walkWithSuffix, readFileResult, isDir)
+import std/env (getArgs)
+import std/json (decode, getString, getBool)
+import std/list (map, filter, filterMap, length, any, find, contains, foldl, sortBy, take)
+import std/string (join, lines, trim, startsWith, split)
+import std/regex (compile, replaceAll, findFirst)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+
+type Row = { bench: string, model: string, prompt: string, version: string, ok: bool, category: string, stderr: string }
+type Arm = { prompt: string, runs: int, pct: int }
+
+-- ── Rules ──────────────────────────────────────────────────────────────────
+export pure func percent(passed: int, runs: int) -> int
+  requires { 0 <= passed && passed <= runs && runs > 0 }
+  ensures { 0 <= result && result <= 100 }
+{ passed * 100 / runs }
+
+-- An arm may be suggested only if it was measured enough, works, and is within
+-- 5 points of the best arm. The caller takes the first one, so the smallest wins.
+export pure func acceptable(runs: int, pct: int, bestPct: int) -> bool
+  requires { runs >= 0 && 0 <= pct && pct <= bestPct && bestPct <= 100 }
+  ensures {
+    not result || (runs >= 18 && pct >= 80 && bestPct - pct <= 5),
+    not (runs >= 18 && pct == bestPct && pct >= 80) || result
+  }
+{ runs >= 18 && pct >= 80 && pct + 5 >= bestPct }
+
+-- ── Reading ────────────────────────────────────────────────────────────────
+pure func strip(pattern: string, s: string) -> string =
+  match compile(pattern) { Ok(r) => replaceAll(r, s, ""), Err(_) => s }
+
+-- The first diagnostic without file positions or the program's own names, so equal mistakes group.
+export pure func errorKind(stderr: string, category: string) -> string {
+  let parseCode = match compile("PAR_[A-Z_]+") { Ok(r) => findFirst(r, stderr), Err(_) => None }
+  match (parseCode, find(\l. startsWith(l, "Error:"), map(trim, lines(stderr)))) {
+    (Some(m), _) => m.text,
+    (_, Some(l)) => match split(strip("^Error: (Error )?| in benchmark/solution \\([^)]*\\)| at benchmark/solution\\.ail:[0-9:]+", l), " — ") {
+      h :: _ => h,
+      [] => category
+    },
+    _ => category
+  }
+}
+
+-- None: not a run (the suite also writes a rollup file). A run with a missing field is an error.
+pure func rowOf(path: string, text: string) -> Result[Option[Row], string] {
+  let j = decode(text)?
+  match getString(j, "id") {
+    None => Ok(None),
+    Some(b) => match (getString(j, "model"), getString(j, "prompt_version"), getString(j, "ailang_version"), getBool(j, "first_attempt_ok"), getString(j, "error_category")) {
+      (Some(m), Some(p), Some(v), Some(k), Some(c)) =>
+        Ok(Some({ bench: b, model: m, prompt: p, version: v, ok: k, category: c, stderr: match getString(j, "stderr") { Some(s) => s, None => "" } })),
+      _ => Err("${path}: a run lacks model, prompt_version, ailang_version, first_attempt_ok or error_category")
+    }
+  }
+}
+
+func readAll(paths: [string]) -> Result[[Row], string] ! {FS} =
+  match paths {
+    [] => Ok([]),
+    p :: rest => {
+      let text = readFileResult(p)?
+      let r = rowOf(p, text)?
+      let more = readAll(rest)?
+      match r { Some(x) => Ok(x :: more), None => Ok(more) }
+    }
+  }
+
+-- A provider failure says nothing about the model, so it is not a run.
+func load(dir: string) -> Result[[Row], string] ! {FS} =
+  if not isDir(dir) then Err("${dir}: not a directory") else {
+    let rows = readAll(walkWithSuffix(dir, ".json"))?
+    let runs = filter(\r. r.category != "api_error", rows)
+    match distinct(map(\r. r.prompt, runs)) {
+      [_] => Ok(runs),
+      [] => Err("${dir}: no eval runs found"),
+      ps => Err("${dir}: mixes prompts ${join(", ", ps)}; use one directory per prompt")
+    }
+  }
+
+func loadAll(dirs: [string]) -> Result[[[Row]], string] ! {FS} =
+  match dirs {
+    [] => Ok([]),
+    d :: rest => { let a = load(d)?
+      let more = loadAll(rest)?
+      Ok(a :: more) }
+  }
+
+-- ── Scoring ────────────────────────────────────────────────────────────────
+pure func distinct(xs: [string]) -> [string] =
+  foldl(\acc. \x. if contains(acc, x) then acc else acc ++ [x], [], xs)
+
+pure func armFor(model: string, rows: [Row]) -> Option[Arm] =
+  match filter(\r. r.model == model, rows) {
+    [] => None,
+    first :: rest => {
+      let mine = first :: rest
+      let n = length(mine)
+      Some({ prompt: first.prompt, runs: n, pct: percent(length(filter(\r. r.ok, mine)), n) })
+    }
+  }
+
+pure func errorCounts(rows: [Row]) -> [(string, int)] {
+  let kinds = map(\r. errorKind(r.stderr, r.category), filter(\r. not r.ok, rows))
+  sortBy(\a. \b. match (a, b) { ((_, x), (_, y)) => y - x },
+    map(\k. (k, length(filter(\x. x == k, kinds))), distinct(kinds)))
+}
+
+func each[a](f: a -> () ! {IO}, xs: [a]) -> () ! {IO} =
+  match xs { [] => (), x :: rest => { f(x); each(f, rest) } }
+
+func report(learn: [Row], arms: [[Row]], model: string) -> () ! {IO} {
+  let scored = filterMap(\a. armFor(model, a), arms)
+  let best = foldl(\m. \a. if a.pct > m then a.pct else m, 0, scored)
+  println("## ${model}")
+  println("First-try errors with the one-line prompt:")
+  match errorCounts(filter(\r. r.model == model, learn)) {
+    [] => println("  none recorded"),
+    es => each(\e. match e { (k, n) => println("  ${show(n)}  ${k}") }, take(5, es))
+  }
+  println("```yaml")
+  println("ailang_profile:")
+  println("  measured_on: \"${join(", ", distinct(map(\r. r.version, filter(\r. r.model == model, flatten(arms)))))}\"")
+  println("  first_try_pct: {${join(", ", map(\a. "${a.prompt}: ${show(a.pct)}", scored))}}")
+  println("  runs: {${join(", ", map(\a. "${a.prompt}: ${show(a.runs)}", scored))}}")
+  match find(\a. acceptable(a.runs, a.pct, best), scored) {
+    Some(a) => println("  suggested_prompt: \"${a.prompt}\""),
+    None => println("  # no suggestion: no arm has 18 runs and an 80% first-try rate")
+  }
+  println("```")
+}
+
+pure func flatten(xss: [[Row]]) -> [Row] = foldl(\acc. \x. acc ++ x, [], xss)
+
+func fail(msg: string) -> () ! {IO} { eprintln("ailang_profile: ${msg}"); exit(2) }
+
+export func main() -> () ! {IO, FS, Env} {
+  match getArgs() {
+    learnDir :: d :: ds => match (load(learnDir), loadAll(d :: ds)) {
+      (Ok(learn), Ok(arms)) => {
+        let learned = distinct(map(\r. r.bench, learn))
+        let all = flatten(arms)
+        match find(\r. contains(learned, r.bench), all) {
+          Some(r) => fail("${r.bench} is in both the learning and the test runs; test notes on other benchmarks"),
+          None => each(\m. report(learn, arms, m), distinct(map(\r. r.model, all)))
+        }
+      },
+      (Err(e), _) => fail(e),
+      (_, Err(e)) => fail(e)
+    },
+    _ => fail("usage: ailang_profile.ail <learn-dir> <arm-dir>... (smallest prompt first)")
+  }
+}
