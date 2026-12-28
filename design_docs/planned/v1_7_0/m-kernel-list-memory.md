@@ -211,7 +211,29 @@ says, the function is refused, as now.
 views. `filter` and `flatMap` do not know their length beforehand, so they fill a block that grows by doubling. A predicate is run
 in the VM's order and stops where the VM stops, since it may fail.
 
-`sortBy` is left out: with a comparison that is not consistent, the result depends on the exact algorithm.
+`sortBy` was left out at first: with a comparison that is not consistent, the result depends on the exact algorithm. See
+"`sortBy` and `contains`" below for how it was added.
+
+### `sortBy` and `contains`
+
+Added 2026-12-28, in `sort.go` and `equal.go`.
+
+- **`sortBy` makes the comparisons that Go's `sort.SliceStable` makes,** which the VM uses, in the same order. So the result is the
+  VM's even for a comparison that is not an ordering, and one that fails for some pair fails in both. It sorts addresses and
+  copies the elements once, at the end. If a later Go changes its algorithm, `TestKernelSortMatchesVM` fails.
+- **The comparison is written in place once.** A helper shared by all sorts returns each time two elements must be compared, and
+  goes on when it is called again with the answer.
+- **`contains` compares as `==` does on the VM:** NaN equals nothing, `-0.0` equals `0.0`, lists, records, tuples and constructors by
+  their parts. A list of strings is searched in one call to Go.
+- **Comparing elements does not count as work in `Worthwhile`.** The VM searches in Go, about as fast. Counted as work, it kept
+  `possible` in `sudoku` compiled although each call copies 81 lists in, and the program took 4 times as long.
+
+CPU time of whole programs on the Mac Studio, shared with other work, least of two or three runs. A program that sorts 60,000 lists of 8,
+one of 300,000 numbers and one of 100,000 records: VM 835 ms, `dev` 644, now 243. One with only searches: 118 to 72. `timetable`
+and `sudoku` do not change: `bestPlan` still needs maps, `nextStep` a list in a constructor. No program in
+`benchmarks/numeric` is slower than on `dev` by more than 4%.
+
+Random programs now sort with arbitrary comparisons and search lists of nine element types: 112,500 calls, no difference.
 
 ### Names for list types
 
@@ -240,7 +262,7 @@ tables, about 256 words.
       `Option`, and any type with parameters, was then added (2026-12-28). `delivery` went from 0.98x to 16x. The others did
       not change: `smoothing` stays at 1.7x. Then strings, which compiled code carries as a place in a table and does not look
       into, except for `==`: `golf_drive` 18x, `spellcheck` 5.2x, `warehouse` 2.6x. Still at 1x: `ledger` (maps),
-      `timetable` (`sortBy`) and `sudoku` (`sortBy`, `contains`, lists in constructors).
+      `timetable` (`sortBy`) and `sudoku` (`sortBy`, `contains`, lists in constructors). `sortBy` and `contains` came next, see below.
 
 Speed is measured on the Mac Studio, or on a machine at rest. The laptop was too busy on 2026-12-27 for speed numbers.
 

@@ -209,13 +209,19 @@ func (c *gen) fetch(l local, index func()) local {
 	if l.t.elem() == tUnknown {
 		refuse("an element of a list of unknown type")
 	}
-	at, out := c.local(i32), c.fresh(l.t.elem())
+	at := c.local(i32)
 	c.get(l.i)
 	index()
 	c.op(opI32Wrap)
-	c.i32c(out.t.stride())
+	c.i32c(l.t.elem().stride())
 	c.op(opI32Mul, opI32Add)
 	c.set(at)
+	return c.fetchAt(l.t.elem(), at)
+}
+
+// fetchAt reads the element at the address in the local at.
+func (c *gen) fetchAt(elem *typ, at int) local {
+	out := c.fresh(elem)
 	for i, slot := range out.t.slots {
 		c.get(at)
 		c.op(loadOps[slot], 2)

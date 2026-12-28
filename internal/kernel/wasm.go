@@ -120,6 +120,7 @@ const (
 	gAlloc // bytes of memory taken so far, see freeReturn
 	gDue   // the gAlloc from which a return may free again
 	gPaid  // the gAlloc up to which copies by cons are paid for
+	gCheap // how much of gTick is comparing elements, see Worthwhile
 	nGlobals
 )
 
