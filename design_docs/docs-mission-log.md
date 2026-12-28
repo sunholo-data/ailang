@@ -2186,3 +2186,16 @@ out. Example verification could not create temporary files (39 failed,
 nine skipped). Nine benchmark tests passed and two render suites lacked
 @babel/core. Restored all four generated changes. World offers checkpoints
 but no branch commit command in this profile.
+
+## 46 — 2026-12-28 — docs-15 AI Prompt Guide (World, partial verification)
+
+The site and both prompt registries agree on v0.16.21. Shortened the guide
+from 108 to 45 lines. Linked the complete FizzBuzz benchmark, documented
+the eval-suite companion dependency and added the prompt registry checks.
+Verified all link targets and checked the flags against cmd/ailang/prompt.go.
+
+Long docs-sync passed. The example runner could not create temporary files
+(39 failed, nine skipped). Nine benchmark tests passed and two render suites
+lacked @babel/core on both runs. The Docusaurus server compiled, but the
+client could not read the host checkout’s docs/package.json from the sandbox.
+World offers checkpoints only in this profile.
