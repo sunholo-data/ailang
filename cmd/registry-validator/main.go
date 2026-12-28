@@ -431,6 +431,7 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 		qualityInputs.OverlapErr = indexErr.Error()
 	} else {
 		qualityInputs.Overlap = pkg.ExportOverlap(index, name, manifest.Exports.Modules)
+		qualityInputs.MovedToTargetMissing = pkg.MovedToTargetMissing(index, manifest)
 	}
 	changelogNotes, hasChangelog := pkg.ChangelogSection(tempDir, version)
 	qualityInputs.ChangelogNotes, qualityInputs.HasChangelogSection = changelogNotes, hasChangelog
@@ -464,20 +465,22 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 		Quality:             report,
 		LicenseFiles:        qualityInputs.Licence.Files,
 		Manifest: pkg.MetadataManifest{
-			Edition:      manifest.Package.Edition,
-			AILANG:       manifest.Package.AILANG,
-			EffectsMax:   manifest.Effects.Max,
-			Exports:      manifest.Exports.Modules,
-			Stability:    manifest.Stability.Level,
-			AISummary:    getMetaString(manifest.Metadata, "ai_summary"),
-			HasAgentDoc:  hasAgentDoc,
-			Repository:   getMetaString(manifest.Metadata, "repository"),
-			Homepage:     getMetaString(manifest.Metadata, "homepage"),
-			LicenseURL:   getMetaString(manifest.Metadata, "license_url"),
-			Tags:         append([]string{}, getMetaStringSlice(manifest.Metadata, "tags")...),
-			Dependencies: dependencyNames(manifest),
-			License:      manifest.Package.License,
-			Attribution:  manifest.Attribution,
+			Edition:         manifest.Package.Edition,
+			AILANG:          manifest.Package.AILANG,
+			EffectsMax:      manifest.Effects.Max,
+			Exports:         manifest.Exports.Modules,
+			Stability:       manifest.Stability.Level,
+			MovedTo:         manifest.Stability.MovedTo,
+			DeprecationNote: manifest.Stability.DeprecationNote,
+			AISummary:       getMetaString(manifest.Metadata, "ai_summary"),
+			HasAgentDoc:     hasAgentDoc,
+			Repository:      getMetaString(manifest.Metadata, "repository"),
+			Homepage:        getMetaString(manifest.Metadata, "homepage"),
+			LicenseURL:      getMetaString(manifest.Metadata, "license_url"),
+			Tags:            append([]string{}, getMetaStringSlice(manifest.Metadata, "tags")...),
+			Dependencies:    dependencyNames(manifest),
+			License:         manifest.Package.License,
+			Attribution:     manifest.Attribution,
 		},
 	}
 

@@ -561,7 +561,9 @@ func pkgLockCommand(args []string) error {
 		return fmt.Errorf("failed to write lock file: %w", err)
 	}
 
-	pkg.NewRegistryClient().WarnWithdrawnPackages(os.Stderr, lf.Packages)
+	rc := pkg.NewRegistryClient()
+	rc.WarnWithdrawnPackages(os.Stderr, lf.Packages)
+	rc.WarnDeprecatedPackages(os.Stderr, lf.Packages)
 	warnShadowedPathDeps(os.Stderr, manifest, resolved)
 	warnLockPackageFloors(os.Stderr, lf.Packages, Version)
 

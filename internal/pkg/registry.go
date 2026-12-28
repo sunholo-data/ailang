@@ -26,6 +26,8 @@ type RegistryClient struct {
 
 // ExportOverlap returns other package names sharing at least one exact export.
 // Results are unique, self-excluding, and sorted for deterministic reports.
+// Deprecated packages whose moved_to points to name are excluded so migrating
+// a package to a new namespace does not trigger a self-overlap warning.
 func ExportOverlap(index *RegistryIndex, name string, exports []string) []string {
 	wanted := make(map[string]struct{}, len(exports))
 	for _, export := range exports {
@@ -34,6 +36,9 @@ func ExportOverlap(index *RegistryIndex, name string, exports []string) []string
 	var overlap []string
 	for _, entry := range index.Packages {
 		if entry.Name == name {
+			continue
+		}
+		if entry.MovedTo != "" && entry.MovedTo == name {
 			continue
 		}
 		for _, export := range entry.Exports {
@@ -53,6 +58,15 @@ func NewRegistryClient() *RegistryClient {
 	return &RegistryClient{
 		BaseURL:    strings.TrimRight(baseURL, "/"),
 		httpClient: HTTPClient("fetching from the registry", 30*time.Second),
+	}
+}
+
+// NewRegistryClientWithHTTP creates a RegistryClient using an explicit base URL
+// and HTTP client (useful for tests without binding local TCP ports).
+func NewRegistryClientWithHTTP(baseURL string, httpClient *http.Client) *RegistryClient {
+	return &RegistryClient{
+		BaseURL:    strings.TrimRight(baseURL, "/"),
+		httpClient: httpClient,
 	}
 }
 
@@ -179,8 +193,19 @@ func (rc *RegistryClient) FetchMetadata(name, version string) (*PackageMetadata,
 	return &meta, nil
 }
 
+// SearchOptions controls registry search filtering.
+type SearchOptions struct {
+	IncludeDeprecated bool
+}
+
 // SearchPackages searches the index by keyword matching on name, ai_summary, and tags.
+// Deprecated packages are hidden by default; use SearchPackagesWithOptions to include them.
 func (rc *RegistryClient) SearchPackages(query string, tagFilter string) ([]IndexEntry, error) {
+	return rc.SearchPackagesWithOptions(query, tagFilter, SearchOptions{})
+}
+
+// SearchPackagesWithOptions searches the index with explicit filtering options.
+func (rc *RegistryClient) SearchPackagesWithOptions(query string, tagFilter string, opts SearchOptions) ([]IndexEntry, error) {
 	index, err := rc.FetchIndex()
 	if err != nil {
 		return nil, err
@@ -193,6 +218,9 @@ func (rc *RegistryClient) SearchPackages(query string, tagFilter string) ([]Inde
 	for _, pkg := range index.Packages {
 		if pkg.Latest == "" {
 			continue // every version is hidden or removed
+		}
+		if !opts.IncludeDeprecated && pkg.IsDeprecated() {
+			continue
 		}
 		if tagFilter != "" {
 			if !containsTag(pkg.Tags, tagFilter) {

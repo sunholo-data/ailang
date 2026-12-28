@@ -123,6 +123,11 @@ func pkgSubcommands() []Command {
 			Run:       pkgCascadeCommand,
 		},
 		{
+			Name:    "migrate",
+			Summary: "Migrate a consumer from a deprecated/moved package (<old> [<new>])",
+			Run:     pkgMigrateCommand,
+		},
+		{
 			Name:      "key",
 			Authority: []pkg.Authority{pkg.AuthNetwork},
 			Summary:   "Manage scoped publish keys, superuser only (create|list|revoke)",

@@ -190,6 +190,8 @@ func describePackage(entry *pkg.IndexEntry, meta *pkg.PackageMetadata) {
 	entry.AISummary = m.AISummary
 	entry.Effects = m.EffectsMax
 	entry.Stability = m.Stability
+	entry.MovedTo = m.MovedTo
+	entry.DeprecationNote = m.DeprecationNote
 	entry.Exports = m.Exports
 	entry.ContractsVerified = meta.Validation.ContractsVerified
 	entry.ContractsTotal = meta.Validation.ContractsTotal

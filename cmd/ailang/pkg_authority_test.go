@@ -36,6 +36,7 @@ var pkgVerbAuthority = map[string][]pkg.Authority{
 	"notify-upgrade": {pkg.AuthHomeWrite},
 	"affected-by":    nil,
 	"cascade":        {pkg.AuthNetwork},
+	"migrate":        nil, // workspace rewrite; registry lookups gated in internal/pkg
 	"key":            {pkg.AuthNetwork},
 }
 

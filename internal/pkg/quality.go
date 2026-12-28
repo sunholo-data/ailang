@@ -119,6 +119,9 @@ type QualityInputs struct {
 	Licence *LicenceInputs
 	// AttributionGatesHard: PUB033 to PUB037 block (see AttributionGateHardFrom).
 	AttributionGatesHard bool
+	// MovedToTargetMissing is true when [stability].moved_to names a package
+	// absent from the registry index (M-PKG-NAMESPACE-MIGRATION). Advisory warn.
+	MovedToTargetMissing bool
 }
 
 // StrictBytecodeResult records the outcome of checking package modules under
@@ -561,6 +564,9 @@ func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, 
 		r.badge("PUB023", "info", "registry export-overlap check did not run: "+firstLine(in.OverlapErr))
 	} else if len(r.Docs.ExportOverlap) > 0 {
 		r.badge("PUB023", "info", "exports overlap existing package(s): "+strings.Join(r.Docs.ExportOverlap, ", "))
+	}
+	if in.MovedToTargetMissing && m.Stability.MovedTo != "" {
+		r.badge("DEP002", "warn", fmt.Sprintf("[stability].moved_to target %q is not in the registry index — publish the target package before deprecating %q", m.Stability.MovedTo, m.Package.Name))
 	}
 	// M6: the package's inbox agent is DERIVED from metadata.repository; without
 	// a GitHub tree URL no agent is derived and messages to pkg:<name> are

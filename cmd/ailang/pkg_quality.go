@@ -167,6 +167,7 @@ func measurePackageQuality(dir string, opts qualityMeasureOptions) (*pkg.Package
 		in.OverlapErr = indexErr.Error()
 	} else {
 		in.Overlap = pkg.ExportOverlap(index, manifest.Package.Name, manifest.Exports.Modules)
+		in.MovedToTargetMissing = pkg.MovedToTargetMissing(index, manifest)
 		in.MeasuredChangeClass, in.MeasuredAgainst = measureAgainstPrevious(client, index, manifest, in.Signatures)
 	}
 	in.ChangelogNotes, in.HasChangelogSection = pkg.ChangelogSection(absDir, manifest.Package.Version)

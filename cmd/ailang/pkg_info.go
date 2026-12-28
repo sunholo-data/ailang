@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -65,23 +66,25 @@ func pkgInfoCommand(args []string) error {
 
 	var detail struct {
 		Index struct {
-			Name        string   `json:"name"`
-			Latest      string   `json:"latest"`
-			Versions    []string `json:"versions"`
-			AISummary   string   `json:"ai_summary"`
-			Tags        []string `json:"tags"`
-			Effects     []string `json:"effects"`
-			Stability   string   `json:"stability"`
-			Exports     []string `json:"exports"`
-			HasAgent    bool     `json:"has_agent_doc"`
-			Deps        []string `json:"dependencies"`
-			LastUpdate  string   `json:"last_updated"`
-			UpdatedBy   string   `json:"updated_by"`
-			Repository  string   `json:"repository"`
-			Homepage    string   `json:"homepage"`
-			LicenseURL  string   `json:"license_url"`
-			ReleaseKind string   `json:"release_kind"`
-			License     string   `json:"license"`
+			Name            string   `json:"name"`
+			Latest          string   `json:"latest"`
+			Versions        []string `json:"versions"`
+			AISummary       string   `json:"ai_summary"`
+			Tags            []string `json:"tags"`
+			Effects         []string `json:"effects"`
+			Stability       string   `json:"stability"`
+			MovedTo         string   `json:"moved_to"`
+			DeprecationNote string   `json:"deprecation_note"`
+			Exports         []string `json:"exports"`
+			HasAgent        bool     `json:"has_agent_doc"`
+			Deps            []string `json:"dependencies"`
+			LastUpdate      string   `json:"last_updated"`
+			UpdatedBy       string   `json:"updated_by"`
+			Repository      string   `json:"repository"`
+			Homepage        string   `json:"homepage"`
+			LicenseURL      string   `json:"license_url"`
+			ReleaseKind     string   `json:"release_kind"`
+			License         string   `json:"license"`
 
 			Attribution *pkg.AttributionSummary `json:"attribution"`
 		} `json:"index"`
@@ -124,6 +127,8 @@ func pkgInfoCommand(args []string) error {
 	}
 	fmt.Printf("%s %s\n", bold(idx.Name), header)
 	fmt.Printf("%s\n\n", idx.AISummary)
+
+	printDeprecationBanner(os.Stdout, idx.Name, idx.Stability, idx.MovedTo, idx.DeprecationNote)
 
 	// Manifest
 	fmt.Printf("  Stability:  %s\n", idx.Stability)
@@ -197,6 +202,25 @@ func pkgInfoCommand(args []string) error {
 	fmt.Printf("\n  %s https://ailang.sunholo.com/docs/packages/%s\n", bold("Browse:"), idx.Name)
 
 	return nil
+}
+
+// printDeprecationBanner prints a prominent deprecation notice for deprecated/moved packages.
+func printDeprecationBanner(w io.Writer, name, stability, movedTo, note string) {
+	if stability != "deprecated" && movedTo == "" {
+		return
+	}
+	if movedTo != "" {
+		fmt.Fprintf(w, "%s %s is deprecated — moved to %s\n", yellow("DEPRECATED:"), name, bold(movedTo))
+	} else {
+		fmt.Fprintf(w, "%s %s is deprecated\n", yellow("DEPRECATED:"), name)
+	}
+	if note != "" {
+		fmt.Fprintf(w, "  Note: %s\n", note)
+	}
+	if movedTo != "" {
+		fmt.Fprintf(w, "  Migrate: ailang pkg migrate %s %s\n", name, movedTo)
+	}
+	fmt.Fprintln(w)
 }
 
 // withdrawnSuffix marks a hidden or removed version, with its public note.
