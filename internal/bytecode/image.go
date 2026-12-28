@@ -3,6 +3,8 @@ package bytecode
 import (
 	"fmt"
 	"math"
+
+	"github.com/sunholo-data/ailang/internal/types"
 )
 
 // FuncPrototype is a compiled function: instructions, register layout,
@@ -97,6 +99,10 @@ type FuncPrototype struct {
 	// marked EvalOnly (typically the compile error). Used in error messages
 	// and in `ailang disasm` output. Only meaningful when EvalOnly is true.
 	EvalReason string
+
+	// Type is the function's type, nil if it is not known. Only a call from Go
+	// code uses it, to check the arguments (vm.VM.CheckArgs).
+	Type *types.TFunc2
 
 	// Frame is the dynamic frame the function declares (@limit/@min budgets,
 	// Rand mode, Net scope), pushed by the VM on entry and popped on every

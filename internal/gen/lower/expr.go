@@ -173,9 +173,10 @@ func ctorAsFunction(typeModule, typeName, tag string, ft *types.TFunc2) stmt.Exp
 		args[i] = stmt.VarRef{Name: name}
 	}
 	return stmt.Lambda{
-		Params: params,
-		Ctor:   true,
-		Return: stmt.ADTConstructor{TypeModule: typeModule, TypeName: typeName, Tag: tag, Args: args},
+		Params:   params,
+		Ctor:     true,
+		Inferred: ft,
+		Return:   stmt.ADTConstructor{TypeModule: typeModule, TypeName: typeName, Tag: tag, Args: args},
 	}
 }
 
@@ -200,6 +201,7 @@ func lowerLambda(e *core.Lambda, cti types.CoreTypeInfo) stmt.Expr {
 		Body:      body,
 		Return:    retExpr,
 		FrameMode: lambdaFrameMode(e, cti),
+		Inferred:  cti[e.ID()],
 	}
 }
 

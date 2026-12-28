@@ -385,3 +385,49 @@ func TestEngine_NestedHostValues(t *testing.T) {
 		}
 	})
 }
+
+// A function that a program returns finds record fields by position, as any
+// compiled code does, so what Go passes to it is checked like the arguments of an
+// export.
+func TestEngine_ReturnedFunctionChecksItsArguments(t *testing.T) {
+	bothEngines(t, map[string]string{"app/h": `
+export type Box = {w: int, z: int}
+export func pick(n: int) -> (Box -> int) = \r. r.z + n
+func named(r: Box) -> int = r.z
+export func top(n: int) -> (Box -> int) = named
+export func rec(n: int) -> (Box -> int) = letrec go = \r. if r.w > 0 then go({r | w: 0}) else r.z in go
+export func half(n: int) -> (float -> float) = \x. x / 2.0
+export func nested(n: int) -> ([(string, Box)] -> int) = \ps. match ps { (_, b) :: _ => b.z, [] => n }
+`}, func(t *testing.T, e *Engine, dir string) {
+		call := func(name string, arg interface{}) (eval.Value, error) {
+			f, err := e.Call("app/h", name, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v, err := FromGo(arg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return e.GetCallValueN()(f, []eval.Value{v})
+		}
+		for _, name := range []string{"pick", "top", "rec"} {
+			for _, box := range []map[string]interface{}{
+				{"w": 1, "z": 2}, {"a": 100, "w": 1, "z": 2}, {"w": 1, "x": 50, "z": 2},
+			} {
+				if got, err := call(name, box); err != nil || got.String() != "2" {
+					t.Errorf("%s(%v) = %v, %v, want 2", name, box, got, err)
+				}
+			}
+			if _, err := call(name, map[string]interface{}{"w": 1}); err == nil || !strings.Contains(err.Error(), "no field: z") {
+				t.Errorf("%s without z: %v", name, err)
+			}
+		}
+		pair := []interface{}{[]interface{}{"k", map[string]interface{}{"a": 9, "w": 1, "z": 2}}}
+		if got, err := call("nested", pair); err == nil && got.String() != "2" {
+			t.Errorf("nested = %v, want 2 or an error", got)
+		}
+		if got, err := call("half", 2.5); err != nil || got.String() != "1.25" {
+			t.Errorf("half(2.5) = %v, %v", got, err)
+		}
+	})
+}

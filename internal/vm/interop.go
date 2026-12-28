@@ -8,6 +8,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/types"
 )
 
 // Calls between the VM and the evaluator (M-VM-FULL-COVERAGE).
@@ -67,6 +68,10 @@ type interopState struct {
 	// program has ended: it calls run with another VM for the same program.
 	// Without it such a call is an error.
 	Later func(run func(*VM) (eval.Value, error)) (eval.Value, error)
+	// CheckArg, if not nil, checks an argument that Go code passes to a function of
+	// the program, and may return another value for it. Compiled code relies on the
+	// declared types.
+	CheckArg func(arg eval.Value, t types.Type, where string) (eval.Value, error)
 	// pending is a call an evaluator function ended with, to be made by
 	// whoever called that function (settle, finishTail).
 	pending *pendingCall
@@ -394,13 +399,19 @@ func (vm *VM) finishTail(frame *Frame, result bytecode.Value, inst bytecode.Inst
 // hostArgs converts the arguments of a call from the host to closure.
 func (vm *VM) hostArgs(closure bytecode.Value, args []eval.Value) ([]bytecode.Value, error) {
 	argv := make([]bytecode.Value, len(args))
+	p, ok := closure.AsClosure().Proto.(*bytecode.FuncPrototype)
 	for i, a := range args {
 		var err error
+		if ok && vm.CheckArg != nil && p.Type != nil && i < len(p.Type.Params) {
+			if a, err = vm.CheckArg(a, p.Type.Params[i], fmt.Sprintf("argument %d", i+1)); err != nil {
+				return nil, err
+			}
+		}
 		if argv[i], err = vm.FromEval(a); err != nil {
 			return nil, fmt.Errorf("argument %d: %w", i+1, err)
 		}
 	}
-	if p, ok := closure.AsClosure().Proto.(*bytecode.FuncPrototype); ok {
+	if ok {
 		argv = unitArgs(argv, p.Arity())
 	}
 	return argv, nil

@@ -192,6 +192,7 @@ func (fc *funcCompiler) compileRecMembers(group []stmt.VarDecl, lams []stmt.Lamb
 			Name:  fmt.Sprintf("%s$letrec$%s$%d", fc.proto.Name, d.Name, fc.nextNested()),
 			File:  fc.proto.File,
 			Frame: frameModeOf(lams[i].FrameMode),
+			Type:  typeOf(lams[i].Inferred),
 		}
 		// Set before any body is compiled: a body may make any member's closure.
 		packed := setSignature(p, len(lams[i].Params), len(captures))

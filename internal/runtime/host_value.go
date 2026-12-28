@@ -20,6 +20,9 @@ func (h hostTypes) value(v eval.Value, t types.Type, where string) (eval.Value, 
 	if v == nil {
 		v = &eval.UnitValue{}
 	}
+	if _, ok := v.(eval.Handle); ok {
+		return v, nil // a value of the program itself, which Go code only hands on
+	}
 	if later, ok := v.(*eval.IndirectValue); ok {
 		now, err := later.Force()
 		if err != nil {

@@ -109,6 +109,10 @@ type FuncDecl struct {
 	// that reason about the signature must treat it as unknown.
 	StubSignature bool
 
+	// Inferred is the function's types.Type, nil if it is not known. The VM
+	// checks what Go code passes to the function against it.
+	Inferred any
+
 	// FrameMode is the dynamic frame the function's signature declares
 	// (@limit/@min budgets, a non-os Rand mode, Net[scope=public]); nil when
 	// it declares none. A backend must push it on entry and pop it on every
@@ -466,6 +470,7 @@ type Lambda struct {
 	Return    Expr
 	FrameMode *FrameMode // as FuncDecl.FrameMode
 	Ctor      bool       // a constructor used as a value
+	Inferred  any        // as FuncDecl.Inferred
 }
 
 func (Lambda) expr() {}

@@ -135,6 +135,7 @@ func compile(prog *stmt.Program, roots []string) (*bytecode.BytecodeImage, error
 			File:  fd.File,
 			Line:  fd.Line,
 			Frame: frameModeOf(fd.FrameMode),
+			Type:  typeOf(fd.Inferred),
 		}
 		setArity(proto, len(fd.Params))
 		idx := img.AddPrototype(proto)

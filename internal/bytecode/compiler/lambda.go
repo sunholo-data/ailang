@@ -5,6 +5,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
+	"github.com/sunholo-data/ailang/internal/types"
 )
 
 // compileLambda hoists a stmt.Lambda into a child FuncPrototype, registers it
@@ -66,12 +67,19 @@ func (fc *funcCompiler) compileLambdaProto(lam stmt.Lambda, captures []string) (
 		Name:  fmt.Sprintf("%s$lambda%d", fc.proto.Name, fc.nextNested()),
 		Frame: frameModeOf(lam.FrameMode),
 		Ctor:  lam.Ctor,
+		Type:  typeOf(lam.Inferred),
 	}
 	idx := fc.img.AddPrototype(proto)
 	if err := fc.child(proto).compileBody(lam.Params, captures, lam.Body, lam.Return); err != nil {
 		return 0, fmt.Errorf("lambda body: %w", err)
 	}
 	return idx, nil
+}
+
+// typeOf returns the function type in an Inferred field, or nil.
+func typeOf(inferred any) *types.TFunc2 {
+	t, _ := inferred.(*types.TFunc2)
+	return t
 }
 
 // --- Free variable analysis ------------------------------------------------

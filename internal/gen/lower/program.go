@@ -337,6 +337,7 @@ func bindingToFuncDecl(
 		Exported:   exported,
 		File:       file,
 		Line:       line,
+		Inferred:   cti[lam.ID()],
 		// Net[scope=public], Rand[mode=seeded|crypto], @limit/@min: the VM
 		// pushes the frame on entry (frame_modes.go, #1545, #2797).
 		FrameMode: lambdaFrameMode(lam, cti),

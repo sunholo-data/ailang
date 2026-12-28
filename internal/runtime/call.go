@@ -71,6 +71,7 @@ func (p *Program) onVM(ctx *effects.EffContext, maxDepth int, prepare func(effCt
 		m.Later = func(run func(*vm.VM) (eval.Value, error)) (eval.Value, error) {
 			return p.onVM(ctx, maxDepth, nil, run)
 		}
+		m.CheckArg = hostTypes{p}.value
 		return f(m)
 	})
 }
