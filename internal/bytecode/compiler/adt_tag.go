@@ -88,19 +88,19 @@ func (fc *funcCompiler) adtInfo(module, typeName, what string) (adtTypeInfo, err
 		return adtTypeInfo{}, fmt.Errorf("compiler: %s has no ADT: a constructor pattern reached the back end without the type the type checker resolves it to (a compiler bug: such a pattern is TC_MATCH_007)", what)
 	}
 	if module != "" {
-		if info, ok := fc.adtTypes[adtKey(module, typeName)]; ok {
+		if info, ok := fc.in.adtTypes[adtKey(module, typeName)]; ok {
 			return info, nil
 		}
 		// Single-file mode leaves TypeDecl.Module empty while the elaborator
 		// still stamps the file path on factories and patterns. Accept the
 		// unqualified entry only when no module-qualified declaration shares
 		// this bare name.
-		if info, ok := fc.adtTypes[typeName]; ok && !info.ambiguous && !fc.adtHasQualified[typeName] {
+		if info, ok := fc.in.adtTypes[typeName]; ok && !info.ambiguous && !fc.in.adtHasQualified[typeName] {
 			return info, nil
 		}
 		return adtTypeInfo{}, fmt.Errorf("compiler: unknown ADT %q in %s", adtKey(module, typeName), what)
 	}
-	info, ok := fc.adtBare[typeName]
+	info, ok := fc.in.adtBare[typeName]
 	if !ok {
 		return adtTypeInfo{}, fmt.Errorf("compiler: unknown ADT %q in %s", typeName, what)
 	}

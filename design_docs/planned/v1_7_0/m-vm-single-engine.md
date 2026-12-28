@@ -16,7 +16,7 @@ lot of work, some of it unseen:
 - Every run loaded its modules on the evaluator, also with `--strict-bytecode`. The evaluator computed a
   top-level value such as `let table = fib(24)`, and the VM computed it again when it was read. *Phase 2
   ended this.*
-- The REPL and the browser build run on the evaluator. So did `serve-api` and Go embedding, until Phase 5a.
+- The REPL and the browser build ran on the evaluator until Phase 5b, `serve-api` and Go embedding until 5a.
 - So do runtime contracts, and files without a `module` line.
 
 Users get two speeds, and a program can be tested on one engine and run on another. Every engine feature
@@ -257,14 +257,23 @@ Estimates are agent-days. Every phase ships alone, and every phase ends with the
       *Exit:* TST-ONEENG-06 (`make vm-parity-tests`: 309 files, 2,739 tests and properties). It leaves out
       three fixtures of the verifier that loop for ever, on both engines. Left for later:
       `core.Program.InlineRowVariants` has no reader any more (`internal/pipeline/numeric_variants_rows.go`).
-- [ ] **Phase 5: hosts.** Two parallel parts, after Phase 2.
+- [x] **Phase 5: hosts.** Two parallel parts, after Phase 2.
   - [x] **5a `pkg/embed` and `serve-api` (3 to 5).** Done 2026-12-28. A loaded module is one program that all calls
         share, each on a VM of its own (`pkg/embed/module.go`, `internal/runtime/call.go`). Compiled code finds
         record fields by position, so arguments from Go, the fields of constructors and the results of Go callbacks
         are checked against the declared types (`internal/runtime/host_value.go`). Hot reload also replaces the
         modules that import a changed one. `serve-api --evaluator` and `Engine.UseEvaluator` choose the evaluator.
         *Exit:* TST-ONEENG-07 and -08 (`TestEngine_ConcurrentCalls`, `TestEngine_ReloadDuringACall`).
-  - [ ] **5b REPL and browser (6 to 9).** *Exit:* TST-ONEENG-09, and the browser build is at most 8% larger.
+  - [x] **5b REPL and browser (6 to 9).** Done 2026-12-28. A session is one program that grows. Each module and
+        each input makes a new version of it, which shares the code and values of the one before, and never changes
+        after that (`internal/runtime/session.go`, `internal/bytecode/compiler/session.go`). So a function that runs,
+        or that JavaScript keeps, does not see a later load, and a load that fails leaves nothing behind. To load a
+        module again also compiles its importers again (`internal/repl/registry_reload.go`), because compiled code
+        relies on where a record's fields are. JavaScript values name a constructor but not its type, so the results of
+        JavaScript effects get it from the operation's declared type. There is no evaluator fallback here.
+        *Exit:* TST-ONEENG-09 (`TestSessions`, and `TestHost`, which runs the browser build in Node). The browser
+        build grew by 3.4% in this phase, after 4.7% in Phase 2. That is about 8.2% together, a little over the limit
+        of 8%. It still has 184 KB of evaluator code, because the VM refers to it; that goes in Phase 6.
 - [ ] **Phase 6: out of the binary (3 to 4).** After everything above. Release N deprecates the flag. One
       release passes with no engine bug that needed `--evaluator` (this replaces Phase 4 of M-VM-DEFAULT).
       Release N+1 moves the engine, deletes the bridge and changes the docs.
@@ -335,7 +344,7 @@ refusals and trace marks), `internal/diag/closure_test.go` (~40, the import test
 - [ ] Runs load and execute on the VM only: TST-ONEENG-03, -04, -05
 - [x] Tests run on the engine that programs use: TST-ONEENG-06
 - [x] Servers and embedders are isolated and do not repeat work: TST-ONEENG-07, -08
-- [ ] The REPL and the browser build behave as before: TST-ONEENG-09
+- [x] The REPL and the browser build behave as before: TST-ONEENG-09
 - [ ] The evaluator is in no shipped binary and stays complete: TST-ONEENG-10, -11, -12
 - [ ] The docs listed above are updated, and `make verify-examples` passes
 

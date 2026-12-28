@@ -2,6 +2,7 @@ package repl
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"sync"
 
@@ -9,10 +10,8 @@ import (
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/elaborate"
-	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/lexer"
-	"github.com/sunholo-data/ailang/internal/link"
 	"github.com/sunholo-data/ailang/internal/parser"
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/runtime"
@@ -20,9 +19,8 @@ import (
 	"github.com/sunholo-data/ailang/internal/types/exhaust"
 )
 
-// LoadModule compiles and registers a module from source code.
-// Returns the list of exported names on success.
-func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) {
+// load compiles and registers one module, for LoadModule.
+func (mr *ModuleRegistry) load(name, sourceCode string) ([]string, error) {
 	// Step 1: Parse
 	l := lexer.New(sourceCode, name+".ail")
 	p := parser.New(l)
@@ -169,7 +167,8 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	elabAliasParams := elaborator.GetTypeAliasParams()
 	localCtors := buildCachedCtors(elabCtors)
 	exports := make(map[string]*Export)
-	internalValues := make(map[string]eval.Value)
+	variantNames := make(map[string]bool)
+	module := runtime.SessionModule{Core: &core.Program{}, File: program.File}
 	var numVariantMissing map[string]string
 	binding, err := bindingDecls(program.File, coreProg.Decls)
 	if err != nil {
@@ -453,32 +452,7 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		}
 		core.MarkTraceRedactions(loweredProg, traceSites)
 
-		// Step 6: Link dictionaries
-		linker := link.NewLinker()
-		registerPreludeInstances(linker) // Register standard instances
-
-		linkedDecls := make([]core.CoreExpr, 0, len(loweredProg.Decls))
-		for _, decl := range loweredProg.Decls {
-			linked, err := linker.Link(decl)
-			if err != nil {
-				return nil, fmt.Errorf("linking error: %w", err)
-			}
-			linkedDecls = append(linkedDecls, linked)
-		}
-
-		// Step 7: Evaluate to get values
-		evaluator := eval.NewCoreEvaluator()
-		builtinRegistry := runtime.NewBuiltinRegistry(evaluator)
-		// Use RegistryResolver to resolve imports from previously loaded modules
-		// This enables cross-module imports like "import std/json (js, encode)"
-		registryResolver := NewRegistryResolver(mr, builtinRegistry)
-		registryResolver.localCtors = localCtors
-		evaluator.SetGlobalResolver(registryResolver)
-		// Enable binop shim so comparison ops deferred by op lowering (unknown type)
-		// can dispatch based on runtime operand types (M-WASM-DICTIONARY-DISPATCH)
-		evaluator.SetExperimentalBinopShim(true)
-
-		// First, check if there are any explicit exports in the module
+		// Step 6: What the module binds and exports
 		progMeta := elaboratedProg.Meta
 		hasExplicitExports := false
 		for _, meta := range progMeta {
@@ -487,64 +461,31 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 				break
 			}
 		}
-
-		// A script's top-level expressions are evaluated but bind and export
-		// nothing; only its module bindings do (bindingDecls, #2548 review).
+		module.Types = typeChecker.CoreTI
 		bindingIdx := 0
-		for _, decl := range linkedDecls {
+		for n, decl := range loweredProg.Decls {
 			names := declBindingNames(decl)
 			isVariant := len(names) > 0 && progMeta[names[0]] != nil && progMeta[names[0]].VariantOf != ""
 			if binding != nil && !isVariant {
 				isBind := binding[bindingIdx]
 				bindingIdx++
 				if !isBind {
-					if _, err := evaluator.Eval(decl); err != nil {
-						return nil, fmt.Errorf("eval error: %w", err)
-					}
-					continue
+					// A script's top-level expression is computed, but binds and
+					// exports nothing (bindingDecls, #2548 review).
+					decl = &core.Let{Name: fmt.Sprintf("$expr%d", n), Value: decl, Body: &core.Lit{Kind: core.UnitLit}}
+					names = nil
 				}
 			}
-			if len(names) == 0 {
-				continue
+			if len(declBindingNames(decl)) > 0 {
+				module.Core.Decls = append(module.Core.Decls, decl)
 			}
-
-			// Evaluate the declaration (a statement `let x = v` of a file without
-			// declarations elaborates to `let x = v in ()`: its value is v's).
-			val, err := evaluator.Eval(bindingExpr(decl))
-			if err != nil {
-				return nil, fmt.Errorf("eval error: %w", err)
-			}
-
-			// For Let nodes, store the value directly in the environment
-			// Note: LetRec bindings are now propagated to parent env in evalCoreLetRec (Phase 2.5)
-			_, isLet := decl.(*core.Let)
-			if isLet && len(names) == 1 {
-				evaluator.Env().Set(names[0], val)
-			}
-
-			// Process each declared name
 			for _, declName := range names {
-				var bindingVal eval.Value
-				if isLet && len(names) == 1 {
-					bindingVal = val
-				} else {
-					var found bool
-					bindingVal, found = evaluator.Env().Get(declName)
-					if !found {
-						return nil, fmt.Errorf("binding %s not found after evaluation", declName)
-					}
-				}
-
 				meta := progMeta[declName]
 				if meta != nil && meta.VariantOf != "" {
-					internalValues[declName] = bindingVal
-					continue
-				}
-				shouldExport := !hasExplicitExports || (meta != nil && meta.IsExport)
-				if shouldExport {
+					variantNames[declName] = true
+				} else if !hasExplicitExports || (meta != nil && meta.IsExport) {
 					exports[declName] = &Export{
 						Name:   declName,
-						Value:  bindingVal,
 						Scheme: declTypes[declName],
 						IFC:    exportIFC(ifcSummaries, declName, declTypes[declName]),
 					}
@@ -553,13 +494,22 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		}
 	}
 
-	// Register module and cache its constructors for future imports
-	mr.mu.Lock()
+	mr.mu.RLock()
 	reexports, err := mr.buildRegistryReexportsLocked(name, program.File, exports, elabCtors)
+	mr.mu.RUnlock()
 	if err != nil {
-		mr.mu.Unlock()
 		return nil, err
 	}
+
+	// Step 7: Compile to bytecode, and compute the top-level values
+	declared := declaredTypes(name, elabAliases, elabAliasParams, localCtors)
+	module.Interface = declared
+	if err := mr.session.Load(name, module); err != nil {
+		return nil, fmt.Errorf("eval error: %w", err)
+	}
+
+	// Register module and cache its constructors for future imports
+	mr.mu.Lock()
 	// M-WASM-TYPECHECK-FLOAT-DIVERGENCE: snapshot the elaborator's local type
 	// aliases so future modules importing from this one can resolve declared
 	// signatures (e.g. `st: CommonsState`). Without this snapshot the alias
@@ -587,11 +537,14 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		Script:            elaborate.ScriptExpr(program.File),
 		IFCTypes:          iface.PublishedIFCTypes(scope, program.File, ifcImports.Types),
 		Reexports:         reexports,
-		InternalValues:    internalValues,
+		Variants:          variantNames,
+		Imports:           importedPaths(program.File),
+		Types:             declared,
 		NumVariantMissing: numVariantMissing,
 	}
 	registryDerivedEq.Store(derivedEqKey{mr, name}, elaborator.GetDerivedEqTypes())
 	// Cache constructors from this module for future import resolution
+	maps.DeleteFunc(mr.constructors, func(_ string, c *CachedConstructor) bool { return c.Module == name })
 	for key, ctor := range localCtors {
 		mr.constructors[key] = ctor
 	}

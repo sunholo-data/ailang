@@ -23,12 +23,49 @@ type Program struct {
 	image  *bytecode.BytecodeImage
 	values []topValue // by image prototype
 	level  traceLevel // of the code in values
+	// session is set if the program grows (Extend).
+	session *sessionCode
 }
+
+// NewSession returns a program without code, to be extended.
+func NewSession() *Program {
+	return (&Loader{vm: &VM{Image: bytecode.NewImage()}}).extended()
+}
+
+// Extend returns a VM and a Loader for image, which has the prototypes of p and
+// more: the Loader computes the values among those. p stays as it is.
+func (p *Program) Extend(image *bytecode.BytecodeImage) (*VM, *Loader) {
+	m := NewVM(image)
+	l := &Loader{vm: m, current: -1}
+	m.topValues, m.load = make([]topValue, len(image.Prototypes)), l
+	copy(m.topValues, p.values)
+	m.trace.session = &sessionCode{source: image}
+	return m, l
+}
+
+func (l *Loader) extended() *Program {
+	return &Program{image: l.vm.Image, values: l.vm.topValues, session: &sessionCode{source: l.vm.Image}}
+}
+
+// Compact returns the session p for image, which has the same prototypes but for
+// some that nothing uses any more. Their values go too.
+func (p *Program) Compact(image *bytecode.BytecodeImage) *Program {
+	values := make([]topValue, len(p.values))
+	for i, v := range p.values {
+		if image.Prototypes[i] == p.image.Prototypes[i] {
+			values[i] = v
+		}
+	}
+	return &Program{image: image, values: values, session: &sessionCode{source: image}}
+}
+
+// Value returns the value of the top-level binding at prototype i, if it has one.
+func (m *VM) Value(i int) (bytecode.Value, bool) { return m.topValues[i].value, m.topValues[i].ready }
 
 // NewVM returns a VM that runs p with the values it was loaded with.
 func (p *Program) NewVM() *VM {
 	m := NewVM(p.image)
-	m.topValues, m.load, m.trace.valuesLevel = p.values, &loaded, p.level
+	m.topValues, m.load, m.trace.valuesLevel, m.trace.session = p.values, &loaded, p.level, p.session
 	return m
 }
 
@@ -122,7 +159,10 @@ func functionsAfterAValue(group []Binding) int {
 // Program returns the loaded program. The Loader and its VM are not to be used
 // after it.
 func (l *Loader) Program() *Program {
-	return &Program{l.vm.Image, l.vm.topValues, l.vm.trace.valuesLevel}
+	if l.vm.trace.session != nil {
+		return l.extended()
+	}
+	return &Program{image: l.vm.Image, values: l.vm.topValues, level: l.vm.trace.valuesLevel}
 }
 
 // Has reports whether the value of prototype i has been computed.

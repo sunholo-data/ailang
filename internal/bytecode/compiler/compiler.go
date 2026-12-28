@@ -26,7 +26,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"sort"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
@@ -65,57 +64,47 @@ func compile(prog *stmt.Program, roots []string) (*bytecode.BytecodeImage, error
 		return nil, fmt.Errorf("compiler: nil program")
 	}
 
-	img := bytecode.NewImage()
+	img, in := bytecode.NewImage(), newTables()
+	in.addTypes(img, prog.TypeDecls)
+	edges, err := in.compile(img, prog, roots)
+	if err != nil {
+		return nil, err
+	}
 
-	// Phase 0: register type declarations. ADT tags get source-order ordinals
-	// keyed by (module, name) so two modules declaring same-named ADTs never
-	// overwrite each other (#2260). Record types record their
-	// alphabetically-sorted field list.
-	recordTypes := make(map[string]recordTypeInfo)
-	adtTypes := make(map[string]adtTypeInfo)
-	adtBare := make(map[string]adtTypeInfo)
-	adtHasQualified := make(map[string]bool)
-	aliases := map[string]string{} // alias name → named target type
-	for _, td := range prog.TypeDecls {
-		switch k := td.Kind.(type) {
-		case stmt.ADTDecl:
-			info := adtTypeInfo{
-				tagOrdinal: make(map[string]int, len(k.Variants)),
-				tagFields:  make(map[string]int, len(k.Variants)),
-			}
-			ctors := make([]string, len(k.Variants))
-			for i, v := range k.Variants {
-				info.tagOrdinal[v.Tag] = i
-				info.tagFields[v.Tag] = len(v.Fields)
-				ctors[i] = v.Tag
-			}
-			info.typ = bytecode.NewADTType(td.Module, td.Name, ctors...)
-			img.AddADTType(info.typ)
-			adtTypes[adtKey(td.Module, td.Name)] = info
-			if td.Module != "" {
-				adtHasQualified[td.Name] = true
-			}
-			if _, exists := adtBare[td.Name]; exists {
-				adtBare[td.Name] = adtTypeInfo{ambiguous: true}
-			} else {
-				adtBare[td.Name] = info
-			}
-		case stmt.RecordDecl:
-			names := make([]string, len(k.Fields))
-			for i, f := range k.Fields {
-				names[i] = f.Name
-			}
-			sortedNames := append([]string(nil), names...)
-			sort.Strings(sortedNames)
-			registerRecordType(recordTypes, td.Name, sortedNames)
-		case stmt.TypeAliasDecl:
-			if nt, ok := k.Target.(stmt.NamedType); ok {
-				aliases[td.Name] = nt.Name
-			}
+	// Phase 2b: a native function must not reach an evaluator-only one with
+	// a value the bridge cannot carry (bridge_safety.go).
+	markBridgeUnsafeCallers(img, prog, in.funcIdx, edges)
+
+	// Phase 3: pick an entry point. Prefer the first exported function; fall
+	// back to the first function. Tests that don't care can ignore EntryPoint.
+	entry := -1
+	for i := range prog.FuncDecls {
+		fd := &prog.FuncDecls[i]
+		if fd.Exported {
+			entry = in.funcIdx[canonicalFuncName(fd.Module, fd.Name)]
+			break
 		}
 	}
-	resolveRecordAliases(recordTypes, aliases)
+	if entry == -1 && len(prog.FuncDecls) > 0 {
+		fd := &prog.FuncDecls[0]
+		entry = in.funcIdx[canonicalFuncName(fd.Module, fd.Name)]
+	}
+	if entry >= 0 {
+		if err := img.SetEntryPoint(entry); err != nil {
+			return nil, fmt.Errorf("compiler: %w", err)
+		}
+	}
 
+	if err := img.Validate(); err != nil {
+		return nil, fmt.Errorf("compiler produced invalid image: %w", err)
+	}
+
+	return img, nil
+}
+
+// compile adds the functions of prog to img. Their types are in the tables. The
+// result is what each compiled function refers to, by image prototype.
+func (in *tables) compile(img *bytecode.BytecodeImage, prog *stmt.Program, roots []string) (map[int]map[int]bool, error) {
 	// Phase 1: register every function so calls (M3) can resolve forward refs.
 	//
 	// funcIdx is keyed by the function's *canonical* name:
@@ -125,8 +114,7 @@ func compile(prog *stmt.Program, roots []string) (*bytecode.BytecodeImage, error
 	// This keying is what allows M-BYTECODE-MULTIMODULE to lower every
 	// reachable module's functions into a single bytecode image without
 	// bare-name collisions (e.g. two modules that both define `helper`).
-	funcIdx := make(map[string]int, len(prog.FuncDecls))
-	decls := make(map[string]*stmt.FuncDecl, len(prog.FuncDecls))
+	from, funcIdx := len(img.Prototypes), in.funcIdx
 	for i := range prog.FuncDecls {
 		fd := &prog.FuncDecls[i]
 		canonical := canonicalFuncName(fd.Module, fd.Name)
@@ -136,11 +124,10 @@ func compile(prog *stmt.Program, roots []string) (*bytecode.BytecodeImage, error
 			Line:  fd.Line,
 			Frame: frameModeOf(fd.FrameMode),
 			Type:  typeOf(fd.Inferred),
+			Value: fd.Value,
 		}
 		setArity(proto, len(fd.Params))
-		idx := img.AddPrototype(proto)
-		funcIdx[canonical] = idx
-		decls[canonical] = fd
+		funcIdx[canonical] = img.AddPrototype(proto)
 	}
 	addContracts(img, prog, funcIdx)
 	edges := make(map[int]map[int]bool, len(prog.FuncDecls))
@@ -176,11 +163,7 @@ func compile(prog *stmt.Program, roots []string) (*bytecode.BytecodeImage, error
 	retry:
 		fc := newFuncCompiler(img, proto, funcIdx)
 		fc.currentModule = fd.Module
-		fc.recordTypes = recordTypes
-		fc.adtTypes = adtTypes
-		fc.adtBare = adtBare
-		fc.adtHasQualified = adtHasQualified
-		fc.decls = decls
+		fc.in = in
 		fc.edges = map[int]bool{}
 		fc.wideFns = wideFns
 		compileErr := fc.compile(fd)
@@ -246,37 +229,8 @@ func compile(prog *stmt.Program, roots []string) (*bytecode.BytecodeImage, error
 		compileFrom(img, prog, funcIdx, edges, roots, compileDecl)
 	}
 
-	markUncheckable(img)
-
-	// Phase 2b: a native function must not reach an evaluator-only one with
-	// a value the bridge cannot carry (bridge_safety.go).
-	markBridgeUnsafeCallers(img, prog, funcIdx, edges)
-
-	// Phase 3: pick an entry point. Prefer the first exported function; fall
-	// back to the first function. Tests that don't care can ignore EntryPoint.
-	entry := -1
-	for i := range prog.FuncDecls {
-		fd := &prog.FuncDecls[i]
-		if fd.Exported {
-			entry = funcIdx[canonicalFuncName(fd.Module, fd.Name)]
-			break
-		}
-	}
-	if entry == -1 && len(prog.FuncDecls) > 0 {
-		fd := &prog.FuncDecls[0]
-		entry = funcIdx[canonicalFuncName(fd.Module, fd.Name)]
-	}
-	if entry >= 0 {
-		if err := img.SetEntryPoint(entry); err != nil {
-			return nil, fmt.Errorf("compiler: %w", err)
-		}
-	}
-
-	if err := img.Validate(); err != nil {
-		return nil, fmt.Errorf("compiler produced invalid image: %w", err)
-	}
-
-	return img, nil
+	markUncheckable(img, from)
+	return edges, nil
 }
 
 // compileFrom calls compileDecl for the roots and for each function that compiled
@@ -325,15 +279,12 @@ func dropFuncIdxFrom(funcIdx map[string]int, dropped []*bytecode.FuncPrototype, 
 
 // funcCompiler holds per-function state during a single function's lowering.
 type funcCompiler struct {
-	img             *bytecode.BytecodeImage
-	proto           *bytecode.FuncPrototype
-	funcIdx         map[string]int // canonical function name → image prototype index
-	regs            *regAlloc
-	locals          *scopeStack // named local → register
-	recordTypes     map[string]recordTypeInfo
-	adtTypes        map[string]adtTypeInfo
-	adtBare         map[string]adtTypeInfo
-	adtHasQualified map[string]bool
+	img     *bytecode.BytecodeImage
+	proto   *bytecode.FuncPrototype
+	in      *tables        // shared by the whole image, or session
+	funcIdx map[string]int // in.funcIdx: canonical function name → image prototype index
+	regs    *regAlloc
+	locals  *scopeStack // named local → register
 
 	// currentModule is the module name of the function currently being
 	// compiled. Used to canonicalize bare VarRef lookups in funcIdx so that
@@ -364,11 +315,9 @@ type funcCompiler struct {
 	// recCaptures is the number of those captures.
 	recCaptures int
 
-	// decls maps a funcIdx key to its FuncDecl (shared by the whole
-	// image). edges collects every image prototype this top-level function
+	// edges collects every image prototype this top-level function
 	// references through OpClosure, nested lambdas included; it feeds the
 	// bridge-safety pass (bridge_safety.go).
-	decls map[string]*stmt.FuncDecl
 	edges map[int]bool
 
 	// nested counts the functions inside this top-level function. It numbers
@@ -403,13 +352,9 @@ func (fc *funcCompiler) nextNested() int {
 // have been made first.
 func (fc *funcCompiler) child(proto *bytecode.FuncPrototype) *funcCompiler {
 	inner := newFuncCompiler(fc.img, proto, fc.funcIdx)
-	inner.recordTypes = fc.recordTypes
-	inner.adtTypes = fc.adtTypes
-	inner.adtBare = fc.adtBare
-	inner.adtHasQualified = fc.adtHasQualified
+	inner.in = fc.in
 	inner.currentModule = fc.currentModule
 	inner.currentLine = fc.currentLine
-	inner.decls = fc.decls
 	inner.edges = fc.edges
 	inner.nested = fc.nested
 	inner.number = *fc.nested

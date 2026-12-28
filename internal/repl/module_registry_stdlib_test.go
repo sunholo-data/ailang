@@ -26,12 +26,12 @@ export pure func len(s: string) -> int = _str_len(s)`
 	}
 
 	// Verify the export exists
-	export, err := reg.GetExport("test_builtins", "len")
+	export, err := reg.ExportValue("test_builtins", "len")
 	if err != nil {
 		t.Fatalf("GetExport failed: %v", err)
 	}
 
-	if export.Value == nil {
+	if export == nil {
 		t.Error("export value should not be nil")
 	}
 }
@@ -380,17 +380,17 @@ export pure func checkWrap(x: int) -> bool = isSome(wrapValue(x))
 	t.Logf("Exported: %v", exports)
 
 	// Get the export and call it
-	export, err := reg.GetExport("test/user", "checkWrap")
+	export, err := reg.ExportValue("test/user", "checkWrap")
 	if err != nil {
 		t.Fatalf("Failed to get export: %v", err)
 	}
 
 	// The export should be a closure we can call
-	if export.Value == nil {
+	if export == nil {
 		t.Fatal("Export value is nil")
 	}
 
-	t.Logf("checkWrap export type: %T", export.Value)
+	t.Logf("checkWrap export type: %T", export)
 }
 
 // TestModuleWithRecordTypeAlias tests that record type aliases are properly unified

@@ -117,6 +117,21 @@ const answer = await ailangCallAsync('demo', 'ask', 'What is 2+2?');
 
 For typed multi-turn `std/ai` (`step`, `stepWithCache`, `stepWithStream`), see [Browser `ai.step` (BYO API key)](./wasm-ai-step-byo-key.md).
 
+What crosses between JavaScript and AILANG is checked against the declared types:
+
+- An object for a record may have more fields than the type; they are left out. A missing field is an error.
+- An ADT value is `{_ctor: "Ok", _fields: [...]}`, or `ailangADT("Ok", ...)`. A handler returns the type that the
+  effect's operation declares.
+- An AILANG function becomes a JavaScript function. Your code may keep it and call it later, for example
+  when an event arrives.
+
+### Loading a module again
+
+`ailangLoadModule` with a name that is already loaded replaces that module, and compiles the modules that
+import it again. Their top-level values are computed again too. If one of them no longer compiles, calls of it
+return the compiler's error until you load a version that fits. At the prompt, names keep the code they
+had. If the new module declares other types, names that use the old ones must be defined or imported again.
+
 ## Cognitive OS Substrate
 
 The WASM build includes the Go-side **Cognitive OS substrate** for deterministic, replayable browser agents (`examples/cognitive_os/single_agent_replay.ail`):

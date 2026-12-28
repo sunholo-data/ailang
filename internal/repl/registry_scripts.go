@@ -48,6 +48,9 @@ func (mr *ModuleRegistry) checkImportedSymbols(file *ast.File) error {
 		if !ok {
 			continue
 		}
+		if mod.Broken != nil {
+			return mod.Broken
+		}
 		for _, sym := range imp.Symbols {
 			if _, exists := mod.Exports[sym]; exists {
 				continue
@@ -155,18 +158,4 @@ func bindingDecls(file *ast.File, decls []core.CoreExpr) ([]bool, error) {
 		return nil, fmt.Errorf("internal error: script has %d top-level expressions but %d declarations", len(binding), len(decls))
 	}
 	return binding, nil
-}
-
-// bindingExpr is what to evaluate for a top-level Let declaration's value. A
-// module's `let x = v` elaborates to `let x = v in x`, whose value is v's;
-// a statement `let x = v` of a file without declarations (the expression
-// path) elaborates to `let x = v in ()`, whose value is unit, so the binding
-// was exported and bound as () (#2548 review). Evaluate v for that one.
-func bindingExpr(decl core.CoreExpr) core.CoreExpr {
-	if l, ok := decl.(*core.Let); ok {
-		if lit, isLit := l.Body.(*core.Lit); isLit && lit.Kind == core.UnitLit {
-			return l.Value
-		}
-	}
-	return decl
 }

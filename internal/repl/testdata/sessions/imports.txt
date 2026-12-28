@@ -1,0 +1,48 @@
+> :import std/list (map, filter, foldl)
+Importing std/list from registry...
+✓ Imported 3 export(s) from std/list
+> map(\x. x * x, [1, 2, 3])
+[1, 4, 9] :: List Int
+> filter(\x. x > 1, [1, 2, 3])
+[2, 3] :: List Int
+> foldl(\a x. a + x, 0, [1, 2, 3, 4])
+10 :: Int
+> let sq = map(\x. x * x, [4, 5])
+() :: ()
+> sq
+[16, 25] :: List α1
+> :import std/option
+Importing std/option from registry...
+✓ Imported 4 export(s) from std/option
+note: Kept existing binding(s): filter (kept from std/list), map (kept from std/list) (use :import std/option (<name>) to override)
+> Some(3)
+Type error: undefined variable: Some at <repl>:1:1 — add `import std/option (Option, Some, None)`
+> getOrElse(Some(3), 0)
+Type error: undefined variable: Some at <repl>:1:11 — add `import std/option (Option, Some, None)`
+> getOrElse(None, 7)
+Type error: undefined variable: None at <repl>:1:11 — add `import std/option (Option, Some, None)`
+> :import std/string
+Importing std/string from registry...
+✓ Imported 42 export(s) from std/string
+> toUpper("abc")
+ABC :: String
+> split("a,b,c", ",")
+["a", "b", "c"] :: List String
+> :import std/json
+Importing std/json from registry...
+✓ Imported 40 export(s) from std/json
+> encode(jo([kv("a", jnum(1.0))]))
+{"a":1} :: String
+> decode("[1, 2]")
+Ok(JArray([JInt(1), JInt(2)])) :: Result Json String
+> :import std/math
+Importing std/math from registry...
+✓ Imported 44 export(s) from std/math
+> sqrt(16.0)
+4.0 :: Float
+> :import std/map (empty, insert, get)
+Importing std/map from registry...
+Error: symbol get not exported by std/map
+✓ Imported 2 export(s) from std/map
+> get(insert(empty(), "a", 1), "a")
+Type error: type unification failed at [function application of get at <repl>:1:4]: failed to unify parameter 1: cannot unify Json (defined in std/json) with Map[string, α7]

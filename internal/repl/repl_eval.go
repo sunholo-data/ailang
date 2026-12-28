@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strings"
 
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/elaborate"
@@ -171,50 +172,32 @@ func (r *REPL) ProcessExpression(input string, out io.Writer) {
 		return
 	}
 
-	linkedCore, err := linker.Link(elaboratedCore)
-	if err != nil {
+	if _, err := linker.Link(elaboratedCore); err != nil {
 		fmt.Fprintf(out, "%s: %v\n", red("Linking error"), err)
 		return
 	}
 
-	// Step 7: Evaluate (using persistent evaluator with builtin resolver)
-	result, err := r.evaluator.Eval(linkedCore)
+	// Step 7: Run it. A top-level let keeps its value for later inputs.
+	result, err := r.registry.session.Enter(elaboratedCore, typeChecker.CoreTI)
 	if err != nil {
-		fmt.Fprintf(out, "%s: %v\n", red("Runtime error"), err)
+		fmt.Fprintf(out, "%s: %v\n", red("Runtime error"), eval.ErrorText(err))
 		return
 	}
 
-	// Step 8: Persist top-level let bindings in REPL environment
-	// The evaluator's evalCoreLet restores the environment after evaluation,
-	// but for REPL we want top-level bindings to persist across inputs (both value and type)
-	if letExpr, ok := elaboratedCore.(*core.Let); ok {
-		// Re-evaluate just the RHS to get the value
-		val, err := r.evaluator.Eval(letExpr.Value)
-		if err == nil {
-			// Bind the VALUE in a new child environment, shared by the REPL and
-			// the evaluator. Setting it in the session environment itself let a
-			// closure made earlier see the later binding: after `let k = 10`,
-			// `let f = \x. k`, `let k = 99`, `f(3)` printed 99, not 10 (the
-			// session-level form of the by-name capture of #2401). A closure
-			// keeps the environment it was made in, so a later `let k` now
-			// shadows k for later inputs only.
-			child := r.env.NewChildEnvironment()
-			child.Set(letExpr.Name, val)
-			r.bindSessionName(letExpr.Name)
-			r.env = child
-			r.evaluator.SetEnv(child)
+	// Step 8: Persist the type of a top-level let
+	if letExpr, ok := elaboratedCore.(*core.Let); ok && !strings.HasPrefix(letExpr.Name, "$") {
+		r.bindSessionName(letExpr.Name)
 
-			// TODO: Add TYPE binding persistence for let
-			// Currently, type annotations are lost during Surface → Core elaboration,
-			// so the TypedLet scheme contains a fresh type variable instead of the annotated type.
-			// To fix this properly, we need to preserve annotations through elaboration.
-			// For now, let bindings work for VALUES but type info isn't persisted across REPL inputs.
-			if typedLet, ok := typedNode.(*typedast.TypedLet); ok {
-				if typedLet.Scheme != nil {
-					scheme := typedLet.Scheme.(*types.Scheme)
-					// Persist type binding (though it may be generalized to a type variable)
-					r.typeEnv.BindScheme(letExpr.Name, scheme)
-				}
+		// TODO: Add TYPE binding persistence for let
+		// Currently, type annotations are lost during Surface → Core elaboration,
+		// so the TypedLet scheme contains a fresh type variable instead of the annotated type.
+		// To fix this properly, we need to preserve annotations through elaboration.
+		// For now, let bindings work for VALUES but type info isn't persisted across REPL inputs.
+		if typedLet, ok := typedNode.(*typedast.TypedLet); ok {
+			if typedLet.Scheme != nil {
+				scheme := typedLet.Scheme.(*types.Scheme)
+				// Persist type binding (though it may be generalized to a type variable)
+				r.typeEnv.BindScheme(letExpr.Name, scheme)
 			}
 		}
 	}
@@ -458,27 +441,6 @@ func (r *REPL) registerDictionariesForLinker(linker *link.Linker) {
 			canonicalKey := types.MakeDictionaryKey("prelude", className, typeForKey, methodName)
 			linker.AddDictionary(canonicalKey, dict)
 		}
-	}
-}
-
-// registerDictionariesForEvaluator registers all dictionaries with canonical keys for the evaluator
-func (r *REPL) registerDictionariesForEvaluator(evaluator *eval.CoreEvaluator) {
-	for _, dict := range r.instances {
-		// Convert "Num[Int]" to canonical keys like "prelude::Num::Int::add"
-		className := dict.TypeClass
-
-		// Create a proper Type for key generation
-		typeForKey := &types.TCon{Name: dict.Type}
-
-		// Register each method with its canonical key
-		for methodName := range dict.Methods {
-			canonicalKey := types.MakeDictionaryKey("prelude", className, typeForKey, methodName)
-			evaluator.AddDictionary(canonicalKey, dict)
-		}
-
-		// Also register the base dictionary for lookups (no method name)
-		baseKey := types.MakeDictionaryKey("prelude", className, typeForKey, "")
-		evaluator.AddDictionary(baseKey, dict)
 	}
 }
 

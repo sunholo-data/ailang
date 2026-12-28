@@ -100,6 +100,9 @@ type FuncPrototype struct {
 	// and in `ailang disasm` output. Only meaningful when EvalOnly is true.
 	EvalReason string
 
+	// Value marks a top-level value: calling the prototype computes it.
+	Value bool
+
 	// Type is the function's type, nil if it is not known. Only a call from Go
 	// code uses it, to check the arguments (vm.VM.CheckArgs).
 	Type *types.TFunc2
@@ -231,8 +234,10 @@ func NewImage() *BytecodeImage {
 func (img *BytecodeImage) AddConstant(v Value) int {
 	key, indexed := constKeyOf(v)
 	if indexed {
-		if i, ok := img.constIndex[key]; ok {
-			return i
+		if i, ok := img.constIndex[key]; ok && i < len(img.Constants) {
+			if own, _ := constKeyOf(img.Constants[i]); own == key {
+				return i
+			} // else the index is of an image that grew from the same one (Grown)
 		}
 		if img.constIndex == nil {
 			img.constIndex = map[constKey]int{}

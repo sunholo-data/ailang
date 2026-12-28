@@ -53,6 +53,11 @@ func (vm *VM) callEffectBuiltin(index int, args []bytecode.Value) (bytecode.Valu
 	if err != nil {
 		return bytecode.Value{}, err
 	}
+	if vm.HostResult != nil {
+		if result, err = vm.HostResult(spec, result); err != nil {
+			return bytecode.Value{}, fmt.Errorf("%s: %w", name, err)
+		}
+	}
 	return vm.FromEval(result)
 }
 

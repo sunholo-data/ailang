@@ -99,8 +99,8 @@ func TestModuleRegistry_ScriptsAreNotImportable(t *testing.T) {
 	if len(exps) != 1 || exps[0] != "k" {
 		t.Fatalf("a script exports its module bindings only, want [k], got %v", exps)
 	}
-	exp, err := reg.GetExport("u/scr", "k")
-	if err != nil || fmt.Sprint(exp.Value) != "5" {
+	exp, err := reg.ExportValue("u/scr", "k")
+	if err != nil || fmt.Sprint(exp) != "5" {
 		t.Fatalf("k must be the module binding's 5, not a block's result: %v %v", exp, err)
 	}
 	for _, src := range []string{

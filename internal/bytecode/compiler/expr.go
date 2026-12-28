@@ -242,8 +242,8 @@ func (fc *funcCompiler) hasFunc(key string) bool {
 // isValueDecl reports whether funcIdx key names a top-level value binding
 // (stmt.FuncDecl.Value), lowered as a nullary function.
 func (fc *funcCompiler) isValueDecl(key string) bool {
-	fd := fc.decls[key]
-	return fd != nil && fd.Value
+	idx, ok := fc.funcIdx[key]
+	return ok && fc.img.Prototypes[idx].Value
 }
 
 // compileTopLevelRef materialises a reference to a top-level binding, used

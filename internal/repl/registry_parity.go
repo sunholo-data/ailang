@@ -61,7 +61,7 @@ func (mr *ModuleRegistry) importedHas(module, name string) (has, known bool, why
 	if _, exists := mod.Exports[name]; exists {
 		return true, true, ""
 	}
-	if _, exists := mod.InternalValues[name]; exists {
+	if _, exists := mod.Variants[name]; exists {
 		return true, true, ""
 	}
 	return false, true, mod.NumVariantMissing[name]

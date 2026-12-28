@@ -1,0 +1,36 @@
+> letrec fact = \n. if n < 2 then 1 else n * fact(n - 1) in fact(10)
+3628800 :: Int
+> letrec loop = \n. if n == 0 then "done" else loop(n - 1) in loop(200000)
+done :: Int
+> letrec deep = \n. if n == 0 then 0 else 1 + deep(n - 1) in deep(100000)
+Runtime error: RT_REC_003: max recursion depth 10000 exceeded. First check for infinite recursion (ensure every recursive call strictly shrinks its argument toward a base case, e.g. [x] => [x] for divide-and-conquer). If recursing intentionally over deep inputs, make the recursive call the last thing the function does (a tail call runs in constant depth: carry partial results in an accumulator argument; AILANG has no @tail-recursive attribute), use an iterative std/list helper such as map, filter or foldl (to build a list, use map/filter/mapAccumL, or cons onto an accumulator with :: and reverse it; do not append with ++, which copies the list every step, so that loop is O(n^2)), try a smaller input, or raise the ceiling with --max-recursion-depth
+> let compose = \f. \g. \x. f(g(x))
+() :: ()
+> let inc = \x. x + 1
+() :: ()
+> let dbl = \x. x * 2
+() :: ()
+> compose(inc)(dbl)(5)
+11 :: Int
+> let add = \a. \b. a + b
+() :: ()
+> let add5 = add(5)
+() :: ()
+> let add = 0
+() :: ()
+> add5(1)
+6 :: Int
+> letrec even = \n. if n == 0 then true else odd(n - 1) in even(10)
+Type error: undefined variable: odd at <repl>:1:44
+> let fix = letrec go = \n. if n == 0 then 0 else n + go(n - 1) in go
+() :: ()
+> fix(100)
+5050 :: Int
+> fix(5000)
+12502500 :: Int
+> let make = \n. \x. x + n
+() :: ()
+> let fs = [make(1), make(2)]
+() :: ()
+> match fs { [] => 0, f :: _ => f(10) }
+11 :: Int (desugared)

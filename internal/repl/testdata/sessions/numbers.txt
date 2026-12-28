@@ -1,0 +1,31 @@
+# functions without annotations take either type of number from the host
+> :import std/list (map)
+Importing std/list from registry...
+✓ Imported 1 export(s) from std/list
+> !load app/num
+| module app/num
+| import std/list (foldl)
+| export func inc(x) = x + 1
+| export func plus(x, y) = x + y
+| export func pair(x, y) = (x + 1, y + 1)
+| export func total(xs) = foldl(\a x. a + x, 0, xs)
+| export func whole(x: int) -> int = x + 1
+loaded, 5 exports
+> !call app/num.inc [1]
+2
+> !call app/num.inc [1.5]
+2.5
+> !call app/num.plus [1, 2.5]
+error: error applying argument(s) 1-2: arith ADD: type mismatch Int vs Float (in app/num.plus at app/num.ail:4)
+> !call app/num.pair [1.5, 1]
+(2.5, 2)
+> !call app/num.pair [1, 1.5]
+(2, 2.5)
+> !call app/num.total [[1, 2]]
+3
+> !call app/num.total [[1, 2.5]]
+3.5
+> !call app/num.whole [1.5]
+error: error calling app/num.whole: argument 1: expected int, got float
+> !call app/num.inc ["x"]
+error: error applying argument(s) 1-1: argument 1: expected int, got string

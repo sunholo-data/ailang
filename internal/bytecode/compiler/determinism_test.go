@@ -125,7 +125,7 @@ func TestRegisterRecordType_ConflictingRedeclarationIsAmbiguous(t *testing.T) {
 	if !rt["Point"].ambiguous {
 		t.Fatal("conflicting redeclaration must be ambiguous")
 	}
-	fc := &funcCompiler{recordTypes: rt}
+	fc := &funcCompiler{in: &tables{recordTypes: rt}}
 	if idx := fc.lookupFieldIndex("x", nil, "Point"); idx != -1 {
 		t.Errorf("ambiguous type resolved x to slot %d, want -1 (by-name)", idx)
 	}

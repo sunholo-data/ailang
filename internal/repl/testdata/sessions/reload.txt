@@ -1,0 +1,79 @@
+> !load lib/a
+| module lib/a
+| let step = 1
+| export func f(x: int) -> int = g(x) + step
+| func g(x: int) -> int = x * 10
+loaded, 1 exports
+> !load app/b
+| module app/b
+| import lib/a (f)
+| export func h(x: int) -> int = f(x) + 1000
+| let value = f(1)
+| export func kept() -> int = value
+loaded, 2 exports
+> !call app/b.h [1]
+1011
+> :import lib/a (f)
+Importing lib/a from registry...
+✓ Imported 1 export(s) from lib/a
+> let mine = \x. f(x)
+() :: ()
+> let old = f
+() :: ()
+> !load lib/a
+| module lib/a
+| let step = 2
+| export func f(x: int) -> int = g(x) + step
+| func g(x: int) -> int = x * 20
+loaded, 1 exports
+# an importer calls the new function, and keeps the values it computed
+> !call lib/a.f [1]
+22
+> !call app/b.h [1]
+1022
+> :import app/b (kept)
+Importing app/b from registry...
+✓ Imported 1 export(s) from app/b
+> kept()
+22 :: Int (desugared)
+> !call app/b.kept
+22
+# the prompt keeps the import it has until it imports again
+> f(1)
+11 :: Int
+> mine(1)
+11 :: Int
+> old(1)
+11 :: Int
+> :import lib/a (f)
+Importing lib/a from registry...
+✓ Imported 1 export(s) from lib/a
+> f(1)
+22 :: Int
+> old(1)
+11 :: Int
+# a module that fails to load leaves the old one in place
+> !load lib/a
+| module lib/a
+| export func f(x: int) -> int = "no"
+error: type error in f: type unification failed at [return type annotation at lib/a.ail:2:8]: cannot unify type constructors: string vs int
+> !call lib/a.f [1]
+22
+> !load lib/a
+| module lib/a
+| let x = 1 / 0
+| export func f(n: int) -> int = x
+error: eval error: RT001: integer division by zero at lib/a.ail:2:11
+> !call lib/a.f [1]
+22
+> !call app/b.h [1]
+1022
+> :reset
+Environment reset (prelude auto-imported)
+> f(1)
+Type error: undefined variable: f at <repl>:1:1
+> :import lib/a (f)
+Importing lib/a from registry...
+✓ Imported 1 export(s) from lib/a
+> f(1)
+22 :: Int

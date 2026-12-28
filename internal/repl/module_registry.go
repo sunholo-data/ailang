@@ -5,7 +5,6 @@ import (
 	"sync"
 
 	"github.com/sunholo-data/ailang/internal/ast"
-	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/iface"
@@ -21,6 +20,7 @@ type ModuleRegistry struct {
 	modules      map[string]*RegisteredModule
 	constructors map[string]*CachedConstructor // Cached constructors from all loaded modules
 	effContext   *effects.EffContext           // Shared effect context for InvokeExport (set by WASM)
+	session      *runtime.Session              // the program: all modules, and what the prompt defined
 }
 
 // CachedConstructor stores constructor info for cross-module import resolution
@@ -32,147 +32,6 @@ type CachedConstructor struct {
 	TypeParamCount int
 	TypeParamNames []string
 	FieldTypes     []types.Type
-}
-
-// RegistryResolver resolves global references for module evaluation in WASM.
-// It resolves:
-// 1. Builtin functions ($builtin module or names starting with _)
-// 2. ADT constructor factories ($adt module)
-// 3. Exports from previously loaded modules
-type RegistryResolver struct {
-	registry   *ModuleRegistry
-	builtins   *runtime.BuiltinRegistry
-	localCtors map[string]*CachedConstructor // Module's own constructors during Step 7 eval (#2559)
-}
-
-// NewRegistryResolver creates a resolver that can access the module registry
-func NewRegistryResolver(registry *ModuleRegistry, builtins *runtime.BuiltinRegistry) *RegistryResolver {
-	return &RegistryResolver{
-		registry: registry,
-		builtins: builtins,
-	}
-}
-
-// ResolveValue resolves a global reference to a runtime value
-func (r *RegistryResolver) ResolveValue(ref core.GlobalRef) (eval.Value, error) {
-	// Debug: Enable to trace resolutions
-	debug := false // Set to true for debugging
-
-	// Case 1: Builtin reference
-	if ref.Module == "$builtin" || (len(ref.Name) > 0 && ref.Name[0] == '_') {
-		if val, ok := r.builtins.Get(ref.Name); ok {
-			if debug {
-				fmt.Printf("RegistryResolver: %s.%s -> builtin %T\n", ref.Module, ref.Name, val)
-			}
-			return val, nil
-		}
-		// Fall through - might be a module function starting with _
-	}
-
-	// Case 2: ADT constructor factory
-	if ref.Module == "$adt" {
-		return r.resolveAdtFactory(ref)
-	}
-
-	// Case 3: Import from another module
-	if ref.Module != "" && ref.Module != "$builtin" && ref.Module != "$adt" {
-		r.registry.mu.RLock()
-		mod, ok := r.registry.modules[ref.Module]
-		r.registry.mu.RUnlock()
-		if ok {
-			if export, exists := mod.Exports[ref.Name]; exists {
-				if export.Value != nil {
-					if debug {
-						fmt.Printf("RegistryResolver: %s.%s -> export %T\n", ref.Module, ref.Name, export.Value)
-					}
-					return export.Value.(eval.Value), nil
-				}
-			}
-			// #2530: numeric variants (e.g. inc$numF) are stored separately so
-			// mod.Exports and LoadModule's return list contain only declared exports.
-			if val, exists := mod.InternalValues[ref.Name]; exists && val != nil {
-				return val, nil
-			}
-		}
-		if debug {
-			fmt.Printf("RegistryResolver: %s.%s -> NOT FOUND (module loaded: %v)\n", ref.Module, ref.Name, ok)
-		}
-	}
-
-	// Not found
-	if debug {
-		fmt.Printf("RegistryResolver: %s.%s -> nil (no match)\n", ref.Module, ref.Name)
-	}
-	return nil, nil
-}
-
-// resolveAdtFactory resolves $adt.make_Type_Ctor constructor factories
-func (r *RegistryResolver) resolveAdtFactory(ref core.GlobalRef) (eval.Value, error) {
-	// Parse "make_Option_Some@std/option" -> TypeName="Option", CtorName="Some"
-	name := ref.Name
-	module, typeName, ctorName, ok := core.ParseADTFactoryName(name)
-	if !ok {
-		return nil, fmt.Errorf("invalid $adt factory name: %s", name)
-	}
-
-	// Look up constructor in the in-flight module's local constructors first
-	// (#2559), then in the registry cache.
-	// The table is keyed by (module, constructor) (M-V1-NOMINAL-TYPE-IDENTITY);
-	// a factory name always carries its module here, so the lookup is exact.
-	key := ctorKey(module, ctorName)
-	var ctor *CachedConstructor
-	if r.localCtors != nil {
-		ctor, ok = r.localCtors[key]
-	} else {
-		ok = false
-	}
-	if !ok {
-		r.registry.mu.RLock()
-		ctor, ok = r.registry.constructors[key]
-		if !ok && module == "" {
-			// Hand-built Core without a module: accept only an unambiguous name.
-			var hits []*CachedConstructor
-			for _, c := range r.registry.constructors {
-				if c.CtorName == ctorName && c.TypeName == typeName {
-					hits = append(hits, c)
-				}
-			}
-			if len(hits) == 1 {
-				ctor, ok = hits[0], true
-			}
-		}
-		r.registry.mu.RUnlock()
-	}
-
-	if !ok || ctor.TypeName != typeName {
-		return nil, fmt.Errorf("constructor %s.%s not found", typeName, ctorName)
-	}
-
-	// Nullary constructor: return singleton TaggedValue
-	if ctor.Arity == 0 {
-		return &eval.TaggedValue{
-			TypeName: typeName,
-			CtorName: ctorName,
-			Fields:   nil,
-		}, nil
-	}
-
-	// Non-nullary: return factory function
-	expectedArity := ctor.Arity
-	return &eval.BuiltinFunction{
-		Name: core.ADTFactoryDisplayName(ref.Name),
-		Fn: func(args []eval.Value) (eval.Value, error) {
-			if len(args) != expectedArity {
-				return nil, fmt.Errorf("constructor %s.%s expects %d arguments, got %d",
-					typeName, ctorName, expectedArity, len(args))
-			}
-			return &eval.TaggedValue{
-				TypeName: typeName,
-				CtorName: ctorName,
-				Fields:   args,
-			}, nil
-		},
-	}, nil
 }
 
 // RegisteredModule represents a compiled and evaluated AILANG module.
@@ -198,29 +57,45 @@ type RegisteredModule struct {
 	IFCTypes map[string]*iface.IFCTypeDecl
 	// Reexports: entries this facade module re-exports via `export import`.
 	Reexports *RegistryReexports
-	// InternalValues holds compiled numeric variants (e.g. inc$numF) keyed by
-	// variant name for cross-module calls without polluting Exports (#2530).
-	InternalValues map[string]eval.Value
+	// Variants names the compiled numeric variants (e.g. inc$numF), which other
+	// modules call and which are not exports (#2530).
+	Variants map[string]bool
 	// NumVariantMissing records exported variants that could not be compiled
 	// and why, matching core.Program.NumVariantMissing (#2378, #2530).
 	NumVariantMissing map[string]string
+	// Imports are the paths of the modules it imports.
+	Imports []string
+	// Types describes the types it declares, for the values that Go code passes.
+	Types *iface.Iface
+	// Broken says why the module cannot be used: one that it imports was loaded
+	// again, and it does not compile with that.
+	Broken error
 }
 
 // Export represents a single exported function or value from a module.
 type Export struct {
 	Name   string                // Export name
-	Value  interface{}           // Evaluated value (closure, constant, etc.)
 	Scheme *types.Scheme         // Type signature for type checking
 	IFC    *types.ImportedIFCSig // IFC contract importers are checked against (#1134)
 }
 
 // NewModuleRegistry creates an empty module registry.
 func NewModuleRegistry() *ModuleRegistry {
-	return &ModuleRegistry{
+	mr := &ModuleRegistry{
 		modules:      make(map[string]*RegisteredModule),
 		constructors: make(map[string]*CachedConstructor),
 	}
+	mr.session = runtime.NewSession(func() *effects.EffContext {
+		if mr.effContext != nil {
+			return mr.effContext
+		}
+		return effects.NewEffContext(nil)
+	})
+	return mr
 }
+
+// HostEffect says that the host has registered its own operations for an effect.
+func (mr *ModuleRegistry) HostEffect(name string) { mr.session.HostEffect(name) }
 
 // SetEffContext sets the shared effect context used by InvokeExport.
 // This allows WASM-configured effect handlers (AI, IO, etc.) to be available
@@ -238,6 +113,9 @@ func (mr *ModuleRegistry) GetExport(moduleName, funcName string) (*Export, error
 	if !ok {
 		return nil, fmt.Errorf("module %s not loaded (use ailangLoadModule first)", moduleName)
 	}
+	if mod.Broken != nil {
+		return nil, mod.Broken
+	}
 
 	exp, ok := mod.Exports[funcName]
 	if !ok {
@@ -245,6 +123,16 @@ func (mr *ModuleRegistry) GetExport(moduleName, funcName string) (*Export, error
 	}
 
 	return exp, nil
+}
+
+// ExportValue returns the value of an export. A function can be called at any time,
+// and stays the one it is now.
+func (mr *ModuleRegistry) ExportValue(moduleName, name string) (eval.Value, error) {
+	if _, err := mr.GetExport(moduleName, name); err != nil {
+		return nil, err
+	}
+	ref := mr.resolveExportRef(moduleName, name)
+	return mr.session.Binding(ref.Module, ref.Name)
 }
 
 // GetModule retrieves a loaded module by name.

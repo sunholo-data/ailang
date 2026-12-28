@@ -140,17 +140,6 @@ export pure func echo(s: string) -> string = s
 	}
 	t.Logf("Exports: %v", exports)
 
-	// Check what echo looks like
-	echoExport, err := reg.GetExport("test", "echo")
-	if err != nil {
-		t.Fatalf("GetExport echo: %v", err)
-	}
-	t.Logf("echo value: %T", echoExport.Value)
-	if fn, ok := echoExport.Value.(*eval.FunctionValue); ok {
-		t.Logf("  Params: %v", fn.Params)
-		t.Logf("  Body type: %T", fn.Body)
-	}
-
 	// Step 2 from bug report: These PASS
 	tests := []struct {
 		name  string

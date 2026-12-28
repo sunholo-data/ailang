@@ -1,0 +1,69 @@
+> let k = 10
+() :: ()
+> let f = \x. k + x
+() :: ()
+> let k = 99
+() :: ()
+> f(1)
+11 :: Int
+> k
+99 :: α1
+> f(k)
+109 :: Int
+> let f = \x. f(x) * 2
+() :: ()
+> f(1)
+22 :: Int
+> :type f
+f :: α5 -> α5
+> :reset
+Environment reset (prelude auto-imported)
+> f(1)
+Type error: undefined variable: f at <repl>:1:1
+# a function keeps the names it was made with, also through others
+> let base = 1
+() :: ()
+> let bump = \x. x + base
+() :: ()
+> let twice = \x. bump(bump(x))
+() :: ()
+> let bump = \x. x + 100
+() :: ()
+> let base = 50
+() :: ()
+> twice(0)
+2 :: Int
+> bump(0)
+100 :: Int
+> let base = base + 1
+() :: ()
+> base
+51 :: α1
+# a session name may be that of a builtin or of an import
+> let show = \x. "mine"
+() :: ()
+> show(3)
+mine :: String
+> :import std/list (length)
+Importing std/list from registry...
+✓ Imported 1 export(s) from std/list
+> length([1, 2])
+2 :: Int
+> let length = \x. 42
+() :: ()
+> length([1, 2])
+42 :: Int
+> :import std/list (length)
+Importing std/list from registry...
+✓ Imported 1 export(s) from std/list
+> length([1, 2])
+2 :: Int
+# a failed input changes nothing
+> let base = 1 / 0
+Runtime error: RT001: integer division by zero at <repl>:1:14
+> base
+51 :: α1
+> let base = "x" + 1
+Type error: at <repl>:1:16: No instance for Num[string] in scope. Arithmetic operators (+, -, *, /) need numbers, but this is a string. To join strings use "${a}${b}" interpolation (or concat([a, b]) from std/string); to convert a string to a number use stringToInt; to print a number use show(n).
+> base
+51 :: α1

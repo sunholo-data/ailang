@@ -79,8 +79,8 @@ func TestModuleRegistry_LetSchemesAndIMP010(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetExport u/scr.k: %v", err)
 	}
-	if fmt.Sprint(sk.Value) != "5" {
-		t.Fatalf("u/scr.k value = %v, want 5", sk.Value)
+	if v, err := reg.ExportValue("u/scr", "k"); fmt.Sprint(v) != "5" {
+		t.Fatalf("u/scr.k value = %v (%v), want 5", v, err)
 	}
 	if sk.Scheme == nil || sk.Scheme.String() != "int" {
 		t.Fatalf("u/scr.k scheme = %v, want int", sk.Scheme)

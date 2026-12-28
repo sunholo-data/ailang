@@ -57,9 +57,8 @@ func resolveRecordAliases(recordTypes map[string]recordTypeInfo, aliases map[str
 		if !ok {
 			continue
 		}
-		if _, clash := recordTypes[alias]; clash {
-			recordTypes[alias] = recordTypeInfo{ambiguous: true}
-			continue
+		if prev, clash := recordTypes[alias]; clash && (prev.ambiguous || !slices.Equal(prev.sortedFields, info.sortedFields)) {
+			info = recordTypeInfo{ambiguous: true}
 		}
 		recordTypes[alias] = info
 	}
@@ -429,7 +428,7 @@ func (fc *funcCompiler) resolveRecordFields(knownFields []string, recordType str
 		return knownFields
 	}
 	if recordType != "" {
-		if info, ok := fc.recordTypes[recordType]; ok && !info.ambiguous {
+		if info, ok := fc.in.recordTypes[recordType]; ok && !info.ambiguous {
 			return info.sortedFields
 		}
 	}

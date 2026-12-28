@@ -9,9 +9,9 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/builtins"
 	"github.com/sunholo-data/ailang/internal/core"
+	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/lexer"
 	"github.com/sunholo-data/ailang/internal/parser"
-	"github.com/sunholo-data/ailang/internal/runtime"
 )
 
 // replBuiltinExclusions lists builtins the prompt intentionally cannot name
@@ -40,10 +40,7 @@ func replNewSetups() map[string]func() *REPL {
 
 // resolveAtPrompt checks that name, typed at the prompt, IS the registry
 // builtin: the prompt's elaborator turns it into $builtin.<name>, the prompt's
-// checker types that, and the prompt's evaluator resolves it to the very
-// value runtime.BuiltinRegistry holds. Resolving to some value is not enough:
-// eval.registerBuiltins keeps hand-written fallbacks for show, println,
-// toText and unreachable, which answer a plain Var of those names.
+// checker types that, and it runs as the VM's function for that builtin.
 func resolveAtPrompt(r *REPL, name string) error {
 	p := parser.New(lexer.New(name, "<parity>"))
 	prog := p.Parse()
@@ -64,13 +61,12 @@ func resolveAtPrompt(r *REPL, name string) error {
 	if _, _, _, _, err := r.newTypeChecker().InferWithConstraints(vg, r.typeEnv); err != nil {
 		return fmt.Errorf("type: %w", err)
 	}
-	got, err := r.evaluator.Eval(vg)
+	got, err := r.registry.session.Enter(vg, nil)
 	if err != nil {
-		return fmt.Errorf("eval: %w", err)
+		return fmt.Errorf("run: %w", err)
 	}
-	want, ok := r.builtinRegistry.Get(name)
-	if !ok || got != want {
-		return fmt.Errorf("resolved to %T %p, not the registry's %p", got, got, want)
+	if fn, ok := got.(*eval.BuiltinFunction); !ok || fn.Name != "$builtin."+name {
+		return fmt.Errorf("resolved to %s, not to the builtin", eval.Show(got))
 	}
 	return nil
 }
@@ -123,19 +119,6 @@ func TestREPLBuiltinExclusionsAreRegistered(t *testing.T) {
 			if got := replValue(r, name); got == "<function>" {
 				t.Errorf("%s prompt: exclusion %q prints a function value; delete the exclusion", setup, name)
 			}
-		}
-	}
-}
-
-// The resolver a registry module's code runs with (the wasm playground's
-// ailangLoadModule) resolves every registry builtin too.
-func TestRegistryResolverBuiltinParity(t *testing.T) {
-	r := New()
-	resolver := NewRegistryResolver(NewModuleRegistry(), runtime.NewBuiltinRegistry(r.evaluator))
-	for name := range builtins.AllSpecs() {
-		v, err := resolver.ResolveValue(core.GlobalRef{Module: "$builtin", Name: name})
-		if err != nil || v == nil {
-			t.Errorf("$builtin.%s: %v, %v", name, v, err)
 		}
 	}
 }

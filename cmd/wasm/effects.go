@@ -406,7 +406,7 @@ func ailangValueToJS(v eval.Value) interface{} {
 		return arr
 	case *eval.UnitValue:
 		return nil
-	case *eval.FunctionValue:
+	case *eval.BuiltinFunction:
 		// Wrap AILANG closure as callable JS function (M-WASM-STREAM-BRIDGE)
 		// This enables patterns like onEvent(conn, handler) where AILANG passes
 		// a closure to be invoked by JS on each WebSocket message.
@@ -540,6 +540,7 @@ func setEffectHandler(this js.Value, args []js.Value) interface{} {
 
 	// Register JS callbacks as effect ops
 	registerJSEffectHandler(effectName, handlers)
+	replInstance.registry.HostEffect(effectName)
 
 	// Auto-grant the capability
 	replInstance.repl.GrantCapability(effectName)

@@ -1,0 +1,126 @@
+# a module that is loaded again with other types
+> !load lib/t
+| module lib/t
+| export type P = {b: int, d: int}
+| export type S = A(int) | B
+| export func mk(n: int) -> P = {b: n, d: n * 2}
+| export func first() -> S = A(7)
+| export func plain(n: int) -> int = n + 1
+loaded, 3 exports
+> !load app/u
+| module app/u
+| import lib/t (P, S, A, B, mk, first)
+| export func sum(n: int) -> int = { let p = mk(n); p.b + p.d }
+| export func what(n: int) -> int = match first() { A(k) => k + n, B => 0 }
+loaded, 2 exports
+> !load app/v
+| module app/v
+| import app/u (sum)
+| export func twice(n: int) -> int = sum(n) * 2
+loaded, 1 exports
+> !call app/v.twice [1]
+6
+> :import app/u (sum, what)
+Importing app/u from registry...
+✓ Imported 2 export(s) from app/u
+> :import lib/t (mk, plain)
+Importing lib/t from registry...
+✓ Imported 2 export(s) from lib/t
+> let alone = \x. x + 100
+() :: ()
+> let uses = \x. sum(x)
+() :: ()
+> let p = mk(4)
+() :: ()
+> p.d
+8 :: α1
+# a field before the others, and a constructor before the others
+> !load lib/t
+| module lib/t
+| export type P = {a: int, b: int, c: int, d: int}
+| export type S = B | A(int)
+| export func mk(n: int) -> P = {a: 100, b: n, c: 100, d: n * 2}
+| export func first() -> S = A(8)
+| export func plain(n: int) -> int = n + 2
+loaded, 3 exports
+> !call app/u.sum [1]
+3
+> !call app/u.what [1]
+9
+> !call app/v.twice [1]
+6
+# names of the prompt that use the old types are gone, others are not
+> alone(1)
+101 :: Int
+> uses(1)
+Runtime error: uses is not available any more: a module that it uses was loaded again with other types. Define or import it again
+> sum(1)
+Runtime error: sum is not available any more: a module that it uses was loaded again with other types. Define or import it again
+> p
+Runtime error: p is not available any more: a module that it uses was loaded again with other types. Define or import it again
+> :import app/u (sum)
+Importing app/u from registry...
+✓ Imported 1 export(s) from app/u
+> sum(1)
+3 :: Int
+> let uses = \x. sum(x)
+() :: ()
+> uses(1)
+3 :: Int
+# an importer that no longer compiles says so, and so does one that imports it
+> !load lib/t
+| module lib/t
+| export type P = {z: int}
+| export func mk(n: int) -> P = {z: n}
+loaded, 1 exports
+> !call app/u.sum [1]
+error: module app/u does not work with lib/t, which was loaded again: IMP010: symbol 'S' not exported by 'lib/t'
+> !call app/v.twice [1]
+error: module app/v does not work with lib/t, which was loaded again: module app/u does not work with lib/t, which was loaded again: IMP010: symbol 'S' not exported by 'lib/t'
+> :import app/u (sum)
+Importing app/u from registry...
+Error: module app/u does not work with lib/t, which was loaded again: IMP010: symbol 'S' not exported by 'lib/t'
+> !load app/w
+| module app/w
+| import app/u (sum)
+| export func f(n: int) -> int = sum(n)
+error: module app/u does not work with lib/t, which was loaded again: IMP010: symbol 'S' not exported by 'lib/t'
+> !call lib/t.mk [3]
+{z: 3}
+# and works again after the module has what it needs
+> !load lib/t
+| module lib/t
+| export type P = {b: int, d: int}
+| export type S = A(int) | B
+| export func mk(n: int) -> P = {b: n, d: n * 3}
+| export func first() -> S = B
+loaded, 2 exports
+> !call app/u.sum [1]
+4
+> !call app/u.what [1]
+0
+> !call app/v.twice [1]
+8
+# a constructor that is added must be matched, and one that is gone need not be
+> !load lib/t
+| module lib/t
+| export type P = {b: int, d: int}
+| export type S = Z | A(int) | B
+| export func mk(n: int) -> P = {b: n, d: n * 3}
+| export func first() -> S = Z
+loaded, 2 exports
+> !call app/u.what [1]
+error: module app/u does not work with lib/t, which was loaded again: app/u.ail:4:35: TC_MATCH_002: non-exhaustive match on S — no arm matches: Z
+  Suggestion: add the missing arm: Z => ...
+  If this case cannot happen, say so: Z => unreachable("<why it cannot happen>")
+> !load lib/t
+| module lib/t
+| export type P = {b: int, d: int}
+| export type S = A(int) | B
+| export func mk(n: int) -> P = {b: n, d: n * 3}
+| export func first() -> S = A(1)
+loaded, 2 exports
+> !call app/u.what [1]
+2
+> let z = Z
+Type error: undefined variable: Z at <repl>:1:9

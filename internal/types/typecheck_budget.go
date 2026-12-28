@@ -157,6 +157,30 @@ func (b *typeCheckBudget) err() WasmTypeCheckerBudgetExceededError {
 	}
 }
 
+// apart runs fn, which type-checks another module, with a budget of its own. What it
+// uses does not count for the check in progress.
+func (b *typeCheckBudget) apart(module string, fn func()) {
+	if !b.active {
+		fn()
+		return
+	}
+	outer, from := *b, b.now()
+	defer func() {
+		took := b.now().Sub(from)
+		*b = outer
+		b.started = b.started.Add(took)
+		if !b.deadline.IsZero() {
+			b.deadline = b.deadline.Add(took)
+		}
+	}()
+	b.begin(module)
+	fn()
+}
+
+// WithOwnTypeCheckBudget runs fn, which type-checks module as part of loading
+// another one, with a budget of its own if there is one in force.
+func WithOwnTypeCheckBudget(module string, fn func()) { wasmBudget.apart(module, fn) }
+
 // SetWasmTypeCheckBudget sets the optional wall-clock backstop for subsequent
 // type-checks. A duration of 0 disables the wall-clock guard (the default). A
 // negative duration is rejected and leaves the current limit unchanged.

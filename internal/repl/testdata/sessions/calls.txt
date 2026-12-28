@@ -1,0 +1,104 @@
+> :import std/list (map)
+Importing std/list from registry...
+✓ Imported 1 export(s) from std/list
+> !load app/fn
+| module app/fn
+| import std/list (map, foldl)
+| export func inc(x: int) -> int = x + 1
+| export func add(x: int, y: int) -> int = x + y
+| export func half(x: float) -> float = x / 2.0
+| export func five() -> int = 5
+| export func adder(n: int) -> (int -> int) = \x. x + n
+| export func both(n: int) -> ((int, int) -> int) = \x y. x * y + n
+| export func sums(xs: [int]) -> int = foldl(\a x. a + x, 0, xs)
+| export func incs(xs: [int]) -> [int] = map(inc, xs)
+| export func same[a](x: a) -> a = x
+| export func eq(x: string, y: string) -> bool = x == y
+| export func plus(x, y) = x + y
+| export func div(x: int, y: int) -> int = x / y
+| export func name(r: {name: string, age: int}) -> string = "${r.name} ${show(r.age)}"
+| export func count(n: int) -> int = if n == 0 then 0 else count(n - 1)
+| export func depth(n: int) -> int = if n == 0 then 0 else 1 + depth(n - 1)
+loaded, 15 exports
+> !call app/fn.inc [1]
+2
+> !call app/fn.add [1, 2]
+3
+> !call app/fn.add [1]
+error: error applying final arguments: function expects 2 arguments, got 1
+> !call app/fn.add [1, 2, 3]
+error: too many arguments: value is not a function (got *eval.IntValue) with 1 args remaining
+> !call app/fn.half [5.0]
+2.5
+> !call app/fn.half [5.5]
+2.75
+> !call app/fn.five
+5
+> !call app/fn.five []
+5
+> !call app/fn.adder [1, 2]
+3
+> !call app/fn.both [1, 2, 3]
+7
+> !call app/fn.sums [[1, 2, 3]]
+6
+> !call app/fn.incs [[1, 2, 3]]
+[2, 3, 4]
+> !call app/fn.same ["x"]
+x
+> !call app/fn.same [[1, "x"]]
+[1, "x"]
+> !call app/fn.eq [1, 1]
+error: error calling app/fn.eq: argument 1: expected string, got int
+> !call app/fn.eq ["a", "b"]
+false
+> !call app/fn.eq [1.5, 1.5]
+error: error calling app/fn.eq: argument 1: expected string, got float
+> !call app/fn.plus [1, 2]
+3
+> !call app/fn.plus [1.5, 2.5]
+4.0
+> !call app/fn.div [1, 0]
+error: error applying argument(s) 1-2: RT001: integer division by zero at app/fn.ail:14:44
+> !call app/fn.name [{"name": "Ada", "age": 3}]
+Ada 3
+> !call app/fn.name [{"age": 3, "extra": 1, "name": "Ada"}]
+Ada 3
+> !call app/fn.name [{"name": "Ada"}]
+error: error calling app/fn.name: argument 1: record has no field: age
+> !call app/fn.inc ["x"]
+error: error calling app/fn.inc: argument 1: expected int, got string
+> !call app/fn.count [100000]
+0
+> !call app/fn.depth [100]
+100
+> !call app/fn.depth [100000]
+error: error applying argument(s) 1-1: RT_REC_003: max recursion depth 10000 exceeded. First check for infinite recursion (ensure every recursive call strictly shrinks its argument toward a base case, e.g. [x] => [x] for divide-and-conquer). If recursing intentionally over deep inputs, make the recursive call the last thing the function does (a tail call runs in constant depth: carry partial results in an accumulator argument; AILANG has no @tail-recursive attribute), use an iterative std/list helper such as map, filter or foldl (to build a list, use map/filter/mapAccumL, or cons onto an accumulator with :: and reverse it; do not append with ++, which copies the list every step, so that loop is O(n^2)), try a smaller input, or raise the ceiling with --max-recursion-depth
+> !apply app/fn.adder [10] [1] [2]
+11
+12
+> !apply = [3]
+13
+> !apply app/fn.both [10] [2, 3]
+16
+> !apply = ["x"]
+error: ApplyClosure: error applying arg 0: function expects 2 arguments, got 1
+> :import app/fn
+Importing app/fn from registry...
+✓ Imported 15 export(s) from app/fn
+> adder(5)(6)
+11 :: Int
+> map(adder(1), [1, 2])
+[2, 3] :: List Int
+> plus(1, 2)
+3 :: Int
+> plus(1.5, 2.0)
+3.5 :: Float
+> eq("a", "a")
+true :: Bool
+> let a7 = adder(7)
+() :: ()
+> a7(1)
+8 :: Int
+> five()
+5 :: Int (desugared)

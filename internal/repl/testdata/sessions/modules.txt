@@ -1,0 +1,113 @@
+> !load lib/shape
+| module lib/shape
+| import std/option (Option, Some, None)
+| export type Shape = Circle(float) | Rect(float, float) | Dot
+| export type Point = {x: int, y: int}
+| let scale = 2.0
+| let zero: Point = {x: 0, y: 0}
+| export func origin() -> Point = zero
+| export func area(s: Shape) -> float = match s { Circle(r) => 3.0 * r * r, Rect(w, h) => w * h, Dot => 0.0 }
+| export func grow(s: Shape) -> Shape = match s { Circle(r) => Circle(r * scale), Rect(w, h) => Rect(w * scale, h * scale), Dot => Dot }
+| export func move(p: Point, dx: int) -> Point = {p | x: p.x + dx}
+| export func first(ps: [Point]) -> Option[Point] = match ps { [] => None, p :: _ => Some(p) }
+| export func square(n: float) -> Shape = Rect(n, n)
+error: type error in first: undefined global variable: None from std/option
+> :import std/option
+Importing std/option from registry...
+✓ Imported 6 export(s) from std/option
+> !load lib/shape
+| module lib/shape
+| import std/option (Option, Some, None)
+| export type Shape = Circle(float) | Rect(float, float) | Dot
+| export type Point = {x: int, y: int}
+| let scale = 2.0
+| let zero: Point = {x: 0, y: 0}
+| export func origin() -> Point = zero
+| export func area(s: Shape) -> float = match s { Circle(r) => 3.0 * r * r, Rect(w, h) => w * h, Dot => 0.0 }
+| export func grow(s: Shape) -> Shape = match s { Circle(r) => Circle(r * scale), Rect(w, h) => Rect(w * scale, h * scale), Dot => Dot }
+| export func move(p: Point, dx: int) -> Point = {p | x: p.x + dx}
+| export func first(ps: [Point]) -> Option[Point] = match ps { [] => None, p :: _ => Some(p) }
+| export func square(n: float) -> Shape = Rect(n, n)
+loaded, 6 exports
+> !call lib/shape.square [2.5]
+Rect(2.5, 2.5)
+> !call lib/shape.move [{"y": 7, "x": 1}, 5]
+{x: 6, y: 7}
+> !call lib/shape.first [[{"x": 1, "y": 2}]]
+Some({x: 1, y: 2})
+> !call lib/shape.first [[]]
+None
+> !call lib/shape.origin
+{x: 0, y: 0}
+> !call lib/shape.scale
+error: symbol scale not exported by lib/shape
+> !call lib/shape.origin [null]
+{x: 0, y: 0}
+> !call lib/shape.nothing [1]
+error: symbol nothing not exported by lib/shape
+> !call lib/none.f [1]
+error: module lib/none not loaded (use ailangLoadModule first)
+> :import lib/shape
+Importing lib/shape from registry...
+✓ Imported 6 export(s) from lib/shape
+> area(grow(square(1.5)))
+9.0 :: Float
+> origin()
+{x: 0, y: 0} :: {x: Int, y: Int} (desugared)
+> move(origin(), 3).x
+Type error: type unification failed at [function application of move at <repl>:1:5]: failed to unify parameter 1: cannot unify Point (defined in lib/shape) with { x: int, y: int }
+> let s = square(3.0)
+() :: ()
+> grow(s)
+Rect(6.0, 6.0) :: Shape
+> scale
+Type error: undefined variable: scale at <repl>:1:1
+> !load app/main
+| module app/main
+| import lib/shape (Shape, Circle, area, grow)
+| import lib/shape as S
+| export func total(rs: [float]) -> float = match rs { [] => 0.0, r :: rest => area(grow(Circle(r))) + total(rest) }
+| export func moved(n: int) -> int = S.move(S.origin(), n).x
+loaded, 2 exports
+> !call app/main.total [[1.5, 2.5]]
+102.0
+> !call app/main.moved [4]
+4
+> !load bad/kind
+| module bad/kind
+| export func f(x: int) -> string = x
+error: type error in f: type unification failed at [return type annotation at bad/kind.ail:2:8]: cannot unify type constructors: int vs string
+> !load bad/parse
+| module bad/parse
+| export func f(x: int -> = x
+error: parse error: PAR_UNEXPECTED_TOKEN at bad/parse.ail:2:27: expected next token to be ), got IDENT instead
+  1 | module bad/parse
+  2 | export func f(x: int -> = x
+    |                           ^
+
+Suggestion: Add or correct the ) token
+> !load bad/value
+| module bad/value
+| let x: int = 1 / 0
+| export func f() -> int = x
+error: eval error: RT001: integer division by zero at bad/value.ail:2:16
+> !load bad/imp
+| module bad/imp
+| import lib/shape (nothing)
+| export func f(x: int) -> int = x
+error: IMP010: symbol 'nothing' not exported by 'lib/shape'
+> !load script/one
+| let a = 5
+| let b = a + 1
+loaded, 2 exports
+> !load script/effect
+| module script/effect
+| export func hi(name: string) -> () ! {IO} = println("hi ${name}")
+loaded, 1 exports
+> !load std/x
+| module std/x
+| import std/io (println)
+| export func hi(name: string) -> int ! {IO} = { println("hi ${name}"); 3 }
+error: type error in hi: undefined global variable: println from std/io
+> !call std/x.hi ["Ada"]
+error: module std/x not loaded (use ailangLoadModule first)

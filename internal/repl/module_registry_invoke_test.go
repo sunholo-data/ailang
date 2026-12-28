@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/eval"
-	"github.com/sunholo-data/ailang/internal/runtime"
 )
 
 // TestInvokeExportWithImports tests that InvokeExport can call functions
@@ -136,15 +135,6 @@ export pure func makeJson(name: string) -> string {
 		t.Fatalf("Failed to load test_json: %v", err)
 	}
 	t.Logf("Exported: %v", exports)
-
-	// Debug: Check if builtins are in registry
-	evaluator := eval.NewCoreEvaluator()
-	builtinReg := runtime.NewBuiltinRegistry(evaluator)
-	if val, ok := builtinReg.Get("_json_encode"); ok {
-		t.Logf("_json_encode found in BuiltinRegistry: %T", val)
-	} else {
-		t.Logf("_json_encode NOT found in BuiltinRegistry!")
-	}
 
 	// Test InvokeExport with makeJson
 	result, err := reg.InvokeExport("test_json", "makeJson", []eval.Value{
@@ -359,64 +349,6 @@ export func testGetTopLevel(json: Json) -> string {
 		t.Fatalf("InvokeExport testLocalTwoArg failed: %v", err)
 	}
 	t.Logf("testLocalTwoArg(5) = %v (%T)", resultLocal, resultLocal)
-
-	// Check what 'get' resolves to in std/json
-	getExport, err := reg.GetExport("std/json", "get")
-	if err != nil {
-		t.Logf("GetExport std/json.get: %v", err)
-	} else {
-		t.Logf("std/json.get export value: %T = %v", getExport.Value, getExport.Value)
-		if fv, ok := getExport.Value.(*eval.FunctionValue); ok && fv.Env != nil {
-			t.Logf("  get's Params: %v", fv.Params)
-			for _, name := range []string{"findInList", "None", "Some", "JObject"} {
-				if val, ok := fv.Env.Get(name); ok {
-					t.Logf("  get's env[%s]: %T", name, val)
-				} else {
-					t.Logf("  get's env[%s]: NOT FOUND", name)
-				}
-			}
-		}
-	}
-
-	// Check what 'encode' resolves to (1-arg, works)
-	encodeExport, err := reg.GetExport("std/json", "encode")
-	if err != nil {
-		t.Logf("GetExport std/json.encode: %v", err)
-	} else {
-		t.Logf("std/json.encode export value: %T = %v", encodeExport.Value, encodeExport.Value)
-	}
-
-	// Check what testImportedGet resolves to
-	testImportExport, err := reg.GetExport("test/invoice", "testImportedGet")
-	if err != nil {
-		t.Logf("GetExport test/invoice.testImportedGet: %v", err)
-	} else {
-		t.Logf("test/invoice.testImportedGet export value: %T = %v", testImportExport.Value, testImportExport.Value)
-		if fv, ok := testImportExport.Value.(*eval.FunctionValue); ok && fv.Env != nil {
-			t.Logf("  Closure env: %p", fv.Env)
-			for _, name := range []string{"get", "decode", "encode", "getString"} {
-				if val, ok := fv.Env.Get(name); ok {
-					t.Logf("    %s: %T = %v", name, val, val)
-				}
-			}
-		}
-	}
-
-	// Check what encodeExtracted resolves to (should work)
-	encExtExport, err := reg.GetExport("test/invoice", "encodeExtracted")
-	if err != nil {
-		t.Logf("GetExport test/invoice.encodeExtracted: %v", err)
-	} else {
-		t.Logf("test/invoice.encodeExtracted export value: %T = %v", encExtExport.Value, encExtExport.Value)
-		if fv, ok := encExtExport.Value.(*eval.FunctionValue); ok && fv.Env != nil {
-			t.Logf("  Closure env: %p", fv.Env)
-			for _, name := range []string{"get", "decode", "encode", "getString"} {
-				if val, ok := fv.Env.Get(name); ok {
-					t.Logf("    %s: %T = %v", name, val, val)
-				}
-			}
-		}
-	}
 
 	// Test testImportedGet - calling imported 2-arg function
 	resultImport, err := reg.InvokeExport("test/invoice", "testImportedGet", []eval.Value{

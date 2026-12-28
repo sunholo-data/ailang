@@ -11,6 +11,10 @@ pkg/ai/ollama/testdata/wire/*.json text eol=lf
 internal/builtins/testdata/ollama_embed_wire.json text eol=lf
 pkg/embedder/testdata/ollama_embedder_wire.json text eol=lf
 
+# Force LF for recorded REPL and browser sessions (compared line by line)
+internal/repl/testdata/sessions/*.txt text eol=lf
+cmd/wasm/testdata/* text eol=lf
+
 # Force LF for prompt files and registries (prevents hash/mirror mismatches on Windows)
 prompts/*.md text eol=lf
 prompts/*.json text eol=lf

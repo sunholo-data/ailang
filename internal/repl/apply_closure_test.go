@@ -50,14 +50,9 @@ export pure func callback(x: int) -> int { helper(x) }
 	t.Log("InvokeExport works for callback(5) = 6")
 
 	// Now test via ApplyClosure (same path as WASM js.FuncOf bridge)
-	export, err := registry.GetExport("test/closure_env", "callback")
+	fn, err := registry.ExportValue("test/closure_env", "callback")
 	if err != nil {
-		t.Fatalf("GetExport failed: %v", err)
-	}
-
-	fn, ok := export.Value.(eval.Value)
-	if !ok {
-		t.Fatalf("export.Value is not eval.Value, got %T", export.Value)
+		t.Fatalf("ExportValue failed: %v", err)
 	}
 	result, err := r.ApplyClosure(fn, []eval.Value{&eval.IntValue{Value: 5}})
 	if err != nil {
@@ -75,7 +70,6 @@ export pure func callback(x: int) -> int { helper(x) }
 
 // TestApplyClosure_ModuleImportedFunction tests that a closure exported from a module
 // can reference imported functions (cross-module VarGlobal references) when invoked via ApplyClosure.
-// This reproduces the bug: REPL evaluator only has BuiltinOnlyResolver, not RegistryResolver.
 func TestApplyClosure_ModuleImportedFunction(t *testing.T) {
 	r := New()
 	registry := NewModuleRegistry()
@@ -126,14 +120,9 @@ export pure func makeDoubler(x: int) -> int { double(x) }
 	t.Log("InvokeExport works for makeDoubler(5) = 10")
 
 	// Now test via ApplyClosure (same path as WASM js.FuncOf bridge)
-	export, err := registry.GetExport("test/importer", "makeDoubler")
+	fn, err := registry.ExportValue("test/importer", "makeDoubler")
 	if err != nil {
-		t.Fatalf("GetExport failed: %v", err)
-	}
-
-	fn, ok := export.Value.(eval.Value)
-	if !ok {
-		t.Fatalf("export.Value is not eval.Value, got %T", export.Value)
+		t.Fatalf("ExportValue failed: %v", err)
 	}
 	result, err := r.ApplyClosure(fn, []eval.Value{&eval.IntValue{Value: 5}})
 	if err != nil {

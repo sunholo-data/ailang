@@ -30,7 +30,7 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 	copy(frame.Regs, args)
 	base := len(vm.Stack)
 	vm.running.Store(true)
-	vm.ended = false
+	vm.ended.Store(false)
 	vm.Stack = append(vm.Stack, frame)
 	defer vm.end()
 	var result bytecode.Value
@@ -51,7 +51,8 @@ func (vm *VM) end() {
 	clear(vm.Stack)
 	clear(vm.contractArgs)
 	vm.contractArgs = vm.contractArgs[:0]
-	vm.Stack, vm.callbacks, vm.ended = vm.Stack[:0], 0, true
+	vm.Stack, vm.callbacks = vm.Stack[:0], 0
+	vm.ended.Store(true)
 	vm.running.Store(false)
 }
 

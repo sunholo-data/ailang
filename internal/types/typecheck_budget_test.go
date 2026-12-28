@@ -629,3 +629,43 @@ func TestConfiguredStepBudgetChangesTheOutcome(t *testing.T) {
 		t.Fatalf("steps = %d; want 5", steps)
 	}
 }
+
+// Loading a module again compiles its importers too. Each has a budget of its own,
+// and what it uses is not reported for the module.
+func TestTypeCheckBudget_Apart(t *testing.T) {
+	now := time.Unix(0, 0)
+	b := &typeCheckBudget{now: func() time.Time { return now }, stepLimit: 3, limit: 10 * time.Second}
+	steps := func(n int) (err error) {
+		for range n {
+			err = b.check()
+		}
+		return err
+	}
+	b.apart("unarmed", func() {
+		if err := steps(10); err != nil || b.active {
+			t.Errorf("a budget came from nowhere: %v", err)
+		}
+	})
+	b.begin("lib")
+	if err := steps(2); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(4 * time.Second)
+	b.apart("app", func() {
+		now = now.Add(9 * time.Second)
+		if err := steps(3); err != nil {
+			t.Errorf("importer: %v", err)
+		}
+		if err := steps(1); err == nil || !strings.Contains(err.Error(), "app") {
+			t.Errorf("importer over its budget: %v", err)
+		}
+	})
+	now = now.Add(4 * time.Second)
+	if err := steps(1); err != nil {
+		t.Errorf("lib, with a step and two seconds left: %v", err)
+	}
+	b.end()
+	if b.lastSteps != 3 || b.lastElapsed != 8*time.Second {
+		t.Errorf("reported %d steps in %v, want 3 in 8s", b.lastSteps, b.lastElapsed)
+	}
+}

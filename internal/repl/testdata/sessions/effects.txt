@@ -1,0 +1,51 @@
+> let x = println("once")
+Effect checking error: Effect checking failed for function 'x'
+  Function uses effects not declared in signature
+
+  Missing effects: IO
+
+  Current signature: func x(...) -> T
+  Suggested fix:     func x(...) -> T ! {IO}
+
+> println("direct")
+direct
+() :: ()
+> let g = \u. println("called")
+() :: ()
+> g(())
+called
+() :: ()
+> x
+Type error: undefined variable: x at <repl>:1:1
+> 1 / 0
+Runtime error: RT001: integer division by zero at <repl>:1:3
+> let bad = 1 / 0
+Runtime error: RT001: integer division by zero at <repl>:1:13
+> bad
+Type error: undefined variable: bad at <repl>:1:1
+> "still alive"
+still alive :: String
+> { println("a"); println("b"); 3 }
+Effect checking error: Effect checking failed for function '_block_0'
+  Function uses effects not declared in signature
+
+  Missing effects: IO
+
+  Current signature: func _block_0(...) -> T
+  Suggested fix:     func _block_0(...) -> T ! {IO}
+
+> let greet = \name. println("hello " ++ name)
+Type error: ++ operator at <repl>:1:37: `++` is for lists only. For strings use "${expr}" interpolation, concat([parts]), or join(sep, parts).
+> greet("Ada")
+Type error: undefined variable: greet at <repl>:1:1
+> :import std/list (map)
+Importing std/list from registry...
+✓ Imported 1 export(s) from std/list
+> map(\x. { println(show(x)); x * 2 }, [1, 2])
+Type error: type unification failed at [function application of map at <repl>:1:4 note: argument 1 of `map` performs {IO}, but `map` takes a pure function there — perform the effect outside the call, or give that parameter an effect row, e.g. `a -> b ! {IO}`]: failed to unify parameter 1: failed to unify effect rows: row {IO, ...ε12} carries labels [IO] which the closed row {} does not permit
+> 7 % 0
+Runtime error: RT001: integer modulo by zero at <repl>:1:3
+> 1.0 / 0.0
+Inf :: Float
+> [1, 2] == [1, 2]
+true :: Bool

@@ -1,0 +1,107 @@
+> 1 + 2 * 3
+7 :: Int
+> 1.5 + 2.0
+3.5 :: Float
+> 0.1 + 0.2 == 0.3
+false :: Bool
+> "a" < "b"
+true :: Bool
+> [1, 2, 3]
+[1, 2, 3] :: [Int]
+> {x: 1, y: "two"}
+{x: 1, y: "two"} :: {x: Int, y: String}
+> {x: 1, y: 2}.y
+2 :: Int
+> (1, "a", true)
+(1, "a", true) :: (int, string, bool)
+> 1 :: [2, 3]
+[1, 2, 3] :: List Int
+> [1, 2] ++ [3]
+[1, 2, 3] :: [Int]
+> if 1 < 2 then "yes" else "no"
+yes :: String
+> match [1, 2] { [] => 0, x :: _ => x }
+1 :: Int (desugared)
+> \x. x + 1
+<function> :: int -> int
+> (\x. x + 1)(41)
+42 :: Int
+> let y = 5 in y * y
+25 :: Int
+> let r = {name: "Ada", n: 1}
+() :: ()
+> r.name
+Ada :: α1
+> {r | n: 2}
+{n: 2, name: "Ada"} :: {n: Int, name: String}
+> show([1.0, 2.5])
+[1.0, 2.5] :: String
+> "n = ${show(7)}"
+n = 7 :: String
+> not true
+false :: Bool
+> -3
+-3 :: Int
+> 7 % 3
+1 :: Int
+> undefinedName
+Type error: undefined variable: undefinedName at <repl>:1:1
+> 1 + "a"
+Type error: at <repl>:1:3: No instance for Num[string] in scope. Arithmetic operators (+, -, *, /) need numbers, but this is a string. To join strings use "${a}${b}" interpolation (or concat([a, b]) from std/string); to convert a string to a number use stringToInt; to print a number use show(n).
+> let = 3
+Parser errors:
+  • PAR_UNEXPECTED_TOKEN at <repl>:1:5: expected next token to be IDENT, got = instead
+  1 | let = 3
+    |     ^
+
+Suggestion: Add or correct the IDENT token
+> let same = \x. x
+() :: ()
+> same(3)
+3 :: Int
+> same("s")
+s :: String
+> same(2.5)
+2.5 :: Float
+> let add = \x. \y. x + y
+() :: ()
+> add(1)(2)
+3 :: Int
+> add(1.5)(2.5)
+4.0 :: Float
+> let lt = \x. \y. x < y
+() :: ()
+> lt("a")("b")
+true :: Bool
+> lt(1.0)(2.0)
+true :: Bool
+> let eq = \x. \y. x == y
+() :: ()
+> eq([1])([1])
+true :: Bool
+> eq("a")("b")
+false :: Bool
+> let get = \p. p.x
+() :: ()
+> get({x: 1, y: 2})
+1 :: Int
+> get({a: 0, x: 5})
+5 :: Int
+> r.n + 1
+2 :: Int
+> match (1, "b") { (n, s) => s ++ show(n) }
+Type error: ++ operator at <repl>:1:30: `++` is for lists only. For strings use "${expr}" interpolation, concat([parts]), or join(sep, parts).
+> let pair = (1, {inner: [1, 2]})
+() :: ()
+> pair
+(1, {inner: [1, 2]}) :: (α3, { inner: [α1] })
+> ()
+() :: ()
+> "tab\tand \"quotes\""
+tab	and "quotes" :: String
+> 1.0
+1.0 :: Float
+> 1e30
+1000000000000000000000000000000.0 :: Float
+> 9223372036854775807 + 1
+-9223372036854775808 :: Int

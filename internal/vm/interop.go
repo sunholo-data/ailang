@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"github.com/sunholo-data/ailang/internal/builtins"
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/eval"
@@ -39,7 +40,7 @@ import (
 // not about which built-in makes it: the function carries its VM and its
 // captured values, and the call takes the depth, the budget and the capabilities
 // of the built-in that makes it. When the program has ended no built-in is
-// left to wait for, so the call fails.
+// left to wait for, so the call fails, unless the VM has Later.
 //
 // A tail call to the other engine replaces the caller, as it does within one, so
 // a loop that crosses on every round runs in constant space (pendingCall). But
@@ -62,8 +63,8 @@ type interopState struct {
 	Evaluator *eval.CoreEvaluator
 	// running is false while the VM waits for a host call, and outside Run.
 	running atomic.Bool
-	// ended is true after Run. Only whoever holds running reads or writes it.
-	ended bool
+	// ended is true after Run. Only whoever holds running writes it.
+	ended atomic.Bool
 	// Later, if not nil, runs a function of this VM that a Go host calls when the
 	// program has ended: it calls run with another VM for the same program.
 	// Without it such a call is an error.
@@ -72,6 +73,8 @@ type interopState struct {
 	// the program, and may return another value for it. Compiled code relies on the
 	// declared types.
 	CheckArg func(arg eval.Value, t types.Type, where string) (eval.Value, error)
+	// HostResult, if not nil, does the same for the result of an effect built-in.
+	HostResult func(spec *builtins.BuiltinSpec, result eval.Value) (eval.Value, error)
 	// pending is a call an evaluator function ended with, to be made by
 	// whoever called that function (settle, finishTail).
 	pending *pendingCall
@@ -128,10 +131,10 @@ func (c converter) functionFromEval(fn eval.Value) (bytecode.Value, error) {
 }
 
 // hostCallable is the evaluator's view of a VM closure. result converts what
-// the closure returns; nil means the ordinary conversion.
+// the closure returns to the built-in that has the function as an argument; nil means
+// the ordinary conversion, which is also the one for a call after the program ended.
 func (vm *VM) hostCallable(closure bytecode.Value, result func(bytecode.Value) (eval.Value, error)) *eval.BuiltinFunction {
-	own := result == nil
-	if own {
+	if result == nil {
 		result = vm.ToEval
 	}
 	return &eval.BuiltinFunction{
@@ -139,12 +142,31 @@ func (vm *VM) hostCallable(closure bytecode.Value, result func(bytecode.Value) (
 		Foreign: &vmFunc{vm: vm, closure: closure},
 		Fn: func(args []eval.Value) (eval.Value, error) {
 			v, err := vm.callFromHost(closure, args, result)
-			if own && errors.Is(err, errEnded) && vm.Later != nil {
+			if errors.Is(err, errEnded) && vm.Later != nil {
 				return vm.Later(func(m *VM) (eval.Value, error) { return m.runClosure(closure, args) })
 			}
 			return v, err
 		},
 	}
+}
+
+// Export returns a value of the program for Go code. vm has not run and is not to:
+// each call of a function in the value gets a VM from Later.
+func (vm *VM) Export(v bytecode.Value) (eval.Value, error) {
+	vm.ended.Store(true)
+	return vm.ToEval(v)
+}
+
+// FuncOf returns the compiled function that a function value is, which Go code got
+// from a program. It is nil for another value.
+func FuncOf(v eval.Value) *bytecode.FuncPrototype {
+	if b, ok := v.(*eval.BuiltinFunction); ok {
+		if f, ok := b.Foreign.(*vmFunc); ok {
+			p, _ := f.closure.AsClosure().Proto.(*bytecode.FuncPrototype)
+			return p
+		}
+	}
+	return nil
 }
 
 // runClosure is Run for a closure of the same program.
@@ -153,8 +175,13 @@ func (vm *VM) runClosure(closure bytecode.Value, args []eval.Value) (eval.Value,
 	if err != nil {
 		return nil, err
 	}
-	vm.running.Store(true)
 	defer vm.end()
+	if proto, ok := closure.AsClosure().Proto.(*bytecode.FuncPrototype); ok {
+		if _, err := vm.startTrace(proto); err != nil {
+			return nil, err
+		}
+	}
+	vm.running.Store(true)
 	out, err := vm.CallClosure(closure, argv)
 	if err != nil {
 		return nil, err
@@ -188,11 +215,14 @@ func (vm *VM) callFromHost(closure bytecode.Value, args []eval.Value, result fun
 // gives it back. The VM's stack, depth, dynamic frames and budget scope are
 // then as they were, also when the call failed or panicked.
 func (vm *VM) enter() (func(), error) {
+	if vm.ended.Load() {
+		return nil, errEnded // several goroutines may ask at once, and each can go on with Later
+	}
 	if !vm.running.CompareAndSwap(false, true) {
 		return nil, fmt.Errorf("a function was called while its program was running: " +
 			"the host may call it only while the program waits for a built-in, and from one goroutine at a time")
 	}
-	if vm.ended {
+	if vm.ended.Load() {
 		vm.running.Store(false)
 		return nil, errEnded
 	}

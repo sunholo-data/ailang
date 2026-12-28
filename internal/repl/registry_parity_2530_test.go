@@ -209,8 +209,8 @@ export pure func both() -> (int, float) = (inc(1), inc(2.5))
 			t.Fatalf("ModuleRegistry LoadModule failed while CLI passed: %v", regErr)
 		}
 		mod, ok := reg.GetModule("num_parity")
-		if !ok || mod.InternalValues["inc$numF"] == nil {
-			t.Fatalf("expected ModuleRegistry to compile inc$numF into InternalValues")
+		if !ok || !mod.Variants["inc$numF"] {
+			t.Fatalf("expected ModuleRegistry to compile inc$numF")
 		}
 	})
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -389,6 +390,32 @@ func TestEngine_NestedHostValues(t *testing.T) {
 // A function that a program returns finds record fields by position, as any
 // compiled code does, so what Go passes to it is checked like the arguments of an
 // export.
+// Go code may call a function that it got from AILANG code on many goroutines.
+func TestEngine_ReturnedFunctionOnManyGoroutines(t *testing.T) {
+	dir := t.TempDir()
+	writeModules(t, dir, map[string]string{"app/h": "export func adder(n: int) -> (int -> int) = \\x. x + n\n"})
+	e := New(dir)
+	defer e.Close()
+	f, err := e.Call("app/h", "adder", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 500 {
+				if v, err := e.GetCallValueN()(f, []eval.Value{&eval.IntValue{Value: i}}); err != nil || v.String() != strconv.Itoa(i+5) {
+					t.Errorf("adder(5)(%d) = %v, %v", i, v, err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+}
+
 func TestEngine_ReturnedFunctionChecksItsArguments(t *testing.T) {
 	bothEngines(t, map[string]string{"app/h": `
 export type Box = {w: int, z: int}

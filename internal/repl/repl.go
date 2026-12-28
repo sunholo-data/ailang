@@ -15,9 +15,7 @@ import (
 	"github.com/peterh/liner"
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/pipeline"
-	"github.com/sunholo-data/ailang/internal/runtime"
 	"github.com/sunholo-data/ailang/internal/telemetry"
 	"github.com/sunholo-data/ailang/internal/types"
 	"go.opentelemetry.io/otel/attribute"
@@ -51,13 +49,7 @@ type Config struct {
 
 // REPL represents the Read-Eval-Print Loop
 type REPL struct {
-	config *Config
-	// env is the session environment the evaluator also uses. Each top-level
-	// `let` makes a new child of it (repl_eval.go), so a closure keeps the
-	// bindings it was made with. baseEnv is the evaluator's own environment
-	// (the prelude builtins); :reset starts a fresh child of it.
-	env        *eval.Environment
-	baseEnv    *eval.Environment
+	config     *Config
 	typeEnv    *types.TypeEnv
 	instEnv    *types.InstanceEnv // Type-level instances and defaults
 	dictReg    *types.DictionaryRegistry
@@ -67,13 +59,12 @@ type REPL struct {
 	version    string // Version info from build
 	buildTime  string // Build time from build
 
-	// Persistent evaluator (v0.3.3 fix - resolves builtins properly)
-	evaluator       *eval.CoreEvaluator
-	builtinRegistry *runtime.BuiltinRegistry
-	effContext      *effects.EffContext
+	effContext *effects.EffContext
 
-	// Module registry for WASM browser demos (v0.7.2+)
+	// registry has the loaded modules, and the program that inputs become part of.
 	registry *ModuleRegistry
+	// embedded is set if the host gave the registry (SetRegistry), as the browser does.
+	embedded bool
 
 	// sessionNames are the names the session bound at the top level (a
 	// `let`, an imported export); they shadow builtins (repl_builtins.go).
@@ -99,13 +90,6 @@ func NewWithVersion(version, buildTime string) *REPL {
 		buildTime = "unknown"
 	}
 
-	// Create persistent evaluator with builtin resolver (v0.3.3 fix)
-	// This mirrors what `ailang run` does and fixes the "no resolver" error
-	evaluator := eval.NewCoreEvaluator()
-	builtinRegistry := runtime.NewBuiltinRegistry(evaluator)
-	builtinResolver := runtime.NewBuiltinOnlyResolver(builtinRegistry)
-	evaluator.SetGlobalResolver(builtinResolver)
-
 	// Create effect context (grant IO by default for REPL convenience)
 	effContext := effects.NewEffContext([]string{}) // REPL has no CLI arguments
 	effContext.Grant(effects.NewCapability("IO"))   // Allow println, readLine, etc. in REPL
@@ -116,40 +100,25 @@ func NewWithVersion(version, buildTime string) *REPL {
 	// load labelled code at any time, so its spans never show values.
 	effContext.SpanWrapper = effects.HideSpanValues(telemetry.NewEffectSpanWrapper(), "repl")
 
-	evaluator.SetEffContext(effContext)
-
-	// Enable experimental binop shim for REPL (handles float equality until OpLowering is complete)
-	evaluator.SetExperimentalBinopShim(true)
-
 	// Create type environment with builtins and inject prelude
 	// REPL always gets prelude (print, etc.) for convenience
 	typeEnv := types.NewTypeEnvWithBuiltins()
 	typeEnv = pipeline.InjectPrelude(typeEnv)
 
 	r := &REPL{
-		config:          &Config{},
-		env:             evaluator.Env(), // Share the evaluator's environment (for persistent let bindings)
-		typeEnv:         typeEnv,         // Type env with builtins + prelude
-		instEnv:         types.NewInstanceEnv(),
-		dictReg:         types.NewDictionaryRegistry(),
-		instances:       make(map[string]core.DictValue),
-		history:         []string{},
-		version:         version,
-		buildTime:       buildTime,
-		evaluator:       evaluator,
-		builtinRegistry: builtinRegistry,
-		effContext:      effContext,
+		config:     &Config{},
+		typeEnv:    typeEnv, // Type env with builtins + prelude
+		instEnv:    types.NewInstanceEnv(),
+		dictReg:    types.NewDictionaryRegistry(),
+		instances:  make(map[string]core.DictValue),
+		history:    []string{},
+		version:    version,
+		buildTime:  buildTime,
+		effContext: effContext,
 	}
 
-	// Register dictionaries with the persistent evaluator
-	r.registerDictionariesForEvaluator(r.evaluator)
-
-	// The session's bindings live in a child of the evaluator's environment,
-	// so :reset can drop them and keep the builtins.
-	r.baseEnv = evaluator.Env()
-	r.env = r.baseEnv.NewChildEnvironment()
-	evaluator.SetEnv(r.env)
-
+	r.registry = NewModuleRegistry()
+	r.registry.SetEffContext(effContext)
 	return r
 }
 
@@ -163,33 +132,23 @@ func (r *REPL) SetStrictSyntaxMode(strict bool) {
 	r.config.StrictSyntaxMode = strict
 }
 
-// SetRegistry sets the module registry for import resolution (used by WASM).
-// It also wires the evaluator's global resolver to the registry so imported
-// functions can resolve cross-module references and ADT constructor factories
-// at runtime (issue #2535).
+// SetRegistry makes the prompt work with the modules of reg (used by WASM). Names
+// that it has defined are gone. The registry gets the effect context of the prompt,
+// unless it has one.
 func (r *REPL) SetRegistry(reg *ModuleRegistry) {
+	r.embedded = reg != nil
+	if reg == nil {
+		reg = NewModuleRegistry()
+	}
+	if reg.effContext == nil {
+		reg.SetEffContext(r.effContext)
+	}
 	r.registry = reg
-	if reg != nil {
-		r.evaluator.SetGlobalResolver(NewRegistryResolver(reg, r.builtinRegistry))
-	} else {
-		r.evaluator.SetGlobalResolver(runtime.NewBuiltinOnlyResolver(r.builtinRegistry))
-	}
+	r.sessionNames, r.importedFrom = nil, nil
 }
 
-// GetRegistry returns the module registry (nil if not set)
+// GetRegistry returns the module registry
 func (r *REPL) GetRegistry() *ModuleRegistry {
-	return r.registry
-}
-
-// ensureRegistry initializes a module registry on demand for native REPL
-// stdlib imports and wires the evaluator's global resolver to it so loaded
-// module exports and ADT constructors resolve at runtime.
-func (r *REPL) ensureRegistry() *ModuleRegistry {
-	if r.registry == nil {
-		r.registry = NewModuleRegistry()
-		r.registry.SetEffContext(r.effContext)
-		r.evaluator.SetGlobalResolver(NewRegistryResolver(r.registry, r.builtinRegistry))
-	}
 	return r.registry
 }
 

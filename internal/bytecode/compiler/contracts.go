@@ -40,9 +40,10 @@ func referClauses(p *bytecode.FuncPrototype, edges map[int]bool) {
 }
 
 // markUncheckable leaves a function to the evaluator, which checks its contract
-// itself, if one of the clauses did not compile.
-func markUncheckable(img *bytecode.BytecodeImage) {
-	for _, p := range img.Prototypes {
+// itself, if one of the clauses did not compile. It looks at the prototypes from
+// the index from on.
+func markUncheckable(img *bytecode.BytecodeImage, from int) {
+	for _, p := range img.Prototypes[from:] {
 		if p.Frame == nil {
 			continue
 		}

@@ -116,4 +116,4 @@ The REPL executes the full pipeline:
 4. **Dictionary Elaboration** - Transform operators to dictionary calls
 5. **ANF Verification** - Ensure well-formed Core
 6. **Link** - Resolve dictionary references
-7. **Evaluate** - Execute with runtime dictionaries
+7. **Run** - Compile to bytecode and run on the [bytecode VM](/docs/guides/bytecode-vm)

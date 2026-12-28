@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/core"
@@ -45,6 +46,10 @@ type traceState struct {
 	// valuesLevel is the level at which topValues were computed. Functions in
 	// them bring their code along.
 	valuesLevel traceLevel
+	// session is set if the program is a session's. forms then finds the traced
+	// form of a function that was made before the trace began.
+	session *sessionCode
+	forms   map[*bytecode.FuncPrototype]*bytecode.FuncPrototype
 	// result is what the entry function returned, if a tail call ended it.
 	result bytecode.Value
 }
@@ -83,6 +88,9 @@ func (vm *VM) startTrace(proto *bytecode.FuncPrototype) (*bytecode.FuncPrototype
 		level = showsCalls
 		vm.compileNothing() // machine code records no calls
 	}
+	if t.session != nil {
+		return vm.traceSession(proto), nil
+	}
 	// A loader changes the image while functions are not defined yet.
 	if t.source != vm.Image || t.level != level || vm.load.isWaiting() {
 		t.source, t.level, t.closures = vm.Image, level, nil
@@ -108,6 +116,50 @@ func (vm *VM) startTrace(proto *bytecode.FuncPrototype) (*bytecode.FuncPrototype
 	return proto, nil
 }
 
+// sessionCode is the code of a session, and its traced form once there is a trace.
+// The host of a session may start one at any time, and the session keeps the values
+// that it has. So the functions in them have the code of an untraced run, and are
+// looked up when they are called.
+type sessionCode struct {
+	source *bytecode.BytecodeImage
+	once   sync.Once
+	traced *bytecode.BytecodeImage
+	forms  map[*bytecode.FuncPrototype]*bytecode.FuncPrototype
+}
+
+// traceSession is startTrace for a session. Every call in the traced form is a
+// TRACED_CALL, so that none misses a function made earlier.
+func (vm *VM) traceSession(proto *bytecode.FuncPrototype) *bytecode.FuncPrototype {
+	t, code := &vm.trace, vm.trace.session
+	if code.source != vm.Image { // see Loader.Define
+		code = &sessionCode{source: vm.Image}
+	}
+	code.once.Do(func() {
+		code.traced = code.source.Traced(true)
+		code.forms = make(map[*bytecode.FuncPrototype]*bytecode.FuncPrototype)
+		for i, p := range code.source.Prototypes {
+			if q := code.traced.Prototypes[i]; p != q {
+				code.forms[p] = q
+			}
+		}
+	})
+	if t.source != code.source || t.image != code.traced {
+		t.source, t.image, t.closures = code.source, code.traced, nil
+	}
+	t.forms = code.forms
+	vm.compileAt = never // machine code records no calls
+	vm.swapImages()
+	return t.form(proto)
+}
+
+// form returns the traced form of a function, or p if it has none.
+func (t *traceState) form(p *bytecode.FuncPrototype) *bytecode.FuncPrototype {
+	if q := t.forms[p]; q != nil {
+		return q
+	}
+	return p
+}
+
 func (vm *VM) swapImages() {
 	vm.trace.image, vm.Image = vm.Image, vm.trace.image
 	vm.trace.closures, vm.zeroCapClosures = vm.zeroCapClosures, vm.trace.closures
@@ -118,7 +170,7 @@ func (vm *VM) endTrace() {
 	for i := len(vm.trace.held) - 1; i >= 0; i-- {
 		vm.trace.held[i].closeScopes()
 	}
-	vm.trace.held, vm.trace.muted = nil, 0
+	vm.trace.held, vm.trace.muted, vm.trace.forms = nil, 0, nil
 	if vm.trace.source != nil && vm.Image != vm.trace.source {
 		vm.swapImages()
 	}
@@ -307,6 +359,7 @@ func (vm *VM) traceCallee(frame *Frame, site *bytecode.CallSite) (*tracedCall, e
 	c.closure = c.callee.AsClosure()
 	switch p := c.closure.Proto.(type) {
 	case *bytecode.FuncPrototype:
+		p = vm.trace.form(p)
 		if p.Arity() > len(c.args) {
 			return nil, vm.errAt(frame, fmt.Sprintf("%s: %s expects %d args, got %d", inst.Op(), core.DisplayFuncName(p.Name), p.Arity(), len(c.args)), inst)
 		}

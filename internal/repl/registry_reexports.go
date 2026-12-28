@@ -152,7 +152,6 @@ func (mr *ModuleRegistry) buildRegistryReexportsLocked(
 				if _, isLocal := exports[local]; !isLocal {
 					exports[local] = &Export{
 						Name:   local,
-						Value:  srcExp.Value,
 						Scheme: srcExp.Scheme,
 						IFC:    srcExp.IFC,
 					}

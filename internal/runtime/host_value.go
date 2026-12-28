@@ -3,7 +3,9 @@ package runtime
 import (
 	"fmt"
 
+	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
@@ -12,11 +14,17 @@ import (
 // constructor by its number, so with a value of another type it would compute
 // something wrong, and not fail as the evaluator does.
 type hostTypes struct {
-	program *Program
+	interfaces map[string]*iface.Iface // of all modules, by path
+	entry      string                  // the module that a type without one is of
+	image      *bytecode.BytecodeImage
 	// inferred says that the types are those the compiler inferred, not declared
 	// ones. It takes int for a number that may be of either type, and compiled code
 	// asks the number itself, so a float will do for int.
 	inferred bool
+}
+
+func (p *Program) types(inferred bool) hostTypes {
+	return hostTypes{interfaces: p.Interfaces, entry: p.entry, image: p.Image, inferred: inferred}
 }
 
 // value returns v as a value of type t. A whole number is a float where t is
@@ -91,6 +99,7 @@ func (h hostTypes) value(v eval.Value, t types.Type, where string) (eval.Value, 
 			if len(t.Args) == 1 && (con.Name == "Array" || con.Name == "array") {
 				return h.array(v, t.Args[0], where, as)
 			}
+			v = h.typed(v, con)
 			if !h.named(v, con) {
 				return as(false)
 			}
@@ -106,6 +115,7 @@ func (h hostTypes) value(v eval.Value, t types.Type, where string) (eval.Value, 
 		if _, isFloat := v.(*eval.FloatValue); isFloat && h.inferred && (t.Name == "int" || t.Name == "Int") {
 			return v, nil
 		}
+		v = h.typed(v, t)
 		if !h.named(v, t) {
 			return as(false)
 		}
@@ -121,11 +131,15 @@ func (h hostTypes) fields(v eval.Value, con *types.TCon, args []types.Type, wher
 	if !ok {
 		return v, nil
 	}
-	module := con.Module
-	if module == "" {
-		module = h.program.entry
+	declares := h.interfaces[con.Module]
+	if con.Module == "" {
+		declares = h.interfaces[h.entry]
+		if typ := h.image.LookupADTType(h.entry, con.Name); typ == nil {
+			if typ = h.image.LookupADTType("", con.Name); typ != nil {
+				declares = h.interfaces[typ.Module]
+			}
+		}
 	}
-	declares := h.program.Interfaces[module]
 	if declares == nil {
 		return v, nil
 	}
@@ -166,7 +180,7 @@ func (h hostTypes) function(fn *eval.BuiltinFunction, t *types.TFunc2, where str
 // known returns v with a type that the program knows. A value from another
 // program may have the type's module by another path; then its name must do.
 func (h hostTypes) known(v *eval.TaggedValue) *eval.TaggedValue {
-	if v.ModulePath == "" || h.program.Image.LookupADTType(v.ModulePath, v.TypeName) != nil {
+	if v.ModulePath == "" || h.image.LookupADTType(v.ModulePath, v.TypeName) != nil {
 		return v
 	}
 	fields := make([]eval.Value, len(v.Fields))
@@ -177,6 +191,27 @@ func (h hostTypes) known(v *eval.TaggedValue) *eval.TaggedValue {
 		fields[i] = f
 	}
 	return &eval.TaggedValue{TypeName: v.TypeName, CtorName: v.CtorName, Fields: fields}
+}
+
+// typed returns v with the type con, if v names only a constructor of it. A value
+// from JavaScript is like that.
+func (h hostTypes) typed(v eval.Value, con *types.TCon) eval.Value {
+	tagged, ok := v.(*eval.TaggedValue)
+	if !ok || tagged.TypeName != "" {
+		return v
+	}
+	module := con.Module
+	if module == "" && h.image.LookupADTType(h.entry, con.Name) != nil {
+		module = h.entry
+	}
+	typ := h.image.LookupADTType(module, con.Name)
+	if typ == nil {
+		return v
+	}
+	if _, ok := typ.Ordinal(tagged.CtorName); !ok {
+		return v
+	}
+	return &eval.TaggedValue{ModulePath: typ.Module, TypeName: typ.Name, CtorName: tagged.CtorName, Fields: tagged.Fields}
 }
 
 // named reports whether v can be a value of the type constructor con.
@@ -198,7 +233,7 @@ func (h hostTypes) named(v eval.Value, con *types.TCon) bool {
 			return tagged.TypeName == con.Name
 		}
 		// Not an ADT of the program: a type of the host, such as a map.
-		ok = h.program.Image.LookupADTType(con.Module, con.Name) == nil
+		ok = h.image.LookupADTType(con.Module, con.Name) == nil
 	}
 	return ok
 }
@@ -326,7 +361,10 @@ func (h hostTypes) expand(t types.Type) types.Type {
 }
 
 func (h hostTypes) alias(con *types.TCon) (target types.Type, params []string, ok bool) {
-	entry := h.program.Interfaces[h.program.entry]
+	entry := h.interfaces[h.entry]
+	if entry == nil {
+		entry = &iface.Iface{} // an input of a session's prompt
+	}
 	if target, ok = entry.TypeAliasFor(con); ok {
 		if con.Module == "" || con.Module == entry.Module {
 			return target, entry.AliasParams[con.Name], true
@@ -334,7 +372,7 @@ func (h hostTypes) alias(con *types.TCon) (target types.Type, params []string, o
 		return target, entry.AliasParams[con.KeyOf()], true
 	}
 	// An alias of a module that the entry module does not import itself.
-	if m := h.program.Interfaces[con.Module]; m != nil {
+	if m := h.interfaces[con.Module]; m != nil {
 		target, ok = m.TypeAliases[con.Name]
 		return target, m.AliasParams[con.Name], ok
 	}
@@ -343,6 +381,9 @@ func (h hostTypes) alias(con *types.TCon) (target types.Type, params []string, o
 
 func hostTypeName(v eval.Value) string {
 	if tagged, ok := v.(*eval.TaggedValue); ok {
+		if tagged.TypeName == "" {
+			return tagged.CtorName
+		}
 		return tagged.TypeName
 	}
 	return v.Type()

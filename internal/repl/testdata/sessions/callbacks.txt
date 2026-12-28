@@ -1,0 +1,45 @@
+# functions that a program gives to its host
+> !load app/cb
+| module app/cb
+| export type P = {b: int, d: int}
+| export type Q = A(P) | B
+| let table = [\x. x + 1, \x. x * 10]
+| export func onP(n: int) -> (P -> int) = \p. p.d * n
+| export func onQ(n: int) -> (Q -> int) = \q. match q { A(p) => p.b + n, B => n }
+| export func curried(n: int) -> (int -> (int -> int)) = \x. \y. n * 100 + x * 10 + y
+| export func nth(n: int) -> (int -> int) = match table { f :: g :: _ => if n == 0 then f else g, _ => \x. x }
+| export func twice(f: int -> int, x: int) -> int = f(f(x))
+| export func boom(n: int) -> (int -> int) = \x. x / (n - n)
+loaded, 6 exports
+> !apply app/cb.onP [2] [{"a": 100, "b": 1, "c": 50, "d": 3}]
+6
+> !apply = [{"d": 4, "b": 1}]
+8
+> !apply = [{"d": 4}]
+error: ApplyClosure: error applying arg 0: argument 1: record has no field: b
+> !apply = [5]
+error: ApplyClosure: error applying arg 0: argument 1: expected { b: int, d: int }, got int
+> !apply app/cb.curried [1] [2, 3]
+123
+> !apply = [4] [5]
+<function>
+<function>
+> !apply app/cb.nth [1] [7]
+70
+> !apply app/cb.nth [0] [7] [8]
+8
+9
+> !apply app/cb.boom [1] [7]
+error: ApplyClosure: error applying arg 0: RT001: integer division by zero at app/cb.ail:10:50
+> !apply = [8]
+error: ApplyClosure: error applying arg 0: RT001: integer division by zero at app/cb.ail:10:50
+> !apply app/cb.onQ [1]
+> :import app/cb
+Importing app/cb from registry...
+✓ Imported 6 export(s) from app/cb
+> twice(curried(1)(2), 3)
+243 :: Int
+> let keep = onP(5)
+() :: ()
+> keep({b: 1, d: 2})
+10 :: Int

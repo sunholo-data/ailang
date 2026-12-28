@@ -97,8 +97,8 @@ func TestGetExport(t *testing.T) {
 		t.Errorf("expected export name 'double', got '%s'", export.Name)
 	}
 
-	if export.Value == nil {
-		t.Error("export value is nil")
+	if value, err := reg.ExportValue("utils", "double"); err != nil || value == nil {
+		t.Errorf("export value: %v, %v", value, err)
 	}
 
 	if export.Scheme == nil {

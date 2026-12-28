@@ -10,7 +10,7 @@ AILANG has two engines that run the same programs:
 
 - **The bytecode VM**, which compiles the program to bytecode first and runs it on a
   register-based virtual machine written in Go. `ailang run`, `ailang test` and `ailang serve-api`
-  use it by default.
+  use it by default. The REPL and the browser build always use it.
 - **The evaluator**, which walks the program's Core IR directly. It is the reference
   implementation of the language. You ask for it with `--evaluator`.
 
@@ -54,6 +54,7 @@ checks the VM's output against the evaluator's.
 | `ailang run --strict-bytecode file.ail` | VM only | The run fails before it starts, with [`BC001`](/docs/reference/errors/bc001) |
 | `ailang run --evaluator file.ail` | Evaluator | Not applicable |
 | `ailang serve-api dir/` | VM | An exported function that needs it runs on the evaluator, and the log names it. `--evaluator` runs all on the evaluator |
+| `ailang repl` and the [browser build](/docs/guides/wasm-integration) | VM only | Calling the function is an error |
 
 `--strict-bytecode` implies `--bytecode`. Both also work on `ailang test`, where
 a test that the VM cannot run is a failure under `--strict-bytecode`, and otherwise

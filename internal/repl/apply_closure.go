@@ -3,73 +3,33 @@ package repl
 import (
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
-	"github.com/sunholo-data/ailang/internal/runtime"
+	"github.com/sunholo-data/ailang/internal/vm"
 )
 
-// ApplyClosure invokes an AILANG closure (FunctionValue) with the given arguments.
-// For multi-arg closures, it applies arguments one at a time (curried application).
-// This is used by the WASM bridge to invoke AILANG callbacks from JavaScript.
-//
-// M-WASM-CLOSURE-ENV: When the REPL has a ModuleRegistry, ApplyClosure creates
-// an evaluator with a RegistryResolver so that cross-module VarGlobal references
-// (imported functions) resolve correctly. Without this, only same-module Var
-// references work (via the closure's captured env chain).
+// ApplyClosure calls a function that an AILANG program passed to its host. The WASM
+// bridge uses it to call AILANG callbacks from JavaScript. The arguments may be
+// those of several functions, if each returns the next.
 func (r *REPL) ApplyClosure(fn eval.Value, args []eval.Value) (eval.Value, error) {
 	if fn == nil {
 		return nil, fmt.Errorf("ApplyClosure: nil function")
 	}
-
-	// Choose evaluator: if we have a module registry, create one with RegistryResolver
-	// so that closures containing VarGlobal references (imported functions) resolve correctly.
-	// This mirrors the pattern in InvokeExport (module_registry.go:715-730).
-	callEvaluator := r.evaluator
-	if r.registry != nil {
-		callEvaluator = r.makeRegistryEvaluator()
-	}
-
 	if len(args) == 0 {
-		// Zero-arg call: apply with unit
-		return callEvaluator.CallValue(fn, &eval.UnitValue{})
+		return vm.CallHostValue(fn, []eval.Value{&eval.UnitValue{}})
 	}
-
-	// Apply arguments one at a time (curried)
-	current := fn
-	for i, arg := range args {
-		result, err := callEvaluator.CallValue(current, arg)
+	for i := 0; i < len(args); {
+		arity := 1
+		if f := vm.FuncOf(fn); f != nil {
+			arity = max(arity, f.Arity())
+		}
+		if left := len(args) - i; arity > left {
+			return nil, fmt.Errorf("ApplyClosure: error applying arg %d: function expects %d arguments, got %d", i, arity, left)
+		}
+		result, err := vm.CallHostValue(fn, args[i:i+arity])
 		if err != nil {
 			return nil, fmt.Errorf("ApplyClosure: error applying arg %d: %w", i, err)
 		}
-		current = result
+		fn, i = result, i+arity
 	}
-
-	return current, nil
-}
-
-// makeRegistryEvaluator creates an evaluator configured with a RegistryResolver
-// that can resolve both builtin functions and cross-module imports.
-// This is needed when closures from loaded modules reference imported functions
-// (elaborated as core.VarGlobal), which the REPL's default BuiltinOnlyResolver cannot handle.
-func (r *REPL) makeRegistryEvaluator() *eval.CoreEvaluator {
-	evaluator := eval.NewCoreEvaluator()
-	builtinRegistry := runtime.NewBuiltinRegistry(evaluator)
-	registryResolver := NewRegistryResolver(r.registry, builtinRegistry)
-	evaluator.SetGlobalResolver(registryResolver)
-
-	// Propagate effect context so effects work in the closure
-	// M-ITERATIVE-LIST: Always set an EffContext so FnCaller/FnCallerN are wired
-	if r.effContext != nil {
-		evaluator.SetEffContext(r.effContext)
-	} else {
-		evaluator.SetEffContext(effects.NewEffContext(nil))
-	}
-
-	// Enable experimental binop shim (same as InvokeExport)
-	evaluator.SetExperimentalBinopShim(true)
-
-	// Register type class dictionaries for arithmetic/comparison operations
-	registerPreludeInstancesForEvaluator(evaluator)
-
-	return evaluator
+	return fn, nil
 }

@@ -10,8 +10,7 @@ import (
 // pipeline does (#2409): every name in the builtin spec registry
 // (builtins.AllSpecs) elaborates to a `$builtin` VarGlobal, the checker types
 // those from the same registry (pipeline.RegisterBuiltinGlobalTypes), and the
-// evaluator resolves them through runtime.BuiltinRegistry, which is built from
-// that registry too. Before, the prompt elaborated with no builtin globals and
+// bytecode compiler knows them by the same names. Before, the prompt elaborated with no builtin globals and
 // leaned on the hand-kept environment eval.registerBuiltins sets (println,
 // show, toText, unreachable), so anything a desugar or an operator emits
 // outside that list failed: `"${show(1)}"`, `1 :: [2]`. The class instances

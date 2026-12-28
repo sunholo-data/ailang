@@ -155,12 +155,6 @@ func TestREPLResetKeepsBuiltinsAndNewBindings(t *testing.T) {
 	if got := replValue(r, `println("")`); strings.Contains(got, "undefined") || strings.Contains(got, "error") {
 		t.Errorf("after :reset, a prelude function: %s", got)
 	}
-	// The REPL and its evaluator use one environment, so what a `let` binds
-	// is what the next input reads.
-	r.HandleCommand(":reset", io.Discard)
-	if r.evaluator.Env() != r.env {
-		t.Errorf("after :reset the evaluator and the REPL use different environments")
-	}
 }
 
 // Modules loaded through the registry (the wasm playground's ailangLoadModule,

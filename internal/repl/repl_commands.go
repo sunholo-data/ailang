@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/core"
-	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/lexer"
 	"github.com/sunholo-data/ailang/internal/parser"
 	"github.com/sunholo-data/ailang/internal/pipeline"
@@ -116,11 +115,7 @@ func (r *REPL) HandleCommand(cmd string, out io.Writer) {
 			return
 		}
 		r.effContext.BindWorkerScope()
-		// A fresh child of the evaluator's own environment, used by the
-		// evaluator too: before, only r.env was replaced, so the evaluator
-		// kept the old bindings and every `let` after the reset was lost.
-		r.env = r.baseEnv.NewChildEnvironment()
-		r.evaluator.SetEnv(r.env)
+		r.registry.session.Reset()
 		r.sessionNames = nil
 		r.importedFrom = nil
 		// Builtins and the prelude, as a new REPL starts with them (println
@@ -295,11 +290,9 @@ func (r *REPL) importModule(module string, out io.Writer) {
 
 func (r *REPL) importModuleSymbols(module string, symbols []string, hasSymbols bool, out io.Writer) {
 	// Check registry first for already-loaded modules (WASM or previously imported stdlib)
-	if r.registry != nil {
-		if regModule, ok := r.registry.GetModule(module); ok {
-			r.importFromRegistrySymbols(regModule, symbols, hasSymbols, out)
-			return
-		}
+	if regModule, ok := r.registry.GetModule(module); ok {
+		r.importFromRegistrySymbols(regModule, symbols, hasSymbols, out)
+		return
 	}
 
 	switch module {
@@ -360,8 +353,7 @@ func (r *REPL) importModuleSymbols(module string, symbols []string, hasSymbols b
 	default:
 		// Native REPL (and WASM if a std/* module wasn't preloaded): load from embedded stdlib.
 		if strings.HasPrefix(module, "std/") {
-			reg := r.ensureRegistry()
-			regModule, err := LoadEmbeddedStdlibModule(reg, module)
+			regModule, err := LoadEmbeddedStdlibModule(r.registry, module)
 			if err != nil {
 				fmt.Fprintf(out, "%s: %v\n", red("Error"), err)
 				return
@@ -370,7 +362,7 @@ func (r *REPL) importModuleSymbols(module string, symbols []string, hasSymbols b
 			return
 		}
 		// Non-stdlib module not in registry
-		if r.registry != nil {
+		if r.embedded {
 			fmt.Fprintf(out, "%s: module %s not loaded (use ailangLoadModule first)\n", red("Error"), module)
 		} else {
 			fmt.Fprintf(out, "%s: Unknown module %s\n", red("Error"), module)
@@ -380,6 +372,10 @@ func (r *REPL) importModuleSymbols(module string, symbols []string, hasSymbols b
 
 func (r *REPL) importFromRegistrySymbols(regModule *RegisteredModule, symbols []string, hasSymbols bool, out io.Writer) {
 	fmt.Fprintf(out, "Importing %s from registry...\n", regModule.Name)
+	if regModule.Broken != nil {
+		fmt.Fprintf(out, "%s: %v\n", red("Error"), regModule.Broken)
+		return
+	}
 
 	if r.importedFrom == nil {
 		r.importedFrom = make(map[string]string)
@@ -414,9 +410,10 @@ func (r *REPL) importFromRegistrySymbols(regModule *RegisteredModule, symbols []
 			}
 		}
 
-		// Add value to evaluator environment
-		if r.env != nil && export.Value != nil {
-			r.env.Set(name, export.Value.(eval.Value))
+		ref := r.registry.resolveExportRef(regModule.Name, name)
+		if err := r.registry.session.Import(name, ref.Module, ref.Name); err != nil {
+			fmt.Fprintf(out, "%s: %v\n", red("Error"), err)
+			continue
 		}
 		r.bindSessionName(name)
 		r.importedFrom[name] = regModule.Name

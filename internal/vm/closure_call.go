@@ -83,6 +83,9 @@ func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (byteco
 		result, _, err := vm.callOut(c, args)
 		return vm.settle(result, err)
 	}
+	if vm.trace.forms != nil {
+		proto = vm.trace.form(proto)
+	}
 	if len(args) > int(proto.NumParams) {
 		return vm.overApply(closure, args)
 	}
