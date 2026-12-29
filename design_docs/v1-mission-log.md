@@ -2735,3 +2735,15 @@ first live reading of the instrument this iteration shipped.
 - controller (in-session, not an API call) → **pass** — Author/controller in-session verdict: premises were verified live against origin/dev @8414251d9 (17-row Verification Log incl. two live ailang check runs); rulings #2650/#2651 are honored with two explicitly flagged exceedances (D2 bytes twin, D3 httpStreamPost) left as unchecked Design Freeze boxes for the human approver; no frozen type or signature is touched; axiom net +6, no hard violations.
 - Blocking objections (return to author before planning):
   - no reviewer produced a verdict (all absent) — refusing to proceed on zero signal
+
+#### Design-quorum review — `design_docs/planned/v1_8_1/m-kernel-hot-budget.md` (2026-12-29T07:36:36Z)
+
+- **Synthesis: BLOCKED** (total $0.0000, 0 in / 0 out tok)
+- `oc-glm-5-4` → **ABSENT** (unreachable) — degraded to N-1, not a silent pass
+- `oc-kimi-k3-1-pro` → **ABSENT** (unreachable) — degraded to N-1, not a silent pass
+- `codex:gpt-6.3-astra` → **ABSENT** (quota) — degraded to N-1, not a silent pass
+- `gemini-4-neon` → **ABSENT** (unreachable) — degraded to N-1, not a silent pass
+- `claude-opus-5-6@claude-p` (SAME VENDOR AS THE AUTHOR — recalled because every independent seat was absent) → **ABSENT** (unreachable) — degraded to N-1, not a silent pass
+- controller (in-session, not an API call) → **pass** — Author/controller: every load-bearing claim is logged with its read/grep in the doc's Verification Log (14 rows, incl. negative-existence claims); conflict surface enumerated for internal/vm+runner; the one open freeze item (default Budget number) is gated on a Phase-3 memory measurement rather than taste.
+- Blocking objections (return to author before planning):
+  - no reviewer produced a verdict (all absent) — refusing to proceed on zero signal
