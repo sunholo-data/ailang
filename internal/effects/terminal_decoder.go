@@ -11,8 +11,10 @@ const terminalEscapeDelay = 30 * time.Millisecond
 const terminalControlLimit = 64
 
 type terminalDecoder struct {
-	pending  []byte
-	escapeAt time.Time
+	inString     bool
+	stringEscape bool
+	pending      []byte
+	escapeAt     time.Time
 	// expiredEscape is how many leading bytes were still an undecided escape
 	// sequence when its deadline passed: 0 none, 1 a lone Escape, more a cut-off
 	// sequence. Bytes that arrive later are input of their own.
@@ -83,6 +85,9 @@ func (d *terminalDecoder) consume(n int, now time.Time) {
 	}
 }
 func (d *terminalDecoder) next(now time.Time, eof bool) (eval.Value, error) {
+	if d.inString {
+		return d.discardString(now, eof)
+	}
 	if len(d.pending) == 0 {
 		return nil, nil
 	}
@@ -137,6 +142,12 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 		d.consume(1, now)
 		return terminalKey("Escape"), nil
 	}
+	switch d.pending[1] {
+	case '_', 'P', ']': // APC, DCS, OSC
+		d.consume(2, now)
+		d.inString = true
+		return d.discardString(now, eof)
+	}
 	if d.pending[1] != '[' && d.pending[1] != 'O' {
 		// Alt sends Escape and then the key, which may be several bytes long. A
 		// second Escape may start a sequence of its own, so it stays.
@@ -184,4 +195,24 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 	}
 	d.consume(end, now)
 	return terminalKey(name), nil
+}
+
+// Drain replies across reads without buffering the payload. Only a trailing
+// ESC matters when the two-byte string terminator straddles reads.
+func (d *terminalDecoder) discardString(now time.Time, eof bool) (eval.Value, error) {
+	for i, b := range d.pending {
+		if b == 7 || (d.stringEscape && b == '\\') {
+			d.inString = false
+			d.stringEscape = false
+			return d.reject(i+1, now, "unsupported terminal string")
+		}
+		d.stringEscape = b == 27
+	}
+	d.consume(len(d.pending), now)
+	if eof {
+		d.inString = false
+		d.stringEscape = false
+		return nil, fmt.Errorf("incomplete terminal string at EOF")
+	}
+	return nil, nil
 }

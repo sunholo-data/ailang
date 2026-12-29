@@ -175,3 +175,44 @@ func TestTerminalDecoderWaitsForTheRestOfAnAltKey(t *testing.T) {
 		t.Fatalf("after Alt-é: %v %v", ev, err)
 	}
 }
+
+func TestTerminalStringReplies(t *testing.T) {
+	for _, prefix := range []string{"\x1b_", "\x1bP", "\x1b]"} {
+		for _, end := range []string{"\x07", "\x1b\\"} {
+			var d terminalDecoder
+			now := time.Now()
+			for _, chunk := range []string{prefix, strings.Repeat("a", 3000), strings.Repeat("b", 3000) + end[:len(end)-1]} {
+				if err := d.feed([]byte(chunk), now); err != nil {
+					t.Fatal(err)
+				}
+				if ev, err := d.next(now, false); ev != nil || err != nil {
+					t.Fatalf("%q partial reply: %v %v", prefix, ev, err)
+				}
+				now = now.Add(time.Second)
+			}
+			if err := d.feed([]byte(end[len(end)-1:]+"x"), now); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.next(now, false); err == nil {
+				t.Fatal("expected one unsupported reply error")
+			}
+			if ev, err := d.next(now, false); err != nil || ev == nil || ev.String() != "Key(Text(x))" {
+				t.Fatalf("following key: %v %v", ev, err)
+			}
+		}
+	}
+}
+
+func TestTerminalStringEOF(t *testing.T) {
+	var d terminalDecoder
+	now := time.Now()
+	if err := d.feed([]byte("\x1b_unfinished"), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.next(now, true); err == nil {
+		t.Fatal("expected incomplete reply error")
+	}
+	if ev, err := d.next(now, true); ev != nil || err != nil {
+		t.Fatalf("after EOF: %v %v", ev, err)
+	}
+}
