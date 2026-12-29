@@ -27,7 +27,7 @@ func TestDatetimeTzRegisteredAndPure(t *testing.T) {
 		assert.Equal(t, "", spec.Effect, "%s must have empty effect", name)
 		assert.Equal(t, "std/datetime", spec.Module)
 		require.NotNil(t, spec.Metadata)
-		assert.Equal(t, "v1.8.0", spec.Metadata.Since)
+		assert.Equal(t, "v1.7.0", spec.Metadata.Since)
 		assert.Equal(t, StabilityExperimental, spec.Metadata.Stability)
 	}
 }

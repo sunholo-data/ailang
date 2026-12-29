@@ -147,7 +147,7 @@ export pure func parseISODate(s: string) -> Option[int] = _dt_parseISODate(s)
 export pure func parseRFC3339(s: string) -> Option[int] = _dt_parseRFC3339(s)
 
 -- =============================================================================
--- STRFTIME / STRPTIME & IANA TIMEZONES (v1.8.0, @experimental)
+-- STRFTIME / STRPTIME & IANA TIMEZONES (v1.7.0, @experimental)
 -- Uses Go's embedded time/tzdata database for deterministic cross-host behavior.
 -- Empty timezone names and "Local" are rejected.
 -- =============================================================================

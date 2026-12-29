@@ -32,7 +32,7 @@ export pure func compress(input: string, level: int) -> Result[string, string] =
 export func decompressFile(path: string) -> Result[string, string] ! {FS} = _gzip_decompressFile(path)
 
 -- ============================================================================
--- Bytes-native pure gzip compression/decompression (Core-3, v1.8.0)
+-- Bytes-native pure gzip compression/decompression (Core-3, v1.7.0)
 -- ============================================================================
 
 -- Gzip-compress raw bytes at the given level (0..9, or -1 for default).

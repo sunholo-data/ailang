@@ -99,6 +99,9 @@ export pure func f() -> int = top
 			if rep.Fix == nil || rep.Fix.Suggestion == "" {
 				t.Errorf("expected non-empty Fix.Suggestion on %s", rep.Code)
 			}
+			if at := rep.Span.Start.String(); rep.Span.Start.Line == 0 || !strings.Contains(err.Error(), at) {
+				t.Errorf("printed error %q does not give its position %s", err, at)
+			}
 		})
 	}
 }

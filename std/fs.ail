@@ -11,7 +11,7 @@ import std/result (Result, Ok, Err)
 import std/iter (FoldStep)
 import std/string (compare, endsWith, lines, unlines)
 
--- Metadata returned by stat (Core-4, since v1.8.0).
+-- Metadata returned by stat (Core-4, since v1.7.0).
 -- mode holds Unix permission bits (info.Mode().Perm()).
 export type FileInfo = { size: int, modTimeMs: int, isDir: bool, isRegular: bool, mode: int }
 
@@ -261,7 +261,7 @@ export func writeLinesResult(path: string, xs: [string]) -> Result[(), string] !
   writeFileResult(path, unlines(xs))
 
 -- ============================================================================
--- Metadata, Copy, Glob, Temp Files & Streaming Folds (Core-4, since v1.8.0)
+-- Metadata, Copy, Glob, Temp Files & Streaming Folds (Core-4, since v1.7.0)
 -- ============================================================================
 
 -- stat: Inspect file or directory metadata (follows symlinks inside sandbox).

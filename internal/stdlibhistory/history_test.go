@@ -119,3 +119,20 @@ func TestMaxSuggestedFloor(t *testing.T) {
 		t.Errorf("MaxSuggestedFloor = %q, want >=0.60.3", got)
 	}
 }
+
+// A fix never lowers the floor: a floor that already excludes releases without the
+// replacement gets no suggestion, one that admits them is raised.
+func TestRemovedSymbolNeverSuggestsALowerFloor(t *testing.T) {
+	for _, floor := range []string{">=0.60.3", ">=1.7.0"} {
+		viols, err := Check(floor, []ImportRef{{Module: "std/list", Name: "nth_or"}})
+		if err != nil || len(viols) != 1 {
+			t.Fatalf("%s: got %+v, %v", floor, viols, err)
+		}
+		if got := MaxSuggestedFloor(viols); got != "" {
+			t.Errorf("%s: suggested %q, want no floor change", floor, got)
+		}
+		if msg := FormatViolation(viols[0]); strings.Contains(msg, "raise") || !strings.Contains(msg, "migrate to nthOr") {
+			t.Errorf("%s: message = %s", floor, msg)
+		}
+	}
+}

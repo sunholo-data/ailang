@@ -92,7 +92,7 @@ func pkgPublishCommand(args []string) error {
 
 	manifest, err := pkg.LoadManifest(cwd)
 	if err != nil {
-		return fmt.Errorf("no ailang.toml found: %w\nRun 'ailang init package' first", err)
+		return manifestLoadError(cwd, err)
 	}
 
 	fmt.Printf("Publishing %s@%s...\n", manifest.Package.Name, manifest.Package.Version)

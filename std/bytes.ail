@@ -131,7 +131,7 @@ export pure func toHex(b: bytes) -> string {
 }
 
 -- ============================================================================
--- Hex decoding & fixed-width scalar endian readers/writers (Core-3, v1.8.0)
+-- Hex decoding & fixed-width scalar endian readers/writers (Core-3, v1.7.0)
 -- ============================================================================
 
 -- Decode an even-length hexadecimal string (lowercase or uppercase) to bytes.

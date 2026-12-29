@@ -3,6 +3,7 @@ package errors
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 )
@@ -30,7 +31,13 @@ func (e *ReportError) Error() string {
 	if e.Rep == nil {
 		return "unknown error"
 	}
-	return e.Rep.Code + ": " + e.Rep.Message
+	msg := e.Rep.Code + ": " + e.Rep.Message
+	if e.Rep.Span != nil && e.Rep.Span.Start.Line > 0 {
+		if at := e.Rep.Span.Start.String(); !strings.Contains(msg, at) {
+			msg += " at " + at
+		}
+	}
+	return msg
 }
 
 // AsReport attempts to extract a Report from an error chain

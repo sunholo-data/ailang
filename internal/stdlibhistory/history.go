@@ -202,7 +202,16 @@ func (l *Ledger) Check(floor string, imports []ImportRef) ([]Violation, error) {
 			suggested := ""
 			if row.Replacement != "" {
 				if replRow, rOk := l.Lookup(imp.Module, row.Replacement); rOk && replRow.Introduced != "" {
-					suggested = formatFloor(replRow.Introduced)
+					// Raise the floor only if it admits releases without the
+					// replacement. A floor that already excludes them would
+					// otherwise be told to go down.
+					replVer, vErr := parseSemver(replRow.Introduced)
+					if vErr != nil {
+						return nil, fmt.Errorf("ledger row %s.%s has invalid introduced version %q: %w", replRow.Module, replRow.Name, replRow.Introduced, vErr)
+					}
+					if !floorVer.gte(replVer) {
+						suggested = formatFloor(replRow.Introduced)
+					}
 				}
 			}
 			violations = append(violations, Violation{

@@ -8,7 +8,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
-// Core-4 (v1.8.0): FS metadata, copy, glob, temp files, and bounded streaming folds.
+// Core-4 (v1.7.0): FS metadata, copy, glob, temp files, and bounded streaming folds.
 // All builtins dispatch to the FS effect ops registered in internal/effects/fs_extra.go.
 
 func init() {
@@ -45,7 +45,7 @@ func registerFSExtra() {
 			},
 			LongDesc:  "Follows symlinks inside the sandbox root. mode holds Unix permission bits (info.Mode().Perm()). Respects AILANG_FS_SANDBOX.",
 			SeeAlso:   []string{"_fs_exists", "_fs_isDir", "_fs_isFile"},
-			Since:     "v1.8.0",
+			Since:     "v1.7.0",
 			Stability: StabilityExperimental,
 			Tags:      []string{"fs", "stat", "metadata", "size", "mtime"},
 			Category:  "fs",
@@ -77,7 +77,7 @@ func registerFSExtra() {
 			},
 			LongDesc:  "Copies using a 32 KiB buffer without loading the whole file into memory. Refuses directories, identical src/dst, protected destinations, and transfers exceeding FSMaxBytes. Respects AILANG_FS_SANDBOX for both paths.",
 			SeeAlso:   []string{"_fs_renameResult", "_fs_writeFileResult"},
-			Since:     "v1.8.0",
+			Since:     "v1.7.0",
 			Stability: StabilityExperimental,
 			Tags:      []string{"fs", "copy", "file", "streaming"},
 			Category:  "fs",
@@ -106,7 +106,7 @@ func registerFSExtra() {
 			},
 			LongDesc:  "Matches Go path.Match / filepath.Glob syntax (no **). When AILANG_FS_SANDBOX is active, walks the confined root handle segment-by-segment so escapes fail inside the kernel.",
 			SeeAlso:   []string{"_fs_listDir"},
-			Since:     "v1.8.0",
+			Since:     "v1.7.0",
 			Stability: StabilityExperimental,
 			Tags:      []string{"fs", "glob", "pattern", "search"},
 			Category:  "fs",
@@ -135,7 +135,7 @@ func registerFSExtra() {
 			},
 			LongDesc:  "When AILANG_FS_SANDBOX is set, returns the cleaned sandbox root without mutating disk. Otherwise returns os.TempDir().",
 			SeeAlso:   []string{"_fs_createTemp"},
-			Since:     "v1.8.0",
+			Since:     "v1.7.0",
 			Stability: StabilityExperimental,
 			Tags:      []string{"fs", "temp", "tmpdir"},
 			Category:  "fs",
@@ -167,7 +167,7 @@ func registerFSExtra() {
 			},
 			LongDesc:  "Uses crypto/rand with O_CREATE|O_EXCL (mode 0600). Rejects path separators or '..' in prefix. Respects AILANG_FS_SANDBOX and fs_deny_write.",
 			SeeAlso:   []string{"_fs_tempDir", "_fs_removeFileResult"},
-			Since:     "v1.8.0",
+			Since:     "v1.7.0",
 			Stability: StabilityExperimental,
 			Tags:      []string{"fs", "temp", "file", "unique"},
 			Category:  "fs",
@@ -203,7 +203,7 @@ func registerFSExtra() {
 			},
 			LongDesc:  "Uses bufio.Reader.ReadString('\\n') so memory is O(longest line + accumulator) with no 64 KiB scanner limit. Strips trailing '\\n'/'\\r', replaces invalid UTF-8 with U+FFFD, and closes the file immediately on Stop(acc). Respects AILANG_FS_SANDBOX.",
 			SeeAlso:   []string{"_fs_foldChunksStep", "_xml_parseFoldStep"},
-			Since:     "v1.8.0",
+			Since:     "v1.7.0",
 			Stability: StabilityExperimental,
 			Tags:      []string{"fs", "streaming", "lines", "fold", "bounded"},
 			Category:  "fs",
@@ -240,7 +240,7 @@ func registerFSExtra() {
 			},
 			LongDesc:  "Reads with io.ReadFull so every chunk except possibly the final one has exactly chunkSize bytes. Each chunk is copied into an immutable bytes value. Stops immediately on Stop(acc). Respects AILANG_FS_SANDBOX.",
 			SeeAlso:   []string{"_fs_foldLinesStep", "_fs_readFileRaw"},
-			Since:     "v1.8.0",
+			Since:     "v1.7.0",
 			Stability: StabilityExperimental,
 			Tags:      []string{"fs", "streaming", "chunks", "bytes", "fold", "bounded"},
 			Category:  "fs",

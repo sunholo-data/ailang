@@ -13,7 +13,7 @@ import (
 )
 
 // Scalar fixed-width endian readers/writers and hex decoding for std/bytes
-// (Core-3, v1.8.0).
+// (Core-3, v1.7.0).
 //
 // Readers return Option[int] or Option[float] and return None whenever
 // offset < 0, offset > len(b), or len(b)-offset < width (overflow-safe).
@@ -22,7 +22,7 @@ import (
 // of the target width (two's complement), and float32 writers round float64 to
 // IEEE-754 binary32.
 
-const bytesBinarySince = "v1.8.0"
+const bytesBinarySince = "v1.7.0"
 
 func init() {
 	registerBytesFromHex()

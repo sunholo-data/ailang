@@ -128,7 +128,7 @@ caller keeps working; new code should use the canonical spelling.
 
 | Route | Use instead | What it does |
 |---|---|---|
-| `ailang add` | `ailang pkg add` | Add a dependency (--path, --git or --registry) |
+| `ailang add` | `ailang pkg add` | Add a dependency (\<vendor/name\>@\<version\>, --path or --git) |
 | `ailang bin` | `ailang pkg bin` | List or uninstall the [bin] command shims (list, uninstall \<name\>) |
 | `ailang install` | `ailang pkg install` | Install a package (omit the version for latest); [bin] commands go on PATH |
 | `ailang internal-dump-iface`, `ailang dump-iface` | — | Dump a package's canonical interface JSON (internal) |

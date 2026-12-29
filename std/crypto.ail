@@ -130,7 +130,7 @@ export pure func rsaVerifyPKCS1v15JWK(message: bytes, signature: bytes, nB64Url:
   _crypto_rsa_verify_jwk(message, signature, nB64Url, eB64Url)
 
 -- ============================================================================
--- SHA-512, HMAC-SHA512, AES-GCM AEAD, Ed25519 Signatures, and KDFs (v1.8.0)
+-- SHA-512, HMAC-SHA512, AES-GCM AEAD, Ed25519 Signatures, and KDFs (v1.7.0)
 -- ============================================================================
 -- All functions below are pure and deterministic: nonces, salts, and seeds are
 -- passed explicitly (zero hidden RNG). Use std/rand.randomBytes under ! {Rand}

@@ -14,7 +14,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
-// Bytes-native pure compression and in-memory ZIP helpers (Core-3, v1.8.0).
+// Bytes-native pure compression and in-memory ZIP helpers (Core-3, v1.7.0).
 //
 // Unlike the legacy base64-in/base64-out helpers in gzip.go, deflate.go,
 // zip_memory.go, and zip_read_memory.go, these accept and return raw `bytes`
@@ -26,7 +26,7 @@ import (
 // internal/vm/builtins_bytes_binary.go so the evaluator and bytecode VM have
 // identical behavior and safety bounds.
 
-const compressionBytesSince = "v1.8.0"
+const compressionBytesSince = "v1.7.0"
 
 // ZipRawEntry is one in-memory ZIP archive entry with raw bytes payload.
 type ZipRawEntry struct {

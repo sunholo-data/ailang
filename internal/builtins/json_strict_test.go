@@ -17,7 +17,7 @@ func TestJsonStrictRegisteredAndPure(t *testing.T) {
 	assert.Equal(t, "", spec.Effect)
 	assert.Equal(t, "std/json", spec.Module)
 	require.NotNil(t, spec.Metadata)
-	assert.Equal(t, "v1.8.0", spec.Metadata.Since)
+	assert.Equal(t, "v1.7.0", spec.Metadata.Since)
 	assert.Equal(t, StabilityExperimental, spec.Metadata.Stability)
 }
 

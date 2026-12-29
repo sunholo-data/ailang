@@ -17,7 +17,7 @@ func callCore3Builtin(t *testing.T, name string, args ...eval.Value) eval.Value 
 	if !spec.IsPure {
 		t.Fatalf("builtin %q should be pure", name)
 	}
-	if spec.Metadata == nil || spec.Metadata.Since != "v1.8.0" || spec.Metadata.Stability != StabilityExperimental {
+	if spec.Metadata == nil || spec.Metadata.Since != "v1.7.0" || spec.Metadata.Stability != StabilityExperimental {
 		t.Fatalf("builtin %q metadata mismatch: %+v", name, spec.Metadata)
 	}
 	got, err := spec.Impl(nil, args)

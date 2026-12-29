@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -50,7 +51,7 @@ func pkgAddCommand(args []string) error {
 
 	manifest, err := pkg.LoadManifest(cwd)
 	if err != nil {
-		return fmt.Errorf("no ailang.toml found in current directory: %w\nRun 'ailang init package' first", err)
+		return manifestLoadError("the current directory", err)
 	}
 
 	if *gitFlag != "" {
@@ -65,6 +66,15 @@ func pkgAddCommand(args []string) error {
 	return addVersionDep(cwd, manifest, arg)
 }
 
+// manifestLoadError explains why the ailang.toml in where could not be loaded. Only
+// a missing file is reported as missing; a broken one already names its problem.
+func manifestLoadError(where string, err error) error {
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("no ailang.toml found in %s\nRun 'ailang init package' first", where)
+	}
+	return err
+}
+
 func addPathDep(cwd string, manifest *pkg.PackageManifest, depPath string) error {
 	// Load the dependency's manifest to get its name
 	depManifest, err := pkg.LoadManifest(depPath)
@@ -76,7 +86,7 @@ func addPathDep(cwd string, manifest *pkg.PackageManifest, depPath string) error
 		}
 		depManifest, err = pkg.LoadManifest(absPath)
 		if err != nil {
-			return fmt.Errorf("no ailang.toml found at %s: %w", depPath, err)
+			return manifestLoadError(depPath, err)
 		}
 	}
 
@@ -95,7 +105,7 @@ func addVersionDep(cwd string, manifest *pkg.PackageManifest, spec string) error
 	// Parse name@version
 	parts := strings.SplitN(spec, "@", 2)
 	if len(parts) != 2 {
-		return fmt.Errorf("version dependency must be name@version format, got %q\nExample: ailang add sunholo/json@0.3.1", spec)
+		return fmt.Errorf("%q has no version\nFor the newest version: ailang pkg install %s@latest\nFor an exact version:  ailang pkg add %s@0.3.1", spec, spec, spec)
 	}
 	name, version := parts[0], parts[1]
 
@@ -504,7 +514,7 @@ func pkgLockCommand(args []string) error {
 
 	manifest, err := pkg.LoadManifest(cwd)
 	if err != nil {
-		return fmt.Errorf("no ailang.toml found in %s: %w\nRun 'ailang init package' first", cwd, err)
+		return manifestLoadError(cwd, err)
 	}
 
 	// Read before either write path: only a missing lock permits generation.
@@ -648,7 +658,7 @@ func pkgTreeCommand(args []string) error {
 
 	manifest, err := pkg.LoadManifest(cwd)
 	if err != nil {
-		return fmt.Errorf("no ailang.toml found: %w\nRun 'ailang init package' first", err)
+		return manifestLoadError(cwd, err)
 	}
 
 	tree, err := pkg.BuildDependencyTree(manifest, cwd)

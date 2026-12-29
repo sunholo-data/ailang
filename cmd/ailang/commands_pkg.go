@@ -30,7 +30,7 @@ func pkgSubcommands() []Command {
 		{
 			Name:      "add",
 			Authority: []pkg.Authority{pkg.AuthNetwork, pkg.AuthHomeWrite},
-			Summary:   "Add a dependency (--path, --git or --registry)",
+			Summary:   "Add a dependency (<vendor/name>@<version>, --path or --git)",
 			Run:       pkgAddCommand,
 		},
 		{

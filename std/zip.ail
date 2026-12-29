@@ -140,7 +140,7 @@ export pure func scanFoldStepFrom[a](data: string, entry: string, tag: string, i
   _zip_xml_scanFoldStepFrom(data, entry, tag, init, f)
 
 -- ============================================================================
--- Bytes-native pure in-memory ZIP helpers (Core-3, v1.8.0)
+-- Bytes-native pure in-memory ZIP helpers (Core-3, v1.7.0)
 -- ============================================================================
 
 -- List all entry paths in a raw-bytes ZIP archive held in memory.

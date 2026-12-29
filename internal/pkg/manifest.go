@@ -341,6 +341,13 @@ func (m *PackageManifest) Validate() error {
 	if m.Package.Version == "" {
 		return fmt.Errorf("[package].version is required")
 	}
+	// Dependents name an exact version, so one that is not a version can be
+	// locked and never used. Build metadata (+...) is legal and has no order.
+	// ParseSemver accepts the compiler's own "dev" and "unknown", hence the digit test.
+	core := strings.SplitN(m.Package.Version, "+", 2)[0]
+	if _, err := ParseSemver(core); err != nil || !strings.ContainsAny(core[:min(1, len(core))], "0123456789") {
+		return fmt.Errorf("[package].version %q is not a version (use major.minor.patch, e.g. \"0.1.0\")", m.Package.Version)
+	}
 	if m.Package.Edition == "" {
 		return fmt.Errorf("[package].edition is required (add: edition = \"1\" under [package])")
 	}

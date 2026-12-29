@@ -729,3 +729,23 @@ max_cost_usd = 0
 		})
 	}
 }
+
+func TestLoadManifest_VersionMustBeAVersion(t *testing.T) {
+	for version, ok := range map[string]bool{
+		"0.1.0": true, "1.2.3-rc1": true, "1.2.3+build.5": true, "1.2.3-rc.1+b": true,
+		"one": false, "1": false, "1.x.0": false, "latest": false, "dev": false,
+	} {
+		dir := t.TempDir()
+		body := "[package]\nname = \"t/p\"\nversion = \"" + version + "\"\nedition = \"1\"\n"
+		if err := os.WriteFile(filepath.Join(dir, ManifestFile), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := LoadManifest(dir)
+		if (err == nil) != ok {
+			t.Errorf("version %q: err = %v, want ok=%v", version, err, ok)
+		}
+		if !ok && err != nil && !strings.Contains(err.Error(), version) {
+			t.Errorf("version %q not named in %v", version, err)
+		}
+	}
+}

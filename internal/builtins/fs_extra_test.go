@@ -36,7 +36,7 @@ func TestFSExtraBuiltinsRegistered(t *testing.T) {
 		if spec.NumArgs != tc.numArgs {
 			t.Errorf("%s NumArgs = %d, want %d", tc.name, spec.NumArgs, tc.numArgs)
 		}
-		if spec.Metadata == nil || spec.Metadata.Since != "v1.8.0" || spec.Metadata.Stability != StabilityExperimental {
+		if spec.Metadata == nil || spec.Metadata.Since != "v1.7.0" || spec.Metadata.Stability != StabilityExperimental {
 			t.Errorf("%s metadata unexpected: %+v", tc.name, spec.Metadata)
 		}
 		if spec.Type() == nil {

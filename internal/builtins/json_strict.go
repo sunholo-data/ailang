@@ -38,7 +38,7 @@ Preserves exact 64-bit integer numbers using JInt(int) (matching std/json.decode
 				{Name: "input", Description: "JSON string to strictly parse"},
 			},
 			Returns:   "Result[Json, string] - Ok(Json) on success, Err(message) on violation",
-			Since:     "v1.8.0",
+			Since:     "v1.7.0",
 			Stability: StabilityExperimental,
 			Tags:      []string{"json", "strict", "rfc8259", "parsing", "pure"},
 			Category:  "json",

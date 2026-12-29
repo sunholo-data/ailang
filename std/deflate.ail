@@ -58,7 +58,7 @@ export pure func deflate(input: string, level: int) -> Result[string, string] = 
 export pure func deflateZlib(input: string, level: int) -> Result[string, string] = _deflate_deflateZlib(input, level)
 
 -- ============================================================================
--- Bytes-native pure deflate & zlib (Core-3, v1.8.0)
+-- Bytes-native pure deflate & zlib (Core-3, v1.7.0)
 -- ============================================================================
 
 -- Compress raw bytes to a raw deflate (RFC 1951) stream at level (0..9, or -1 for default).
