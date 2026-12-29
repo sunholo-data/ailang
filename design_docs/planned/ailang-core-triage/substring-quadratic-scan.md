@@ -1,0 +1,8 @@
+# `std/string.substring` by index is quadratic over a scan (v1.6.3 and v1.8.0)
+
+- **Date**: 2026-12-29
+- **Class**: bug
+- **Recommend**: design-doc (implemented in follow-up fix PR via bounded rune-checkpoint cache `internal/strutil.SliceRunes`)
+- **Searched**: `str_slice`, `isASCII`, `rune index`, `substring.*quadratic`, `m-std-string-perf.md`, `design_docs/planned/ailang-core-triage/`
+
+Both the evaluator (`internal/builtins/string.go`, `strSliceImpl`) and bytecode VM (`internal/vm/builtins_string.go`, `builtinStrSlice`) incurred `O(n)` work on every `_str_slice` call: the ASCII fast path called `isASCII` / `isASCIIvm` over the full string (`0..len(s)-1`), and the Unicode path materialized `[]rune(str)` (`4*len(s)` bytes) on every call. Scanning an 80k-char string via `substring(s, i, i+1)` therefore took 1.8–2.6 s (ASCII) or 10–11 s (mixed UTF-8). `design_docs/implemented/v0_11_0/m-std-string-perf.md` noted the `[]rune` allocation as Layer 2 but shipped split/fold builtins rather than fixing `_str_slice`. Because fixing this cleanly touches multiple files and allows multiple remedies (value-level ASCII/index metadata, bounded side cache, or a static lint like `LIST_TAKE_AFTER_FLATMAP`), it routes above `direct-fix` thresholds. Resolved via a shared, race-free, bounded 8-entry checkpoint cache in `internal/strutil.SliceRunes` (zero `unsafe`, exact `[]rune` invalid-UTF-8 parity, one-off slices stay unindexed). Measured on the combined 80k ASCII + 80k mixed UTF-8 repro (`inbox_1798536349463_a8ce6fe1`): bytecode VM `9.15 s real / 11.13 s user` → `0.74 s real / 0.06 s user` (~185× CPU speedup); evaluator `0.22 s real / 0.24 s user`.
