@@ -1,0 +1,21 @@
+module q/capture_control
+import q/capturelib (read, readRec, needs, plainBody)
+export pure func viaConst(candidate: int) -> int
+  requires { candidate == 1 }
+  ensures { result == candidate }
+{ read(0) }
+export pure func viaRec(candidate: int) -> int
+  requires { candidate == 1 }
+  ensures { result == candidate }
+{ readRec(0) }
+export pure func viaRequires(candidate: int) -> int
+  requires { candidate == 1 }
+  ensures { result == 1 }
+{ needs(candidate) }
+export pure func viaBody(candidate: int) -> int
+  requires { candidate == 1 }
+  ensures { result == candidate }
+{ plainBody(0) }
+export pure func viaLet(n: int) -> int
+  ensures { result == 1 }
+{ let candidate = 1 in readRec(n) + candidate - candidate }

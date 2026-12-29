@@ -1,0 +1,28 @@
+module q/selfname
+import std/math as M
+import std/list as L
+import q/paramlib (viaParam)
+
+-- Not recursive: these call the library's function of the same name.
+export pure func absInt(n: int) -> int
+  ensures { result == 7 }
+{ if n == 0 then 7 else M.absInt(0) }
+
+export pure func length(xs: [int]) -> int
+  ensures { result == 7 }
+{ if L.length(xs) == 3 then L.length([1]) else 7 }
+
+export pure func floorDiv(n: int) -> int
+  ensures { result >= 0 }
+{ M.absInt(n) }
+
+-- viaParam has a parameter called absInt and M.absInt in its contract.
+export pure func paramWrong(n: int) -> int
+  requires { n < 0 }
+  ensures { result == 3 }
+{ viaParam(3, n) }
+
+export pure func paramRight(n: int) -> int
+  requires { n < 0 }
+  ensures { result == 0 - n }
+{ viaParam(3, n) }

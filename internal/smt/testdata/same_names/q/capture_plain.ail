@@ -1,0 +1,21 @@
+module q/capture_plain
+import q/capturelib (read, readRec, needs, plainBody)
+export pure func viaConst(limit: int) -> int
+  requires { limit == 1 }
+  ensures { result == limit }
+{ read(0) }
+export pure func viaRec(limit: int) -> int
+  requires { limit == 1 }
+  ensures { result == limit }
+{ readRec(0) }
+export pure func viaRequires(limit: int) -> int
+  requires { limit == 1 }
+  ensures { result == 1 }
+{ needs(limit) }
+export pure func viaBody(limit: int) -> int
+  requires { limit == 1 }
+  ensures { result == limit }
+{ plainBody(0) }
+export pure func viaLet(n: int) -> int
+  ensures { result == 1 }
+{ let limit = 1 in readRec(n) + limit - limit }

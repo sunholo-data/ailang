@@ -5,7 +5,9 @@ package smt
 
 import (
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
@@ -177,6 +179,30 @@ func IsRecursiveFunc(body core.CoreExpr, funcName string) bool {
 	return isRecursive(body, funcName)
 }
 
+// nativelyEncoded reports a library function the encoder recognises by
+// (module, name) and never looks up as a body.
+func nativelyEncoded(ref core.GlobalRef) bool {
+	if _, ok := ResolveStdlibToBuiltin(ref.Module, ref.Name); ok {
+		return true
+	}
+	if ref.Module != "std/list" {
+		return false
+	}
+	_, hof := knownHOFStdlib[ref.Name]
+	_, special := ListBuiltinSpecial[ref.Name]
+	return hof || special
+}
+
+// refersToFunction reports whether a global reference can mean the user function
+// called name. A builtin, a constructor and a library function the encoder maps
+// natively never do, whatever their name: a function `absInt` that calls
+// `std/math.absInt` is not recursive, and unrolling it as if it were proved
+// contracts it breaks. Between two ordinary modules the name decides, and
+// firstMisresolvedCallee refuses the call when that finds the wrong one.
+func refersToFunction(ref core.GlobalRef, name string) bool {
+	return ref.Name == name && !strings.HasPrefix(ref.Module, "$") && !nativelyEncoded(ref)
+}
+
 // containsRef walks the Core AST looking for references to the given name.
 func containsRef(expr core.CoreExpr, name string) bool {
 	if expr == nil {
@@ -186,7 +212,7 @@ func containsRef(expr core.CoreExpr, name string) bool {
 	case *core.Var:
 		return e.Name == name
 	case *core.VarGlobal:
-		return e.Ref.Name == name
+		return refersToFunction(e.Ref, name)
 	case *core.Lit:
 		return false
 	case *core.Lambda:
@@ -230,6 +256,9 @@ func containsRef(expr core.CoreExpr, name string) bool {
 			return true
 		}
 		for _, arm := range e.Arms {
+			if slices.Contains(patternBinders(arm.Pattern), name) {
+				continue // the pattern variable shadows the function
+			}
 			if containsRef(arm.Body, name) {
 				return true
 			}

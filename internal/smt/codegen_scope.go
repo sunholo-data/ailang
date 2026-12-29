@@ -93,6 +93,17 @@ func encodeLetRenamed(expr core.CoreExpr, name, symbol string) (string, error) {
 	return EncodeExpr(expr)
 }
 
+// inModuleScope encodes a callee's contract clause, whose parameters are already
+// substituted, with no local name in scope. Under the caller's names a module
+// constant `limit` in the clause meant the caller's parameter `limit`, and the
+// clause then "proved" something about the wrong value.
+func inModuleScope(encode func() (string, error)) (string, error) {
+	previous := activeParamRenames
+	activeParamRenames = map[string]string{}
+	defer func() { activeParamRenames = previous }()
+	return encode()
+}
+
 // argSymbol is the SMT name a define-fun binds a source parameter under: a
 // helper's or an unrolled function's parameter named like a record accessor
 // (`guidance(s, phase, target)` reading `t.target`) otherwise shadows the
@@ -104,12 +115,10 @@ func argSymbol(name string) string {
 
 // withArgRenames runs encode with each of params' source names bound to its
 // argSymbol, and returns params renamed to match, for the define-fun header.
+// Nothing else is in scope: a top-level function sees none of its caller's names.
 func withArgRenames(params []FunctionParam, encode func() (string, error)) ([]FunctionParam, string, error) {
 	previous := activeParamRenames
-	local := make(map[string]string, len(previous)+len(params))
-	for k, v := range previous {
-		local[k] = v
-	}
+	local := make(map[string]string, len(params))
 	renamed := make([]FunctionParam, len(params))
 	for i, p := range params {
 		renamed[i] = p

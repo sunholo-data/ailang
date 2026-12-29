@@ -1,0 +1,5 @@
+module q/shlib
+import std/math as M
+export pure func viaParam(absInt: int, n: int) -> int
+  ensures { result == M.absInt(n) }
+{ if n >= 0 then n else 0 - (n + 1) + viaParam(absInt, 1) }

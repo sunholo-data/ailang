@@ -225,7 +225,9 @@ func encodeContractExprWithSubs(expr core.CoreExpr, paramSubs map[string]string,
 	substituted := substituteContractExpr(expr, aliases, resultAlias)
 	// A callee's contract is its template, not the caller's body: no obligations.
 	value, facts, err := captureCallFacts(func() (string, error) {
-		return withoutObligations(func() (string, error) { return EncodeExpr(substituted) })
+		return withoutObligations(func() (string, error) {
+			return inModuleScope(func() (string, error) { return EncodeExpr(substituted) })
+		})
 	})
 	if err != nil {
 		return "", err
@@ -262,8 +264,9 @@ func substituteContractExpr(expr core.CoreExpr, subs map[string]string, resultCo
 			return &core.VarGlobal{Ref: core.GlobalRef{Module: "$const", Name: resultConst}}
 		}
 		// Substitute param names in VarGlobal references too (covers edge cases
-		// where elaboration uses VarGlobal for function parameters).
-		if replacement, ok := subs[e.Ref.Name]; ok && e.Ref.Module != "$builtin" {
+		// where elaboration uses VarGlobal for function parameters). A constructor
+		// or a natively encoded library function is never the parameter.
+		if replacement, ok := subs[e.Ref.Name]; ok && refersToFunction(e.Ref, e.Ref.Name) {
 			return &core.VarGlobal{Ref: core.GlobalRef{Module: "$encoded", Name: replacement}}
 		}
 		return e
