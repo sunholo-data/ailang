@@ -6,7 +6,7 @@ module std/jwt
 import std/result (Result, Ok, Err)
 import std/option (Option, Some, None)
 import std/json (Json, JString, JArray, JNumber, JInt, decode, get, getString, getArray, asString, asNumber)
-import std/bytes (fromBase64URL, toString, fromString)
+import std/bytes (fromBase64URL, toStringChecked, fromString)
 import std/crypto (rsaVerifyPKCS1v15, rsaVerifyPKCS1v15JWK)
 import std/string (split)
 import std/list (length, any, find)
@@ -49,9 +49,12 @@ export pure func decodeJWT(token: string) -> Result[{ header: Json, payload: Jso
 pure func decodeSegment(b64: string, name: string) -> Result[Json, string] = {
   match fromBase64URL(b64) {
     None => Err("invalid base64url in ${name}"),
-    Some(rawBytes) => match decode(toString(rawBytes)) {
-      Err(e) => Err("invalid JSON in ${name}: ${e}"),
-      Ok(json) => Ok(json)
+    Some(rawBytes) => match toStringChecked(rawBytes) {
+      Err(_) => Err("invalid UTF-8 in ${name}"),
+      Ok(text) => match decode(text) {
+        Err(e) => Err("invalid JSON in ${name}: ${e}"),
+        Ok(json) => Ok(json)
+      }
     }
   }
 }
