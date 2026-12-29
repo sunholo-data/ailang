@@ -35,15 +35,37 @@ var configDrivenTracer = telemetry.Tracer("ai.configdriven")
 //   - Trace spans match the structure of built-in provider spans (so
 //     replay/observability tooling treats config-driven and built-in
 //     providers identically)
+//
+// PackageCodecRequest describes a single step delegated from a schema v2
+// [[ai_provider]] with request_shape = "package" to an external AILANG codec
+// runner registered by the host (keeps pkg/ai/configdriven free of runtime imports).
+type PackageCodecRequest struct {
+	CodecPackage string
+	CodecModule  string
+	Target       ai.TransportTarget
+	Request      *ai.Request
+}
+
+// PackageCodecRunner executes a pure AILANG codec module over the host-owned
+// TransportTarget for a request_shape = "package" provider.
+type PackageCodecRunner func(ctx context.Context, req PackageCodecRequest) (*ai.Response, error)
+
 type Provider struct {
-	spec       *pkg.AIProviderSpec
-	httpClient *http.Client
-	envLookup  func(string) string
-	authCache  *authCache
+	spec        *pkg.AIProviderSpec
+	httpClient  *http.Client
+	envLookup   func(string) string
+	authCache   *authCache
+	codecRunner PackageCodecRunner
 }
 
 // Option configures a Provider at construction time.
 type Option func(*Provider)
+
+// WithPackageCodecRunner attaches a host-provided runner for schema v2
+// request_shape = "package" providers.
+func WithPackageCodecRunner(runner PackageCodecRunner) Option {
+	return func(p *Provider) { p.codecRunner = runner }
+}
 
 // WithHTTPClient overrides the default HTTP client. Used by tests with
 // httptest.Server-backed clients.

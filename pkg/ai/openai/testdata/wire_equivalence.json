@@ -1,0 +1,82 @@
+{
+  "responses_completed": {
+    "type": "response.completed",
+    "response": {
+      "model": "gpt-6-luna",
+      "status": "completed",
+      "output": [
+        {
+          "type": "reasoning",
+          "id": "rs_1",
+          "summary": [{"type": "summary_text", "text": "plan"}],
+          "encrypted_content": "enc_abc"
+        },
+        {
+          "type": "message",
+          "role": "assistant",
+          "content": [{"type": "output_text", "text": "ok"}]
+        },
+        {
+          "type": "function_call",
+          "call_id": "call_1",
+          "name": "read",
+          "arguments": "{\"path\":\"a.ail\"}"
+        }
+      ],
+      "usage": {
+        "input_tokens": 9,
+        "input_tokens_details": {"cached_tokens": 4},
+        "output_tokens": 7,
+        "output_tokens_details": {"reasoning_tokens": 5},
+        "total_tokens": 16
+      }
+    }
+  },
+  "responses_refusal": {
+    "type": "response.completed",
+    "response": {
+      "model": "gpt-6-luna",
+      "status": "completed",
+      "output": [
+        {
+          "type": "message",
+          "role": "assistant",
+          "content": [{"type": "refusal", "refusal": "cannot comply"}]
+        }
+      ]
+    }
+  },
+  "chat_completed": {
+    "id": "chat_1",
+    "model": "deepseek-reasoner",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "done",
+          "reasoning_content": "hmm"
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 10,
+      "prompt_tokens_details": {"cached_tokens": 4},
+      "completion_tokens": 9,
+      "completion_tokens_details": {"reasoning_tokens": 6}
+    }
+  },
+  "chat_hermes_text": "Let me check.\n<tool_call>{\"name\":\"read\",\"arguments\":{\"path\":\"a.ail\"}}</tool_call>\n<tool_call>{bad json}</tool_call>\n<tool_call>{\"name\":\"ls\",\"arguments\":{}}</tool_call>",
+  "chat_refusal": {
+    "id": "chat_2",
+    "model": "gpt-4o",
+    "choices": [
+      {
+        "index": 0,
+        "message": {"role": "assistant", "refusal": "policy"},
+        "finish_reason": "content_filter"
+      }
+    ]
+  }
+}
