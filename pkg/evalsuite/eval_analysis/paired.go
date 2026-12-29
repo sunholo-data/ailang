@@ -34,6 +34,8 @@ const exactBinomialMaxN = 25
 
 // Pair is one benchmark+trial observed under both arms.
 type Pair struct {
+	Seed    int64  `json:"seed,omitempty"`
+	Mode    string `json:"eval_mode,omitempty"`
 	ID      string `json:"id"`
 	Lang    string `json:"lang"`
 	Trial   int    `json:"trial"`
@@ -99,20 +101,34 @@ type pairKey struct {
 	Trial int
 }
 
+// pairSlot adds the dimensions retained by the harness KPI loader.
+// Ordinary A/B comparisons leave these zero to preserve their join and JSON.
+type pairSlot struct {
+	pairKey
+	Seed int64
+	Mode string
+}
+
 // PairArms joins two arms on (benchmark, lang, trial).
 //
 // Trial MUST be in the key: both trials of a benchmark share (id, lang, seed),
 // so a join without it would pair trial 1 of one arm against trial 2 of the
 // other and report noise as signal.
 func PairArms(on, off []*BenchmarkResult) *PairedResult {
+	return pairArmsBy(on, off, func(r *BenchmarkResult) pairSlot {
+		return pairSlot{pairKey: pairKey{r.ID, r.Lang, r.Trial}}
+	})
+}
+
+func pairArmsBy(on, off []*BenchmarkResult, slot func(*BenchmarkResult) pairSlot) *PairedResult {
 	res := &PairedResult{}
 
-	offByKey := make(map[pairKey]*BenchmarkResult, len(off))
+	offByKey := make(map[pairSlot]*BenchmarkResult, len(off))
 	for _, r := range off {
-		offByKey[pairKey{r.ID, r.Lang, r.Trial}] = r
+		offByKey[slot(r)] = r
 	}
 
-	matchedOff := make(map[pairKey]bool, len(off))
+	matchedOff := make(map[pairSlot]bool, len(off))
 
 	for _, o := range on {
 		res.OnTotal++
@@ -121,7 +137,7 @@ func PairArms(on, off []*BenchmarkResult) *PairedResult {
 			res.OnPass++
 		}
 
-		k := pairKey{o.ID, o.Lang, o.Trial}
+		k := slot(o)
 		counterpart, ok := offByKey[k]
 		if !ok {
 			res.Unpaired++
@@ -132,6 +148,7 @@ func PairArms(on, off []*BenchmarkResult) *PairedResult {
 		offPassed := counterpart.Passed()
 		res.Pairs = append(res.Pairs, Pair{
 			ID: o.ID, Lang: o.Lang, Trial: o.Trial,
+			Seed: k.Seed, Mode: k.Mode,
 			OnPass: onPassed, OffPass: offPassed,
 		})
 
@@ -149,7 +166,7 @@ func PairArms(on, off []*BenchmarkResult) *PairedResult {
 		if r.Passed() {
 			res.OffPass++
 		}
-		if !matchedOff[pairKey{r.ID, r.Lang, r.Trial}] {
+		if !matchedOff[slot(r)] {
 			res.Unpaired++
 		}
 	}
