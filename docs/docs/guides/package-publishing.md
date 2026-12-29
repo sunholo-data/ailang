@@ -165,6 +165,30 @@ ailang lock && jq '[.packages[] | select(.name=="myorg/ext_foo") | {name, versio
 
 </details>
 
+## When the Validator Stops the Check {#check-budgets}
+
+The registry runs `ailang check --package .` with a memory cap and a limit of 200 seconds. A package that exceeds one is refused with HTTP 422 and nothing is published. This is not a compile error: the package may be valid.
+
+The refusal gives the numbers:
+
+| Part | Meaning |
+|---|---|
+| Memory cap, and where it is from | The server's memory limit less room for the server itself. `fallback` means no limit could be read |
+| Sampled peak | The highest resident memory seen, read every 100 ms. A shorter spike can be missed |
+| Wall | How long the check ran. Downloading dependencies is not included |
+| Platform, `GOMAXPROCS`, `GOMEMLIMIT` | What the check ran on. `GOMEMLIMIT` is 64 MiB under the cap: it makes Go collect garbage harder before the cap is reached |
+
+A measurement on your own machine does not compare with these: the architecture, the number of CPUs and the sandbox differ, and your dependencies are already compiled. The refusal therefore includes a `docker run` command to run in the package directory. It uses the validator's image, CPU count and memory, works on a copy of the package, and starts without a compile cache. Path dependencies outside the directory are not visible to it. Docker is still not the same sandbox, so expect a difference.
+
+If the check is too expensive there too, look for:
+
+- **Wide records and long `let` chains.** A record with many fields that passes through many `let` bindings is a known expensive shape. Try splitting the record or the function.
+- **Dependencies.** They are compiled from nothing on every publish. Drop the ones you do not need, or split the package.
+
+If it passes there with room to spare, send the refusal text to AILANG core.
+
+For each version published since this was added, `metadata.json` has `validation.check_peak_rss` (bytes) and `validation.check_wall_ms`. A missing value was not measured.
+
 ## Moving a Module Without Breaking Dependents
 
 To move a module to another package (for example into a smaller core package), leave a

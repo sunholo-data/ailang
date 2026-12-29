@@ -1,6 +1,6 @@
 # M-VALIDATOR-CHECK-BUDGET-PARITY: check budgets follow the box, and refusals a publisher can reproduce
 
-**Status**: Planned (DOC-READY)
+**Status**: In progress — pacing, refusal text, cost metadata and guide are written (2026-12-29); still open: running the refusal's Docker command against the real image, a paced versus unpaced measurement, and the release deploy
 **Target**: v0.56.1
 **Priority**: P1 (fleet-wide publish gate trust; blocks R3-WORLDS via sunholo/celestial@0.6.0)
 **Estimated**: 3–4 days

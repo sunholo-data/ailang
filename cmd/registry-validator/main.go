@@ -48,9 +48,9 @@ func main() {
 		port = "8080"
 	}
 
-	var capSource string
-	checkRSSCap, capSource = instanceRSSCap(os.ReadFile)
-	log.Printf("check memory cap %s (%s)", mib(checkRSSCap), capSource)
+	checkRSSCap, checkCapSource = instanceRSSCap(os.ReadFile)
+	checkInstanceLimit, _ = instanceMemLimit(os.ReadFile)
+	log.Printf("check memory cap %s (%s)", mib(checkRSSCap), checkCapSource)
 
 	bucket := config.RegistryBucket()
 	if bucket == "" {
@@ -332,11 +332,16 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 
 	// Step 6: Compile check
 	checkStart := time.Now()
-	compileOk, compileErr, budgetErr := runAilangCheck(tempDir)
+	compileOk, compileErr, checkCost, checkErr := runAilangCheck(tempDir)
 	checkDur := time.Since(checkStart)
-	if budgetErr != nil {
+	if budgetErr, ok := asBudgetError(checkErr); ok {
 		log.Printf("check over budget for %s@%s (check=%s): %v", name, version, checkDur.Round(time.Millisecond), budgetErr)
 		jsonError(w, http.StatusUnprocessableEntity, "%v", budgetErr)
+		return
+	}
+	if checkErr != nil {
+		log.Printf("check could not run for %s@%s: %v", name, version, checkErr)
+		jsonError(w, http.StatusInternalServerError, "The registry validator could not run the check: %v", checkErr)
 		return
 	}
 
@@ -349,7 +354,8 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 
 	// Step 8: Contract verification — package-level, decoded from the shared
 	// report; a failed RUN is banked as contracts_error, never as zero.
-	validation := pkg.ValidationResult{Compiles: true, EffectsValid: true, AILANGVersion: getAilangVersion()}
+	validation := pkg.ValidationResult{Compiles: true, EffectsValid: true, AILANGVersion: getAilangVersion(),
+		CheckPeakRSS: checkCost.peakRSS, CheckWallMS: checkCost.wall.Milliseconds()}
 	verifyStart := time.Now()
 	verifyReport, verr := runAilangVerify(tempDir)
 	verifyDur := time.Since(verifyStart)

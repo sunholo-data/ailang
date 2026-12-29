@@ -42,13 +42,21 @@ type budgetError struct {
 	resource string // "memory" or "time"
 	limit    string
 	observed string
+	stats    checkStats
+	ctx      budgetContext // filled in by runAilangCheck
 }
 
+// Error is what the publisher reads. A measurement on their own machine does not
+// compare with the validator's (other architecture, CPU count and sandbox), so it
+// gives the numbers and a command that comes close, not advice to measure locally.
 func (e *budgetError) Error() string {
 	return fmt.Sprintf("`ailang check --package .` exceeded the registry validator's %s budget (%s; observed %s) and was stopped. "+
-		"The package itself may be valid: measure locally with a cold cache — "+
-		"`AILANG_NO_CACHE=1 /usr/bin/time -l ailang check --package .` — and report the numbers to AILANG core.",
-		e.resource, e.limit, e.observed)
+		"%s "+
+		"Numbers measured on another machine do not compare with these. To come close, run in the package directory: %s . "+
+		"Docker does not reproduce the validator's gVisor sandbox. "+
+		"If the check is stopped or slow there too, see https://ailang.sunholo.com/docs/guides/package-publishing#check-budgets for what to change; "+
+		"if not, report this message to AILANG core.",
+		e.resource, e.limit, e.observed, e.ctx.describe(e.stats), e.ctx.reproduce())
 }
 
 // rssReader returns a process's resident set size in bytes, or false when it
@@ -80,20 +88,23 @@ func procRSS(pid int) (uint64, bool) {
 	return 0, false
 }
 
-// runBounded runs name+args in dir and returns its combined output. A child that
-// passes rssCap or wall is killed and reported as a *budgetError; any other
-// failure is returned as the plain run error.
-func runBounded(dir string, rssCap uint64, wall time.Duration, readRSS rssReader, name string, args ...string) ([]byte, error) {
+// runBounded runs name+args in dir with env (nil inherits) and returns its
+// combined output and cost. A child that passes rssCap or wall is killed and
+// reported as a *budgetError; any other failure is returned as the plain run
+// error.
+func runBounded(dir string, env []string, rssCap uint64, wall time.Duration, readRSS rssReader, name string, args ...string) ([]byte, checkStats, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), wall)
 	defer cancel()
 
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	cmd.Env = env
 	cmd.Stdout = &out
 	cmd.Stderr = &out
+	start := time.Now()
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return nil, checkStats{}, err
 	}
 
 	done := make(chan error, 1)
@@ -105,10 +116,11 @@ func runBounded(dir string, rssCap uint64, wall time.Duration, readRSS rssReader
 	for {
 		select {
 		case err := <-done:
+			stats := checkStats{peakRSS: peak, wall: time.Since(start)}
 			if ctx.Err() == context.DeadlineExceeded {
-				return out.Bytes(), &budgetError{resource: "time", limit: wall.String(), observed: "still running at the cap"}
+				return out.Bytes(), stats, &budgetError{resource: "time", limit: wall.String(), observed: "still running at the cap", stats: stats}
 			}
-			return out.Bytes(), err
+			return out.Bytes(), stats, err
 		case <-ticker.C:
 			rss, ok := readRSS(cmd.Process.Pid)
 			if !ok {
@@ -120,7 +132,8 @@ func runBounded(dir string, rssCap uint64, wall time.Duration, readRSS rssReader
 			if rss > rssCap {
 				_ = cmd.Process.Kill()
 				<-done
-				return out.Bytes(), &budgetError{resource: "memory", limit: mib(rssCap), observed: mib(peak)}
+				stats := checkStats{peakRSS: peak, wall: time.Since(start)}
+				return out.Bytes(), stats, &budgetError{resource: "memory", limit: mib(rssCap), observed: mib(peak), stats: stats}
 			}
 		}
 	}
@@ -164,18 +177,28 @@ func parseMemTotal(b []byte) (uint64, bool) {
 	return 0, false
 }
 
-// instanceRSSCap returns the check's memory cap and where the limit came from.
-func instanceRSSCap(readFile func(string) ([]byte, error)) (uint64, string) {
+// instanceMemLimit returns the instance's memory limit and the file it was read
+// from, or 0 when none is readable.
+func instanceMemLimit(readFile func(string) ([]byte, error)) (uint64, string) {
 	for _, src := range memLimitSources {
 		b, err := readFile(src.path)
 		if err != nil {
 			continue
 		}
 		if limit, ok := src.parse(b); ok {
-			return rssCapForLimit(limit), fmt.Sprintf("%s limit %s", src.path, mib(limit))
+			return limit, src.path
 		}
 	}
-	return fallbackRSSCap, "no readable memory limit; fallback"
+	return 0, ""
+}
+
+// instanceRSSCap returns the check's memory cap and where the limit came from.
+func instanceRSSCap(readFile func(string) ([]byte, error)) (uint64, string) {
+	limit, path := instanceMemLimit(readFile)
+	if limit == 0 {
+		return fallbackRSSCap, "no readable memory limit; fallback"
+	}
+	return rssCapForLimit(limit), fmt.Sprintf("%s limit %s", path, mib(limit))
 }
 
 // rssCapForLimit leaves checkRSSHeadroom under limit, or a quarter of it on an
