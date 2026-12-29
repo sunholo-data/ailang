@@ -6,12 +6,15 @@ package protocol
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/strutil"
+	"regexp"
 	"sort"
 	"strings"
+	"sync"
 )
 
-var mcpToolNameRegex = strutil.NewLazyRegexp(`^[a-zA-Z0-9_-]{1,64}$`)
+// Compiled on first use, as strutil.LazyRegexp does; this package imports the
+// standard library only.
+var mcpToolNameRegex = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`) })
 
 type ToolDescriptor struct {
 	Name         string
@@ -161,8 +164,8 @@ func (s *AuthorizedSurface) All() []ToolDescriptor {
 }
 
 func ValidateMCPName(name string) error {
-	if !mcpToolNameRegex.Get().MatchString(name) {
-		return fmt.Errorf("MCP tool name %q is invalid: must match %s", name, mcpToolNameRegex.Get().String())
+	if !mcpToolNameRegex().MatchString(name) {
+		return fmt.Errorf("MCP tool name %q is invalid: must match %s", name, mcpToolNameRegex().String())
 	}
 	return nil
 }
