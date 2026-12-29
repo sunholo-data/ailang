@@ -1,7 +1,0 @@
-### Added — M-VM-SINGLE-ENGINE Phase 0 generated parity corpus, stdlib test parity, and TST-ONEENG-12 (2026-12-29)
-
-Completed the remaining Phase 0 parity coverage and Core-form completeness gate from [design_docs/planned/v1_7_0/m-vm-single-engine.md](design_docs/planned/v1_7_0/m-vm-single-engine.md):
-
-- **Generated parity corpus (`internal/runner/vm_parity_gen_test.go`)**: deterministic fixed-seed generator comparing the tree-walking evaluator against `--strict-bytecode` (zero fallback) across records (48 cases), ADTs (48 cases), closures (48 cases), effects/capabilities/budgets/traces/recursion limits (12 programs × 5 checks including redacted trace values), failing operations (32 cases across 8 failure classes including `RT001` div/mod by zero, `exit`, unsupported map keys, and runtime `requires`/`ensures` contract violations), and negative controls verifying the parity comparator detects every divergence mode.
-- **Standard library test parity (`internal/testing/engine_parity_test.go`)**: `TestEngineParity_StdlibTests` discovers all test-bearing `std/**/*.ail` modules and verifies identical reports between the evaluator and `--strict-bytecode` with zero fallbacks.
-- **Core-form evaluator completeness (`internal/eval/core_forms_completeness_test.go`)**: implements `TST-ONEENG-12` by parsing `internal/core/*.go` via `go/ast` to discover all 22 `core.CoreExpr` forms, checking `CoreEvaluator.evalCoreDispatch` coverage, executing every form through `evalCore`, and asserting a negative control catches omitted forms.
