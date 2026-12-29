@@ -2243,3 +2243,12 @@ Long docs-sync passed. The sandbox denied mktemp during verify-examples
 suites lacked @babel/core. The Docusaurus server compiled but the client
 could not read the host checkout’s docs/package.json. World offers only
 episode checkpoints in this profile.
+
+## 50 — 2026-12-29 — docs-16 Collaboration Hub startup (World, partial verification)
+
+Docs-15 and docs-22 already meet the prompt and navbar targets. PR #3065
+touches the messaging guides. Consolidated duplicate startup instructions
+in collaboration-hub.md (44 lines saved) and linked the registered inbox
+example. Checked target headings, Make targets, v1.9.0 coordinator start
+and messages send help, and git diff --check. make docs-build stopped at
+the WASM prerequisite because Go is unavailable.

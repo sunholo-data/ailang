@@ -40,39 +40,15 @@ ailang coordinator reject <task-id> -f "Needs error handling"
 
 ## Installation
 
-### Building from Source
-
-```bash
-# Build ailang
-make build
-
-# Install to $GOPATH/bin (makes it available system-wide)
-make install
-```
-
-After installation, verify it works:
-
-```bash
-ailang --version
-ailang coordinator status
-```
+[Install the CLI and check for the Ops companion](./coordinator-setup.md#configure-the-agent).
+[Register an agent](./coordinator-setup.md) and note its configured inbox.
 
 ## Quick Start
 
 ### Using Make (Recommended)
 
-The easiest way to start everything:
-
-```bash
-# Start both server and coordinator daemon
-make services-start
-
-# Check status
-make services-status
-
-# Stop all services
-make services-stop
-```
+From the AILANG checkout, follow the [service startup and status checks](./coordinator.md#quick-start).
+Use `make services-restart` to rebuild and restart both services or `make services-stop` to stop them.
 
 ### Manual Start
 
@@ -102,10 +78,8 @@ The coordinator:
 
 #### 3. Send a Task
 
-From the CLI:
-```bash
-ailang messages send coordinator "Create a hello.go file" --title "New file"
-```
+In another terminal, [verify the agent and send a test task](./coordinator-setup.md#start-and-verify).
+Use the agent’s inbox as the recipient. Skip the startup command if the daemon is already running.
 
 Follow it with `ailang chains` (or `ailang coordinator status`).
 
@@ -226,35 +200,17 @@ The policy is shared with `ailang serve-api` (`internal/platform/originpolicy`).
 
 ### Coordinator Daemon
 
+To change polling and concurrency, stop the running daemon with `ailang coordinator stop`,
+then start it with your settings. This example polls every ten seconds and allows five
+concurrent worktrees per local agent.
+
 ```bash
-# Start coordinator daemon
-ailang coordinator start
-
-# Check status
-ailang coordinator status
-
-# Stop daemon
-ailang coordinator stop
-
-# Start with options
 ailang coordinator start --poll-interval 10s --max-worktrees 5
 ```
 
 ### Service Management (Make)
 
-```bash
-# Start both server and coordinator
-make services-start
-
-# Stop both
-make services-stop
-
-# Restart with fresh build
-make services-restart
-
-# Check status of both
-make services-status
-```
+See [Quick Start](#using-make-recommended) for the service commands.
 
 ## Database Schema
 
