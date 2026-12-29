@@ -1,7 +1,7 @@
 {
   "schema": "ailang.stdlib-history/v1",
-  "generated_from": "v1.8.0",
-  "tag_count": 257,
+  "generated_from": "v1.9.0",
+  "tag_count": 259,
   "rows": [
     {
       "module": "std/ai",
@@ -1055,7 +1055,7 @@
       "module": "std/bytes",
       "name": "toStringChecked",
       "kind": "pure",
-      "introduced": "v1.8.0"
+      "introduced": "v1.9.0"
     },
     {
       "module": "std/bytes",
@@ -5099,6 +5099,12 @@
       "name": "QueryFailure",
       "kind": "ctor",
       "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Reply",
+      "kind": "ctor",
+      "introduced": "v1.9.0"
     },
     {
       "module": "std/terminal",

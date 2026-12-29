@@ -15,7 +15,7 @@ export type TerminalSession = TerminalSession(int)
 
 export type TerminalKey = Text(string) | Up | Down | Left | Right | Enter | Escape | Backspace | Tab | Home | End | PageUp | PageDown | Delete
 
-export type TerminalEvent = Key(TerminalKey) | Resize(TerminalSize) | EndOfInput | Interrupted | Idle
+export type TerminalEvent = Key(TerminalKey) | Resize(TerminalSize) | Reply(string) | EndOfInput | Interrupted | Idle
 
 export type TerminalError = Unsupported(string) | NotTTY(string) | Busy(string) | InvalidSession(string) | InvalidTimeout(int) | InputFailure(string) | QueryFailure(string) | CleanupFailure(string)
 
@@ -26,6 +26,9 @@ export func withTerminal[a](options: TerminalOptions, body: TerminalSession -> a
   _terminal_withTerminal(options, body)
 
 -- timeout_ms: 0 polls, 1..60000 waits, -1 blocks. Idle never means EOF.
+-- APC (_...), DCS (P...), OSC (]...), and unknown CSI ([...) terminal replies/events
+-- arrive as Reply(string) (introducer preserved, ESC and ST/BEL terminators stripped,
+-- bounded at 262,144 bytes).
 -- A key with no TerminalKey, such as Ctrl-A, is one Err(InputFailure); the next call reads on.
 export func readEvent(session: TerminalSession, timeout_ms: int) -> Result[TerminalEvent, TerminalError] ! {IO} =
   _terminal_readEvent(session, timeout_ms)

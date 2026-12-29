@@ -132,6 +132,7 @@ func TestTerminalResizeAndKeyResultConversion(t *testing.T) {
 	for _, event := range []*eval.TaggedValue{
 		wrap("TerminalEvent", "Key", wrap("TerminalKey", "Text", &eval.StringValue{Value: "青"})),
 		wrap("TerminalEvent", "Resize", &eval.RecordValue{Fields: map[string]eval.Value{"columns": &eval.IntValue{Value: 2}, "rows": &eval.IntValue{Value: 1}}}),
+		wrap("TerminalEvent", "Reply", &eval.StringValue{Value: "_tsp;e;{}"}),
 		wrap("TerminalEvent", "EndOfInput"), wrap("TerminalEvent", "Interrupted"), wrap("TerminalEvent", "Idle"),
 		wrap("TerminalError", "CleanupFailure", &eval.StringValue{Value: "restore failed"}),
 	} {
@@ -146,6 +147,9 @@ func TestTerminalResizeAndKeyResultConversion(t *testing.T) {
 		}
 		if event.CtorName == "Key" && converted.Fields[0].AsADT().Fields[0].AsString() != "青" {
 			t.Fatal("unicode key lost")
+		}
+		if event.CtorName == "Reply" && converted.Fields[0].AsString() != "_tsp;e;{}" {
+			t.Fatalf("reply payload changed: %v", got)
 		}
 		if event.CtorName == "Resize" && fmt.Sprint(converted.Fields[0]) != "{columns: 2, rows: 1}" {
 			t.Fatalf("tiny physical size changed: %v", got)

@@ -445,7 +445,7 @@ func TestTerminalNativePTYOutputFailuresRestore(t *testing.T) {
 }
 
 func TestTerminalNativePTYMalformedEvents(t *testing.T) {
-	for _, input := range []string{"\xff", "\x1b[99h", "\x1b[" + strings.Repeat("1", 65) + "h"} {
+	for _, input := range []string{"\xff", "\x1bOP", "\x1b[" + strings.Repeat("1", 65) + "h"} {
 		t.Run(fmt.Sprintf("bytes_%x", input[:min(3, len(input))]), func(t *testing.T) {
 			p := newTerminalTestPTY(t)
 			ctx := p.context()
@@ -459,6 +459,22 @@ func TestTerminalNativePTYMalformedEvents(t *testing.T) {
 			requireTerminalCase(t, value, err, "Ok")
 		})
 	}
+}
+
+func TestTerminalNativePTYReplies(t *testing.T) {
+	p := newTerminalTestPTY(t)
+	ctx := p.context()
+	ctx.FnCaller = func(_ eval.Value, handle eval.Value) (eval.Value, error) {
+		p.send("\x1b_tsp;e;{\"ev\":\"action\",\"act\":\"key\",\"value\":\"c\"}\x1b\\")
+		requireTerminalEvent(t, ctx, handle, 200, `Reply(_tsp;e;{"ev":"action","act":"key","value":"c"})`)
+		p.send("\x1b[?62;52;c")
+		requireTerminalEvent(t, ctx, handle, 200, "Reply([?62;52;c)")
+		p.send("q")
+		requireTerminalEvent(t, ctx, handle, 200, "Key(Text(q))")
+		return &eval.UnitValue{}, nil
+	}
+	value, err := TerminalWith(ctx, []eval.Value{terminalTestOptions(false, false), &eval.UnitValue{}})
+	requireTerminalCase(t, value, err, "Ok")
 }
 
 func TestTerminalPOSIXInvalidDescriptorAndPolling(t *testing.T) {

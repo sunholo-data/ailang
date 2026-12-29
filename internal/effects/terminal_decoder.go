@@ -9,12 +9,15 @@ import (
 
 const terminalEscapeDelay = 30 * time.Millisecond
 const terminalControlLimit = 64
+const terminalReplyLimit = 262144
 
 type terminalDecoder struct {
-	inString     bool
-	stringEscape bool
-	pending      []byte
-	escapeAt     time.Time
+	inString       bool
+	stringEscape   bool
+	stringOverflow bool
+	stringBuf      []byte
+	pending        []byte
+	escapeAt       time.Time
 	// expiredEscape is how many leading bytes were still an undecided escape
 	// sequence when its deadline passed: 0 none, 1 a lone Escape, more a cut-off
 	// sequence. Bytes that arrive later are input of their own.
@@ -32,7 +35,7 @@ func terminalTag(name string, fields ...eval.Value) eval.Value {
 		typeName = "TerminalSession"
 	case "Text", "Up", "Down", "Left", "Right", "Enter", "Escape", "Backspace", "Tab", "Home", "End", "PageUp", "PageDown", "Delete":
 		typeName = "TerminalKey"
-	case "Key", "Resize", "EndOfInput", "Interrupted", "Idle":
+	case "Key", "Resize", "Reply", "EndOfInput", "Interrupted", "Idle":
 		typeName = "TerminalEvent"
 	case "Unsupported", "NotTTY", "Busy", "InvalidSession", "InvalidTimeout", "InputFailure", "QueryFailure", "CleanupFailure":
 		typeName = "TerminalError"
@@ -43,17 +46,25 @@ func terminalText(text string) eval.Value {
 	return terminalTag("Key", terminalTag("Text", &eval.StringValue{Value: text}))
 }
 func terminalKey(name string) eval.Value { return terminalTag("Key", terminalTag(name)) }
+func terminalReply(payload string) eval.Value {
+	return terminalTag("Reply", &eval.StringValue{Value: payload})
+}
+
+func isTerminalStringIntroducer(b byte) bool {
+	return b == '_' || b == 'P' || b == ']'
+}
 
 func (d *terminalDecoder) feed(data []byte, now time.Time) error {
-	if len(d.pending) > 0 && d.pending[0] == 27 && !d.escapeAt.IsZero() && now.Sub(d.escapeAt) >= terminalEscapeDelay {
-		if len(d.pending) == 1 || !d.hasFinal() {
+	if !d.inString && len(d.pending) > 0 && d.pending[0] == 27 && !d.escapeAt.IsZero() && now.Sub(d.escapeAt) >= terminalEscapeDelay {
+		isString := len(d.pending) >= 2 && isTerminalStringIntroducer(d.pending[1])
+		if !isString && (len(d.pending) == 1 || !d.hasFinal()) {
 			d.expiredEscape = len(d.pending)
 		}
 	}
 	if len(d.pending)+len(data) > 4096 {
 		return fmt.Errorf("terminal input queue exceeds 4096 bytes")
 	}
-	if len(d.pending) == 0 && len(data) > 0 && data[0] == 27 {
+	if !d.inString && len(d.pending) == 0 && len(data) > 0 && data[0] == 27 {
 		d.escapeAt = now
 	}
 	d.pending = append(d.pending, data...)
@@ -78,15 +89,18 @@ func (d *terminalDecoder) reject(n int, now time.Time, format string, args ...an
 
 func (d *terminalDecoder) consume(n int, now time.Time) {
 	d.pending = d.pending[n:]
+	if len(d.pending) == 0 {
+		d.pending = nil
+	}
 	d.escapeAt = time.Time{}
 	d.expiredEscape = 0
-	if len(d.pending) > 0 && d.pending[0] == 27 {
+	if !d.inString && len(d.pending) > 0 && d.pending[0] == 27 {
 		d.escapeAt = now
 	}
 }
 func (d *terminalDecoder) next(now time.Time, eof bool) (eval.Value, error) {
 	if d.inString {
-		return d.discardString(now, eof)
+		return d.readString(now, eof)
 	}
 	if len(d.pending) == 0 {
 		return nil, nil
@@ -144,9 +158,13 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 	}
 	switch d.pending[1] {
 	case '_', 'P', ']': // APC, DCS, OSC
-		d.consume(2, now)
+		intro := d.pending[1]
 		d.inString = true
-		return d.discardString(now, eof)
+		d.stringEscape = false
+		d.stringOverflow = false
+		d.stringBuf = []byte{intro}
+		d.consume(2, now)
+		return d.readString(now, eof)
 	}
 	if d.pending[1] != '[' && d.pending[1] != 'O' {
 		// Alt sends Escape and then the key, which may be several bytes long. A
@@ -191,28 +209,74 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 	keys := map[string]string{"[A": "Up", "[B": "Down", "[C": "Right", "[D": "Left", "[H": "Home", "[F": "End", "OA": "Up", "OB": "Down", "OC": "Right", "OD": "Left", "OH": "Home", "OF": "End", "[1~": "Home", "[4~": "End", "[7~": "Home", "[8~": "End", "[5~": "PageUp", "[6~": "PageDown", "[3~": "Delete"}
 	name, ok := keys[string(d.pending[1:end])]
 	if !ok {
+		if d.pending[1] == '[' {
+			payload := string(d.pending[1:end])
+			d.consume(end, now)
+			return terminalReply(payload), nil
+		}
 		return d.reject(end, now, "unsupported control sequence")
 	}
 	d.consume(end, now)
 	return terminalKey(name), nil
 }
 
-// Drain replies across reads without buffering the payload. Only a trailing
-// ESC matters when the two-byte string terminator straddles reads.
-func (d *terminalDecoder) discardString(now time.Time, eof bool) (eval.Value, error) {
+// Buffer APC, DCS, and OSC replies across reads up to terminalReplyLimit,
+// draining to BEL or ST (ESC \) on overflow so the next keystroke survives.
+func (d *terminalDecoder) readString(now time.Time, eof bool) (eval.Value, error) {
 	for i, b := range d.pending {
-		if b == 7 || (d.stringEscape && b == '\\') {
-			d.inString = false
+		if d.stringEscape {
 			d.stringEscape = false
-			return d.reject(i+1, now, "unsupported terminal string")
+			if b == '\\' {
+				return d.finishString(i+1, now)
+			}
+			d.appendStringByte(27)
 		}
-		d.stringEscape = b == 27
+		if b == 7 {
+			return d.finishString(i+1, now)
+		}
+		if b == 27 {
+			d.stringEscape = true
+			continue
+		}
+		d.appendStringByte(b)
 	}
 	d.consume(len(d.pending), now)
 	if eof {
-		d.inString = false
-		d.stringEscape = false
+		d.resetString()
 		return nil, fmt.Errorf("incomplete terminal string at EOF")
 	}
 	return nil, nil
+}
+
+func (d *terminalDecoder) appendStringByte(b byte) {
+	if d.stringOverflow {
+		return
+	}
+	if len(d.stringBuf) >= terminalReplyLimit {
+		d.stringOverflow = true
+		d.stringBuf = nil
+		return
+	}
+	d.stringBuf = append(d.stringBuf, b)
+}
+
+func (d *terminalDecoder) resetString() {
+	d.inString = false
+	d.stringEscape = false
+	d.stringOverflow = false
+	d.stringBuf = nil
+}
+
+func (d *terminalDecoder) finishString(consumed int, now time.Time) (eval.Value, error) {
+	overflow := d.stringOverflow
+	var payload string
+	if !overflow {
+		payload = string(d.stringBuf)
+	}
+	d.resetString()
+	if overflow {
+		return d.reject(consumed, now, "terminal reply too long")
+	}
+	d.consume(consumed, now)
+	return terminalReply(payload), nil
 }

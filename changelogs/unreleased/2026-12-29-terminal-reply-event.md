@@ -1,0 +1,3 @@
+### Added — `std/terminal.TerminalEvent.Reply(string)` for terminal replies and APC/DCS/OSC/CSI events (2026-12-29)
+
+`std/terminal.TerminalEvent` now includes `Reply(string)` so `readEvent` delivers APC (`_...`), DCS (`P...`), OSC (`]...`), and unknown well-formed CSI (`[...`) terminal replies and protocol events (such as Tern Surface Protocol APC events, DA1/CPR query replies, and focus events) with the introducer preserved and ESC/ST/BEL terminators stripped, bounded at 262,144 bytes. Over-limit replies drain cleanly to the terminator and emit one `InputFailure("terminal reply too long")` without losing subsequent keystrokes. [#2983](https://github.com/sunholo-data/ailang/issues/2983), [#3026](https://github.com/sunholo-data/ailang/issues/3026)
