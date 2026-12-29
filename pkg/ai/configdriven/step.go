@@ -19,8 +19,16 @@ import (
 // for non-tool single-shot calls.
 func (p *Provider) Step(ctx context.Context, req *ai.Request) (*ai.Response, error) {
 	if p.spec.RequestShape == "package" {
+		if p.codecRunner != nil {
+			return p.codecRunner(ctx, PackageCodecRequest{
+				CodecPackage: p.spec.CodecPackage,
+				CodecModule:  p.spec.CodecModule,
+				Target:       p.TransportTarget(),
+				Request:      req,
+			})
+		}
 		return nil, ai.NewAIError(ai.CodeCapabilityNotSupported,
-			"configdriven: request_shape=\"package\" delegates wire encoding to "+p.spec.CodecPackage+" ("+p.spec.CodecModule+") via std/ai/transport", false)
+			"configdriven: request_shape=\"package\" delegates wire encoding to "+p.spec.CodecPackage+" ("+p.spec.CodecModule+") via std/ai/transport (no PackageCodecRunner configured)", false)
 	}
 	// M-STD-AI-VISION-INPUT: config-driven providers have no image-block mapping
 	// in the [[ai_provider]] v1 schema. Surface a clear typed error rather than
