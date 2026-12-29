@@ -136,3 +136,50 @@ func TestStreamStep_GPT6Luna_ResponsesSSE(t *testing.T) {
 		t.Errorf("chunks = %d, want 3", chunks)
 	}
 }
+
+func TestResponsesStepRejectsMalformedOutputItems(t *testing.T) {
+	for _, item := range []string{
+		`null`,
+		`{}`,
+		`{"type":"reasoning","encrypted_content":42}`,
+		`{"type":"function_call","arguments":{}}`,
+	} {
+		t.Run(item, func(t *testing.T) {
+			body := `{"output":[` + item + `]}`
+			resp, err := ParseResponsesStepResponse([]byte(body), "gpt-6-luna")
+			if resp != nil || err == nil || err.Code != ai.CodeProtocolError || err.Retryable {
+				t.Errorf("Step got (%+v, %v), want non-retryable protocol error", resp, err)
+			}
+
+			stream := "data: " + `{"type":"response.output_item.done","item":` + item + `}` + "\n\n" +
+				"data: " + `{"type":"response.completed","response":{}}` + "\n\n"
+			resp, err = ParseResponsesStepSSEStream(strings.NewReader(stream), "gpt-6-luna", nil)
+			if resp != nil || err == nil || err.Code != ai.CodeProtocolError || err.Retryable {
+				t.Errorf("StreamStep got (%+v, %v), want non-retryable protocol error", resp, err)
+			}
+		})
+	}
+}
+
+func TestResponsesStepIgnoresUnknownItemShapes(t *testing.T) {
+	// Future item kinds need not use the assistant message content schema.
+	const item = `{"type":"future_item","content":"opaque"}`
+	body := `{"output":[` + item + `]}`
+	if _, err := ParseResponsesStepResponse([]byte(body), "gpt-6-luna"); err != nil {
+		t.Fatal(err)
+	}
+	stream := "data: " + `{"type":"response.output_item.done","item":` + item + `}` + "\n\n" +
+		"data: " + `{"type":"response.completed","response":{}}` + "\n\n"
+	if _, err := ParseResponsesStepSSEStream(strings.NewReader(stream), "gpt-6-luna", nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestResponsesStepMissingStreamItem(t *testing.T) {
+	stream := "data: " + `{"type":"response.output_item.done"}` + "\n\n" +
+		"data: " + `{"type":"response.completed","response":{}}` + "\n\n"
+	resp, err := ParseResponsesStepSSEStream(strings.NewReader(stream), "gpt-6-luna", nil)
+	if resp != nil || err == nil || err.Code != ai.CodeProtocolError || err.Retryable {
+		t.Fatalf("got (%+v, %v), want non-retryable protocol error", resp, err)
+	}
+}
