@@ -7,6 +7,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
@@ -331,42 +332,7 @@ func strSliceImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error
 		return nil, fmt.Errorf("_str_slice: arg 2 - %w", err)
 	}
 
-	// ASCII fast path: byte index == rune index, no []rune conversion needed
-	if isASCII(str) {
-		length := len(str)
-		if start < 0 {
-			start = 0
-		}
-		if end < 0 { // else the start > end clamp below makes start negative (#2745)
-			end = 0
-		}
-		if end > length {
-			end = length
-		}
-		if start > end {
-			start = end
-		}
-		return &eval.StringValue{Value: str[start:end]}, nil
-	}
-
-	// Unicode slow path: convert to runes for correct character indexing
-	runes := []rune(str)
-	length := len(runes)
-
-	if start < 0 {
-		start = 0
-	}
-	if end < 0 {
-		end = 0
-	}
-	if end > length {
-		end = length
-	}
-	if start > end {
-		start = end
-	}
-
-	return &eval.StringValue{Value: string(runes[start:end])}, nil
+	return &eval.StringValue{Value: strutil.SliceRunes(str, start, end)}, nil
 }
 
 // registerStringTrim registers the _str_trim builtin

@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
+	"github.com/sunholo-data/ailang/internal/strutil"
 )
 
 // M-BYTECODE-STDLIB-BUILTINS M1: Pure string builtins wired to VM OpBuiltinCall.
@@ -91,40 +92,7 @@ func builtinStrSlice(args []bytecode.Value) (bytecode.Value, error) {
 	str := args[0].AsString()
 	start, end := int(args[1].Int), int(args[2].Int)
 
-	// ASCII fast path
-	if isASCIIvm(str) {
-		length := len(str)
-		if start < 0 {
-			start = 0
-		}
-		if end < 0 { // else start = end below goes negative and panics (#2745)
-			end = 0
-		}
-		if end > length {
-			end = length
-		}
-		if start > end {
-			start = end
-		}
-		return bytecode.NewString(str[start:end]), nil
-	}
-
-	// Unicode slow path
-	runes := []rune(str)
-	length := len(runes)
-	if start < 0 {
-		start = 0
-	}
-	if end < 0 { // else start = end below goes negative and panics (#2745)
-		end = 0
-	}
-	if end > length {
-		end = length
-	}
-	if start > end {
-		start = end
-	}
-	return bytecode.NewString(string(runes[start:end])), nil
+	return bytecode.NewString(strutil.SliceRunes(str, start, end)), nil
 }
 
 func builtinStrTrim(args []bytecode.Value) (bytecode.Value, error) {
