@@ -1,6 +1,6 @@
 # M-VM-SINGLE-ENGINE: one engine for users, the evaluator for tests
 
-**Status**: Planned. Phases 1, 2, 3b and 3c are done, and Phase 0 except for library tests and generated programs. Later phases are free until marked here
+**Status**: Planned. Phases 0, 1, 2, 3a, 3b, 3c, 4, 5a and 5b are done; Phase 6 waits one release after everything above (D2)
 **Target**: v1.7.0 for Phases 1, 2 and 3b, v1.8.0 for the other moves. The evaluator leaves the shipped binary in v1.8.0 at the earliest
 **Priority**: P1
 **Estimated**: 26 to 41 agent-days, plus about 7 for runtime contracts, which has its own document. All estimates here are guesses, not measurements
@@ -219,12 +219,19 @@ lacks one. An optimisation goes into the VM only.
 
 Estimates are agent-days. Every phase ships alone, and every phase ends with the parity gate green.
 
-- [ ] **Phase 0: the wider gate (2 to 3).** Refusals, budgets, traces, limits, saved results. Can start now.
+- [x] **Phase 0: the wider gate (2 to 3).** Refusals, budgets, traces, limits, saved results. Done 2026-12-29.
       *Exit:* TST-ONEENG-01 and -02 run in CI.
       *Status 2026-12-25:* `make vm-parity` compares all of it for the examples and `tests/vm_corpus`, with
-      deep traces and traces of labelled values since Phase 3b. Still open: the standard library tests
-      and generated programs. It found that the evaluator did not record `println` without an
-      import; fixed the same day.
+      deep traces and traces of labelled values since Phase 3b. It found that the evaluator did not record
+      `println` without an import; fixed the same day.
+      *Status 2026-12-29:* Closed the two remaining Phase 0 gaps plus TST-ONEENG-12:
+      `internal/testing/engine_parity_test.go` (`TestEngineParity_StdlibTests`) compares all test-bearing
+      `std/**/*.ail` modules on the evaluator vs `--strict-bytecode` with zero fallback;
+      `internal/runner/vm_parity_gen_test.go` adds a deterministic fixed-seed generated parity corpus
+      covering records (48), ADTs (48), closures (48), effects/capabilities/budgets/traces/recursion
+      limits (12 × 5 checks), failing operations (32 across 8 classes), and negative controls on the
+      comparator; `internal/eval/core_forms_completeness_test.go` adds TST-ONEENG-12 (AST-verified
+      coverage and execution of all 22 `core.CoreExpr` forms plus negative control).
 - [x] **Phase 1: compiler refusals (2 to 4).** Every shape compiles; no `check` error was needed. A function
       over a limit of the instruction format gets the wide form (`internal/bytecode/wide.go`).
       *Exit:* no refusal reason is left except those that `check` reports as errors (TST-ONEENG-03).
@@ -340,12 +347,12 @@ refusals and trace marks), `internal/diag/closure_test.go` (~40, the import test
 
 ## Success Criteria
 
-- [ ] Refusals, budgets and traces are compared in CI: TST-ONEENG-01, -02
-- [ ] Runs load and execute on the VM only: TST-ONEENG-03, -04, -05
+- [x] Refusals, budgets and traces are compared in CI: TST-ONEENG-01, -02
+- [x] Runs load and execute on the VM only: TST-ONEENG-03, -04, -05
 - [x] Tests run on the engine that programs use: TST-ONEENG-06
 - [x] Servers and embedders are isolated and do not repeat work: TST-ONEENG-07, -08
 - [x] The REPL and the browser build behave as before: TST-ONEENG-09
-- [ ] The evaluator is in no shipped binary and stays complete: TST-ONEENG-10, -11, -12
+- [ ] The evaluator is in no shipped binary and stays complete: TST-ONEENG-10, -11 (Phase 6); TST-ONEENG-12 done (`internal/eval/core_forms_completeness_test.go`)
 - [ ] The docs listed above are updated, and `make verify-examples` passes
 
 ## Non-Goals
