@@ -24,7 +24,7 @@ func TestVerifyExerciseJoin_RealZ3AndVM(t *testing.T) {
 
 	src := `module ex_join_real
 
-import std/option (Option, Some, None)
+import std/audio (Pcm16Quantization, RejectOutOfRange, ClipOutOfRange)
 
 export pure func addOne(x: int) -> int
   requires { x >= 0 && x < 1000 }
@@ -40,10 +40,10 @@ export pure func narrow(x: int) -> int
   x
 }
 
-export pure func noGen(o: Option[int]) -> int
+export pure func noGen(q: Pcm16Quantization) -> int
   ensures { result >= 0 || result < 0 }
 {
-  match o { Some(v) => v, None => 0 }
+  match q { RejectOutOfRange => 0, ClipOutOfRange => 1 }
 }
 
 export pure func impossible(x: int) -> int
@@ -123,7 +123,7 @@ export pure func tenth() -> float
 		t.Errorf("narrow concrete: got %+v, want Accepted=3 Violated=false", rNarrowZ3)
 	}
 
-	// 3. noGen: Option[int] has no random generator
+	// 3. noGen: an imported ADT has no random generator
 	rNoGen := ex.ExerciseRandom("noGen")
 	if rNoGen.Violated || rNoGen.Accepted != 0 || rNoGen.SkipKind != ailangtesting.SkipKindNoGenerator {
 		t.Errorf("noGen: got %+v, want no_generator", rNoGen)

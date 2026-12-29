@@ -1,6 +1,8 @@
 package testing
 
 import (
+	"fmt"
+
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/eval"
 )
@@ -65,7 +67,27 @@ func (c deriveCtx) exhausted() bool {
 // It is a thin wrapper over deriveType with a fresh root context, so every
 // recursive descent is budgeted.
 func (r *Runner) createGeneratorForType(typ ast.Type) (Generator, Shrinker) {
+	r.underivable = ""
 	return r.deriveType(typ, newDeriveCtx())
+}
+
+// noGenerator is the message for a parameter or binder that has no generator. For
+// a type built from others it also names the part that stopped the derivation.
+func (r *Runner) noGenerator(what string, typ ast.Type) string {
+	msg := fmt.Sprintf("no generator for %s %v", what, typ)
+	if part := r.underivable; part != "" && part != fmt.Sprint(typ) {
+		msg += fmt.Sprintf(" (because of %s)", part)
+	}
+	return msg
+}
+
+// stopAt records the innermost type that has no generator, and why if that is not
+// plain from the type.
+func (r *Runner) stopAt(typ ast.Type, why string) (Generator, Shrinker) {
+	if r.underivable == "" {
+		r.underivable = fmt.Sprint(typ) + why
+	}
+	return nil, nil
 }
 
 // deriveType derives a generator and shrinker for typ within ctx.
@@ -76,12 +98,12 @@ func (r *Runner) createGeneratorForType(typ ast.Type) (Generator, Shrinker) {
 // nil, nil until then.
 func (r *Runner) deriveType(typ ast.Type, ctx deriveCtx) (Generator, Shrinker) {
 	if ctx.exhausted() {
-		return nil, nil
+		return r.stopAt(typ, fmt.Sprintf(", nested more than %d levels deep", maxDeriveDepth))
 	}
 	if typeVar, ok := typ.(*ast.TypeVar); ok {
 		replacement, found := ctx.substitutions[typeVar.Name]
 		if !found {
-			return nil, nil
+			return r.stopAt(typ, "")
 		}
 		return r.deriveType(replacement, ctx)
 	}
@@ -153,8 +175,13 @@ func (r *Runner) deriveType(typ ast.Type, ctx deriveCtx) (Generator, Shrinker) {
 	// remain above this lookup.
 	if app, ok := typ.(*ast.TypeApp); ok {
 		decl := r.findTypeDecl(app.Constructor)
+		if decl == nil {
+			if gen, ok := r.deriveStdSum(app, ctx); ok {
+				return gen, NewNoOpShrinker()
+			}
+		}
 		if decl == nil || len(decl.TypeParams) != len(app.Args) {
-			return nil, nil
+			return r.stopAt(typ, "")
 		}
 		next := ctx.descend()
 		next.substitutions = cloneSubstitutions(ctx.substitutions)
@@ -175,7 +202,57 @@ func (r *Runner) deriveType(typ ast.Type, ctx deriveCtx) (Generator, Shrinker) {
 	}
 
 	// Unsupported type
-	return nil, nil
+	return r.stopAt(typ, "")
+}
+
+// deriveStdSum derives the two stdlib sum types that records and signatures use
+// all the time, Option[a] and Result[a, e]. Other imported types have no
+// declaration here and get no generator. ok is false if app is neither of them.
+//
+// The budget is not spent on the wrapper itself: recursion through it always
+// passes a record, alias or ADT, which spends it.
+func (r *Runner) deriveStdSum(app *ast.TypeApp, ctx deriveCtx) (gen Generator, ok bool) {
+	var module string
+	var ctors []string // one per type argument, then constructors without fields
+	switch {
+	case app.Constructor == "Option" && len(app.Args) == 1:
+		module, ctors = "std/option", []string{"Some", "None"}
+	case app.Constructor == "Result" && len(app.Args) == 2:
+		module, ctors = "std/result", []string{"Ok", "Err"}
+	default:
+		return nil, false
+	}
+	if from := r.importedFrom(app.Constructor); from != "" && from != module {
+		return nil, false // another module's type of the same name
+	}
+	gens := make([]Generator, len(ctors))
+	for i, ctor := range ctors {
+		var fields []Generator
+		if i < len(app.Args) {
+			field, _ := r.deriveType(app.Args[i], ctx)
+			if field == nil {
+				return nil, false
+			}
+			fields = []Generator{field}
+		}
+		gens[i] = NewADTGenerator(ctor, fields, true, module, app.Constructor)
+	}
+	return NewOneOfGenerator(gens...), true
+}
+
+// importedFrom is the path of the module a selective import takes name from, or "".
+func (r *Runner) importedFrom(name string) string {
+	if r.executor == nil || r.executor.sourceFile == nil {
+		return ""
+	}
+	for _, imp := range r.executor.sourceFile.Imports {
+		for _, symbol := range imp.Symbols {
+			if symbol == name {
+				return imp.Path
+			}
+		}
+	}
+	return ""
 }
 
 func cloneSubstitutions(src map[string]ast.Type) map[string]ast.Type {
@@ -244,7 +321,7 @@ func (r *Runner) deriveNamedType(name string, ctx deriveCtx) (Generator, Shrinke
 	if decl := r.findTypeDecl(name); decl != nil {
 		return r.deriveTypeDef(decl, ctx)
 	}
-	return nil, nil
+	return r.stopAt(&ast.SimpleType{Name: name}, "")
 }
 
 func (r *Runner) findTypeDecl(name string) *ast.TypeDecl {

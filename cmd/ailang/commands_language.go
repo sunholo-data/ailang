@@ -259,6 +259,7 @@ func runTestCommand(args []string) error {
 	seedFlag := testFlags.Int64("seed", 0, "Master seed for property generation (signed int64)")
 	randomSeedFlag := testFlags.Bool("random-seed", false, "Read one master seed from crypto/rand and report it")
 	maxRecursionDepthFlag := testFlags.Int("max-recursion-depth", 10000, "Maximum recursion depth for tests (same as ailang run)")
+	timeoutFlag := testFlags.Duration("timeout", 0, "Fail a test or property that runs longer than this (e.g. 30s) and stop the run there; 0 = no limit")
 	bytecodeFlag := testFlags.Bool("bytecode", false, "Name the bytecode VM, the default engine, and report which engine ran the tests")
 	evaluatorFlag := testFlags.Bool("evaluator", false, "Run the tests on the evaluator instead of the bytecode VM. Cannot be combined with --bytecode or --strict-bytecode")
 	strictBytecodeFlag := testFlags.Bool("strict-bytecode", false, "Like --bytecode, but fail a test that the VM cannot run instead of running it on the evaluator")
@@ -301,13 +302,17 @@ func runTestCommand(args []string) error {
 		fmt.Fprintln(os.Stderr, "Error: --evaluator cannot be combined with --bytecode or --strict-bytecode")
 		os.Exit(2)
 	}
+	if *timeoutFlag < 0 {
+		fmt.Fprintf(os.Stderr, "Error: --timeout must not be negative, got %v\n", *timeoutFlag)
+		os.Exit(2)
+	}
 	// Capture os.Getwd() ONCE, before any path walking.
 	cwd, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: cannot determine working directory: %v\n", err)
 		os.Exit(1)
 	}
-	cfg := ailangTesting.TestConfig{WorkspaceRoot: cwd, SeedMode: ailangTesting.SeedModeDerived, MasterSeed: 0, MaxRecursionDepth: *maxRecursionDepthFlag,
+	cfg := ailangTesting.TestConfig{WorkspaceRoot: cwd, SeedMode: ailangTesting.SeedModeDerived, MasterSeed: 0, MaxRecursionDepth: *maxRecursionDepthFlag, Timeout: *timeoutFlag,
 		Evaluator: *evaluatorFlag, StrictBytecode: *strictBytecodeFlag, ReportEngine: *bytecodeFlag || *strictBytecodeFlag}
 	switch {
 	case seedSet:

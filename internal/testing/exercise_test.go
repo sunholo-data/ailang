@@ -32,6 +32,7 @@ func TestContractExerciser_RandomAndConcrete(t *testing.T) {
 	src := `module ex_mod
 
 import std/option (Option, Some, None)
+import std/audio (Pcm16Quantization, RejectOutOfRange, ClipOutOfRange)
 
 export pure func double(x: int) -> int
   requires { x >= 0 }
@@ -57,6 +58,12 @@ export pure func optUnwrap(o: Option[int]) -> int
   ensures { result >= 0 || result < 0 }
 {
   match o { Some(v) => v, None => 0 }
+}
+
+export pure func importedAdt(q: Pcm16Quantization) -> int
+  ensures { result >= 0 }
+{
+  match q { RejectOutOfRange => 0, ClipOutOfRange => 1 }
 }
 
 export pure func brokenEnsures(x: int) -> int
@@ -99,9 +106,15 @@ export pure func brokenEnsures(x: int) -> int
 	})
 
 	t.Run("imported_type_no_generator", func(t *testing.T) {
-		r := ex.ExerciseRandom("optUnwrap")
+		r := ex.ExerciseRandom("importedAdt")
 		if r.Violated || r.Accepted != 0 || r.SkipKind != SkipKindNoGenerator {
-			t.Fatalf("optUnwrap: got %+v, want Accepted=0 SkipKind=%q", r, SkipKindNoGenerator)
+			t.Fatalf("importedAdt: got %+v, want Accepted=0 SkipKind=%q", r, SkipKindNoGenerator)
+		}
+	})
+
+	t.Run("option_is_generated", func(t *testing.T) {
+		if r := ex.ExerciseRandom("optUnwrap"); r.Violated || r.Accepted != 100 {
+			t.Fatalf("optUnwrap: got %+v, want Accepted=100", r)
 		}
 	})
 

@@ -83,7 +83,7 @@ func (r *Runner) runEnsuresProperty(propCase PropertyCase) PropertyResult {
 		if gen == nil {
 			result.Status = StatusSkip
 			result.SkipKind = SkipKindNoGenerator
-			result.Error = fmt.Sprintf("no generator for parameter %s: %v", p.Name, p.Type)
+			result.Error = r.noGenerator("parameter "+p.Name+":", p.Type)
 			result.Duration = time.Since(start)
 			return result
 		}

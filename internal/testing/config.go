@@ -9,6 +9,7 @@ import (
 	"io"
 	"path/filepath"
 	"strconv"
+	"time"
 )
 
 // SeedMode distinguishes an explicit master seed from the default derived mode.
@@ -39,6 +40,10 @@ type TestConfig struct {
 	// `ailang run --max-recursion-depth` does for programs. 0 keeps the
 	// default (10,000).
 	MaxRecursionDepth int
+	// Timeout is the limit for each test and each property; 0 means none. The
+	// engines cannot be interrupted, so the first one to pass it ends the run
+	// (timeout.go).
+	Timeout time.Duration
 	// Tests run on the bytecode VM. Evaluator runs them on the evaluator instead.
 	// StrictBytecode fails a test that the VM cannot run, which otherwise goes to
 	// the evaluator (vm_program.go).

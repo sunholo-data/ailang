@@ -430,9 +430,15 @@ func runMutantTests(scratchDir, origSourcePath, scratchSource string, testPaths 
 	}
 	var outcome mutantTestOutcome
 
-	if res := runTestFile(scratchSource, cfg); res != nil && res.FailedTests > 0 {
-		outcome.failedTests = append(outcome.failedTests, collectFailedTestNames(res)...)
+	runFile := func(path string) {
+		res, err := runTestFile(path, cfg)
+		if err != nil {
+			outcome.inputErrors = append(outcome.inputErrors, err.Error())
+		} else if res != nil {
+			outcome.failedTests = append(outcome.failedTests, collectFailedTestNames(res)...)
+		}
 	}
+	runFile(scratchSource)
 
 	if len(testPaths) == 0 {
 		return outcome
@@ -469,9 +475,7 @@ func runMutantTests(scratchDir, origSourcePath, scratchSource string, testPaths 
 				continue
 			}
 		}
-		if res := runTestFile(target, cfg); res != nil && res.FailedTests > 0 {
-			outcome.failedTests = append(outcome.failedTests, collectFailedTestNames(res)...)
-		}
+		runFile(target)
 	}
 	return outcome
 }

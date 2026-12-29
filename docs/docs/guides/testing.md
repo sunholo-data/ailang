@@ -190,7 +190,7 @@ property "reverse keeps length" {
 }
 ```
 
-**Supported binder generators:** `int` (`-1000..1000`), `float` (`-1000.0..1000.0`), `bool`, `string` (up to 100 chars), `()`, `[T]`, `(A, B)`, records, and same-module ADTs. Types without a generator (such as imported `Option[int]` or function types) skip with `no generator for type …`.
+**Supported binder generators:** `int` (`-1000..1000`), `float` (`-1000.0..1000.0`), `bool`, `string` (up to 100 chars), `()`, `[T]`, `(A, B)`, records, `Option[T]`, `Result[T, E]`, and same-module ADTs. Types without a generator (such as other imported types or function types) skip with `no generator for type …`; for a record or ADT the message also names the field type that has none.
 
 ---
 
@@ -212,11 +212,16 @@ ailang test --evaluator .               # On the evaluator instead of the byteco
 ailang test --json .                    # Pure JSON on stdout (progress on stderr)
 ailang test --no-color .                # Plain output for logs
 ailang test --seed -6170952522490737774 fail_test.ail
+ailang test --timeout 30s .             # Fail a test that never ends, instead of waiting for it
 ```
 
 ### Batch Compilation
 
 All tests in a file share one compile: `test "…"` blocks, rows, properties and contracts. Each then runs on a fresh VM. If a shared compile fails, `ailang test` falls back to compiling each test individually so only the failing test reports an error (recorded in JSON under `named_test_batch_failures`).
+
+### Time limit
+
+`--timeout D` limits each test and each property to `D` (`30s`, `2m`). A running test cannot be interrupted, so the first one to pass the limit is reported as failed, the results so far are printed, and the run stops there with exit code `1`. The tests and files that did not run are counted in the message. Without the option there is no limit.
 
 ### Exit Codes
 

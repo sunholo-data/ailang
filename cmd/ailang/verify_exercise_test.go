@@ -24,7 +24,7 @@ func TestExerciseVerifiedReport_AllThreeRows(t *testing.T) {
 
 	src := `module ex_join
 
-import std/option (Option, Some, None)
+import std/audio (Pcm16Quantization, RejectOutOfRange, ClipOutOfRange)
 
 export pure func okDouble(x: int) -> int
   requires { x >= 0 }
@@ -40,10 +40,10 @@ export pure func narrowRange(x: int) -> int
   x
 }
 
-export pure func unreachableGen(o: Option[int]) -> int
+export pure func unreachableGen(q: Pcm16Quantization) -> int
   ensures { result >= 0 || result < 0 }
 {
-  match o { Some(v) => v, None => 0 }
+  match q { RejectOutOfRange => 0, ClipOutOfRange => 1 }
 }
 
 export pure func impossibleReq(x: int) -> int
@@ -144,7 +144,7 @@ func TestVerifyExercise_E2E_TST_VRA_06_07(t *testing.T) {
 	cleanFile := filepath.Join(dir, "clean.ail")
 	cleanSrc := `module ex_clean
 
-import std/option (Option, Some, None)
+import std/audio (Pcm16Quantization, RejectOutOfRange, ClipOutOfRange)
 
 export pure func addOne(x: int) -> int
   requires { x >= 0 && x < 1000 }
@@ -160,10 +160,10 @@ export pure func narrow(x: int) -> int
   x
 }
 
-export pure func noGen(o: Option[int]) -> int
+export pure func noGen(q: Pcm16Quantization) -> int
   ensures { result >= 0 || result < 0 }
 {
-  match o { Some(v) => v, None => 0 }
+  match q { RejectOutOfRange => 0, ClipOutOfRange => 1 }
 }
 `
 	if err := os.WriteFile(cleanFile, []byte(cleanSrc), 0o600); err != nil {

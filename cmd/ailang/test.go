@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/lexer"
+	"github.com/sunholo-data/ailang/internal/loader"
 	"github.com/sunholo-data/ailang/internal/parser"
 	"github.com/sunholo-data/ailang/internal/pkg"
 	ailangTesting "github.com/sunholo-data/ailang/internal/testing"
@@ -110,23 +112,7 @@ func runTestsV2(paths []string, formatStr string, colorEnabled bool, allowSkips 
 	aggregateResults := ailangTesting.NewSuiteResult("All Tests")
 	aggregateResults.SetSeedMetadata(cfg)
 
-	// Run tests for each file
-	for _, file := range testFiles {
-		fileResult := runTestFile(file, cfg)
-		if fileResult != nil {
-			// Merge results into aggregate
-			aggregateResults.Tests = append(aggregateResults.Tests, fileResult.Tests...)
-			aggregateResults.Properties = append(aggregateResults.Properties, fileResult.Properties...)
-			aggregateResults.TotalTests += fileResult.TotalTests
-			aggregateResults.PassedTests += fileResult.PassedTests
-			aggregateResults.FailedTests += fileResult.FailedTests
-			aggregateResults.SkippedTests += fileResult.SkippedTests
-			aggregateResults.VacuousSkips += fileResult.VacuousSkips
-			aggregateResults.TotalDuration += fileResult.TotalDuration
-			aggregateResults.Engine.Merge(fileResult.Engine)
-			aggregateResults.NamedBatchFailures = append(aggregateResults.NamedBatchFailures, fileResult.NamedBatchFailures...)
-		}
-	}
+	runTestFiles(aggregateResults, testFiles, cfg)
 	reportTestEngine(aggregateResults, cfg)
 
 	// Convert format string to OutputFormat
@@ -153,49 +139,90 @@ func runTestsV2(paths []string, formatStr string, colorEnabled bool, allowSkips 
 	}
 }
 
-// runTestFile runs all tests in a single file.
-// Returns nil if the file has no tests.
-func runTestFile(filename string, cfg ailangTesting.TestConfig) *ailangTesting.SuiteResult {
-	// Read source
+// runTestFiles runs the tests of each file and adds the results to total. It stops
+// at the first file in which a test timed out.
+func runTestFiles(total *ailangTesting.SuiteResult, files []string, cfg ailangTesting.TestConfig) {
+	for i, file := range files {
+		res, err := runTestFile(file, cfg)
+		if err != nil {
+			// A file whose tests cannot run is a failure. It used to be a line on
+			// stderr and an exit code of 0.
+			total.AddTestResult(ailangTesting.TestResult{
+				Name: "run", Status: ailangTesting.StatusFail, Error: err.Error(), Location: file,
+			})
+			continue
+		}
+		if res == nil {
+			continue
+		}
+		total.Tests = append(total.Tests, res.Tests...)
+		total.Properties = append(total.Properties, res.Properties...)
+		total.TotalTests += res.TotalTests
+		total.PassedTests += res.PassedTests
+		total.FailedTests += res.FailedTests
+		total.SkippedTests += res.SkippedTests
+		total.VacuousSkips += res.VacuousSkips
+		total.TotalDuration += res.TotalDuration
+		total.Engine.Merge(res.Engine)
+		total.NamedBatchFailures = append(total.NamedBatchFailures, res.NamedBatchFailures...)
+		if res.TimedOut {
+			total.TimedOut = true
+			if rest := files[i+1:]; len(rest) > 0 {
+				fmt.Fprintf(os.Stderr, "%s stopped at the timeout in %s; %d file(s) not run: %s\n",
+					yellow("⚠"), file, len(rest), strings.Join(rest, ", "))
+			}
+			return
+		}
+	}
+}
+
+// runTestFile runs all tests in a single file. The result is nil if the file has
+// no tests; the error is set if they could not be run at all.
+func runTestFile(filename string, cfg ailangTesting.TestConfig) (*ailangTesting.SuiteResult, error) {
 	source, err := os.ReadFile(filename)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: Failed to read %s: %v\n", red("Error"), filename, err)
-		return nil
+		return nil, fmt.Errorf("failed to read %s: %w", filename, err)
 	}
 
-	// Parse the file
 	lex := lexer.New(string(source), filename)
 	p := parser.New(lex)
 	file := p.ParseFile()
-	if len(p.Errors()) > 0 {
-		// File has syntax errors
+	if errs := p.Errors(); len(errs) > 0 {
 		result := ailangTesting.NewSuiteResult(filename)
-		result.FailedTests = 1
-		result.TotalTests = 1
-		// Create a failed test result for the parse error
-		result.Tests = append(result.Tests, ailangTesting.TestResult{
-			Name:   "parse",
-			Status: ailangTesting.StatusFail,
-		})
-		return result
+		result.AddTestResult(parseFailure(filename, errs))
+		return result, nil
 	}
 
 	// Deprecated names used anywhere in the file, test blocks included.
 	printTestDeprecationWarnings(filename)
 
-	// Use the built-in test runner
 	result, err := ailangTesting.RunTestsFromFileWithConfig(filename, file, cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: Failed to run tests in %s: %v\n", yellow("⚠"), filename, err)
-		return nil
+		return nil, fmt.Errorf("failed to run tests in %s: %w", filename, err)
 	}
 
 	// Skip files with no tests
 	if result.TotalTests == 0 {
-		return nil
+		return nil, nil
 	}
 
-	return result
+	return result, nil
+}
+
+// parseFailure is the failed test that stands for a file that does not parse. Its
+// text is what `ailang check` prints for the file.
+func parseFailure(filename string, errs []error) ailangTesting.TestResult {
+	res := ailangTesting.TestResult{
+		Name:     "parse",
+		Status:   ailangTesting.StatusFail,
+		Error:    (&loader.ParseErrors{Path: filename, Errs: errs}).Error(),
+		Location: filename,
+	}
+	var perr *parser.ParserError
+	if errors.As(errs[0], &perr) {
+		res.Location = perr.Pos.String()
+	}
+	return res
 }
 
 // fileHasInlineTests reports whether a package source file contains inline
@@ -329,21 +356,7 @@ func runPackageTests(dir string, formatStr string, colorEnabled bool, allowSkips
 	aggregateResults := ailangTesting.NewSuiteResult(manifest.Package.Name)
 	aggregateResults.SetSeedMetadata(cfg)
 
-	for _, file := range filesToRun {
-		fileResult := runTestFile(file, cfg)
-		if fileResult != nil {
-			aggregateResults.Tests = append(aggregateResults.Tests, fileResult.Tests...)
-			aggregateResults.Properties = append(aggregateResults.Properties, fileResult.Properties...)
-			aggregateResults.TotalTests += fileResult.TotalTests
-			aggregateResults.PassedTests += fileResult.PassedTests
-			aggregateResults.FailedTests += fileResult.FailedTests
-			aggregateResults.SkippedTests += fileResult.SkippedTests
-			aggregateResults.VacuousSkips += fileResult.VacuousSkips
-			aggregateResults.TotalDuration += fileResult.TotalDuration
-			aggregateResults.Engine.Merge(fileResult.Engine)
-			aggregateResults.NamedBatchFailures = append(aggregateResults.NamedBatchFailures, fileResult.NamedBatchFailures...)
-		}
-	}
+	runTestFiles(aggregateResults, filesToRun, cfg)
 	reportTestEngine(aggregateResults, cfg)
 
 	// Convert format string to OutputFormat
@@ -408,6 +421,7 @@ func printTestHelp() {
 	fmt.Println("  --seed N           Master seed for property generation (signed int64; replayable)")
 	fmt.Println("  --random-seed      Read one master seed from crypto/rand and report it for replay")
 	fmt.Println("  --max-recursion-depth N  Recursion limit for tests (default 10000, as ailang run)")
+	fmt.Println("  --timeout D        Fail a test or property that runs longer than D (30s, 2m) and stop the run there (default: no limit)")
 	fmt.Println("  --bytecode         Name the bytecode VM, the default engine, and report which engine ran the tests")
 	fmt.Println("  --strict-bytecode  As --bytecode, but a test that the VM cannot run fails")
 	fmt.Println("  --evaluator        Run the tests on the evaluator instead. Outcomes and seeds are the same")

@@ -25,6 +25,9 @@ type Runner struct {
 	// (rule 3j: a guard is not a gate until something reds when you remove it).
 	// Defaults to createGeneratorForType and is bound in NewRunnerWithConfig.
 	genForType func(ast.Type) (Generator, Shrinker)
+
+	// underivable is the innermost type that stopped the last failed derivation.
+	underivable string
 }
 
 // NewRunner creates a new test runner using the default derived-seed policy.
@@ -85,14 +88,33 @@ func (r *Runner) RunSuite(suite *TestSuite) *SuiteResult {
 			return result
 		}
 	}
-	for _, testCase := range suite.Tests {
-		testResult := r.runTest(testCase)
+	total := len(suite.Tests) + len(suite.Properties)
+	for i, testCase := range suite.Tests {
+		testResult, ok := withTimeout(r.config.Timeout, func() TestResult { return r.runTest(testCase) })
+		if !ok {
+			result.TimedOut = true
+			result.AddTestResult(TestResult{
+				Name: testCase.Name, Location: testCase.Location.String(),
+				Status: StatusFail, Duration: r.config.Timeout,
+				Error: timeoutMessage(r.config.Timeout, total-i-1),
+			})
+			return result
+		}
 		result.AddTestResult(testResult)
 	}
 
 	// Run all properties (basic implementation - full property testing in Days 6-8)
-	for _, propCase := range suite.Properties {
-		propResult := r.runProperty(propCase)
+	for i, propCase := range suite.Properties {
+		propResult, ok := withTimeout(r.config.Timeout, func() PropertyResult { return r.runProperty(propCase) })
+		if !ok {
+			result.TimedOut = true
+			result.AddPropertyResult(PropertyResult{
+				Name: propCase.Name, Location: propCase.Location.String(), Seed: r.propertySeed(propCase.Name),
+				Status: StatusFail, Duration: r.config.Timeout,
+				Error: timeoutMessage(r.config.Timeout, len(suite.Properties)-i-1),
+			})
+			return result
+		}
 		result.AddPropertyResult(propResult)
 	}
 	// After the properties: a forall property compiled alone also counts
@@ -249,7 +271,7 @@ func (r *Runner) runProperty(propCase PropertyCase) PropertyResult {
 		if gen == nil {
 			result.Status = StatusSkip
 			result.SkipKind = SkipKindNoGenerator
-			result.Error = fmt.Sprintf("no generator for type %v", binder.Type)
+			result.Error = r.noGenerator("type", binder.Type)
 			result.Duration = time.Since(start)
 			return result
 		}
@@ -373,7 +395,7 @@ func (r *Runner) runRequiresProperty(propCase PropertyCase) PropertyResult {
 		if gen == nil {
 			result.Status = StatusSkip
 			result.SkipKind = SkipKindNoGenerator
-			result.Error = fmt.Sprintf("no generator for parameter %s: %v", p.Name, p.Type)
+			result.Error = r.noGenerator("parameter "+p.Name+":", p.Type)
 			result.Duration = time.Since(start)
 			return result
 		}
@@ -478,7 +500,9 @@ func RunTestsFromFileWithConfig(filePath string, file *ast.File, cfg TestConfig)
 	runner.executor.SetSourceFile(file)
 	result := runner.RunSuite(suite)
 	result.SetSeedMetadata(cfg)
-	result.Engine = runner.executor.engine
+	if !result.TimedOut { // else the executor still belongs to the stuck test
+		result.Engine = runner.executor.engine
+	}
 
 	return result, nil
 }

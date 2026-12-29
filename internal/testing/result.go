@@ -68,6 +68,9 @@ type SuiteResult struct {
 	SeedMode       SeedMode         // Derived or master seed policy
 	MasterSeed     int64            // Master seed (0 in derived mode)
 	SeedDerivation string           // Seed derivation contract tag
+	// TimedOut: a test passed TestConfig.Timeout and the run stopped at it. Its
+	// goroutine may still be running, so the process should exit soon.
+	TimedOut bool
 	// Engine says where named-test bodies ran under --bytecode. Not reported:
 	// outcomes are engine-independent; the CLI prints it on stderr.
 	Engine EngineStats
