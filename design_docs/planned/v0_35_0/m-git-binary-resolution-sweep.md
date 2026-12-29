@@ -1,6 +1,6 @@
 # M-GIT-BINARY-RESOLUTION-SWEEP: One Absolute-Path Git Resolver for All 93 Exec Sites
 
-**Status**: Planned
+**Status**: Implemented (M1–M4 complete 2026-12-29; `scripts/git_exec_baseline.txt` = 0)
 **Target**: v0.35.0
 **Priority**: P1
 **Estimated**: 4 days (M1: 1.5d, M2: 1d, M3: 1d, M4: 0.5d)
@@ -593,14 +593,14 @@ Plus two **caching** tests (not refusal branches), enforcing HID-3:
 
 ## Success Criteria
 
-- [ ] M1: `internal/gitexec` exists; the 4 Sonar-flagged sites and `help.go` route through it;
+- [x] M1: `internal/gitexec` exists; the 4 Sonar-flagged sites and `help.go` route through it;
       refusal-branch tests pass and each documented mutant is killed; the caching tests enforce
       HID-3 (success cached, failure re-resolved); `make check-git-exec` runs in CI with a
       baseline **seeded by fresh measurement** (sum 89 at HEAD) — the baseline, not this doc,
       is the contract, and both state that **89 bare sites remain**
-- [ ] M2: coordinator sweep done; baseline sum = **47 remaining** (derived)
-- [ ] M3: cmd/ailang sweep done; baseline sum = **6 remaining** (derived)
-- [ ] M4: baseline sum = **0**; positive invariant (exactly 1 `LookPath("git")`, in
+- [x] M2: coordinator sweep done; baseline sum = **47 remaining** (derived)
+- [x] M3: cmd/ailang sweep done; baseline sum = **6 remaining** (derived)
+- [x] M4: baseline sum = **0**; positive invariant (exactly 1 `LookPath("git")`, in
       `internal/gitexec/`) enforced by the gate
 - [ ] Gate anti-vacuity verified: fixture-missing run exits 2 (loud), never green
 - [ ] Sonar: the 4 flagged NEW-CODE `go:S4036` sites are converted (their lines stop invoking

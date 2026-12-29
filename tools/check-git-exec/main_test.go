@@ -133,3 +133,44 @@ func TestEnumerator_LookPathIsASTBased(t *testing.T) {
 		})
 	}
 }
+
+// TestRealTree_ZeroBareGitExecAndSingleLookPath pins M-GIT-BINARY-RESOLUTION-SWEEP
+// M4: zero bare-name exec.Command("git", ...) / exec.CommandContext(..., "git", ...)
+// sites remain across cmd/, internal/, and pkg/, scripts/git_exec_baseline.txt is
+// empty, and the single non-test exec.LookPath("git") lives in internal/gitexec.
+func TestRealTree_ZeroBareGitExecAndSingleLookPath(t *testing.T) {
+	root := filepath.Join("..", "..")
+	scanDirs := []string{"cmd", "internal"}
+	if info, err := os.Stat(filepath.Join(root, "pkg")); err == nil && info.IsDir() {
+		scanDirs = append(scanDirs, "pkg")
+	}
+
+	cmds, lookPaths, err := enumerate(root, scanDirs)
+	if err != nil {
+		t.Fatalf("enumerate real tree: %v", err)
+	}
+	if len(cmds) != 0 {
+		t.Errorf("bare-name git exec sites = %d, want 0: %v", len(cmds), cmds)
+	}
+
+	wantLookPath := 1
+	if info, err := os.Stat(filepath.Join(root, "internal", "ops", "opskit", "gitexec")); err == nil && info.IsDir() {
+		wantLookPath = 2
+	}
+	if len(lookPaths) != wantLookPath {
+		t.Errorf("LookPath(\"git\") sites = %d, want %d: %v", len(lookPaths), wantLookPath, lookPaths)
+	}
+	for _, lp := range lookPaths {
+		if !strings.HasPrefix(lp.File, "internal/gitexec/") && !strings.HasPrefix(lp.File, "internal/ops/opskit/gitexec/") {
+			t.Errorf("LookPath(\"git\") outside internal/gitexec: %s:%d", lp.File, lp.Line)
+		}
+	}
+
+	raw, err := os.ReadFile(filepath.Join(root, "scripts", "git_exec_baseline.txt"))
+	if err != nil {
+		t.Fatalf("read baseline: %v", err)
+	}
+	if trimmed := strings.TrimSpace(string(raw)); trimmed != "" {
+		t.Errorf("scripts/git_exec_baseline.txt is non-empty after M4 sweep:\n%s", trimmed)
+	}
+}

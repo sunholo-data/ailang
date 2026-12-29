@@ -139,6 +139,8 @@ func importNames(f *ast.File) map[string]string {
 			names[local] = "http"
 		case "os/exec":
 			names[local] = "exec"
+		case "github.com/sunholo-data/ailang/internal/gitexec":
+			names[local] = "gitexec"
 		case "os":
 			names[local] = "os"
 		case "github.com/sunholo-data/ailang/internal/ops/messaging":
@@ -199,6 +201,8 @@ func scanAuthorityFile(t *testing.T, path string) []string {
 					if _, ok := allowExec[base]; !ok {
 						report(x.Pos(), q, "run git via pkg.Git, or add a reasoned allowExec entry for a local ailang child")
 					}
+				case "gitexec.Command", "gitexec.CommandContext":
+					report(x.Pos(), q, "run git via pkg.Git")
 				}
 			case *ast.CompositeLit:
 				if qualified(x.Type) == "http.Client" {
@@ -219,11 +223,12 @@ import (
 	"net/http"
 	gexec "os/exec"
 	"os"
+	"github.com/sunholo-data/ailang/internal/gitexec"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 )
 func a() { http.Get("x"); _ = http.DefaultClient; _ = &http.Client{} }
-func b() { gexec.Command("git", "clone"); os.UserHomeDir() }
+func b() { gexec.Command("git", "clone"); gitexec.Command("clone"); os.UserHomeDir() }
 func c() { messaging.OpenStore(""); pubsub.NewClient(nil, "", "") }
 func openPkgMsgStore() { messaging.OpenStore("") }
 `
@@ -233,8 +238,8 @@ func openPkgMsgStore() { messaging.OpenStore("") }
 		t.Fatal(err)
 	}
 	got := scanAuthorityFile(t, p)
-	if len(got) != 7 {
-		t.Fatalf("detector found %d violations, want 7:\n%s", len(got), strings.Join(got, "\n"))
+	if len(got) != 8 {
+		t.Fatalf("detector found %d violations, want 8:\n%s", len(got), strings.Join(got, "\n"))
 	}
 }
 

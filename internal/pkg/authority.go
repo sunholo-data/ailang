@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/gitexec"
 )
 
 // Authority is a capability the package surface may need from the host.
@@ -148,7 +149,7 @@ var gitHardening = []string{"-c", "protocol.ext.allow=never", "-c", "core.autocr
 // Callers put `--` before any positional URL.
 func gitCommand(dir string, args ...string) *exec.Cmd {
 	full := append(append([]string{}, gitHardening...), args...)
-	cmd := exec.Command("git", full...)
+	cmd := gitexec.Command(full...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	return cmd
