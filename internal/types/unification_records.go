@@ -96,8 +96,8 @@ func (u *Unifier) unifyRecordOpen(t1 *TRecordOpen, t2 Type, sub Substitution) (S
 		// the prescriptive match template instead of the generic "cannot
 		// unify open record with *types.TApp" error. Mirror of the gate in
 		// unifyTypeApps for the swapped argument order.
-		if isTaggedUnion(t2, u.constructorTypes) {
-			return nil, makeUnificationTaggedUnionError(t2, t1, u.constructorTypes)
+		if ctors := u.receiverConstructors(t2); isTaggedUnion(t2, ctors) {
+			return nil, makeUnificationTaggedUnionError(t2, t1, ctors)
 		}
 		return nil, fmt.Errorf("cannot unify open record %s with %s", displayType(t1), displayType(t2))
 	}

@@ -97,6 +97,7 @@ type Unifier struct {
 	// but unhelpful. With it: a `match { Ok(x) => ..., Err(e) => ... }`
 	// template using actual constructor names.
 	constructorTypes map[string]string
+	ctorADTModule    map[string]string
 	// adtTypeParams maps NominalKey(module, name) -> declared type parameter count,
 	// used by unifyTypeApps to report the correct direction in arity mismatches (#2301).
 	adtTypeParams map[string]int
@@ -498,8 +499,10 @@ func (u *Unifier) Unify(t1, t2 Type, sub Substitution) (Substitution, error) {
 		// where `expr` is a Result/Option/multi-variant value. Surface
 		// the prescriptive match template instead of the generic
 		// "cannot unify type constructor X with *types.TRecordOpen".
-		if recOpen, ok := t2.(*TRecordOpen); ok && isTaggedUnion(t1, u.constructorTypes) {
-			return nil, makeUnificationTaggedUnionError(t1, recOpen, u.constructorTypes)
+		if recOpen, ok := t2.(*TRecordOpen); ok {
+			if ctors := u.receiverConstructors(t1); isTaggedUnion(t1, ctors) {
+				return nil, makeUnificationTaggedUnionError(t1, recOpen, ctors)
+			}
 		}
 		return nil, fmt.Errorf("cannot unify %s with %s", describeTCon(t1), displayType(t2))
 

@@ -139,7 +139,7 @@ func (tc *CoreTypeChecker) VerifyTaggedUnionFieldAccesses() error {
 		if !ok || recvType == nil {
 			continue
 		}
-		if isTaggedUnion(recvType, tc.constructorTypes) {
+		if isTaggedUnion(recvType, constructorsForReceiver(recvType, tc.constructorTypes, tc.ctorADTModule)) {
 			return tc.makeDeferredRecordAccessError(d, recvType)
 		}
 	}
@@ -154,7 +154,7 @@ func (tc *CoreTypeChecker) makeDeferredRecordAccessError(d deferredFieldAccess, 
 	if adtName == "" {
 		adtName = displayType(recvType)
 	}
-	ctors := collectAndSortCtors(adtName, tc.constructorTypes)
+	ctors := collectAndSortCtors(adtName, constructorsForReceiver(recvType, tc.constructorTypes, tc.ctorADTModule))
 	return &TypeCheckError{
 		Kind:     RecordAccessOnTaggedUnionError,
 		Path:     []string{fmt.Sprintf("field access `.%s`", d.field)},
@@ -203,11 +203,38 @@ func (tc *CoreTypeChecker) makeRecordAccessOnTaggedUnionError(acc *core.RecordAc
 	if adtName == "" {
 		adtName = displayType(recvType)
 	}
-	ctors := collectAndSortCtors(adtName, tc.constructorTypes)
+	ctors := collectAndSortCtors(adtName, constructorsForReceiver(recvType, tc.constructorTypes, tc.ctorADTModule))
 	return &TypeCheckError{
 		Kind:     RecordAccessOnTaggedUnionError,
 		Path:     []string{fmt.Sprintf("field access `.%s`", acc.Field)},
 		Position: acc.Span().String(),
 		Message:  buildTufaMessage(acc.Field, recvType, ctors, adtName),
 	}
+}
+
+// constructorsForReceiver keeps unrelated same-named types out of both
+// the union count and the suggested match arms (#3123).
+func constructorsForReceiver(t Type, registry, modules map[string]string) map[string]string {
+	if len(modules) == 0 {
+		return registry
+	}
+	head, _ := decomposeApp(t)
+	con, ok := head.(*TCon)
+	if !ok {
+		return nil
+	}
+	var matches map[string]string
+	for ctor, name := range registry {
+		if name == con.Name && modules[ctor] == con.Module {
+			if matches == nil {
+				matches = make(map[string]string)
+			}
+			matches[ctor] = name
+		}
+	}
+	return matches
+}
+
+func (u *Unifier) receiverConstructors(t Type) map[string]string {
+	return constructorsForReceiver(t, u.constructorTypes, u.ctorADTModule)
 }

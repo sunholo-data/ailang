@@ -269,8 +269,10 @@ func (u *Unifier) unifyTypeApps(t1 *TApp, t2 Type, sub Substitution) (Substituti
 	// tagged-union ADT (Result[T, E], Option[T], ...) and t2 is TRecordOpen,
 	// the user wrote `expr.field` where `expr` is a Result/Option value.
 	// Surface the prescriptive match template — same as the TCon case above.
-	if recOpen, ok := t2.(*TRecordOpen); ok && isTaggedUnion(t1, u.constructorTypes) {
-		return nil, makeUnificationTaggedUnionError(t1, recOpen, u.constructorTypes)
+	if recOpen, ok := t2.(*TRecordOpen); ok {
+		if ctors := u.receiverConstructors(t1); isTaggedUnion(t1, ctors) {
+			return nil, makeUnificationTaggedUnionError(t1, recOpen, ctors)
+		}
 	}
 	return nil, fmt.Errorf("cannot unify type application %s with %s", displayType(t1), displayType(t2))
 }
