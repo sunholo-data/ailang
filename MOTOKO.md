@@ -1,7 +1,7 @@
 # motoko_agent on this machine — the map
 
 **Rig answer (since 2026-12-28):** evals run `/Users/voightkampff/dev/mk-20261228`, branch
-`sunholo/main-dst-20261228` @ `6767a171` (§23–§25) = Arni's `main` `dd3cf752` + our eval profiles + a v1.7.0 lock
+`sunholo/main-dst-20261228` @ `7004de52` (§23–§25) = Arni's `main` `dd3cf752` + our eval profiles + a v1.7.0 lock
 + the `compaction_ai` crash fix (upstream PR #372). The local model is Qwen4 35B-A3B since 2026-12-29 (§25).
 Before that (2026-12-17..12-28) they ran `/Users/voightkampff/dev/mk-20261217`, branch
 `sunholo/main-dst-20261217` @ `d9ca0448` (§21, rebased onto upstream `main` `16b06dc7` + PR #362 `ollama_12b` + carried eval profiles/lane + PR #287 cost-cap). From 2026-12-10..12-17 it ran `mk-20261027` @ `abe9c116` / `5bade94d` (§20, now the 1-line rollback). From 2026-11-10..12-10 it ran `597a6fbf` (§17). 2026-11-04..11-10 it ran `083ef437` (§16). Before 11-04 the rig ran
@@ -601,7 +601,7 @@ before the fix, 14 of 14 after.
 
 **Rollback:** `git revert e5fc382e` in `mk-20261228`.
 
-## 25. Local model is Qwen4 35B-A3B (2026-12-29): `6767a171`
+## 25. Local model is Qwen4 35B-A3B (2026-12-29): `6767a171`, `7004de52`
 
 **What:** profile `ollama_microrag` names `ollama/qwen4:35b-a3b-dflash2-nvfp4` for the agent and for `compaction_ai`,
 in place of `qwen3.8:27b-mxfp8`. The nightly eval and the OS rotation moved the same day, and Ollama went
@@ -614,7 +614,10 @@ in place of `qwen3.8:27b-mxfp8`. The nightly eval and the OS rotation moved the 
   (24/24), and in 2 more opencode trials (16/16).
 - Generation speed: 99 tok/s on a short prompt, 57 tok/s after a 53K-token prompt.
 - A 14-file task that forces compaction finished with 14/14 lines and the right answer, one run, with a test profile
-  whose `context_limit` is 89536. **Not tested:** compaction at this profile's own limit. It is 262144 with a 50%
-  threshold, so compaction starts near 131072 tokens, which is also the whole context Ollama serves on the rig.
+  whose `context_limit` is 89536.
 
-**Rollback:** `git revert 6767a171` in `mk-20261228`, and revert the job scripts in this repo. qwen3.8 is still pulled.
+**Context limit:** `7004de52` lowers `ollama_microrag`'s `context_limit` from 262144 to 131072, the context Ollama serves on
+the rig. With the 50% threshold, compaction now starts near 65536 tokens; before, it started where the server's context
+ended. The profile boots (6 of 6 extensions); no run has compacted at the new limit yet.
+
+**Rollback:** `git revert 7004de52 6767a171` in `mk-20261228`, and revert the job scripts in this repo. qwen3.8 is still pulled.
