@@ -97,6 +97,11 @@ and is not separately measurable on the rig (it coincides with AILANG releases).
 - **Never casually.** Every ollama upgrade is a measured eval boundary (0.32.1→0.32.14
   was boundary #3). Requires: no rotation in flight, `launchd-hold` on GPU consumers,
   and a banked boundary date. Local-model eval data must not pool across it.
+- **2026-12-29: 0.40.19 -> 0.40.25** (the qwen3.8 -> Qwen4 35B-A3B switch, same day). Rollback:
+  `mv` `/Applications/Ollama-0.40.19.app` back to `/Applications/Ollama.app`, then
+  `launchctl kickstart -k gui/$UID/dev.ollama.serve`. Qwen4 needs >= 0.40.22, so roll the jobs back too.
+- **Look for cloud clients first.** `:cloud` models go through the same daemon without the rig lock, so a
+  free lock does not mean an idle server. Check `lsof -nP -iTCP:11434 -iTCP:11437 -sTCP:ESTABLISHED`.
 
 ## ailang (PATH binary)
 

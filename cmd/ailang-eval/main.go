@@ -145,7 +145,7 @@ func runPaired(args []string, stdout, stderr io.Writer) error {
 func runHarnessKPI(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("harness-kpi", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	preset := fs.String("preset", "", "Named cohort preset (e.g. local-qwen3.8)")
+	preset := fs.String("preset", "", "Named cohort preset (e.g. local-qwen4)")
 	label := fs.String("label", "", "Cohort label in output")
 	motokoModel := fs.String("motoko", "", "Model ID for the motoko harness arm")
 	piModel := fs.String("pi", "", "Model ID for the pi harness arm")
@@ -162,16 +162,16 @@ func runHarnessKPI(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if len(dirs) == 0 {
-		return fmt.Errorf("usage: ailang-eval harness-kpi [--preset local-qwen3.8 | --motoko M --pi P --opencode O] [--since RFC3339] [--json] <results-dir>...")
+		return fmt.Errorf("usage: ailang-eval harness-kpi [--preset local-qwen4 | --motoko M --pi P --opencode O] [--since RFC3339] [--json] <results-dir>...")
 	}
 
 	var cfg evalsuite.HarnessKPIConfig
 	switch strings.TrimSpace(*preset) {
 	case "":
-	case "local-qwen3.8":
-		cfg = evalsuite.LocalQwen38HarnessKPIConfig(time.Time{})
+	case "local-qwen4":
+		cfg = evalsuite.LocalQwen4HarnessKPIConfig(time.Time{})
 	default:
-		return fmt.Errorf("unknown --preset %q (supported: local-qwen3.8)", *preset)
+		return fmt.Errorf("unknown --preset %q (supported: local-qwen4)", *preset)
 	}
 
 	if *label != "" {

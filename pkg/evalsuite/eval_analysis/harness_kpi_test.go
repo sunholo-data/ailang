@@ -112,7 +112,7 @@ func TestAnalyzeHarnessKPI_ExcludesAndListsDefectsBeforePairing(t *testing.T) {
 	}
 
 	report, err := AnalyzeHarnessKPI(rows, HarnessKPIConfig{
-		Label:            "local-qwen3.8",
+		Label:            "local-qwen4",
 		MotokoModel:      motoko,
 		PiModel:          pi,
 		OpenCodeModel:    opencode,
@@ -338,7 +338,7 @@ func TestLoadAndAnalyzeHarnessKPI_EndToEndFromDisk(t *testing.T) {
 		}
 	}
 
-	rep, err := LoadAndAnalyzeHarnessKPI([]string{dir}, LocalQwen38HarnessKPIConfig(mustRFC3339(t, "2026-09-30T10:00:00Z")))
+	rep, err := LoadAndAnalyzeHarnessKPI([]string{dir}, LocalQwen4HarnessKPIConfig(mustRFC3339(t, "2026-09-30T10:00:00Z")))
 	if err != nil {
 		t.Fatalf("LoadAndAnalyzeHarnessKPI: %v", err)
 	}

@@ -11,7 +11,7 @@ DIGEST="${DIGEST:-$REPO/tools/rig-friction-digest.sh}"
 T=$(mc_test_mktemp_d rig-friction-digest) || exit 1
 trap 'rm -rf "$T"' EXIT
 fail=0
-O=opencode-qwen3-8-27b; P=pi-qwen3-8-27b; K=motoko-local-qwen3-8-27b-microrag
+O=opencode-qwen4-35b-a3b; P=pi-qwen4-35b-a3b; K=motoko-local-qwen4-35b-a3b-microrag
 row() { # row VERSION BENCH MODEL OK CATEGORY [STDERR]
   mkdir -p "$T/roll/$1/agent"
   python3 -c 'import json,sys; v,b,m,ok,cat,err=sys.argv[1:7]; print(json.dumps({"id":b,"lang":"ailang","model":m,"stdout_ok":ok=="true","error_category":cat,"stderr":err}))' \

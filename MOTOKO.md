@@ -1,8 +1,8 @@
 # motoko_agent on this machine — the map
 
 **Rig answer (since 2026-12-28):** evals run `/Users/voightkampff/dev/mk-20261228`, branch
-`sunholo/main-dst-20261228` @ `e5fc382e` (§23, §24) = Arni's `main` `dd3cf752` + our eval profiles + a v1.7.0 lock
-+ the `compaction_ai` crash fix (upstream PR #372).
+`sunholo/main-dst-20261228` @ `6767a171` (§23–§25) = Arni's `main` `dd3cf752` + our eval profiles + a v1.7.0 lock
++ the `compaction_ai` crash fix (upstream PR #372). The local model is Qwen4 35B-A3B since 2026-12-29 (§25).
 Before that (2026-12-17..12-28) they ran `/Users/voightkampff/dev/mk-20261217`, branch
 `sunholo/main-dst-20261217` @ `d9ca0448` (§21, rebased onto upstream `main` `16b06dc7` + PR #362 `ollama_12b` + carried eval profiles/lane + PR #287 cost-cap). From 2026-12-10..12-17 it ran `mk-20261027` @ `abe9c116` / `5bade94d` (§20, now the 1-line rollback). From 2026-11-10..12-10 it ran `597a6fbf` (§17). 2026-11-04..11-10 it ran `083ef437` (§16). Before 11-04 the rig ran
 `835c738b` (§13), which the v0.57.0 compiler rejects. 2026-10-19..10-27: `mk-20261019` / `sunholo/main-dst-20261019` @ `907dd78e` (§12), now
@@ -74,7 +74,7 @@ Compiled-in ≠ enabled. A profile's `extensions.order` is what loads at runtime
 | Profile | Extensions | Verify gate | Used by |
 |---|---|---|---|
 | `cloud` | empty_stop_guard, compaction_ai, context_mode, ailang_docs, ailang_tools, microrag | `ailang check benchmark/solution.ail` | all cloud `motoko-*` models |
-| `ollama_microrag` | the `cloud` set, compaction on the local model | — | `motoko-local-qwen3-8-27b-microrag` (full local stack) |
+| `ollama_microrag` | the `cloud` set, compaction on the local model | — | `motoko-local-qwen4-35b-a3b-microrag` (full local stack) |
 | `ollama` | compaction_ai, context_mode (upstream's, 50 steps) | — | `motoko-local-*` lean arms |
 | `dogfood` | compaction_ai, context_mode, exa_search | `make check_core` | motoko's own self-hosting work |
 
@@ -176,7 +176,8 @@ against the old fork.
   `"ReadFile"` receives those calls and `Delegate` falls through to the next provider, then
   native (see `motoko_ext_microrag`). It cannot APPEND to a native result, so the extension
   performs the write/edit itself. Not blocked on Arni.
-- Local motoko is IN the GPU rotation (`motoko-local-qwen3-8-27b-microrag`, since 2026-09-29).
+- Local motoko is IN the GPU rotation (`motoko-local-qwen4-35b-a3b-microrag` since 2026-12-29,
+  `motoko-local-qwen3-8-27b-microrag` from 2026-09-29 until then).
   09-29..10-02 on the same benchmarks: motoko 44/53, pi 31/93, opencode 28/86 (pi/opencode
   mostly config faults and budget kills, not the model).
 
@@ -599,3 +600,21 @@ that error text in the session log before counting such a row against the model.
 before the fix, 14 of 14 after.
 
 **Rollback:** `git revert e5fc382e` in `mk-20261228`.
+
+## 25. Local model is Qwen4 35B-A3B (2026-12-29): `6767a171`
+
+**What:** profile `ollama_microrag` names `ollama/qwen4:35b-a3b-dflash2-nvfp4` for the agent and for `compaction_ai`,
+in place of `qwen3.8:27b-mxfp8`. The nightly eval and the OS rotation moved the same day, and Ollama went
+0.40.19 -> 0.40.25 (Qwen4 needs 0.40.22 or later).
+
+**Eval boundary:** do not pool local rows across 2026-12-29. The model and the Ollama version changed together.
+
+**Verified on the rig (AILANG built from `0c73b82b2`, before the commit but with the same profile):**
+- `fizzbuzz` passes on opencode, pi and motoko. The nightly's 8 guard benchmarks pass on all three, one trial each
+  (24/24), and in 2 more opencode trials (16/16).
+- Generation speed: 99 tok/s on a short prompt, 57 tok/s after a 53K-token prompt.
+- A 14-file task that forces compaction finished with 14/14 lines and the right answer, one run, with a test profile
+  whose `context_limit` is 89536. **Not tested:** compaction at this profile's own limit. It is 262144 with a 50%
+  threshold, so compaction starts near 131072 tokens, which is also the whole context Ollama serves on the rig.
+
+**Rollback:** `git revert 6767a171` in `mk-20261228`, and revert the job scripts in this repo. qwen3.8 is still pulled.
