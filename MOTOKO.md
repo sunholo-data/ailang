@@ -1,7 +1,8 @@
 # motoko_agent on this machine — the map
 
 **Rig answer (since 2026-12-28):** evals run `/Users/voightkampff/dev/mk-20261228`, branch
-`sunholo/main-dst-20261228` @ `34e3729b` (§23) = Arni's `main` `dd3cf752` + our eval profiles + a v1.7.0 lock.
+`sunholo/main-dst-20261228` @ `e5fc382e` (§23, §24) = Arni's `main` `dd3cf752` + our eval profiles + a v1.7.0 lock
++ the `compaction_ai` crash fix (upstream PR #372).
 Before that (2026-12-17..12-28) they ran `/Users/voightkampff/dev/mk-20261217`, branch
 `sunholo/main-dst-20261217` @ `d9ca0448` (§21, rebased onto upstream `main` `16b06dc7` + PR #362 `ollama_12b` + carried eval profiles/lane + PR #287 cost-cap). From 2026-12-10..12-17 it ran `mk-20261027` @ `abe9c116` / `5bade94d` (§20, now the 1-line rollback). From 2026-11-10..12-10 it ran `597a6fbf` (§17). 2026-11-04..11-10 it ran `083ef437` (§16). Before 11-04 the rig ran
 `835c738b` (§13), which the v0.57.0 compiler rejects. 2026-10-19..10-27: `mk-20261019` / `sunholo/main-dst-20261019` @ `907dd78e` (§12), now
@@ -580,3 +581,21 @@ the motoko rows simply stop after 2026-12-19.
 AILANG v1.0.2, so the binary has to go back too.
 
 **When the rig's AILANG binary moves, run `make check_core` in the canonical checkout.**
+
+## 24. `compaction_ai` crash fix on the rig (2026-12-29): `e5fc382e`
+
+**What:** `mk-20261228` gained one commit, a cherry-pick of
+[arniwesth/motoko_agent#372](https://github.com/arniwesth/motoko_agent/pull/372) (`ca1e5897`). Drop it when the rig
+next moves to an upstream `main` that has the PR.
+
+**Why:** compaction could fold away the only user message of a headless run. Ollama with Qwen then refuses the
+request (`no user query found in messages`), every retry re-applies the same fold, and the run ends.
+
+**Eval boundary:** motoko rows from runs that reached compaction before `e5fc382e` may have ended this way. Look for
+that error text in the session log before counting such a row against the model. Runs that never compacted are unaffected.
+
+**Verified on AILANG `v1.8.0`:** `check_core`, `effectful_tests`, `verify_skills_tests` and `compaction_dst` pass in
+`mk-20261228`. The live 27B check ran on the PR branch, not in this checkout, one run each: 0 of 14 report lines
+before the fix, 14 of 14 after.
+
+**Rollback:** `git revert e5fc382e` in `mk-20261228`.
