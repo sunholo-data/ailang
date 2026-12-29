@@ -368,6 +368,8 @@ it would silently mean division. The generated test draws its names from exactly
 | V13 | The type checker already has a module-aware type key | `internal/types/nominal.go:34` | confirmed |
 | V14 | A generated-program test for the prover exists already | read `internal/smt/generated_programs_test.go` and `race.yml` | **corrected on 2026-12-29:** the first search missed it. `TestGeneratedProgramsAgreeWithVM` compares proofs with the VM, but its names never clash |
 | V20 | Marking the unrolled function's name everywhere is safe | existing `TestObligationsInsideDefinitions` | **false, found while building:** the name is also a lookup key, and marking it there dropped the check of a recursive call's `requires`. The prototype had this mistake |
+| V22 | Strict mode changes only type checking | command test `TestVerify_UnitWitnessReplays` | **false, found while building:** `get-model` then leaves out inputs the solver did not need. `Solve` turns strict mode off just before it |
+| V23 | 10,000 generated programs | four seeds, by hand | 62,499 proofs, none contradicted by the VM |
 | V21 | Stage 1 on 120 packages | same limits, slow ones rerun alone | one proof lost, `ruleSource` (D2) |
 | V15 | No other package reads the prover's names | search for `smt.` name helpers and script text outside `internal/smt` | only `cmd/ailang/verify_print.go`, which prints the script, and tests |
 | V16 | Strict mode, the other Stage 1 rows and the nine cases | prototype, table above | confirmed |
