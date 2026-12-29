@@ -261,8 +261,8 @@ func SpecializeMap(funcName string, lambda *core.Lambda, listParam string) (core
 	paramName := lambda.Params[0]
 
 	xsVar := &core.Var{Name: listParam}
-	hVar := &core.Var{Name: "_hof_h"}
-	tVar := &core.Var{Name: "_hof_t"}
+	hVar := &core.Var{Name: "$hof_h"}
+	tVar := &core.Var{Name: "$hof_t"}
 
 	// Substitute x -> h in the lambda body
 	bodyWithH := SubstituteLambdaVar(lambda.Body, paramName, hVar)
@@ -283,13 +283,13 @@ func SpecializeMap(funcName string, lambda *core.Lambda, listParam string) (core
 		Then: &core.List{Elements: nil},
 		// Else: let h = head(xs) in let t = tail(xs) in body[x->h] :: recurse(t)
 		Else: &core.Let{
-			Name: "_hof_h",
+			Name: "$hof_h",
 			Value: &core.App{
 				Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$builtin", Name: "_list_head"}},
 				Args: []core.CoreExpr{xsVar},
 			},
 			Body: &core.Let{
-				Name:  "_hof_t",
+				Name:  "$hof_t",
 				Value: buildListTail(xsVar),
 				Body: &core.App{
 					Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$builtin", Name: "::"}},
@@ -325,8 +325,8 @@ func SpecializeFilter(funcName string, lambda *core.Lambda, listParam string) (c
 	paramName := lambda.Params[0]
 
 	xsVar := &core.Var{Name: listParam}
-	hVar := &core.Var{Name: "_hof_h"}
-	tVar := &core.Var{Name: "_hof_t"}
+	hVar := &core.Var{Name: "$hof_h"}
+	tVar := &core.Var{Name: "$hof_t"}
 
 	predWithH := SubstituteLambdaVar(lambda.Body, paramName, hVar)
 
@@ -343,13 +343,13 @@ func SpecializeFilter(funcName string, lambda *core.Lambda, listParam string) (c
 		},
 		Then: &core.List{Elements: nil},
 		Else: &core.Let{
-			Name: "_hof_h",
+			Name: "$hof_h",
 			Value: &core.App{
 				Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$builtin", Name: "_list_head"}},
 				Args: []core.CoreExpr{xsVar},
 			},
 			Body: &core.Let{
-				Name:  "_hof_t",
+				Name:  "$hof_t",
 				Value: buildListTail(xsVar),
 				Body: &core.If{
 					Cond: predWithH,
@@ -395,9 +395,9 @@ func SpecializeFoldl(funcName string, lambda *core.Lambda, listParam string) (co
 	elemParam := lambda.Params[1]
 
 	xsVar := &core.Var{Name: listParam}
-	accVar := &core.Var{Name: "_hof_acc"}
-	hVar := &core.Var{Name: "_hof_h"}
-	tVar := &core.Var{Name: "_hof_t"}
+	accVar := &core.Var{Name: "$hof_acc"}
+	hVar := &core.Var{Name: "$hof_h"}
+	tVar := &core.Var{Name: "$hof_t"}
 
 	// Substitute both acc and x in the lambda body
 	bodyWithAcc := SubstituteLambdaVar(lambda.Body, accParam, accVar)
@@ -416,13 +416,13 @@ func SpecializeFoldl(funcName string, lambda *core.Lambda, listParam string) (co
 		},
 		Then: accVar,
 		Else: &core.Let{
-			Name: "_hof_h",
+			Name: "$hof_h",
 			Value: &core.App{
 				Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$builtin", Name: "_list_head"}},
 				Args: []core.CoreExpr{xsVar},
 			},
 			Body: &core.Let{
-				Name:  "_hof_t",
+				Name:  "$hof_t",
 				Value: buildListTail(xsVar),
 				Body: &core.App{
 					Func: &core.Var{Name: specName},
@@ -466,12 +466,12 @@ func hofListStep(xsVar *core.Var, base, step core.CoreExpr) core.CoreExpr {
 		},
 		Then: base,
 		Else: &core.Let{
-			Name: "_hof_h",
+			Name: "$hof_h",
 			Value: &core.App{
 				Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$builtin", Name: "_list_head"}},
 				Args: []core.CoreExpr{xsVar},
 			},
-			Body: &core.Let{Name: "_hof_t", Value: buildListTail(xsVar), Body: step},
+			Body: &core.Let{Name: "$hof_t", Value: buildListTail(xsVar), Body: step},
 		},
 	}
 }
@@ -486,11 +486,11 @@ func SpecializeAny(funcName string, lambda *core.Lambda, listParam string) (core
 	if len(lambda.Params) == 0 {
 		return nil, ""
 	}
-	pred := SubstituteLambdaVar(lambda.Body, lambda.Params[0], &core.Var{Name: "_hof_h"})
+	pred := SubstituteLambdaVar(lambda.Body, lambda.Params[0], &core.Var{Name: "$hof_h"})
 	step := &core.If{
 		Cond: pred,
 		Then: &core.Lit{Kind: core.BoolLit, Value: true},
-		Else: &core.App{Func: &core.Var{Name: specName}, Args: []core.CoreExpr{&core.Var{Name: "_hof_t"}}},
+		Else: &core.App{Func: &core.Var{Name: specName}, Args: []core.CoreExpr{&core.Var{Name: "$hof_t"}}},
 	}
 	return hofListStep(&core.Var{Name: listParam}, &core.Lit{Kind: core.BoolLit, Value: false}, step), specName
 }
@@ -505,10 +505,10 @@ func SpecializeAll(funcName string, lambda *core.Lambda, listParam string) (core
 	if len(lambda.Params) == 0 {
 		return nil, ""
 	}
-	pred := SubstituteLambdaVar(lambda.Body, lambda.Params[0], &core.Var{Name: "_hof_h"})
+	pred := SubstituteLambdaVar(lambda.Body, lambda.Params[0], &core.Var{Name: "$hof_h"})
 	step := &core.If{
 		Cond: pred,
-		Then: &core.App{Func: &core.Var{Name: specName}, Args: []core.CoreExpr{&core.Var{Name: "_hof_t"}}},
+		Then: &core.App{Func: &core.Var{Name: specName}, Args: []core.CoreExpr{&core.Var{Name: "$hof_t"}}},
 		Else: &core.Lit{Kind: core.BoolLit, Value: false},
 	}
 	return hofListStep(&core.Var{Name: listParam}, &core.Lit{Kind: core.BoolLit, Value: true}, step), specName
@@ -524,12 +524,12 @@ func SpecializeFlatMap(funcName string, lambda *core.Lambda, listParam string) (
 	if len(lambda.Params) == 0 {
 		return nil, ""
 	}
-	part := SubstituteLambdaVar(lambda.Body, lambda.Params[0], &core.Var{Name: "_hof_h"})
+	part := SubstituteLambdaVar(lambda.Body, lambda.Params[0], &core.Var{Name: "$hof_h"})
 	step := &core.App{
 		Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$builtin", Name: "concat_List"}},
 		Args: []core.CoreExpr{
 			part,
-			&core.App{Func: &core.Var{Name: specName}, Args: []core.CoreExpr{&core.Var{Name: "_hof_t"}}},
+			&core.App{Func: &core.Var{Name: specName}, Args: []core.CoreExpr{&core.Var{Name: "$hof_t"}}},
 		},
 	}
 	return hofListStep(&core.Var{Name: listParam}, &core.List{Elements: nil}, step), specName

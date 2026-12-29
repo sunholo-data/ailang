@@ -1,0 +1,5 @@
+module operator_lib
+
+-- Rounds up, unlike `/`.
+pure func div(a: int, b: int) -> int { (a + b - 1) / b }
+export pure func pages(n: int) -> int { div(n, 10) }

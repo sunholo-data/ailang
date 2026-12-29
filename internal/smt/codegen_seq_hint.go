@@ -674,7 +674,7 @@ func registerSpecParamSorts(spec SpecializationResult) {
 	}
 	for _, decl := range spec.Declarations {
 		for _, head := range []string{"(define-fun ", "(declare-fun "} {
-			if !strings.HasPrefix(decl, head+spec.TopLevelName+" ") {
+			if !strings.HasPrefix(decl, head+functionSymbol(spec.TopLevelName)+" ") {
 				continue
 			}
 			es, err := ParseSExprs(decl)

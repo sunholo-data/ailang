@@ -1,0 +1,23 @@
+module types
+import types_a (one, readA)
+import types_b (Amt, over, readB, readSame)
+
+export pure func aliasCall(x: float) -> bool
+  requires { x > 2.0 && x < 3.0 }
+  ensures { result == false }
+{ over(x) }
+
+export pure func recordCall(x: float) -> bool
+  requires { x > 2.0 && x < 3.0 }
+  ensures { result == false }
+{ readB({ v: x, w: 1 }) }
+
+-- False for 0.5.
+export pure func aliasParam(x: Amt) -> bool
+  ensures { result == true }
+{ x * x >= x }
+
+-- Two equal definitions are one type.
+export pure func sameRecord(x: int) -> int
+  ensures { result == x }
+{ readSame({ n: x }) }

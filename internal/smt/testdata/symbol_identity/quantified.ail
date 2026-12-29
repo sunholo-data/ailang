@@ -1,0 +1,6 @@
+module quantified
+import quantified_lib (six as s)
+
+export pure func hides(n: int) -> bool
+  ensures { result == (forall six: 0..10 => six == s()) }
+{ true }

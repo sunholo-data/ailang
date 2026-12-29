@@ -123,6 +123,14 @@ func FindZ3() (string, error) {
 	return "", fmt.Errorf("Z3 solver not found. Install with: brew install z3 (macOS) or apt install z3 (Linux). Or set AILANG_Z3_PATH")
 }
 
+// noPrintSuccess turns off the `success` lines of smtlib2_compliant. It is on the
+// script's first line, so the line numbers in Z3's errors stay right.
+const noPrintSuccess = "(set-option :print-success false) "
+
+// fullModel ends smtlib2_compliant once everything is type-checked and solved: under
+// it get-model leaves out the inputs the solver did not need.
+const fullModel = "(set-option :smtlib2_compliant false) (get-model)"
+
 // Solve runs Z3 on an SMT-LIB program and parses the result. The solver has a
 // hard wall-clock bound of the greater of the configured timeout and effective
 // Z3 timeout, plus solverKillGrace. Expiry returns StatusUnknown with a
@@ -157,7 +165,7 @@ func Solve(smtlib string, config SolverConfig) (*SolverResult, error) {
 		defer os.Remove(tmpPath)
 	}
 
-	if _, err := tmpFile.WriteString(smtlib); err != nil {
+	if _, err := tmpFile.WriteString(noPrintSuccess + strings.Replace(smtlib, "(get-model)", fullModel, 1)); err != nil {
 		tmpFile.Close()
 		return nil, fmt.Errorf("writing SMT-LIB: %w", err)
 	}
@@ -172,6 +180,10 @@ func Solve(smtlib string, config SolverConfig) (*SolverResult, error) {
 		"-smt2",
 		fmt.Sprintf("-T:%d", timeoutSecs),
 		"model_validate=true",
+		// Without it Z3 converts between Int and Real where the sorts disagree.
+		// With it Z3 still converts an argument of a define-fun; there only
+		// refusedTypes keeps the sorts right.
+		"smtlib2_compliant=true",
 		tmpPath,
 	}
 

@@ -184,7 +184,7 @@ func recordInfoFromDecl(decl string) *RecordTypeInfo {
 		if len(f.List) != 2 || f.List[0].Atom == "" {
 			return nil
 		}
-		info.FieldSorts[f.List[0].Atom] = f.List[1].String()
+		info.FieldSorts[accessorField(f.List[0].Atom)] = f.List[1].String()
 	}
 	info.FieldNames = SortedFieldNamesStr(info.FieldSorts)
 	return info

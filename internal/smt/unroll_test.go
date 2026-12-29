@@ -218,13 +218,13 @@ func TestUnrollRecursiveFunction_Depth1(t *testing.T) {
 	}
 
 	// First should be declare-fun (uninterpreted)
-	if !strings.HasPrefix(result.Declarations[0], "(declare-fun factorial_0") {
-		t.Errorf("expected declare-fun factorial_0, got %q", result.Declarations[0])
+	if !strings.HasPrefix(result.Declarations[0], "(declare-fun $f_factorial_0") {
+		t.Errorf("expected declare-fun $f_factorial_0, got %q", result.Declarations[0])
 	}
 
 	// Second should be define-fun
-	if !strings.HasPrefix(result.Declarations[1], "(define-fun factorial_1") {
-		t.Errorf("expected define-fun factorial_1, got %q", result.Declarations[1])
+	if !strings.HasPrefix(result.Declarations[1], "(define-fun $f_factorial_1") {
+		t.Errorf("expected define-fun $f_factorial_1, got %q", result.Declarations[1])
 	}
 
 	// define-fun should reference factorial_0, NOT factorial
@@ -425,17 +425,17 @@ func TestEncodeFunction_WithRecursiveDepth(t *testing.T) {
 	}
 
 	// Should contain unrolled declarations
-	if !strings.Contains(result.SMTLib, "declare-fun factorial_0") {
-		t.Error("expected declare-fun factorial_0 in SMT-LIB output")
+	if !strings.Contains(result.SMTLib, "declare-fun $f_factorial_0") {
+		t.Error("expected declare-fun $f_factorial_0 in SMT-LIB output")
 	}
-	if !strings.Contains(result.SMTLib, "define-fun factorial_1") {
-		t.Error("expected define-fun factorial_1 in SMT-LIB output")
+	if !strings.Contains(result.SMTLib, "define-fun $f_factorial_1") {
+		t.Error("expected define-fun $f_factorial_1 in SMT-LIB output")
 	}
-	if !strings.Contains(result.SMTLib, "define-fun factorial_2") {
-		t.Error("expected define-fun factorial_2 in SMT-LIB output")
+	if !strings.Contains(result.SMTLib, "define-fun $f_factorial_2") {
+		t.Error("expected define-fun $f_factorial_2 in SMT-LIB output")
 	}
-	if !strings.Contains(result.SMTLib, "define-fun factorial_3") {
-		t.Error("expected define-fun factorial_3 in SMT-LIB output")
+	if !strings.Contains(result.SMTLib, "define-fun $f_factorial_3") {
+		t.Error("expected define-fun $f_factorial_3 in SMT-LIB output")
 	}
 
 	// Body should use factorial_3 (top-level) called on the renamed parameter.

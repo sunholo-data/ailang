@@ -383,8 +383,8 @@ func TestEncodeRecordAccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("encodeRecordAccess unexpected error: %v", err)
 	}
-	if got != "(x p)" {
-		t.Errorf("encodeRecordAccess = %q, want %q", got, "(x p)")
+	if got != "($fld_x p)" {
+		t.Errorf("encodeRecordAccess = %q, want %q", got, "($fld_x p)")
 	}
 }
 
@@ -400,8 +400,8 @@ func TestEncodeRecordAccess_NestedExpr(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got != "(amount myRecord)" {
-		t.Errorf("got %q, want %q", got, "(amount myRecord)")
+	if got != "($fld_amount myRecord)" {
+		t.Errorf("got %q, want %q", got, "($fld_amount myRecord)")
 	}
 }
 
@@ -438,8 +438,8 @@ func TestEncodeRecordUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("encodeRecordUpdate unexpected error: %v", err)
 	}
-	if got != "(mk_Point 20 (y p))" {
-		t.Errorf("encodeRecordUpdate = %q, want %q", got, "(mk_Point 20 (y p))")
+	if got != "(mk_Point 20 ($fld_y p))" {
+		t.Errorf("encodeRecordUpdate = %q, want %q", got, "(mk_Point 20 ($fld_y p))")
 	}
 }
 
@@ -498,14 +498,14 @@ func TestEncodeFunction_WithRecordParam(t *testing.T) {
 	if !strings.Contains(result.SMTLib, "mk_Point") {
 		t.Errorf("expected mk_Point constructor in SMT-LIB:\n%s", result.SMTLib)
 	}
-	if !strings.Contains(result.SMTLib, "(x Int)") {
-		t.Errorf("expected (x Int) accessor in SMT-LIB:\n%s", result.SMTLib)
+	if !strings.Contains(result.SMTLib, "($fld_x Int)") {
+		t.Errorf("expected ($fld_x Int) accessor in SMT-LIB:\n%s", result.SMTLib)
 	}
 	if !strings.Contains(result.SMTLib, "declare-const $p_p Point") {
 		t.Errorf("expected (declare-const $p_p Point) in SMT-LIB:\n%s", result.SMTLib)
 	}
-	if !strings.Contains(result.SMTLib, "(x $p_p)") {
-		t.Errorf("expected (x $p_p) in body, SMT-LIB:\n%s", result.SMTLib)
+	if !strings.Contains(result.SMTLib, "($fld_x $p_p)") {
+		t.Errorf("expected ($fld_x $p_p) in body, SMT-LIB:\n%s", result.SMTLib)
 	}
 }
 

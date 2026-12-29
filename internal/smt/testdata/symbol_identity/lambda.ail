@@ -1,0 +1,11 @@
+module lambda
+import std/list (map)
+
+export pure func captured(_hof_h: int) -> [int]
+  requires { _hof_h == 10 }
+  ensures { result == [2, 4] }
+{ map(\x. x + _hof_h, [1, 2]) }
+
+export pure func bound(n: int) -> [int]
+  ensures { result == [10, 10] }
+{ map(\x. { let _hof_h = 5; x + _hof_h }, [1, 2]) }

@@ -1,0 +1,6 @@
+module types_a
+export type Amt = int
+export type Rec = { v: int, w: int }
+export type Same = { n: int }
+export pure func one() -> Amt { 1 }
+export pure func readA(q: Rec) -> int { q.v }

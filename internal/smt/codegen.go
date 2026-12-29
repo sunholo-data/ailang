@@ -603,9 +603,9 @@ func EncodeFunction(
 				paramNames = append(paramNames, p.Name)
 			}
 		}
-		bodyExpr = unrollTopName // a nullary level is a constant, never `(f )`
+		bodyExpr = functionSymbol(unrollTopName) // a nullary level is a constant, never `(f )`
 		if len(paramNames) > 0 {
-			bodyExpr = fmt.Sprintf("(%s %s)", unrollTopName, strings.Join(paramNames, " "))
+			bodyExpr = fmt.Sprintf("(%s %s)", bodyExpr, strings.Join(paramNames, " "))
 		}
 		addDefinitionObligations(unrollTopName, paramNames)
 	} else {

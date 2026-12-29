@@ -39,7 +39,7 @@ func checkCallObligations(vr VerifyResult, funcName string, enc *EncodeResult, c
 	}
 	intChecked := opts.IntModel == verification.IntModelInt64
 	for _, ob := range enc.Obligations {
-		sr, err := Solve(ob.SMTLib, cfg)
+		sr, err := solveChecked(ob.SMTLib, cfg)
 		if err != nil {
 			return VerifyResult{Function: funcName, Status: "error", Reason: fmt.Sprintf("solver error checking %s: %v", obligationLabel(ob.Callee), err), ReasonCode: verification.VerifierError}
 		}

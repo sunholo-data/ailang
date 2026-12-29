@@ -43,8 +43,10 @@ func tupleSortName(n int) string { return "Tuple" + strconv.Itoa(n) }
 // mk_Tuple* values as `(a, b)`).
 func tupleConstructor(n int) string { return "mk_" + tupleSortName(n) }
 
-// tupleAccessor is the accessor of component i (0-based): Tuple2_0.
-func tupleAccessor(n, i int) string { return tupleSortName(n) + "_" + strconv.Itoa(i) }
+// tupleAccessor is the accessor of component i (0-based): $fld_Tuple2_0.
+func tupleAccessor(n, i int) string {
+	return smtRecordAccessor(tupleSortName(n) + "_" + strconv.Itoa(i))
+}
 
 // tupleArity is n for the sort name TupleN within the supported arities, else 0.
 func tupleArity(name string) int {

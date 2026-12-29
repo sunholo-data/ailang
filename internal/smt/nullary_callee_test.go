@@ -70,12 +70,12 @@ func TestEncodeUserFunctionCall_NullaryIsBareConstant(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got != "cap" {
-		t.Fatalf("nullary call encoded as %q, want bare %q", got, "cap")
+	if got != "$f_cap" {
+		t.Fatalf("nullary call encoded as %q, want bare %q", got, "$f_cap")
 	}
 	got, err = encodeUserFunctionCall("add", []core.CoreExpr{intLit(1), intLit(2)})
-	if err != nil || got != "(add 1 2)" {
-		t.Fatalf("binary call = %q, %v; want (add 1 2)", got, err)
+	if err != nil || got != "($f_add 1 2)" {
+		t.Fatalf("binary call = %q, %v; want ($f_add 1 2)", got, err)
 	}
 }
 
@@ -111,10 +111,10 @@ func TestResolveCalleesFromRoots_ChainedNullaryAndContractRoot(t *testing.T) {
 	if len(defs) != 2 || defs[0].Name != "cap" || defs[1].Name != "doubled" {
 		t.Fatalf("defs = %+v, want [cap doubled]", defs)
 	}
-	if defs[0].SMTLib != "(define-fun cap () Int 1000)" {
+	if defs[0].SMTLib != "(define-fun $f_cap () Int 1000)" {
 		t.Fatalf("cap def = %q", defs[0].SMTLib)
 	}
-	if !strings.Contains(defs[1].SMTLib, "(* cap 2)") {
+	if !strings.Contains(defs[1].SMTLib, "(* $f_cap 2)") {
 		t.Fatalf("doubled must apply cap as a constant, got %q", defs[1].SMTLib)
 	}
 	if activeResolvedCallees != nil {

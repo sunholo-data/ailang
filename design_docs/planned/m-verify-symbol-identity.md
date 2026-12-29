@@ -1,6 +1,6 @@
 # M-VERIFY-SYMBOL-IDENTITY: every name the prover sends to Z3 means one thing
 
-**Status**: Planned. Waiting for Mark's approval; no prover code changes before that.
+**Status**: Planned. Approved by Mark on 2026-12-29 (D1 and D2 as recommended). Stages 0 and 1 built on 2026-12-29; Stage 2 not started; the v1.8.2 release needs its own go-ahead.
 **Target**: Stages 0 and 1 in a v1.8.2 patch release, Stage 2 in the next minor release
 **Priority**: P0 for Stages 0 and 1 (false `VERIFIED` in released versions), P1 for Stage 2
 **Estimated**: Stage 0 about 500 lines of test code; Stage 1 about 270 lines plus tests (prototype measured); Stage 2 about 800 lines changed, the least certain figure
@@ -58,7 +58,7 @@ also run against the runtime and none was contradicted. The other 215 could not 
 
 **Success metrics:**
 - None of the nine cases is proved.
-- The generated test finds all nine on today's `dev`, and nothing after Stage 1.
+- The generated test finds each cause that `dev` has when its fix is taken out, and nothing after Stage 1.
 - Every contract in the published packages whose result changes is explained. The prototype loses 1 proof of 995.
 - After Stage 2, no contract is skipped because two modules share a function name (449 today).
 
@@ -72,8 +72,8 @@ also run against the runtime and none was contradicted. The other 215 could not 
 
 ### Design Freeze
 
-- [ ] D1: Stages 0 and 1 first, as v1.8.2 (recommended: yes; the release itself still needs its own go-ahead)
-- [ ] D2: refuse differing type definitions until Stage 2 (recommended: yes)
+- [x] D1: Stages 0 and 1 first, as v1.8.2 (approved 2026-12-29; the release itself still needs its own go-ahead)
+- [x] D2: refuse differing type definitions until Stage 2 (approved 2026-12-29)
 
 ## Solution Design
 
@@ -83,22 +83,32 @@ Three stages. The test comes first, so that it is seen to find the known mistake
 
 ### Stage 0: a generated test
 
-A Go test builds small random AILANG programs of one to three modules. They are made to clash: names come from a small pool that
+A Go test builds small random AILANG programs: a main module and two libraries. They are made to clash. Names come from a small pool that
 includes Z3 operators, `result`, `_hof_h`, `Mk_0`, `Tuple2_0`, field names and names already used elsewhere in the
-program. Programs contain functions, lets, lambdas, `forall`, records, constructors, aliases and imports.
+program. Each program also has one theme, a kind of clash that is too rare to come up by chance.
 
-For each program it compares three things:
-1. the verdicts for the program as generated;
-2. the verdicts for the same program with every name made unique;
-3. for every proved contract, the runtime's answer on generated inputs.
+**The bytecode VM is the judge**, as in the existing `TestGeneratedProgramsAgreeWithVM`
+([m-verify-runtime-agreement](v1_7_0/m-verify-runtime-agreement.md) M4), whose names never clash. Each expression runs on the VM first. Then the test
+claims that the result equals the VM's answer, which must not be refuted, and that it differs, which must not be proved. For contracts
+over all inputs, the VM looks for an input that contradicts a proof. Skipping is always allowed.
 
-A proof that disappears when names are made unique is a false proof, or a proof that depended on a name. A proof the
-runtime contradicts is false whatever the cause. A difference from "proved" to "skipped" in the other direction is
-allowed: refusing is safe. The renaming in 2 is done by the generator, which knows what each name refers to. It
-does not use the prover's own lookup, so the two cannot share a mistake.
+An earlier version of this design compared each program with a copy that had unique names. The VM needs no second copy
+and also finds mistakes that have nothing to do with names.
 
-The test has a fixed seed in CI and a longer run by hand. **Acceptance: on today's `dev` it reports all nine causes.**
-Cause 3 needs a tree with #3017 in it (`cc0ebdd39`). If a cause is not found, the generator is extended until it is.
+The test has a fixed seed in CI (60 programs, about 15 s) and searches with a new seed every night (`race.yml`). **Acceptance: with the fix for a cause taken
+out, the test reports that cause** (table below). Cause 3 is the exception. It existed only with #3017, which is no longer in `dev`,
+and its form (a function name with a dot) cannot be generated; the mark and the script check cover it.
+
+| Fix taken out, script check off | Programs of 60 with a wrong verdict |
+|---|---|
+| nothing | 0 |
+| function mark (1, 3) | 3 |
+| local call (2) | 0; 4 with the function mark out as well, so two layers hold it |
+| refused type names (4, 5, 9) | 5 |
+| the same and strict mode | 8 |
+| `forall` mark (6) | 3 |
+| `$hof_` mark (7) | 3 |
+| field mark (8) | 3 |
 
 ### Stage 1: close the known causes and add a check
 
@@ -109,8 +119,8 @@ Cause 3 needs a tree with #3017 in it (`cc0ebdd39`). If a cause is not found, th
 | The `forall` variable gets its own mark | 6 | `codegen_quantifier.go` |
 | `_hof_h`, `_hof_t`, `_hof_acc`, `_hof_r`, `_hof_xs_N` become `$hof_…` | 7 | `hof_specialize.go`, `hof_inline.go`, `hof_find_index.go` |
 | A call looks at local names before functions; calling a local function value is refused | 2 | `codegen_apps.go` |
-| An alias or record name with two different definitions is refused | 4, 5, 9 | `type_aliases.go`, `record_names.go` |
-| Z3 runs with `smtlib2_compliant=true`, so mixing Int and Real is an error | 4, 5, and mistakes of this sort not yet known | `solver.go` |
+| An alias or record name with two different definitions is refused | 4, 5, 9 | new `type_refusals.go`, which also refuses lower-case constructors, types with the name of a Z3 type, and two needed types that share a constructor |
+| Z3 runs with `smtlib2_compliant=true`, so mixing Int and Real is an error, except in the arguments of a `define-fun` (V9) | mistakes of this sort not yet known | `solver.go` |
 | **Script check** before Z3 runs (below) | nothing on its own; it reports a name that one of the rows above missed | new `script_guard.go` |
 
 **The script check** reads the finished script and refuses it unless all of these hold:
@@ -118,7 +128,8 @@ Cause 3 needs a tree with #3017 in it (`cc0ebdd39`). If a cause is not found, th
    prover's own `mk_…`, `_list_…` and `result`.
 2. Every symbol used is declared, bound as a variable, or on a list of the operators the prover writes.
 3. No name is declared twice, and no variable hides a declaration. One pair is allowed: two record types may share a
-   field name, because Z3 selects the accessor by the record's type.
+   field name, because Z3 selects the accessor by the record's type. The accessor functions the prover writes for a newtype
+   (`codegen_newtype_access.go`) share the mark and the reason.
 
 Rule 1 does not depend on the list in rule 2 being complete. An operator missing from the list only means that a script is
 refused. In the prototype the bit operators were missing at first, and the contracts that use them were refused. Rule 2 also found the
@@ -179,15 +190,16 @@ limit next.
 ### Files to Modify/Create
 
 **Stage 0**
-- `internal/smt/name_clash_random_test.go` — generator and comparison (~500 LOC, new)
+- `internal/smt/name_clash_generated_test.go` — generator and comparison (~650 LOC, new)
+- `.github/workflows/race.yml` — nightly search with a new seed
 - `internal/smt/testdata/symbol_identity/` — the nine cases as fixtures (new)
 
 **Stage 1**
-- `internal/smt/script_guard.go` — the script check, its list and the function mark (~210 LOC, new)
+- `internal/smt/script_guard.go` — the script check, its list and the function mark (~300 LOC, new)
 - `internal/smt/solver.go` — strict typing
 - `internal/smt/callee_resolver.go` — function mark
 - `internal/smt/unroll.go` — function mark
-- `internal/smt/codegen.go` — function mark, call to the check
+- `internal/smt/codegen.go` — function mark
 - `internal/smt/codegen_seq_hint.go` — function mark
 - `internal/smt/types.go` — accessor mark
 - `internal/smt/from_ast.go` — accessor mark for constructor fields
@@ -196,11 +208,15 @@ limit next.
 - `internal/smt/hof_specialize.go` — internal names
 - `internal/smt/hof_inline.go` — internal names
 - `internal/smt/hof_find_index.go` — internal names
-- `internal/smt/type_aliases.go` — refuse differing aliases
-- `internal/smt/record_names.go` — refuse differing records and lower-case constructors
+- `internal/smt/type_refusals.go` — the refused type names and their reasons (~100 LOC, new)
+- `internal/smt/record_names.go` — uses them
+- `internal/smt/verify_encode.go` — skips a function that needs one
+- `internal/smt/verify.go` — a script with an undeclared symbol is a skip
+- `internal/smt/model_format.go` — field names without the mark
+- `internal/smt/witness.go` — field names without the mark
+- `internal/smt/tuple_sorts.go` — accessor mark
 - `internal/smt/codegen_opaque_builtins.go` — fixed accessor text
 - `internal/smt/codegen_record_sorts.go` — reading fields back
-- `internal/smt/codegen_newtype_access.go` — mark for accessor functions
 - `docs/docs/guides/contracts.mdx` — names and types that are refused
 
 **Stage 2**
@@ -250,13 +266,14 @@ After Stage 1 (measured with the prototype):
 
 ## Success Criteria
 
-- [ ] The generated test reports all nine causes on code without the fixes — TST-VSI-01
-- [ ] The nine cases are never proved — TST-VSI-02
-- [ ] The generated test finds nothing after Stage 1 — TST-VSI-03
-- [ ] The script check refuses each kind of clash and accepts two records with a shared field name — TST-VSI-04
-- [ ] A script that uses a symbol the check does not know is refused — TST-VSI-09
-- [ ] Mixing Int and Real is an error, never a verdict — TST-VSI-05
-- [ ] Every changed result in the published packages is explained; at most the D2 proof is lost — TST-VSI-06
+- [x] The generated test reports each cause when its fix is taken out (cause 3: see Stage 0) — TST-VSI-01
+- [x] The nine cases are never proved — TST-VSI-02
+- [x] The generated test finds nothing after Stage 1 — TST-VSI-03
+- [x] The script check refuses each kind of clash and accepts two records with a shared field name — TST-VSI-04
+- [x] A script that uses a symbol the check does not know is refused — TST-VSI-09
+- [x] Mixing Int and Real in an expression is an error, never a verdict — TST-VSI-05
+- [x] Refusals name the clash, and counterexamples show AILANG names — TST-VSI-10
+- [x] Every changed result in the published packages is explained; at most the D2 proof is lost — TST-VSI-06
 - [ ] Stage 2: no contract is skipped for a shared function name, and no proof uses another module's function — TST-VSI-07
 - [ ] Stage 2: a declared name without a mark is refused — TST-VSI-08
 - [ ] All tests passing, `docs/docs/guides/contracts.mdx` updated, changelog fragment added
@@ -265,15 +282,16 @@ After Stage 1 (measured with the prototype):
 
 | ID | Level | Given | When | Then |
 |---|---|---|---|---|
-| TST-VSI-01 | generated | `dev` at `18aa4a08e` (and `cc0ebdd39` for cause 3) | the generated test runs | it reports each of the nine causes at least once |
+| TST-VSI-01 | generated | Stage 1 with one fix taken out and the script check off | the generated test runs | it reports a wrong verdict |
 | TST-VSI-02 | end to end | the nine fixtures | `ailang verify` runs | none is `verified`; the control beside each keeps its verdict |
-| TST-VSI-03 | generated | Stage 1 applied | fixed seed in CI, 10,000 programs by hand | no proof depends on names, and the runtime contradicts none |
+| TST-VSI-03 | generated | Stage 1 applied | fixed seed in CI, 10,000 programs by hand | the VM contradicts no verdict |
 | TST-VSI-04 | unit | one script per kind of clash, one with an unmarked function, and one with a shared field name | the check runs | each clash is refused by name; the shared field is accepted |
-| TST-VSI-05 | unit | a script that passes a Real to an Int parameter, uses `=` across the two, and has both branches of `ite` | `Solve` runs | status is error in each case |
+| TST-VSI-05 | unit | a script that adds a Real to an Int | `Solve` runs | status is error |
 | TST-VSI-06 | measurement | the 120 packages | verified before and after | every change is listed with its reason, rerun alone if near the time limit |
 | TST-VSI-07 | end to end | #3017's fixtures, from `cc0ebdd39` | `ailang verify` runs | verdicts match the same programs with unique names |
 | TST-VSI-08 | unit | a script with an unmarked declaration | the check runs | it is refused |
-| TST-VSI-09 | unit | a script using an operator that was taken off the list | the check runs | the script is refused |
+| TST-VSI-09 | unit | a script using an operator that was taken off the list | the check runs | the script is refused, and the contract is skipped |
+| TST-VSI-10 | end to end | the fixtures | `ailang verify` runs | the reason names the clash; a model has no `$` in it |
 
 Each fix is also removed once to see its test fail.
 
@@ -322,6 +340,9 @@ Net +4, no hard violation.
 The generated test samples programs; it proves nothing about those it did not generate. The false proofs known so far come from names and types. A wrong
 translation of an operator would pass the script check, and only the runtime comparison could find it. Strict mode was tested on Z3 4.16.0 only.
 
+Z3 still converts an Int or Real argument of a `define-fun`, even in strict mode. For those calls the refused type names are the only protection. Stage 2 should compare the
+argument types itself.
+
 Until Stage 2, a place that *uses* a function and forgets the mark is caught only if the bare name is not an operator. For a function called `div`
 it would silently mean division. The generated test draws its names from exactly those operators for this reason. Stage 2 makes it a compile error.
 
@@ -337,7 +358,7 @@ it would silently mean division. The generated test draws its names from exactly
 | V6 | A name outside ASCII is a Z3 error today | `func hé` called in a verified function | `unexpected character`; accepted as `\|…\|` |
 | V7 | Aliases are taken from the first module that defines them | read `type_aliases.go`, `collectASTTypeAliases` | confirmed |
 | V8 | Record aliases likewise, with no conflict recorded; for types with constructors it is recorded | read `record_names.go:110-148` | confirmed |
-| V9 | Strict mode refuses Int with Real in `+`, `*`, `ite`, `=` and calls | five scripts | error in each; without it, `f(2.5)` for an Int parameter gives `sat` |
+| V9 | Strict mode refuses Int with Real | 17 scripts | **corrected on 2026-12-29:** an error in `+ / = > ite div`, constructors, sequences and calls of a `declare-fun`. An argument of a `define-fun` is still converted: `(f 2.5)` with an Int parameter gives `sat` |
 | V10 | After an error Z3 can still print `sat` or `unsat` | output of V9 | confirmed. `Solve` accepts `unsat` only at the start of the output, so an earlier error is not a proof; TST-VSI-05 pins this |
 | V17 | Marking functions does not depend on a complete operator list | cause 1 on the prototype | refuted with the right counterexample, not merely refused |
 | V18 | An operator missing from the list is refused | prototype before the bit operators were added | the scripts that used them were refused |
@@ -345,7 +366,9 @@ it would silently mean division. The generated test draws its names from exactly
 | V11 | Strict mode alone loses no proof | 120 packages | 995 before, 996 after |
 | V12 | The script check alone cannot see causes 2 and 9 | scan of their scripts; prototype on 9 before the refusal | confirmed |
 | V13 | The type checker already has a module-aware type key | `internal/types/nominal.go:34` | confirmed |
-| V14 | No existing generated-program test covers the prover | search for `testing/quick`, `rapid` and `func Fuzz` in tests | only `internal/parser/fuzz_test.go`, and `tools/ci/shardtest/main_test.go`, which is unrelated |
+| V14 | A generated-program test for the prover exists already | read `internal/smt/generated_programs_test.go` and `race.yml` | **corrected on 2026-12-29:** the first search missed it. `TestGeneratedProgramsAgreeWithVM` compares proofs with the VM, but its names never clash |
+| V20 | Marking the unrolled function's name everywhere is safe | existing `TestObligationsInsideDefinitions` | **false, found while building:** the name is also a lookup key, and marking it there dropped the check of a recursive call's `requires`. The prototype had this mistake |
+| V21 | Stage 1 on 120 packages | same limits, slow ones rerun alone | one proof lost, `ruleSource` (D2) |
 | V15 | No other package reads the prover's names | search for `smt.` name helpers and script text outside `internal/smt` | only `cmd/ailang/verify_print.go`, which prints the script, and tests |
 | V16 | Strict mode, the other Stage 1 rows and the nine cases | prototype, table above | confirmed |
 
@@ -356,7 +379,7 @@ it would silently mean division. The generated test draws its names from exactly
 - [m-smt-well-sorted-preflight](m-smt-well-sorted-preflight.md): M2 and M3 plan a resolver and a checker for Z3 scripts so that Z3 errors become skips. This
   design needs less and has another purpose, false proofs. Its script check can grow into M3
 - [m-v1-nominal-type-identity](v1_0_0/m-v1-nominal-type-identity.md): gave types their module in the type checker; the prover was left out
-- [m-verify-runtime-agreement](v1_7_0/m-verify-runtime-agreement.md): `--exercise`, which Stage 0 reuses
+- [m-verify-runtime-agreement](v1_7_0/m-verify-runtime-agreement.md): its M4 test compares generated programs with the VM; Stage 0 adds clashing names
 
 ## Review
 

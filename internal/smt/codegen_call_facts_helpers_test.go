@@ -46,7 +46,7 @@ func TestFiniteFacts_HelperEnvironmentAndDiamond(t *testing.T) {
 		t.Fatal(all)
 	}
 	signature := "(($a_environment Int) ($a_n Int))" // parameters bound under argSymbol
-	if !strings.Contains(all, "(define-fun helper "+signature+" Int") || !strings.Contains(all, "(define-fun $facts_helper "+signature+" Bool") {
+	if !strings.Contains(all, "(define-fun $f_helper "+signature+" Int") || !strings.Contains(all, "(define-fun $facts_helper "+signature+" Bool") {
 		t.Fatal(all)
 	}
 	if !strings.Contains(all, "($facts_helper $a_environment $a_n)") {

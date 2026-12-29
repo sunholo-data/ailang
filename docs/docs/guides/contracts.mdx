@@ -307,6 +307,18 @@ ensures { forall i: 0..n => i >= 0 }
 }
 ```
 
+### Names the verifier refuses {#clashing-names}
+
+The solver keeps every name in one table. AILANG functions, variables and fields are marked in it, so a function called `div` or `abs` is safe. These contracts are skipped, with the reason in the report:
+
+| Skipped when the contract needs | What to do |
+|---|---|
+| A type name that two loaded modules define differently | Rename one of the types |
+| A constructor that starts with a lower-case letter | Use a capital letter |
+| A type called `Int`, `Real`, `Bool`, `String`, `Seq`, `Array` or `BitVec` | Rename the type |
+| Two types that have a constructor of the same name | Rename one constructor |
+| A call of a function held in a local variable (`let g = f; g(3)`) | Call `f` directly |
+
 ## Why AILANG Makes Verification Practical
 
 | Design Property | Effect on SMT Verification |

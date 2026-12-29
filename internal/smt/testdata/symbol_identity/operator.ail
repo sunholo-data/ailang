@@ -1,0 +1,19 @@
+module operator
+import operator_lib (pages)
+
+pure func abs(x: int) -> int { 1 }
+
+export pure func pagesAreTens(n: int) -> int
+  requires { n >= 0 && n <= 1000 }
+  ensures { result == pages(n) }
+{ n / 10 }
+
+export pure func halfIsOne(a: int) -> int
+  requires { a >= 10 }
+  ensures { result == abs(a) }
+{ a / 2 }
+
+export pure func quotientOnly(n: int) -> int
+  requires { n >= 0 && n <= 1000 }
+  ensures { result * 10 <= n }
+{ n / 10 }

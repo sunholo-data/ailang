@@ -181,13 +181,13 @@ func jsonEncodeFacts(r string, a []string) []string {
 		o, c := encodeStringLiteral(open), encodeStringLiteral(closed)
 		return []string{
 			fmt.Sprintf("(=> %s (and (str.prefixof %s %s) (str.suffixof %s %s) (>= (str.len %s) 2)))", is(ctor), o, r, c, r, r),
-			fmt.Sprintf("(=> (and %s (= (seq.len (%s_0 %s)) 0)) (= %s %s))", is(ctor), ctor, j, r, encodeStringLiteral(open+closed)),
+			fmt.Sprintf("(=> (and %s (= (seq.len ($fld_%s_0 %s)) 0)) (= %s %s))", is(ctor), ctor, j, r, encodeStringLiteral(open+closed)),
 		}
 	}
 	quote := encodeStringLiteral(`"`)
 	facts = append(facts,
 		fmt.Sprintf(`(=> %s (= %s "null"))`, is("JNull"), r),
-		fmt.Sprintf(`(=> %s (= %s (ite (JBool_0 %s) "true" "false")))`, is("JBool"), r, j),
+		fmt.Sprintf(`(=> %s (= %s (ite ($fld_JBool_0 %s) "true" "false")))`, is("JBool"), r, j),
 		fmt.Sprintf("(=> %s (and (str.prefixof %s %s) (str.suffixof %s %s) (>= (str.len %s) 2)))", is("JString"), quote, r, quote, r, r),
 	)
 	facts = append(facts, bracketed("JArray", "[", "]")...)

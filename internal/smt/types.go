@@ -226,33 +226,16 @@ func RecordConstructorName(sortName string) string {
 	return "mk_" + sortName
 }
 
-// smtReservedSymbols lists SMT-LIB 2.6 / Z3 reserved words and built-in head
-// symbols that cannot be used unquoted as datatype field accessor names
-// (e.g. `(lambda x)` is parsed by Z3 as a lambda binder).
-var smtReservedSymbols = map[string]bool{
-	"_": true, "!": true, "as": true, "let": true, "exists": true,
-	"forall": true, "match": true, "par": true, "lambda": true,
-	"true": true, "false": true, "not": true, "and": true, "or": true,
-	"xor": true, "ite": true, "distinct": true, "div": true, "mod": true,
-	"abs": true, "select": true, "store": true, "const": true,
-	"assert": true, "check-sat": true, "get-model": true, "get-value": true,
-	"declare-const": true, "declare-fun": true, "define-fun": true,
-	"declare-datatype": true, "declare-datatypes": true,
-	"set-logic": true, "set-option": true, "push": true, "pop": true,
-	"reset": true, "exit": true,
-}
+// fieldMark starts every field accessor. A field may have the name of a function,
+// a constructor, a Z3 operator or the encoder's own `result`.
+const fieldMark = "$fld_"
 
-// smtRecordAccessor returns a Z3-safe SMT-LIB symbol for a record field
-// accessor. Reserved words and Z3 built-in head symbols (such as `lambda`,
-// which Z3 parses as a binder even when pipe-quoted as `|lambda|`) are
-// mangled with the `$fld_` prefix (no AILANG identifier can contain `$`),
-// while ordinary field names are returned unchanged.
-func smtRecordAccessor(name string) string {
-	if smtReservedSymbols[name] {
-		return "$fld_" + name
-	}
-	return name
-}
+// smtRecordAccessor is the accessor of the record field name, or of a
+// constructor's or tuple's component.
+func smtRecordAccessor(name string) string { return fieldMark + name }
+
+// accessorField is the field an accessor reads.
+func accessorField(accessor string) string { return strings.TrimPrefix(accessor, fieldMark) }
 
 // DeclareRecordDatatype generates an SMT-LIB declare-datatype for a record type.
 // Records are modeled as single-constructor datatypes with named field accessors:

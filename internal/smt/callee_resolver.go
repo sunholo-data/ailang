@@ -362,7 +362,7 @@ func buildDefineFun(name string, params []FunctionParam, returnSort string, body
 		paramParts = append(paramParts, fmt.Sprintf("(%s %s)", p.Name, sort))
 	}
 	return fmt.Sprintf("(define-fun %s (%s) %s %s)",
-		name, strings.Join(paramParts, " "), returnSort, bodyExpr)
+		functionSymbol(name), strings.Join(paramParts, " "), returnSort, bodyExpr)
 }
 
 // topoSort returns a topological ordering of callee functions: if A calls B,
@@ -675,7 +675,7 @@ func unrollRecursiveCallee(name string, params []FunctionParam, body core.CoreEx
 	for i, p := range defParams {
 		args[i] = p.Name
 	}
-	top := unrolled.TopLevelName
+	top := functionSymbol(unrolled.TopLevelName)
 	if len(args) > 0 {
 		top = fmt.Sprintf("(%s %s)", top, strings.Join(args, " "))
 	}

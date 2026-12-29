@@ -1,0 +1,9 @@
+module local
+import local_lib (five)
+
+pure func inc() -> int { 7 }
+
+-- The local inc is five: this returns 10.
+export pure func localCall(n: int) -> int
+  ensures { result == 12 }
+{ let a = five(); let inc = five; a + inc() }

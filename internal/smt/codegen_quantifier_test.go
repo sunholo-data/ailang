@@ -26,7 +26,7 @@ func TestEncodeForall_Basic(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	expected := "(forall ((i Int)) (=> (and (>= i 0) (< i n)) (>= i 0)))"
+	expected := "(forall (($q_i Int)) (=> (and (>= $q_i 0) (< $q_i n)) (>= $q_i 0)))"
 	if result != expected {
 		t.Errorf("expected:\n  %s\ngot:\n  %s", expected, result)
 	}
@@ -50,7 +50,7 @@ func TestEncodeForall_WithLiterals(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	expected := "(forall ((j Int)) (=> (and (>= j 0) (< j 10)) (>= j 0)))"
+	expected := "(forall (($q_j Int)) (=> (and (>= $q_j 0) (< $q_j 10)) (>= $q_j 0)))"
 	if result != expected {
 		t.Errorf("expected:\n  %s\ngot:\n  %s", expected, result)
 	}
@@ -87,10 +87,10 @@ func TestEncodeForall_NestedQuantifiers(t *testing.T) {
 	}
 
 	// Should contain two nested forall declarations
-	if !strings.Contains(result, "(forall ((i Int))") {
+	if !strings.Contains(result, "(forall (($q_i Int))") {
 		t.Error("expected outer forall with i")
 	}
-	if !strings.Contains(result, "(forall ((j Int))") {
+	if !strings.Contains(result, "(forall (($q_j Int))") {
 		t.Error("expected inner forall with j")
 	}
 }
@@ -120,7 +120,7 @@ func TestEncodeForall_InLet(t *testing.T) {
 	if !strings.Contains(result, "(let (($l_n 5))") {
 		t.Error("expected let binding")
 	}
-	if !strings.Contains(result, "(forall ((i Int))") {
+	if !strings.Contains(result, "(forall (($q_i Int))") {
 		t.Error("expected forall in let body")
 	}
 }

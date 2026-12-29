@@ -47,7 +47,8 @@ func disambiguatedRecordName(base string, rec *types.TRecord) string {
 type verifyTypes struct {
 	adts        map[string][]ADTVariant
 	params      map[string][]string
-	ambiguous   map[string]bool // ADTs and constructors two modules declare
+	ambiguous   map[string]bool   // ADTs and constructors two modules declare
+	refused     map[string]string // type names with no single meaning, and why
 	recordDecls []string
 	aliases     map[string]*types.TRecord
 	astAliases  map[string]ast.Type // nullary `type Q = P` aliases across root + imports
@@ -86,12 +87,17 @@ func extractVerifyTypesOnce(surfaceAST *ast.File, modules map[string]VerifyModul
 		}
 	}
 	astAliases := collectASTTypeAliases(files...)
+	refused := refusedTypes(files)
+	for name := range refused {
+		delete(astAliases, name) // stays unresolved, so a function that needs it says so
+	}
 
 	root := extractADTTypesWithAliases(surfaceAST, astAliases)
 	vt := verifyTypes{
 		adts:        root.ADTTypes,
 		params:      root.TypeParams,
 		ambiguous:   make(map[string]bool),
+		refused:     refused,
 		recordDecls: root.RecordDecls,
 		aliases:     root.RecordAliases,
 		astAliases:  astAliases,

@@ -168,6 +168,10 @@ func encodeApp(app *core.App) (string, error) {
 
 	// Plain variable application — check if it's a resolved callee (same-module function call)
 	if v, ok := app.Func.(*core.Var); ok {
+		// A local variable hides a function of its name.
+		if _, local := activeParamRenames[v.Name]; local {
+			return "", fmt.Errorf("%w: call of the local function value %s", ErrUnsupportedConstruct, v.Name)
+		}
 		if activeResolvedCallees != nil && activeResolvedCallees[v.Name] {
 			return encodeResolvedApplication(v.Name, app.Args)
 		}
@@ -359,9 +363,9 @@ func encodeUserFunctionCall(funcName string, args []core.CoreExpr) (string, erro
 	addDefinitionObligations(funcName, encodedArgs)
 	addLevelRequires(funcName, encodedArgs)
 	if len(encodedArgs) == 0 {
-		return funcName, nil
+		return functionSymbol(funcName), nil
 	}
-	return fmt.Sprintf("(%s %s)", funcName, strings.Join(encodedArgs, " ")), nil
+	return fmt.Sprintf("(%s %s)", functionSymbol(funcName), strings.Join(encodedArgs, " ")), nil
 }
 
 // isUnitLiteral reports whether a Core expression is the unit value `()`.

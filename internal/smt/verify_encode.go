@@ -168,6 +168,10 @@ func (e *verifyEnv) encode(funcName string, meta *core.DeclMeta, admitUncontract
 		r := UnresolvedTypeVerifyResult(funcName, fmt.Errorf("ambiguous imported ADT identity %s", ambiguousName))
 		return nil, &r
 	}
+	if reason := refusedNeededType(seeds, vt.refused, vt.adts); reason != "" {
+		r := UnresolvedTypeVerifyResult(funcName, errors.New(reason))
+		return nil, &r
+	}
 	if err := neededSortConflict(seeds, vt.conflicts, e.tupleShadowed); err != nil {
 		r := UnresolvedTypeVerifyResult(funcName, err)
 		return nil, &r

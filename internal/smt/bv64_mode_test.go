@@ -71,7 +71,7 @@ func TestBV64Verification(t *testing.T) {
 				maskStatus, maskCode = "counterexample", verification.IntOverflow
 			}
 			mask := assert("maskedInc", maskStatus, maskCode, "BitVec64")
-			if !strings.Contains(mask.SMTLib, "(define-fun inc") || !strings.Contains(mask.SMTLib, "bvadd") {
+			if !strings.Contains(mask.SMTLib, "(define-fun $f_inc") || !strings.Contains(mask.SMTLib, "bvadd") {
 				t.Errorf("expected BV64 arithmetic in inc helper: %s", mask.SMTLib)
 			}
 			assert("divide", "verified", "", "BitVec64")

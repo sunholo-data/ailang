@@ -1,0 +1,6 @@
+module constructor
+type P = div(int, int)
+
+export pure func first(x: int) -> int
+  ensures { result == x / 1 }
+{ match div(x, 1) { div(a, b) => a } }

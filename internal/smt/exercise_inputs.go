@@ -230,7 +230,7 @@ func SatisfyingInputs(
 			}
 			break
 		}
-		sr, err := Solve(script, SolverConfig{Timeout: perQuery})
+		sr, err := solveChecked(script, SolverConfig{Timeout: perQuery})
 		if err != nil {
 			if len(results) == 0 {
 				return nil, fmt.Sprintf("Z3 input search error: %v", err)

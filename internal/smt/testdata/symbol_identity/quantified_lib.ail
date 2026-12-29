@@ -1,0 +1,2 @@
+module quantified_lib
+export pure func six() -> int { 6 }

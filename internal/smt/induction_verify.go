@@ -46,7 +46,7 @@ func tryInductiveProof(vr VerifyResult, mode, funcName string, params []Function
 	if err != nil {
 		return vr
 	}
-	sr, err := Solve(enc.SMTLib, cfg)
+	sr, err := solveChecked(enc.SMTLib, cfg)
 	if err != nil || sr.Status != StatusVerified {
 		return vr
 	}

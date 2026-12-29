@@ -302,8 +302,8 @@ func TestEncodeNestedRecordAccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got != "(x (pos o))" {
-		t.Errorf("got %q, want %q", got, "(x (pos o))")
+	if got != "($fld_x ($fld_pos o))" {
+		t.Errorf("got %q, want %q", got, "($fld_x ($fld_pos o))")
 	}
 }
 
@@ -327,8 +327,8 @@ func TestEncodeTripleNestedRecordAccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got != "(d (c (b a)))" {
-		t.Errorf("got %q, want %q", got, "(d (c (b a)))")
+	if got != "($fld_d ($fld_c ($fld_b a)))" {
+		t.Errorf("got %q, want %q", got, "($fld_d ($fld_c ($fld_b a)))")
 	}
 }
 
@@ -425,10 +425,10 @@ func TestEncodeFunction_NestedRecordParam(t *testing.T) {
 		t.Errorf("inner record must be declared before outer record in SMT-LIB:\n%s", result.SMTLib)
 	}
 
-	// Body should encode nested access: (x (pos $p_o)) — parameter `o` is
+	// Body should encode nested access: ($fld_x ($fld_pos $p_o)) — parameter `o` is
 	// renamed via the `$p_` prefix to avoid record-accessor collisions.
-	if result.BodyExpr != "(x (pos $p_o))" {
-		t.Errorf("body expression = %q, want %q", result.BodyExpr, "(x (pos $p_o))")
+	if result.BodyExpr != "($fld_x ($fld_pos $p_o))" {
+		t.Errorf("body expression = %q, want %q", result.BodyExpr, "($fld_x ($fld_pos $p_o))")
 	}
 }
 

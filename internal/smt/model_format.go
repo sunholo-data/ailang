@@ -84,7 +84,7 @@ func datatypeConstructors(smtlib string) map[string]ctorInfo {
 			var fields []recordField
 			for _, f := range c.List[1:] {
 				if f.IsList && len(f.List) == 2 {
-					fields = append(fields, recordField{Name: f.List[0].String(), Sort: f.List[1]})
+					fields = append(fields, recordField{Name: accessorField(f.List[0].String()), Sort: f.List[1]})
 				}
 			}
 			isRec := strings.HasPrefix(name, "mk_Record") || strings.HasPrefix(name, "mk_rec_")

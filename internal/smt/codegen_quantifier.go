@@ -17,6 +17,9 @@ import (
 //
 // This is a standard Z3-supported encoding where the quantifier ranges
 // over all integers, but the guard restricts it to the bounded range [lo, hi).
+// quantifiedMark starts a forall variable, which may have the name of a function.
+const quantifiedMark = "$q_"
+
 func encodeForall(f *core.Forall) (string, error) {
 	lo, err := EncodeExpr(f.Lo)
 	if err != nil {
@@ -30,7 +33,7 @@ func encodeForall(f *core.Forall) (string, error) {
 
 	// Bounds are evaluated in the outer lexical environment. A same-named
 	// quantified binder must not capture their already encoded expressions.
-	binder := f.Var
+	binder := quantifiedMark + f.Var
 	tokens := strings.FieldsFunc(lo+" "+hi, func(r rune) bool { return unicode.IsSpace(r) || r == '(' || r == ')' })
 	for _, token := range tokens {
 		if token == binder {

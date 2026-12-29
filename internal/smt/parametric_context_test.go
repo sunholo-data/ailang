@@ -45,7 +45,7 @@ ensures { match result { Ok(x) => x >= 0, Err(_) => true } }
 		t.Fatalf("typed guard not verified: %+v", report)
 	}
 	script := report.Results[0].SMTLib
-	for _, want := range []string{"(Result Int AudioError)", "(par (a e)", "(Err_0 e)", "(ResourceLimit_0 String)", "(as Err (Result Int AudioError))"} {
+	for _, want := range []string{"(Result Int AudioError)", "(par (a e)", "($fld_Err_0 e)", "($fld_ResourceLimit_0 String)", "(as Err (Result Int AudioError))"} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("missing %s:\n%s", want, script)
 		}

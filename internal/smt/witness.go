@@ -92,8 +92,7 @@ type recordField struct {
 }
 
 // recordConstructors maps each record constructor (mk_Record_…) declared in the
-// script to its fields, in declaration order. Record accessors are the AILANG
-// field names, so they name the literal's fields directly.
+// script to its fields, in declaration order.
 func recordConstructors(smtlib string) map[string][]recordField {
 	out := make(map[string][]recordField)
 	exprs, err := ParseSExprs(smtlib)
@@ -120,7 +119,7 @@ func recordConstructors(smtlib string) map[string][]recordField {
 			var fields []recordField
 			for _, f := range c.List[1:] {
 				if f.IsList && len(f.List) == 2 {
-					fields = append(fields, recordField{Name: f.List[0].String(), Sort: f.List[1]})
+					fields = append(fields, recordField{Name: accessorField(f.List[0].String()), Sort: f.List[1]})
 				}
 			}
 			out[name] = fields
@@ -476,7 +475,7 @@ func runtimeWitnessModel(enc *EncodeResult, params []FunctionParam, model []Mode
 	if len(bounds) == 0 || i < 0 {
 		return model
 	}
-	sr, err := Solve(smtlib[:i]+strings.Join(bounds, "\n")+"\n"+smtlib[i:], cfg)
+	sr, err := solveChecked(smtlib[:i]+strings.Join(bounds, "\n")+"\n"+smtlib[i:], cfg)
 	if err != nil || sr.Status != StatusCounterexample || len(sr.Model) == 0 {
 		return model
 	}

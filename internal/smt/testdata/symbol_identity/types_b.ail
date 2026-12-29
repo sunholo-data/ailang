@@ -1,0 +1,7 @@
+module types_b
+export type Amt = float
+export type Rec = { v: float, w: int }
+export type Same = { n: int }
+export pure func over(q: Amt) -> bool { q > 2.0 }
+export pure func readB(q: Rec) -> bool { q.v > 2.0 }
+export pure func readSame(q: Same) -> int { q.n }

@@ -306,7 +306,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		}
 
 		// Solve with Z3
-		solveResult, err := Solve(encResult.SMTLib, solverCfg)
+		solveResult, err := solveChecked(encResult.SMTLib, solverCfg)
 		if err != nil {
 			report.Results = append(report.Results, VerifyResult{
 				Function:   funcName,
@@ -478,6 +478,10 @@ func solverVerifyResult(name string, result *SolverResult, boundedDepth int, ver
 		}
 	case StatusError:
 		r.Reason = result.Error
+		if result.ReasonCode == verification.UnsupportedEncoding { // solveChecked
+			r.Status = "skipped"
+			break
+		}
 		r.ReasonCode = verification.VerifierError
 	}
 	return r

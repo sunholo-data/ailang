@@ -1,0 +1,2 @@
+module local_lib
+export pure func five() -> int { 5 }

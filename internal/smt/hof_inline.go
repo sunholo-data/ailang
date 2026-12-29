@@ -346,7 +346,7 @@ func InlineHOFCalls(funcName string, body core.CoreExpr, depth int) *InlineResul
 		var returnSort string
 
 		// Get the list param name (or generate one)
-		listParamName := fmt.Sprintf("_hof_xs_%d", specCounter)
+		listParamName := fmt.Sprintf("$hof_xs_%d", specCounter)
 
 		// The specialised chain's signature comes from the call's own types:
 		// the list argument's type, and the call's result type (a list for
@@ -400,7 +400,7 @@ func InlineHOFCalls(funcName string, body core.CoreExpr, depth int) *InlineResul
 		case HOFFoldl:
 			specBody, specName = SpecializeFoldl(specOwner, call.Lambda, listParamName)
 			params = []FunctionParam{
-				{Name: "_hof_acc", Type: resultType},
+				{Name: "$hof_acc", Type: resultType},
 				{Name: listParamName, Type: listType},
 			}
 		}

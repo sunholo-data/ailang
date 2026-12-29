@@ -254,8 +254,8 @@ func TestResolveCallees_DirectCall(t *testing.T) {
 	if defs[0].Name != "helper" {
 		t.Errorf("expected callee 'helper', got %q", defs[0].Name)
 	}
-	if !strings.Contains(defs[0].SMTLib, "define-fun helper") {
-		t.Errorf("expected define-fun helper in SMT-LIB, got: %s", defs[0].SMTLib)
+	if !strings.Contains(defs[0].SMTLib, "define-fun $f_helper") {
+		t.Errorf("expected define-fun $f_helper in SMT-LIB, got: %s", defs[0].SMTLib)
 	}
 }
 
@@ -276,7 +276,7 @@ func TestBuildDefineFun(t *testing.T) {
 		{Name: "y", Type: &types.TCon{Name: "int"}},
 	}
 	result := buildDefineFun("add", params, "Int", "(+ x y)")
-	expected := "(define-fun add ((x Int) (y Int)) Int (+ x y))"
+	expected := "(define-fun $f_add ((x Int) (y Int)) Int (+ x y))"
 	if result != expected {
 		t.Errorf("expected %q, got %q", expected, result)
 	}
@@ -289,8 +289,8 @@ func TestBuildDefineFun_WithEnum(t *testing.T) {
 	}
 	result := buildDefineFun("calculateTax", params, "Int",
 		"(match bracket ((EXEMPT 0) (REDUCED (div income 10)) (STANDARD (div income 5))))")
-	if !strings.Contains(result, "define-fun calculateTax") {
-		t.Errorf("expected define-fun calculateTax, got: %s", result)
+	if !strings.Contains(result, "define-fun $f_calculateTax") {
+		t.Errorf("expected define-fun $f_calculateTax, got: %s", result)
 	}
 	if !strings.Contains(result, "(income Int)") {
 		t.Errorf("expected (income Int), got: %s", result)

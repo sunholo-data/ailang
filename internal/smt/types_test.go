@@ -400,7 +400,7 @@ func TestMapRecordFields_UnsupportedFieldType(t *testing.T) {
 
 func TestDeclareRecordDatatype_Simple(t *testing.T) {
 	got := DeclareRecordDatatype("Point", map[string]string{"x": "Int", "y": "Int"})
-	want := "(declare-datatype Point ((mk_Point (x Int) (y Int))))"
+	want := "(declare-datatype Point ((mk_Point ($fld_x Int) ($fld_y Int))))"
 	if got != want {
 		t.Errorf("DeclareRecordDatatype:\n  got:  %s\n  want: %s", got, want)
 	}
@@ -413,7 +413,7 @@ func TestDeclareRecordDatatype_AlphabeticalOrder(t *testing.T) {
 		"m_value": "Real",
 	})
 	// Fields should be sorted: a_count, m_value, z_flag
-	want := "(declare-datatype Config ((mk_Config (a_count Int) (m_value Real) (z_flag Bool))))"
+	want := "(declare-datatype Config ((mk_Config ($fld_a_count Int) ($fld_m_value Real) ($fld_z_flag Bool))))"
 	if got != want {
 		t.Errorf("DeclareRecordDatatype alphabetical:\n  got:  %s\n  want: %s", got, want)
 	}
@@ -424,7 +424,7 @@ func TestDeclareRecordDatatype_WithADTField(t *testing.T) {
 		"amount": "Int",
 		"status": "OrderStatus",
 	})
-	want := "(declare-datatype Order ((mk_Order (amount Int) (status OrderStatus))))"
+	want := "(declare-datatype Order ((mk_Order ($fld_amount Int) ($fld_status OrderStatus))))"
 	if got != want {
 		t.Errorf("DeclareRecordDatatype with ADT field:\n  got:  %s\n  want: %s", got, want)
 	}

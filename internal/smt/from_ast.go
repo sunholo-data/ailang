@@ -78,7 +78,7 @@ func extractADTTypesWithAliases(file *ast.File, aliases map[string]ast.Type) ADT
 					fieldName = fmt.Sprintf("%s_%d", ctor.Name, len(variant.Fields))
 				}
 				variant.Fields = append(variant.Fields, ADTField{
-					Name: fieldName,
+					Name: smtRecordAccessor(fieldName),
 					Sort: sortName,
 				})
 				// Declare every inline record type in the field, including one

@@ -690,12 +690,12 @@ func TestEncodeFunction_WithInlinableMap(t *testing.T) {
 
 	// Level 0 (the frontier) is a length-preserving seq.map over an unknown
 	// element function, not a bare uninterpreted stub (hofFrontier).
-	if !strings.Contains(result.SMTLib, "(seq.map _map_spec_incrementAll_0$g") {
+	if !strings.Contains(result.SMTLib, "(seq.map $f__map_spec_incrementAll_0$g") {
 		t.Error("expected the map frontier to be a seq.map over an unknown element function")
 	}
 
 	// Should contain define-fun chains
-	if !strings.Contains(result.SMTLib, "define-fun _map_spec_incrementAll_1") {
+	if !strings.Contains(result.SMTLib, "define-fun $f__map_spec_incrementAll_1") {
 		t.Error("expected define-fun for level 1 specialization")
 	}
 

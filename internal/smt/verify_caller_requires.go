@@ -85,7 +85,7 @@ func (e *verifyEnv) callerRequires(funcName string, meta *core.DeclMeta, row Ver
 		if isNumericObligation(ob.Callee) {
 			continue // int64 / NaN obligations are not this check's (no ensures, no proof to qualify)
 		}
-		sr, err := Solve(ob.SMTLib, cfg)
+		sr, err := solveChecked(ob.SMTLib, cfg)
 		if err != nil {
 			undecided = append(undecided, ob.Callee)
 			continue

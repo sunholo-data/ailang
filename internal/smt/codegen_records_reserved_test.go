@@ -14,7 +14,7 @@ func TestDeclareRecordDatatype_QuotesReservedSMTSymbols(t *testing.T) {
 		"n":      "Int",
 		"let":    "Bool",
 	})
-	want := "(declare-datatype Net ((mk_Net ($fld_lambda (Seq Int)) ($fld_let Bool) (n Int))))"
+	want := "(declare-datatype Net ((mk_Net ($fld_lambda (Seq Int)) ($fld_let Bool) ($fld_n Int))))"
 	if decl != want {
 		t.Fatalf("got:\n  %s\nwant:\n  %s", decl, want)
 	}

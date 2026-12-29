@@ -43,14 +43,14 @@ func SpecializeFindIndex(funcName string, lambda *core.Lambda, listParam string)
 		return &core.App{Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$builtin", Name: op}}, Args: []core.CoreExpr{a, b}}
 	}
 	lit := func(n int64) core.CoreExpr { return &core.Lit{Kind: core.IntLit, Value: n} }
-	r := &core.Var{Name: "_hof_r"}
-	pred := SubstituteLambdaVar(lambda.Body, lambda.Params[0], &core.Var{Name: "_hof_h"})
+	r := &core.Var{Name: "$hof_r"}
+	pred := SubstituteLambdaVar(lambda.Body, lambda.Params[0], &core.Var{Name: "$hof_h"})
 	step := &core.If{
 		Cond: pred,
 		Then: lit(0),
 		Else: &core.Let{
 			Name:  r.Name,
-			Value: &core.App{Func: &core.Var{Name: specName}, Args: []core.CoreExpr{&core.Var{Name: "_hof_t"}}},
+			Value: &core.App{Func: &core.Var{Name: specName}, Args: []core.CoreExpr{&core.Var{Name: "$hof_t"}}},
 			Body: &core.If{Cond: intOp("lt_Int", r, lit(0)), Then: lit(-1),
 				Else: &core.App{Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$builtin", Name: indexSucc}}, Args: []core.CoreExpr{r}}},
 		},

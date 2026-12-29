@@ -113,7 +113,7 @@ jobs:
   # new one each night. A failure names its seed: rerun it with -agree-seed.
   verifier-agreement:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -136,3 +136,11 @@ jobs:
         z3 --version
         go test ./internal/smt -run '^TestGeneratedProgramsAgreeWithVM$' -v -timeout 30m -args "-agree-seed=$SEED" -agree-programs=2000 | tee agree.log
         grep -q '^--- PASS: TestGeneratedProgramsAgreeWithVM' agree.log # a skip is not a pass
+    - name: Compare the verifier with the VM on programs with clashing names
+      if: ${{ !cancelled() }}
+      env:
+        SEED: ${{ github.run_number }}
+      run: |
+        set -o pipefail
+        go test ./internal/smt -run '^TestClashingNamesAgreeWithVM$' -v -timeout 30m -args "-clash-seed=$SEED" -clash-programs=1500 | tee clash.log
+        grep -q '^--- PASS: TestClashingNamesAgreeWithVM' clash.log # a skip is not a pass

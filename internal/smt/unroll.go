@@ -64,10 +64,10 @@ func UnrollRecursiveFunction(cfg UnrollConfig) (*UnrollResult, error) {
 		paramSorts = append(paramSorts, sort)
 	}
 	if cfg.Frontier != nil {
-		result.Declarations = append(result.Declarations, cfg.Frontier(level0Name, paramSorts, cfg.ReturnSort)...)
+		result.Declarations = append(result.Declarations, cfg.Frontier(functionSymbol(level0Name), paramSorts, cfg.ReturnSort)...)
 	} else {
 		declareFun := fmt.Sprintf("(declare-fun %s (%s) %s)",
-			level0Name, strings.Join(paramSorts, " "), cfg.ReturnSort)
+			functionSymbol(level0Name), strings.Join(paramSorts, " "), cfg.ReturnSort)
 		result.Declarations = append(result.Declarations, declareFun)
 	}
 
