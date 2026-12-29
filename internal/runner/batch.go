@@ -67,6 +67,7 @@ func ExecuteBatchItem(ctx context.Context, result pipeline.Result, input string,
 
 	// Each input gets its own args: the input path is the sole program argument
 	effCtx := effects.NewEffContext([]string{input})
+	applyDeterminism(effCtx, opts)
 	effCtx.PkgAssets = result.PkgAssets
 	defer effCtx.CloseFSRoot() // this batch item owns its sandbox root
 	stopSignals := func() {}

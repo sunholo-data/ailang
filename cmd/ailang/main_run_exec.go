@@ -109,6 +109,7 @@ func runFile(filename string, programArgs []string, trace bool, seed int, virtua
 		ProgramArgs:         programArgs,
 		Trace:               trace,
 		Seed:                seed,
+		SeedSet:             semanticOpts.SeedSet,
 		VirtualTime:         virtualTime,
 		JSONOutput:          jsonOutput,
 		Compact:             compact,

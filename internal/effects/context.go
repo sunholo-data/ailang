@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
@@ -198,9 +199,10 @@ type EffEnv struct {
 //   - sleep() advances virtual (no real delay)
 //   - Fully deterministic and reproducible
 type ClockContext struct {
-	startTime time.Time // Process start time (monotonic anchor)
-	epoch     int64     // Unix epoch at process start (ms)
-	virtual   int64     // Virtual time offset (ms, for AILANG_SEED mode)
+	startTime time.Time    // Process start time (monotonic anchor)
+	epoch     int64        // Unix epoch at process start (ms)
+	virtual   atomic.Int64 // Virtual time (ms since 0), for AILANG_SEED and --virtual-time
+	pinned    atomic.Bool  // --virtual-time: see EnableVirtualTime
 }
 
 // NewClockContext creates a new clock context with monotonic time anchor
@@ -215,7 +217,6 @@ func NewClockContext() *ClockContext {
 	return &ClockContext{
 		startTime: now,
 		epoch:     now.UnixMilli(),
-		virtual:   0, // Virtual time starts at epoch 0 in AILANG_SEED mode
 	}
 }
 
