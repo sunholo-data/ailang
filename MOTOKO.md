@@ -620,4 +620,6 @@ in place of `qwen3.8:27b-mxfp8`. The nightly eval and the OS rotation moved the 
 the rig. With the 50% threshold, compaction now starts near 65536 tokens; before, it started where the server's context
 ended. The profile boots (6 of 6 extensions); no run has compacted at the new limit yet.
 
-**Rollback:** `git revert 7004de52 6767a171` in `mk-20261228`, and revert the job scripts in this repo. qwen3.8 is still pulled.
+**Rollback:** `git revert 7004de52 6767a171` in `mk-20261228`, and revert the job scripts in this repo. qwen3.8 was deleted from
+the rig later that day, so run `ollama pull qwen3.8:27b-mxfp8` (31.7 GB) and put it back in the opencode and pi configs first.
+The older rig checkouts (`mk-20261217` and before) need it too.
