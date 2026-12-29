@@ -1,0 +1,106 @@
+module tools/pkgpar_swarm/clause4_rules
+
+-- Pure AILANG (D-6) decision and metric invariants for Symbiosis Clause 4
+-- (contract-sliced & iface-inlined package swarm with Best-of-N tier-0 retries).
+-- Kept pure (! {}) with Z3-verifiable contracts so every rate bound and retry
+-- guard is proved statically rather than tested only by examples.
+
+-- Integer basis points (0..10000 = 0.00%..100.00%) for exact, Z3-provable rate bounds.
+-- Bounding den <= 1000000 guarantees num * 10000 never overflows int64.
+export pure func rateBps(num: int, den: int) -> int
+requires { den > 0, den <= 1000000, num >= 0, num <= den }
+ensures { result >= 0, result <= 10000 }
+  tests [
+    ((0, 4), 0),
+    ((1, 4), 2500),
+    ((3, 4), 7500),
+    ((4, 4), 10000)
+  ] {
+  (num * 10000) / den
+}
+
+export pure func tier0FillRateBps(filled: int, attempted: int) -> int
+requires { attempted > 0, attempted <= 1000000, filled >= 0, filled <= attempted }
+ensures { result >= 0, result <= 10000 }
+  tests [
+    ((0, 4), 0),
+    ((2, 4), 5000),
+    ((4, 4), 10000)
+  ] {
+  rateBps(filled, attempted)
+}
+
+export pure func escalationRateBps(escalated: int, attempted: int) -> int
+requires { attempted > 0, attempted <= 1000000, escalated >= 0, escalated <= attempted }
+ensures { result >= 0, result <= 10000 }
+  tests [
+    ((0, 4), 0),
+    ((1, 4), 2500),
+    ((4, 4), 10000)
+  ] {
+  rateBps(escalated, attempted)
+}
+
+-- Best-of-N retry guard for tier-0 local workers in tools/pkgpar_swarm/pilot.sh.
+-- Only tier 0 local/mock lanes retry, strictly up to maxCandidates, and never after
+-- a pass, an interface dispute (must return to the lead), or a harness error.
+export pure func bestOfNShouldRetry(
+  tier: int,
+  isLocalLane: bool,
+  candidate: int,
+  maxCandidates: int,
+  passed: bool,
+  isDispute: bool,
+  isHarnessErr: bool
+) -> bool
+requires { tier >= 0, candidate >= 1, maxCandidates >= 1 }
+ensures {
+  !passed || !result,
+  !isDispute || !result,
+  !isHarnessErr || !result,
+  candidate < maxCandidates || !result,
+  tier == 0 || !result,
+  isLocalLane || !result
+}
+  tests [
+    ((0, true, 1, 2, false, false, false), true),
+    ((0, true, 2, 2, false, false, false), false),
+    ((0, true, 1, 4, true, false, false), false),
+    ((0, true, 1, 4, false, true, false), false),
+    ((0, true, 1, 4, false, false, true), false),
+    ((1, true, 1, 4, false, false, false), false),
+    ((0, false, 1, 4, false, false, false), false)
+  ] {
+  tier == 0 && isLocalLane && !passed && !isDispute && !isHarnessErr && candidate < maxCandidates
+}
+
+-- Classifies a Clause 4 run against Run 9's baseline (0/4 tier-0 fills).
+-- Returns:
+--   "improved_over_run9" : at least one tier-0 fill and all hidden stages pass
+--   "partial_tier0_fill" : at least one tier-0 fill, some hidden stages failed
+--   "no_tier0_fill"      : zero tier-0 fills (matches Run 9 baseline)
+--   "invalid_no_attempts": zero tier-0 packages attempted
+export pure func classifyClause4Outcome(
+  tier0Filled: int,
+  tier0Attempted: int,
+  hiddenPassed: int,
+  hiddenTotal: int
+) -> string
+requires { tier0Attempted >= 0, tier0Filled >= 0, tier0Filled <= tier0Attempted, hiddenTotal >= 0, hiddenPassed >= 0, hiddenPassed <= hiddenTotal }
+ensures {
+  result == "invalid_no_attempts" ||
+  result == "no_tier0_fill" ||
+  result == "partial_tier0_fill" ||
+  result == "improved_over_run9"
+}
+  tests [
+    ((0, 0, 0, 1), "invalid_no_attempts"),
+    ((0, 4, 1, 1), "no_tier0_fill"),
+    ((2, 4, 0, 1), "partial_tier0_fill"),
+    ((2, 4, 1, 1), "improved_over_run9")
+  ] {
+  if tier0Attempted == 0 then "invalid_no_attempts"
+  else if tier0Filled == 0 then "no_tier0_fill"
+  else if hiddenTotal > 0 && hiddenPassed == hiddenTotal then "improved_over_run9"
+  else "partial_tier0_fill"
+}
