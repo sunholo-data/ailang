@@ -5,6 +5,7 @@ package testing
 // evaluator and on the bytecode VM.
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -207,5 +208,84 @@ test "500 deep" {
 	bc := runEngine(t, path, onVM, 100)
 	if ev.FailedTests != 1 || !reflect.DeepEqual(outcomes(bc), outcomes(ev)) {
 		t.Errorf("limit 100: evaluator %+v, bytecode %+v; want the same failure", ev.Tests, bc.Tests)
+	}
+}
+
+// TestEngineParity_StdlibTests verifies M-VM-SINGLE-ENGINE Phase 0 for the
+// standard library: every std/*.ail module carrying tests, inline test rows,
+// properties, or ensures contracts runs identically on the evaluator and on the
+// strict bytecode VM with zero evaluator fallbacks.
+func TestEngineParity_StdlibTests(t *testing.T) {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repoRoot)
+	var matches []string
+	if err := filepath.WalkDir("std", func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if !d.IsDir() && strings.HasSuffix(path, ".ail") {
+			matches = append(matches, path)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) == 0 {
+		t.Fatal("discovered 0 std/**/*.ail files")
+	}
+
+	testedFiles := 0
+	totalCases := 0
+	for _, rel := range matches {
+		src, err := os.ReadFile(rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := parser.New(lexer.New(string(src), rel))
+		file := p.ParseFile()
+		if errs := p.Errors(); len(errs) != 0 {
+			t.Fatalf("parse %s: %v", rel, errs)
+		}
+		runCfg := func(on testEngine) *SuiteResult {
+			cfg := TestConfig{
+				WorkspaceRoot:  repoRoot,
+				SeedMode:       SeedModeMaster,
+				MasterSeed:     1487,
+				Evaluator:      on == onEvaluator,
+				StrictBytecode: on == onlyVM,
+			}
+			res, runErr := RunTestsFromFileWithConfig(rel, file, cfg)
+			if runErr != nil {
+				t.Fatalf("%s (%s): %v", rel, on, runErr)
+			}
+			return res
+		}
+
+		ev := runCfg(onEvaluator)
+		nCases := len(ev.Tests) + len(ev.Properties)
+		if nCases == 0 {
+			continue
+		}
+		testedFiles++
+		totalCases += nCases
+
+		t.Run(filepath.Base(rel), func(t *testing.T) {
+			st := runCfg(onlyVM)
+			if st.Engine.OnVM == 0 {
+				t.Fatalf("%s: strict VM ran 0 bodies (%s)", rel, st.Engine.Summary())
+			}
+			if st.Engine.OnEvaluator != 0 || st.Engine.StrictFailures != 0 {
+				t.Fatalf("%s: strict VM had fallback/strict failures: %+v", rel, st.Engine)
+			}
+			if got, want := outcomes(st), outcomes(ev); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: strict VM report differs from evaluator\nstrict VM: %+v\nevaluator: %+v", rel, got, want)
+			}
+		})
+	}
+	if testedFiles < 2 || totalCases == 0 {
+		t.Fatalf("control: expected >=2 stdlib modules with tests/properties, got files=%d cases=%d", testedFiles, totalCases)
 	}
 }
