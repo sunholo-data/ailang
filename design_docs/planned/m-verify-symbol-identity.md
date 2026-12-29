@@ -3,7 +3,7 @@
 **Status**: Planned. Waiting for Mark's approval; no prover code changes before that.
 **Target**: Stages 0 and 1 in a v1.8.2 patch release, Stage 2 in the next minor release
 **Priority**: P0 for Stages 0 and 1 (false `VERIFIED` in released versions), P1 for Stage 2
-**Estimated**: Stage 0 about 500 lines of test code; Stage 1 about 250 lines plus tests (prototype measured); Stage 2 about 800 lines changed, the least certain figure
+**Estimated**: Stage 0 about 500 lines of test code; Stage 1 about 270 lines plus tests (prototype measured); Stage 2 about 800 lines changed, the least certain figure
 **Dependencies**: None
 **Planner-Lane**: opus-required (proof soundness)
 **Lane** (PROGRAM.md): AILANG fix
@@ -68,14 +68,12 @@ also run against the runtime and none was contradicted. The other 215 could not 
 |----------|-----------------|-----------|----------|-------------|
 | D1: ship Stages 0 and 1 as v1.8.2, before Stage 2 | v1.8.1 users can get false proofs now. The alternative is one larger, later release | human | design | med |
 | D2: until Stage 2, refuse a contract that uses a type name with two different definitions | Loses 1 published proof (`sunholo/crew_core` `policy.ruleSource`). The alternative keeps cases 4, 5 and 9 open | human | design | low |
-| D3: a function named like a Z3 operator is *skipped* with a reason; any other clash the script check finds is an *error* | An error fails `ailang verify`. The first is a known limit the author can avoid by renaming; the second is a bug in the prover | human | design | low |
-| D4: marks use `$` | `$` cannot occur in an AILANG identifier, so no user name can equal a marked one | compiler | design | high |
+| D3: marks use `$` | `$` cannot occur in an AILANG identifier, so no user name can equal a marked one | compiler | design | high |
 
 ### Design Freeze
 
 - [ ] D1: Stages 0 and 1 first, as v1.8.2 (recommended: yes; the release itself still needs its own go-ahead)
 - [ ] D2: refuse differing type definitions until Stage 2 (recommended: yes)
-- [ ] D3: skip for operator names, error for the rest (recommended: yes)
 
 ## Solution Design
 
@@ -106,64 +104,65 @@ Cause 3 needs a tree with #3017 in it (`cc0ebdd39`). If a cause is not found, th
 
 | Change | Closes | Where |
 |---|---|---|
+| Every user function is written as `$f_<name>` | 1, 3 | one helper, used in `callee_resolver.go`, `codegen_apps.go`, `unroll.go`, `codegen.go`, `codegen_seq_hint.go` |
 | Record and constructor field accessors always get `$fld_` | 8, and a field named `result` | `types.go` `smtRecordAccessor`, `from_ast.go:78` |
 | The `forall` variable gets its own mark | 6 | `codegen_quantifier.go` |
 | `_hof_h`, `_hof_t`, `_hof_acc`, `_hof_r`, `_hof_xs_N` become `$hof_…` | 7 | `hof_specialize.go`, `hof_inline.go`, `hof_find_index.go` |
 | A call looks at local names before functions; calling a local function value is refused | 2 | `codegen_apps.go` |
 | An alias or record name with two different definitions is refused | 4, 5, 9 | `type_aliases.go`, `record_names.go` |
 | Z3 runs with `smtlib2_compliant=true`, so mixing Int and Real is an error | 4, 5, and mistakes of this sort not yet known | `solver.go` |
-| **Script check** before Z3 runs, with a closed list of the operators the prover writes (below) | 1, 3, and later mistakes of this kind | new `script_guard.go` |
+| **Script check** before Z3 runs (below) | nothing on its own; it reports a name that one of the rows above missed | new `script_guard.go` |
 
 **The script check** reads the finished script and refuses it unless all of these hold:
-1. Every symbol used is declared in the script, bound as a variable, or on the closed list.
-2. No declared name is on the closed list.
+1. Every declared name has a form that no Z3 operator the prover uses has: it starts with `$` or a capital letter, or is one of the
+   prover's own `mk_…`, `_list_…` and `result`.
+2. Every symbol used is declared, bound as a variable, or on a list of the operators the prover writes.
 3. No name is declared twice, and no variable hides a declaration. One pair is allowed: two record types may share a
    field name, because Z3 selects the accessor by the record's type.
 
-The list holds the operators the prover itself writes, not all of Z3's. It does not have to be known to be complete: an operator
-missing from it breaks rule 1, so the script is refused and nothing is proved. The prototype showed this. Its first
-list lacked the bit operators, and the contracts that use them were refused until they were added.
+Rule 1 does not depend on the list in rule 2 being complete. An operator missing from the list only means that a script is
+refused. In the prototype the bit operators were missing at first, and the contracts that use them were refused. Rule 2 also found the
+one place where the prototype had forgotten a mark (`findPlan_2`).
 
-One case is left: a user's function named like a Z3 operator that the prover never writes. That is safe if Z3 always uses
-the script's own definition. It was tested on 4.16.0 with the 5,226 identifier-shaped names found in the Z3 binary and library, in 8 signatures
-(41,808 runs). Z3 silently kept its own meaning for one name, `not`, which is on the list. TST-VSI-09 repeats this in
-CI, so a new Z3 version cannot change it unnoticed.
+AILANG accepts constructors in lower case (`type T = mk(int)`). Until Stage 2 marks constructors, a contract that uses one is
+refused before its script is built. The script check alone is not enough, because a constructor called `mk_R` or `result` has a form
+rule 1 allows. The prototype has only the script check; with it, none of the published contracts is affected.
 
 The check knows nothing about how names were chosen. That is its value: the check in #3017 used the same rule as the
-renaming, so it agreed with the renaming's mistake.
+renaming, so it agreed with the renaming's mistake. It runs where the prover builds a script, not inside `Solve`, because tests pass
+hand-written scripts to `Solve`.
 
 **The check does not replace the other rows.** It cannot see 2, 9 or half of 7: there the script is well formed and is about the
 wrong thing.
 
-**Measured with a prototype** of all seven rows, outside the repository, on 120 packages at 3 s per contract:
+**Measured with a prototype** of all eight rows, outside the repository, on 120 packages at 3 s per contract:
 
 | | `dev` | Prototype |
 |---|---:|---:|
 | verified | 995 | 996 |
-| skipped | 1,066 | 1,068 |
-| inconclusive | 197 | 192 |
+| skipped | 1,066 | 1,067 |
+| inconclusive | 197 | 193 |
 | error | 10 | 12 |
 | counterexample / unknown | 4 / 3 | 4 / 3 |
 
-None of the nine cases is proved. One proof is lost, by D2: `Strain` has two definitions in `sunholo/crew_core`.
+None of the nine cases is proved, and 1 is now refuted with the right counterexample. One proof is lost, by D2: `Strain` has two definitions in `sunholo/crew_core`.
 Two are gained. Two skipped contracts (`sunholo/social_dynamics`) are now errors: their scripts use a record type that is never declared, an
-existing mistake that rule 1 makes visible. The other moves are between skipped and inconclusive, close to the time limit.
+existing mistake that rule 2 makes visible. The other moves are between skipped and inconclusive, close to the time limit.
 
 The prototype also showed where this goes wrong. It first lost 40 proofs, for two reasons: facts about JSON values contain
 `JBool_0` and `JArray_0` as fixed text (`codegen_opaque_builtins.go:184`, `:190`), and `codegen_record_sorts.go:170` reads
 field names back out of a declaration's text. Both failed as visible errors or lost proofs, not as false ones.
-20 of 486 prover tests fail with it:
-- 16 compare script text and may be updated.
-- 3 fail because the check refuses the accessor *functions* written for newtype records (`codegen_newtype_access.go`),
-  which share a field's name on purpose. That pair needs its own mark, and these tests must pass unchanged.
-- 1 has a hand-written script that uses `n` as a constant and as a parameter. The test's constant gets another name.
+41 of 486 prover tests fail with it. Three of them show a real gap: the check refuses the accessor *functions* written for newtype
+records (`codegen_newtype_access.go`), which share a field's name on purpose. That pair needs its own mark, and
+those tests must pass unchanged. The others compare script text, or pass hand-written scripts to `Solve`. This was
+judged from the failure messages, not one test at a time. **A test that checks a verdict may not be changed to pass.**
 
 ### Stage 2: one place that makes names
 
 1. **A Go type for Z3 names.** `type Symbol struct{ text string }`, made only by functions such as
    `funcSymbol(module, name)`, `fieldSymbol(type, name)` and `ctorSymbol(type, name)`. Declaring and applying code takes a
    `Symbol`, so passing a raw string does not compile. Go cannot stop code from formatting text by hand; for that,
-   the script check changes from "no clash" to "every declared name carries a mark".
+   rule 1 of the script check changes to "every declared name starts with `$`", constructors and types included.
 2. **Functions carry their module**, as `$f_std/list.map` (`:` is not allowed in an unquoted Z3 name). Two modules' `map` are then two names, and the refusal that skips 449
    contracts can go. The lookup takes `(module, name)` from the call instead of the bare name.
 3. **Types carry their module**, using `types.NominalKey`, which the type checker already uses. Aliases are resolved in the scope of
@@ -184,8 +183,12 @@ limit next.
 - `internal/smt/testdata/symbol_identity/` — the nine cases as fixtures (new)
 
 **Stage 1**
-- `internal/smt/script_guard.go` — the script check and its list (~200 LOC, new)
-- `internal/smt/solver.go` — strict typing, call to the check
+- `internal/smt/script_guard.go` — the script check, its list and the function mark (~210 LOC, new)
+- `internal/smt/solver.go` — strict typing
+- `internal/smt/callee_resolver.go` — function mark
+- `internal/smt/unroll.go` — function mark
+- `internal/smt/codegen.go` — function mark, call to the check
+- `internal/smt/codegen_seq_hint.go` — function mark
 - `internal/smt/types.go` — accessor mark
 - `internal/smt/from_ast.go` — accessor mark for constructor fields
 - `internal/smt/codegen_quantifier.go` — `forall` variable
@@ -194,7 +197,7 @@ limit next.
 - `internal/smt/hof_inline.go` — internal names
 - `internal/smt/hof_find_index.go` — internal names
 - `internal/smt/type_aliases.go` — refuse differing aliases
-- `internal/smt/record_names.go` — refuse differing records
+- `internal/smt/record_names.go` — refuse differing records and lower-case constructors
 - `internal/smt/codegen_opaque_builtins.go` — fixed accessor text
 - `internal/smt/codegen_record_sorts.go` — reading fields back
 - `internal/smt/codegen_newtype_access.go` — mark for accessor functions
@@ -212,23 +215,22 @@ No syntax, type checking or runtime behaviour changes. The shared position is th
 
 | Position in the script | What lives there today | After Stage 1 |
 |---|---|---|
-| Function | bare name, `name_N` levels, `$spec_`, `$req_`, `$ob_`, `$facts_` | the same; operator names refused |
+| Function | bare name, `name_N` levels, `$spec_`, `$req_`, `$ob_`, `$facts_` | `$f_name`, `$f_name_N`; the rest the same |
 | Accessor | bare field name, `Ctor_N`, `Tuple2_0`, `$fld_` for reserved words | `$fld_…`; tuples as now, covered by the check |
-| Constructor | bare name, `mk_<record>` | the same, covered by the check |
+| Constructor | bare name, `mk_<record>` | the same; lower-case names refused |
 | Type | bare name, `Record_<fields>`, `TupleN` | the same; differing definitions refused |
 | Variable | `$p_`, `$l_`, `$a_`, `$c_`, `$lq_`; bare in `forall` | all marked |
 | Internal | `$ail.*`, `$math_*`, `$str_*`, `_hof_*`, `_list_*_N`, `result` | `_hof_*` marked; the rest covered by the check |
 
-**Disambiguation:** a name with `$` comes from the prover. A name without it comes from the program and may not be on the
-closed list, may not be declared twice, and may not be hidden by a variable.
+**Disambiguation:** a name with `$` comes from the prover, or is a program's name with its mark. The unmarked names left are constructors and types, which
+start with a capital, and the prover's `mk_…`, `_list_…` and `result`. A program can no longer produce any of the last three.
 
 **Programs that must still work:** `internal/smt/testdata/records/same_fields.ail`, `internal/smt/testdata/tuples/tuples.ail`,
 `internal/smt/testdata/tuples/unit.ail`, `examples/runnable/contracts/shapes_verify.ail`, everything in
 `internal/smt/testdata/same_names/`, and the 995 published proofs except the one named under D2.
 
-**What deliberately changes:** the nine cases are no longer proved. A function named `div`, `abs`, `store` or `distinct` is
-skipped with a reason until Stage 2, wherever it reaches the script. Five published packages define such a function (`duration`, `questions`,
-`sql_builder`, `table_verbs`, and `social_dynamics` with `rem`). None of their proofs changed in the measurement. The text shown by `--verbose` changes.
+**What deliberately changes:** the nine cases are no longer proved. A contract that uses a type name with two definitions, or a
+constructor in lower case, is skipped with a reason until Stage 2. The text shown by `--verbose` changes.
 
 ## Examples
 
@@ -238,14 +240,13 @@ Today, for a program with its own `div`:
   ✓ VERIFIED f
 ```
 
-After Stage 1:
+After Stage 1 (measured with the prototype):
 
 ```
-  ⚠ SKIPPED f
-    Reason: the function "div" has the name of a Z3 operator; rename it to verify this contract
+  ✗ VIOLATION f
+    Counterexample:
+      n: Int = 9
 ```
-
-After Stage 2 the contract is checked like any other, and refuted.
 
 ## Success Criteria
 
@@ -253,7 +254,7 @@ After Stage 2 the contract is checked like any other, and refuted.
 - [ ] The nine cases are never proved — TST-VSI-02
 - [ ] The generated test finds nothing after Stage 1 — TST-VSI-03
 - [ ] The script check refuses each kind of clash and accepts two records with a shared field name — TST-VSI-04
-- [ ] An operator missing from the closed list is refused, and Z3 prefers the script's definition for every other name — TST-VSI-09
+- [ ] A script that uses a symbol the check does not know is refused — TST-VSI-09
 - [ ] Mixing Int and Real is an error, never a verdict — TST-VSI-05
 - [ ] Every changed result in the published packages is explained; at most the D2 proof is lost — TST-VSI-06
 - [ ] Stage 2: no contract is skipped for a shared function name, and no proof uses another module's function — TST-VSI-07
@@ -267,12 +268,12 @@ After Stage 2 the contract is checked like any other, and refuted.
 | TST-VSI-01 | generated | `dev` at `18aa4a08e` (and `cc0ebdd39` for cause 3) | the generated test runs | it reports each of the nine causes at least once |
 | TST-VSI-02 | end to end | the nine fixtures | `ailang verify` runs | none is `verified`; the control beside each keeps its verdict |
 | TST-VSI-03 | generated | Stage 1 applied | fixed seed in CI, 10,000 programs by hand | no proof depends on names, and the runtime contradicts none |
-| TST-VSI-04 | unit | one script per kind of clash, and one with a shared field name | the check runs | each clash is refused by name; the shared field is accepted |
+| TST-VSI-04 | unit | one script per kind of clash, one with an unmarked function, and one with a shared field name | the check runs | each clash is refused by name; the shared field is accepted |
 | TST-VSI-05 | unit | a script that passes a Real to an Int parameter, uses `=` across the two, and has both branches of `ite` | `Solve` runs | status is error in each case |
 | TST-VSI-06 | measurement | the 120 packages | verified before and after | every change is listed with its reason, rerun alone if near the time limit |
 | TST-VSI-07 | end to end | #3017's fixtures, from `cc0ebdd39` | `ailang verify` runs | verdicts match the same programs with unique names |
 | TST-VSI-08 | unit | a script with an unmarked declaration | the check runs | it is refused |
-| TST-VSI-09 | unit and solver | a script using an operator removed from the list; and the names taken from the installed Z3, in 8 signatures | the check runs; Z3 runs | the script is refused; no name outside the list keeps Z3's own meaning |
+| TST-VSI-09 | unit | a script using an operator that was taken off the list | the check runs | the script is refused |
 
 Each fix is also removed once to see its test fail.
 
@@ -321,6 +322,9 @@ Net +4, no hard violation.
 The generated test samples programs; it proves nothing about those it did not generate. The false proofs known so far come from names and types. A wrong
 translation of an operator would pass the script check, and only the runtime comparison could find it. Strict mode was tested on Z3 4.16.0 only.
 
+Until Stage 2, a place that *uses* a function and forgets the mark is caught only if the bare name is not an operator. For a function called `div`
+it would silently mean division. The generated test draws its names from exactly those operators for this reason. Stage 2 makes it a compile error.
+
 ## Verification Log
 
 | # | Claim | Check | Result |
@@ -335,14 +339,15 @@ translation of an operator would pass the script check, and only the runtime com
 | V8 | Record aliases likewise, with no conflict recorded; for types with constructors it is recorded | read `record_names.go:110-148` | confirmed |
 | V9 | Strict mode refuses Int with Real in `+`, `*`, `ite`, `=` and calls | five scripts | error in each; without it, `f(2.5)` for an Int parameter gives `sat` |
 | V10 | After an error Z3 can still print `sat` or `unsat` | output of V9 | confirmed. `Solve` accepts `unsat` only at the start of the output, so an earlier error is not a proof; TST-VSI-05 pins this |
-| V17 | For names outside the list, the script's definition wins over Z3's | 5,226 names × 8 signatures on 4.16.0. Names are whole strings of up to 24 characters in the binary and library. Control: of 81 operator names written down separately, 78 are among them; missing are `card`, `as_array` and `array_ext` (Z3 spells the last two with a dash) | only `not` keeps Z3's meaning, and it is on the list |
+| V17 | Marking functions does not depend on a complete operator list | cause 1 on the prototype | refuted with the right counterexample, not merely refused |
 | V18 | An operator missing from the list is refused | prototype before the bit operators were added | the scripts that used them were refused |
+| V19 | Constructors may be in lower case | `type T = mk(int) \| Nu` through `ailang check` | accepted |
 | V11 | Strict mode alone loses no proof | 120 packages | 995 before, 996 after |
 | V12 | The script check alone cannot see causes 2 and 9 | scan of their scripts; prototype on 9 before the refusal | confirmed |
 | V13 | The type checker already has a module-aware type key | `internal/types/nominal.go:34` | confirmed |
-| V14 | No existing generated-program test covers the prover | search for `testing/quick`, `rapid` and `func Fuzz` in tests | only `internal/parser/fuzz_test.go` |
+| V14 | No existing generated-program test covers the prover | search for `testing/quick`, `rapid` and `func Fuzz` in tests | only `internal/parser/fuzz_test.go`, and `tools/ci/shardtest/main_test.go`, which is unrelated |
 | V15 | No other package reads the prover's names | search for `smt.` name helpers and script text outside `internal/smt` | only `cmd/ailang/verify_print.go`, which prints the script, and tests |
-| V16 | Strict mode, the seven Stage 1 rows and the nine cases | prototype, table above | confirmed |
+| V16 | Strict mode, the other Stage 1 rows and the nine cases | prototype, table above | confirmed |
 
 ## Related Documents
 
@@ -359,7 +364,13 @@ translation of an operator would pass the script check, and only the runtime com
 made soundness depend on recognising every Z3 operator, and nothing showed the list was complete. **It was right.** The
 check then refused declared names from a hand-written list, so a forgotten operator would have been a silent false proof.
 
-Changed: the closed list with rule 1, the measurement in V17, and TST-VSI-09. The prototype was changed and measured again.
+**Round 2, same day: blocked,** again by `gpt-6.3-astra` alone. The check had been changed to refuse any symbol it does not know. The
+objection: if an operator is missing from the list and a function has its name, the use counts as declared, and the false
+proof is back. **Right again.** Checking names against a list cannot be made safe.
+
+Changed after round 2: functions are marked in Stage 1 instead of Stage 2, so a function's name cannot equal an operator's.
+The prototype was changed and measured again; the figures above are from that version. **No reviewer has seen this
+version.** The process allows one repeat, and it is used.
 
 ---
 
