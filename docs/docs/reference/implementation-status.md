@@ -7,7 +7,7 @@ reviewBy: 2027-05-26
 
 ## Current Version
 
-Check [GitHub Releases](https://github.com/sunholo-data/ailang/releases/latest) for the current stable version (`v1.0.1`) and [CHANGELOG.md](https://github.com/sunholo-data/ailang/blob/main/CHANGELOG.md) for detailed release notes.
+Check [GitHub Releases](https://github.com/sunholo-data/ailang/releases/latest) for the current stable version and [CHANGELOG.md](https://github.com/sunholo-data/ailang/blob/main/CHANGELOG.md) for detailed release notes.
 
 ## Feature Documentation
 
@@ -24,12 +24,12 @@ All implemented features are documented in [Design Documents](/docs/design-docs)
 | **Lexer** | Complete | Unicode, all token types |
 | **Parser** | Complete | Recursive descent + Pratt parsing |
 | **Type System** | Complete | Hindley-Milner, row polymorphism, type classes, nominal ADTs |
-| **Evaluator** | Complete | Tree-walking interpreter with modules & `--verify-contracts` |
+| **Evaluator** | Complete | Tree-walking reference engine, selected with `--evaluator` |
 | **REPL** | Complete | History, completion, type/effect inspection (`λ[Debug,IO]>`) |
 | **Effects** | Complete | IO, FS, Net, Clock, Rand, Env, Process, Stream, AI, Secret, Trace, SharedMem, SharedIndex, DOM, Msg, Cog |
 | **Modules** | Complete | Imports, exports, cross-module constraints & nominal identity |
-| **Bytecode VM** | Partial | `run --bytecode`, ~40× faster than the evaluator; 186 of 205 runnable examples run natively on the VM, the rest warn and fall back to the evaluator (`--strict-bytecode` fails with `BC001`) |
-| **Go Codegen** | Removed | `compile --emit-go` / `--emit-go-v2` were removed after v0.60.5; run with `ailang run` (`--bytecode` for the VM) |
+| **Bytecode VM** | Complete | Default engine; every registered built-in runs on it ([guide](/docs/guides/bytecode-vm)) |
+| **Go Codegen** | Removed | `compile --emit-go` / `--emit-go-v2` were removed after v0.60.5; use `ailang run` |
 
 ### AI-First Features (Complete)
 
@@ -41,7 +41,7 @@ All implemented features are documented in [Design Documents](/docs/design-docs)
 | **JSON Deriving** | Complete | `deriving (Json)` for monomorphic records & sum ADTs |
 | **Error Propagation** | Complete | `let x = expr?` spine unwrapping for `Result`/`Option` |
 | **Schema Registry** | Complete | Versioned JSON schemas |
-| **Teaching Prompts** | Complete | `ailang prompt` (active prompt `v0.16.20`) |
+| **Teaching Prompts** | Complete | `ailang prompt` (`--version-active` names the version) |
 | **Multi-Model Evals** | Complete | Claude, GPT, Gemini, local Ollama support |
 | **Semantic Caching** | Complete | SimHash + neural embeddings |
 

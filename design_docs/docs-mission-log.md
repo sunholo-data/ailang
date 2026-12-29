@@ -2186,3 +2186,23 @@ out. Example verification could not create temporary files (39 failed,
 nine skipped). Nine benchmark tests passed and two render suites lacked
 @babel/core. Restored all four generated changes. World offers checkpoints
 but no branch commit command in this profile.
+
+## 46 — 2026-12-29 — clause 1: post-1.0 status (World, partial verification)
+
+The intro page still said AILANG was pre-1.0, and the roadmap generator still
+printed the v1.0 gates with "There is no date", at v1.8.0. Fixed both, plus
+stale claims in What 1.0 Means, Stability, Why AILANG, Implementation Status,
+Getting Started and VISION.md: the bytecode VM is the default engine, the fleet
+tooling moved to `ailang-ops`, and the two static effect gaps are closed. Two
+probe programs, one for each gap, are now rejected with `Missing effects: IO`.
+
+`sync-design-docs.sh` wrote its pages line by line and ran past the short limit,
+and the committed design index was cut off at v0.15.x. It now renders each page
+in memory and writes it once, without a subprocess per document. docs-sync went
+from a timeout at 9 s to a pass in 0.9 s. The design index gained 1,017 lines
+and lost none.
+
+29 benchmark tests passed. Long starts failed. The short build timed out while
+compiling, with no error before that. Example verification could not create
+temporary files (39 failures, nine skips). Open pull requests were not checked
+because the profile has no network. No branch commit command. Queued docs-23.

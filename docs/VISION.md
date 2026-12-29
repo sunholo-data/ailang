@@ -49,24 +49,20 @@ On the `state_machine_elevator` benchmark, Python's `match`/`case` syntax drifte
 
 ---
 
-## Current Capabilities (`v0.64.1`, Pre-1.0)
+## Current Capabilities
 
 - ✅ **Explicit Effect Tracking** — `! {IO, FS, Net, Clock, AI, SharedMem, Declassify}` with `--caps` and `@limit=N` budgets
 - ✅ **Algebraic Data Types & Row Polymorphism** — exhaustive pattern matching, nominal type identity, Hindley-Milner inference
 - ✅ **Z3 Contract Verification** — `ailang verify` for `requires`/`ensures` with `--int-model=int64`, `Tuple0..8`, and AILANG counterexamples
 - ✅ **IFC Taint Labels (Experimental)** — compile-time `T<label>`, `T{not LABEL}`, and `! {Declassify}`
-- ✅ **Two Aligned Engines + WASM** — reference evaluator, ~40× faster `--bytecode` VM, and browser WebAssembly
+- ✅ **Two Aligned Engines + WASM** — bytecode VM (the default), reference evaluator (`--evaluator`), and browser WebAssembly
 - ✅ **Agent Tooling Loop** — `ailang prompt`, `ailang inspect --format=agent`, `ailang check --fix`, `ailang lsp`, hosted MCP, and JSONL/OTEL traces
 
 ---
 
-## Next Horizons — `1.0` and `1.1+`
+## Next Horizons — AI-Native Platform
 
-### `1.0.0` — A Promise We Can Keep
-
-`1.0.0` answers *"what do we promise not to break?"*, not *"will people choose AILANG?"*. Its gates are: the [Stability Promise](docs/reference/stability.md) ratified against today's surface, zero open `priority:P0` issues, Stable package manifest/lockfile/registry semantics, Stable hosted executor MCP tools, and published benchmark/simplicity metrics. See [Why 1.0](docs/why-1-0.mdx).
-
-### `1.1+` — AI-Native Platform
+`1.0` shipped in December 2026: see the [Stability Promise](docs/reference/stability.md) and [Why 1.0](docs/why-1-0.mdx). Planned next:
 
 - **[M-AGENT](../design_docs/planned/v1_1_0/m-agent-orchestration.md)** — `std/agent` with `! {Agent}` effect and cost/turn budgets
 - **[M-ENTROPY](../design_docs/planned/v1_1_0/m-entropy-budgets.md)** — first-class entropy budgets

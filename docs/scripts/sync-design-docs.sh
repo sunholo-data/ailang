@@ -1,6 +1,9 @@
 #!/bin/bash
 # sync-design-docs.sh - Generate design docs pages from source at build time
 # This ensures documentation always reflects the actual design docs in the repo
+#
+# Each page is rendered in memory and written once, so an interrupted run leaves
+# the previous page in place instead of a truncated one.
 
 set -e
 
@@ -15,33 +18,64 @@ GITHUB_BASE="https://github.com/sunholo-data/ailang/blob/dev/design_docs"
 IMPLEMENTED_OUTPUT="$DOCS_DIR/docs/design-docs.md"
 ROADMAP_OUTPUT="$DOCS_DIR/docs/roadmap/index.md"
 
-# Extract title from markdown file (first H1 heading)
+# Set TITLE from a markdown file (first H1 heading, else the filename).
+# Builtins only: this runs once per design doc, and there are well over a thousand.
 extract_title() {
     local file="$1"
-    local title
-    title=$(grep -m1 "^# " "$file" 2>/dev/null | sed 's/^# //')
-    if [ -z "$title" ]; then
-        # Fallback to filename
-        title=$(basename "$file" .md | tr '_-' ' ')
+    local line
+    TITLE=""
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            "# "*)
+                TITLE="${line#\# }"
+                break
+                ;;
+        esac
+    done < "$file"
+    if [ -z "$TITLE" ]; then
+        TITLE="${file##*/}"
+        TITLE="${TITLE%.md}"
+        TITLE="${TITLE//[_-]/ }"
     fi
-    echo "$title"
-}
-
-# Convert version folder name to display version (v0_3_10 -> v0.3.10)
-format_version() {
-    echo "$1" | sed 's/_/./g'
 }
 
 # Sort versions in reverse semantic order
 sort_versions() {
-    while read -r version; do
-        echo "$version"
-    done | sort -t'.' -k1,1Vr -k2,2nr -k3,3nr
+    sort -t'.' -k1,1Vr -k2,2nr -k3,3nr
 }
 
-# Generate implemented design docs page
-generate_implemented() {
-    cat > "$IMPLEMENTED_OUTPUT" << 'EOF'
+# Print one section per version folder, setting total_docs and version_count.
+# $1: folder under design_docs (implemented | planned), $2: heading prefix
+render_versions() {
+    local kind="$1"
+    local prefix="$2"
+    local version_dir doc header_done
+
+    total_docs=0
+    version_count=0
+
+    for version_dir in $(ls -1 "$DESIGN_DOCS_DIR/$kind" 2>/dev/null | sort_versions); do
+        [ -d "$DESIGN_DOCS_DIR/$kind/$version_dir" ] || continue
+
+        header_done=""
+        for doc in "$DESIGN_DOCS_DIR/$kind/$version_dir"/*.md; do
+            [ -e "$doc" ] || continue
+            if [ -z "$header_done" ]; then
+                header_done=1
+                version_count=$((version_count + 1))
+                # v0_3_10 -> v0.3.10
+                printf '\n## %s%s\n\n' "$prefix" "${version_dir//_/.}"
+            fi
+            extract_title "$doc"
+            printf '%s\n' "- [$TITLE]($GITHUB_BASE/$kind/$version_dir/${doc##*/})"
+            total_docs=$((total_docs + 1))
+        done
+    done
+}
+
+# Render implemented design docs page
+render_implemented() {
+    cat << 'EOF'
 ---
 title: Design Documents
 sidebar_position: 100
@@ -53,57 +87,19 @@ This page is automatically generated from the [design_docs/implemented](https://
 
 EOF
 
-    # Get all version directories sorted
-    local versions
-    versions=$(ls -1 "$DESIGN_DOCS_DIR/implemented" 2>/dev/null | sort_versions)
+    render_versions implemented ""
 
-    local total_docs=0
-    local version_count=0
-
-    for version_dir in $versions; do
-        local version_path="$DESIGN_DOCS_DIR/implemented/$version_dir"
-        [ -d "$version_path" ] || continue
-
-        local display_version
-        display_version=$(format_version "$version_dir")
-
-        # Get all markdown files in this version
-        local docs
-        docs=$(ls -1 "$version_path"/*.md 2>/dev/null || true)
-        [ -z "$docs" ] && continue
-
-        version_count=$((version_count + 1))
-
-        echo "" >> "$IMPLEMENTED_OUTPUT"
-        echo "## $display_version" >> "$IMPLEMENTED_OUTPUT"
-        echo "" >> "$IMPLEMENTED_OUTPUT"
-
-        for doc in $docs; do
-            local filename
-            filename=$(basename "$doc")
-            local title
-            title=$(extract_title "$doc")
-            local github_link="$GITHUB_BASE/implemented/$version_dir/$filename"
-
-            echo "- [$title]($github_link)" >> "$IMPLEMENTED_OUTPUT"
-            total_docs=$((total_docs + 1))
-        done
-    done
-
-    # Add summary at the end
-    cat >> "$IMPLEMENTED_OUTPUT" << EOF
+    cat << EOF
 
 ---
 
 *Generated at build time. $total_docs design documents across $version_count versions.*
 EOF
-
-    echo "Generated $IMPLEMENTED_OUTPUT ($total_docs docs, $version_count versions)"
 }
 
-# Generate roadmap page from planned design docs
-generate_roadmap() {
-    cat > "$ROADMAP_OUTPUT" << 'EOF'
+# Render roadmap page from planned design docs
+render_roadmap() {
+    cat << 'EOF'
 ---
 title: Roadmap
 sidebar_position: 1
@@ -111,55 +107,17 @@ sidebar_position: 1
 
 # AILANG Roadmap
 
-This page is automatically generated from the [design_docs/planned](https://github.com/sunholo-data/ailang/tree/dev/design_docs/planned) directory. Each item represents a planned feature or improvement with a detailed design document.
+This page is automatically generated from the [design_docs/planned](https://github.com/sunholo-data/ailang/tree/dev/design_docs/planned) directory. Each item links to a detailed design document.
+
+AILANG 1.0 has shipped, and the [Stability Promise](/docs/reference/stability) says what stays fixed across `1.x`. The version in a heading is the release a design was first filed against, not a delivery date. A design under an older version is still filed as planned, though parts of it may have shipped.
 
 For completed features, see [Design Documents](/docs/design-docs).
 
-## What gates v1.0
-
-v1.0.0 is gated on a promise, not on the features below: the [Stability Promise](/docs/reference/stability) ratified against today's surface, zero open `priority:P0` issues, packages and the cloud executor MCP tools written into that promise, and the simplification metrics published in the release notes. Benchmark pass rates and cost-per-verified-success are published at release, not gated. There is no date; the authoritative gate list is the [v1 mission charter](https://github.com/sunholo-data/ailang/blob/dev/design_docs/v1-mission.md) ("The v1.0 bar — v3"). Most of the language and platform work that was once filed under v1.0 now sits under v1.1.
-
 EOF
 
-    # Get all planned version directories sorted
-    local versions
-    versions=$(ls -1 "$DESIGN_DOCS_DIR/planned" 2>/dev/null | sort_versions)
+    render_versions planned "Planned for "
 
-    local total_docs=0
-    local version_count=0
-
-    for version_dir in $versions; do
-        local version_path="$DESIGN_DOCS_DIR/planned/$version_dir"
-        [ -d "$version_path" ] || continue
-
-        local display_version
-        display_version=$(format_version "$version_dir")
-
-        # Get all markdown files in this version
-        local docs
-        docs=$(ls -1 "$version_path"/*.md 2>/dev/null || true)
-        [ -z "$docs" ] && continue
-
-        version_count=$((version_count + 1))
-
-        echo "" >> "$ROADMAP_OUTPUT"
-        echo "## Planned for $display_version" >> "$ROADMAP_OUTPUT"
-        echo "" >> "$ROADMAP_OUTPUT"
-
-        for doc in $docs; do
-            local filename
-            filename=$(basename "$doc")
-            local title
-            title=$(extract_title "$doc")
-            local github_link="$GITHUB_BASE/planned/$version_dir/$filename"
-
-            echo "- [$title]($github_link)" >> "$ROADMAP_OUTPUT"
-            total_docs=$((total_docs + 1))
-        done
-    done
-
-    # Add vision section
-    cat >> "$ROADMAP_OUTPUT" << 'EOF'
+    cat << 'EOF'
 
 ## Long-term Vision
 
@@ -174,18 +132,23 @@ For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/v
 
 EOF
 
-    # Add footer
-    cat >> "$ROADMAP_OUTPUT" << EOF
+    cat << EOF
 ---
 
-*Generated at build time. $total_docs planned features across $version_count upcoming versions.*
+*Generated at build time. $total_docs planned design documents across $version_count folders.*
 EOF
+}
 
-    echo "Generated $ROADMAP_OUTPUT ($total_docs docs, $version_count versions)"
+# Render in full first, then write: $1 render function, $2 output file
+write_page() {
+    local content
+    content="$("$1")"
+    printf '%s\n' "$content" > "$2"
+    echo "Generated $2 (${content##*$'\n'})"
 }
 
 # Main
 echo "Syncing design docs..."
-generate_implemented
-generate_roadmap
+write_page render_implemented "$IMPLEMENTED_OUTPUT"
+write_page render_roadmap "$ROADMAP_OUTPUT"
 echo "Done!"

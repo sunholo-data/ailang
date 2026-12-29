@@ -328,7 +328,8 @@ Measured 2026-10-01 at `91eb860a2`: `docs/docs` is 184 pages / 68,687 lines. Eac
    (≤60 lines) wherever the comparison already lives best, delete the other page, redirect both
    URLs. Measure inbound links before deleting.
    **Implemented via World `docs-mission` (`sched-20261209t105956z-57120491`), PR #2698 merged 2026-12-10 — move to `docs-15` next.**
-2. `[NEXT]` **docs-15 · clause 5 · the 10 historical prompt pages (22,788 lines — a third of the
+2. `[LANDED]` (verified 2026-12-29: only `current.md`, `index.md` and `python.md` remain, with
+   redirects in `docusaurus.config.js`) **docs-15 · clause 5 · the 10 historical prompt pages (22,788 lines — a third of the
    site).** `docs/docs/prompts/v*.md` publish every old teaching prompt as a page. First prove what
    consumes them (raw URLs fetched by models or evals? `prompts/` at the repo root is the source —
    read `jq -r .active` serving before touching anything); then publish only `current.md` and point
@@ -361,6 +362,11 @@ Measured 2026-10-01 at `91eb860a2`: `docs/docs` is 184 pages / 68,687 lines. Eac
    dates before any report page cites them.
 9. **docs-21 · clause 7 · inbox sweep.** `docs-mission` inbox (prod store) and doc-labelled GitHub
    issues.
+10. **docs-23 · clause 1 · planned docs that already shipped.** The roadmap page lists 418 planned
+   docs. At least five say "Implemented" in their own status line: `v1_0_0/m-v1-match-exhaustiveness`,
+   `v1_0_0/m-v1-show-total`, `v1_4_1/m-life-workload`, `v1_7_0/m-verify-runtime-agreement`,
+   `v1_7_0/m-vm-fast-maps`. Check each against the code, retarget inbound links, then move it to
+   `implemented/`. Repeat docs-8's triage for the rest.
 
 `[LANDED]` **docs-13 · restore the charter (attended 2026-10-01).** Goal, bar, guardrails and
 routing moved back from the archive; rotation rule now says only STATUS blocks move; queue rebuilt.

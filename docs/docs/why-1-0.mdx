@@ -1,19 +1,20 @@
 ---
 sidebar_position: 2
 title: What 1.0 Means
-description: What the AILANG 1.0 stability promise guarantees and what it does not, how it was checked, how to install 1.0.0, the honest limits, and what comes in 1.0.x and 1.x.
+description: What the AILANG 1.0 stability promise guarantees and what it does not, how it was checked, the honest limits, and what comes next in 1.x.
 reviewed: 2026-11-26
 reviewBy: 2027-02-26
 ---
 
+import { STABLE_RELEASE } from '@site/src/constants/version';
+
 # What AILANG 1.0 Means
 
 :::info Release status
-**AILANG `v1.0.0` shipped on December 9, 2026.** It uses the same code as `rc.5`, which passed
-48 hours of testing with downstream projects. To install this exact release, run
+**AILANG `v1.0.0` shipped on December 9, 2026.** The current release is {STABLE_RELEASE}:
 
 ```bash
-curl -fsSL https://ailang.sunholo.com/install.sh | VERSION=v1.0.0 bash
+curl -fsSL https://ailang.sunholo.com/install.sh | bash
 ```
 
 Report anything that breaks on [GitHub](https://github.com/sunholo-data/ailang/issues) or through the
@@ -46,8 +47,8 @@ minor release.
 - **Experimental** surfaces are shipped and usable but may change in a `1.x` minor, with a migration
   note in the changelog. Examples: `std/ai`, `std/net`, `std/process`, `ailang fmt`, `ailang verify`,
   `ailang lsp`, `serve-api`.
-- **Internal** surfaces carry no promise: the eval harness, coordinator, mission loops and dashboards
-  that ship in the same binary, and every importable Go package.
+- **Internal** surfaces carry no promise: the eval harness, coordinator, mission loops, dashboards and
+  every importable Go package.
 
 ## Soundness Fixes Are Not Breaking Changes
 
@@ -89,8 +90,8 @@ Rust 1.0 and Go 1 made the same reservation. The rule is in the
 - **Conservative network defaults:** `std/net` enforces HTTPS-only and blocks localhost, private IP
   ranges and cloud-metadata endpoints (`169.254.169.254`) unless you explicitly widen them.
 - **Deterministic execution across two aligned engines:** Given the same program and inputs (with
-  seeded `Rand` / virtual `Clock`), the reference evaluator and the bytecode VM (`--bytecode`) produce
-  byte-identical output.
+  seeded `Rand` / virtual `Clock`), the bytecode VM (the default) and the reference evaluator
+  (`--evaluator`) produce byte-identical output.
 - **Signed, provenance-backed releases and no default phone-home:** Release binaries carry keyless
   Sigstore cosign signatures and SLSA Build Level 3 provenance (the installer verifies the signature
   when `cosign` is present), and the CLI sends no telemetry by default.
@@ -127,11 +128,6 @@ We document what AILANG does **not** guarantee as clearly as what it does:
   `AILANG_FS_SANDBOX`), `Process` grants host command execution, and `Env` exposes every environment
   variable. For untrusted code, run under `--policy` (Experimental) or an OS-level sandbox. See the
   [Security Model](/docs/reference/security-model).
-- **Two static effect gaps ship in 1.0.0:** a callback forwarded through a list, or returned from
-  another callback, can carry effects the checker does not see. The runtime capability gate still
-  stops an ungranted effect, and writing a concrete effect row on the callback type closes the gap
-  today. Both are scheduled for `1.0.x`; see
-  [Known Limitations](/docs/reference/limitations).
 - **IFC is Experimental and explicit-flow only:** information-flow labels (`T<label>`,
   `T{not LABEL}`) track explicit data flow across modules at zero runtime cost, but do **not** track
   implicit control-flow channels (branches) or survive `FS`/`Net`/`IO` round-trips.
@@ -147,15 +143,9 @@ See [Known Limitations](/docs/reference/limitations) for the full, probe-checked
 
 ## What Comes Next
 
-- **`1.0.x`:** bug and soundness fixes. Scheduled: the two static effect gaps above, two false
-  rejections that now report `TC_CALLBACK_ROW_001`, and two `ailang verify` encoding errors that fail
-  loudly rather than verify wrongly.
-- **`1.x` minors:** additive stdlib and tooling improvements; Experimental surfaces (`std/net`,
+- **`1.x` minors:** bug and soundness fixes, additive stdlib and tooling improvements; Experimental surfaces (`std/net`,
   `std/ai`, `std/process`, `--policy`, `ailang fmt`, `ailang verify`, `ailang lsp`) graduate to Stable
   once their contracts settle, announced in the changelog.
-- **Internal tooling moves out:** during `1.x` the Internal commands are intended to move behind a
-  separate module or binary. That is not a breaking change: every Stable and Experimental command
-  stays in `ailang`.
 - **Support window:** the latest `1.x` minor receives bug and security fixes. The final `0.x` line
   (`v0.64.x`) receives critical and high security fixes for 90 days after `1.0.0`.
 

@@ -26,7 +26,7 @@ AILANG is a Go module so the binary can be built with `go install`. Its importab
 
 ### What ships in the binary
 
-The `ailang` binary also contains the Internal tier: the coordinator, mission loops, eval harness, dashboards and the fleet tooling we use to build AILANG. It ships in the same binary today for convenience. During 1.x we intend to move it behind a separate Go module or binary. That is not a breaking change. Internal surface carries no promise, and every Stable and Experimental command, stdlib module and package format stays in `ailang`. If you depend on an Internal command, expect it to move.
+Every Stable and Experimental command, stdlib module and package format ships in `ailang`. The coordinator, mission loops, dashboards and other fleet tooling we use to build AILANG are Internal and moved to a separate private binary, `ailang-ops`, in the 1.6 release. That was not a breaking change, because Internal surface carries no promise. If you depend on an Internal command that is still in `ailang`, expect it to move too.
 
 ### Soundness fixes
 

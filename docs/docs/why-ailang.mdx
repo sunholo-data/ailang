@@ -56,7 +56,7 @@ The signature proves `processFile` can only read files (`FS`) and print (`IO`) â
 
 ![One Binary, Two Aligned Engines](/img/diagrams/two-engines-architecture.svg)
 
-A single Go binary ships the **reference evaluator** (specification oracle, `--verify-contracts`, `--emit-trace`) and the **bytecode VM** (`--bytecode`, ~40Ã— faster on pure code), plus a client-side **WASM** build for browsers. Host applications can invoke `ailang` as a subprocess exchanging JSON over stdin/stdout ([Go Interop](/docs/guides/go-interop)).
+A single Go binary ships the [**bytecode VM**](/docs/guides/bytecode-vm) (the default) and the slower **reference evaluator** (`--evaluator`, the specification oracle), plus a client-side **WASM** build for browsers. Host applications can invoke `ailang` as a subprocess exchanging JSON over stdin/stdout ([Go Interop](/docs/guides/go-interop)).
 
 ### 3. Compile-Time Information-Flow Control (IFC)
 

@@ -7,7 +7,7 @@ reviewed: 2026-11-26
 reviewBy: 2027-02-26
 ---
 
-import Icon, { CheckIcon, WarningIcon } from '@site/src/components/Icon';
+import Icon, { CheckIcon } from '@site/src/components/Icon';
 import { STABLE_RELEASE, ACTIVE_PROMPT } from '@site/src/constants/version';
 import CodeBlock from '@theme/CodeBlock';
 import HelloExample from '!!raw-loader!@site/../examples/runnable/hello.ail';
@@ -21,7 +21,7 @@ import FactorialExample from '!!raw-loader!@site/../examples/runnable/recursion_
 
 AILANG is a deterministic, effect-typed functional programming language built as a safe target for AI-generated programs.
 
-AILANG {STABLE_RELEASE} ships a stable core — language, effects, modules — with APIs that may still evolve in pre-1.0 minor releases. The [Stability Promise](/docs/reference/stability) defines which syntax, stdlib, CLI, package (manifest, lockfile, registry), and hosted MCP tool surface is guaranteed across the `1.x` line (Stable / Experimental / Internal tiers).
+The current release is {STABLE_RELEASE}. The [Stability Promise](/docs/reference/stability) defines which syntax, stdlib, CLI, package (manifest, lockfile, registry), and hosted MCP tool surface is guaranteed across the `1.x` line (Stable / Experimental / Internal tiers).
 
 ![Progressive Onboarding Map](/img/diagrams/progressive-learning-map.svg)
 
@@ -89,7 +89,3 @@ See [Implementation Status](/docs/reference/implementation-status), [Why 1.0](/d
 - <Icon name="play" inline /> **[Browser Playground](/docs/playground)** · **[9 Live WASM Demos](/docs/demos)**
 - <Icon name="bot" inline /> **[llms.txt](https://ailang.sunholo.com/llms.txt)** — machine-readable index for AI coding agents
 - <Icon name="github" inline /> **[GitHub](https://github.com/sunholo-data/ailang)** · **[CHANGELOG](https://github.com/sunholo-data/ailang/blob/dev/CHANGELOG.md)** · **[Feedback & Contributing](/docs/feedback)**
-
----
-
-<WarningIcon inline size={16} /> *AILANG is pre-1.0. The core language, effects and modules are stable; minor-version releases may still adjust public APIs. See the [Roadmap](/docs/roadmap) for what's next.*
