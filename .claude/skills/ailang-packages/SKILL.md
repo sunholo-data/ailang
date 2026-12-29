@@ -58,6 +58,8 @@ licence and `relation`. Do not rebuild the list from memory at the end.
   not opened; say so rather than leaving it out.
 - Code you ported: put the project's name, copyright line and licence text in
   `THIRD_PARTY_NOTICES.md`. Add the package's own `LICENSE`. Both are published.
+- `ailang init package` starts with Apache-2.0 and its `LICENSE`; `--license <SPDX id>`
+  picks another. The licence is the author's choice: tell them which one was set.
 - Do not write "clean-room", "original" or "zero copied code". Say which sources
   were read and what was written from them.
 

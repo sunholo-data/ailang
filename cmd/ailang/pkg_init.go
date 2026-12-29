@@ -23,6 +23,7 @@ func initPackageCommand(args []string) error {
 	flagSet := flag.NewFlagSet("init package", flag.ExitOnError)
 	nameFlag := flagSet.String("name", "", "Package name (vendor/name format)")
 	modulePrefixFlag := flagSet.String("module-prefix", "", "Module prefix mapping (e.g., 'docparse' if modules use 'docparse/...')")
+	licenseFlag := flagSet.String("license", "", "Licence as an SPDX identifier (default: "+pkg.StartingLicence+")")
 	helpFlag := flagSet.Bool("help", false, "Show help")
 	var deps depSlice
 	flagSet.Var(&deps, "dep", "Add dependency (vendor/name format, repeatable)")
@@ -71,7 +72,11 @@ func initPackageCommand(args []string) error {
 		return fmt.Errorf("failed to get working directory: %w", err)
 	}
 
-	if err := pkg.InitManifest(cwd, name, Version); err != nil {
+	licence, err := chooseInitLicence(flagSet, cwd, *licenseFlag)
+	if err != nil {
+		return err
+	}
+	if err := pkg.InitManifest(cwd, name, Version, licence); err != nil {
 		return err
 	}
 	// Older `ailang test` binaries could leave _namedtest_body_*.ail copies
@@ -98,6 +103,7 @@ func initPackageCommand(args []string) error {
 		fmt.Printf("  Module prefix: %s\n", cyan(*modulePrefixFlag))
 	}
 	fmt.Printf("  Version: 0.1.0\n")
+	printInitLicence(licence)
 
 	// Add dependencies if specified
 	for _, dep := range deps {
@@ -122,6 +128,29 @@ func initPackageCommand(args []string) error {
 	}
 
 	return nil
+}
+
+// chooseInitLicence treats `--license ""` as a mistake (an unset shell variable),
+// not as "use the default".
+func chooseInitLicence(flagSet *flag.FlagSet, dir, requested string) (pkg.InitLicence, error) {
+	var err error
+	flagSet.Visit(func(f *flag.Flag) {
+		if f.Name == "license" && strings.TrimSpace(requested) == "" {
+			err = fmt.Errorf("--license is empty: give an SPDX identifier (https://spdx.org/licenses/), or leave the flag out to start with %s", pkg.StartingLicence)
+		}
+	})
+	if err != nil {
+		return pkg.InitLicence{}, err
+	}
+	return pkg.ChooseInitLicence(dir, requested)
+}
+
+func printInitLicence(licence pkg.InitLicence) {
+	name, notes := licence.Summary()
+	fmt.Printf("  License: %s\n", cyan(name))
+	for _, note := range notes {
+		fmt.Printf("    %s\n", note)
+	}
 }
 
 // parseDep splits "vendor/name@version" into name and version parts.
@@ -150,19 +179,22 @@ func appendModulePrefixToFile(dir, prefix string) error {
 }
 
 func printInitPackageHelp() {
-	fmt.Println("Usage: ailang init package [--name vendor/name] [--module-prefix prefix] [--dep vendor/name[@version]]...")
+	fmt.Println("Usage: ailang init package [--name vendor/name] [--module-prefix prefix] [--license spdx-id] [--dep vendor/name[@version]]...")
 	fmt.Println()
 	fmt.Println("Initialize a new AILANG package in the current directory.")
-	fmt.Println("Creates an ailang.toml manifest file.")
+	fmt.Println("Creates an ailang.toml manifest file and a LICENSE file.")
 	fmt.Println()
 	fmt.Println("Flags:")
 	fmt.Println("  --name           Package name in vendor/name format (default: local/<dirname>)")
 	fmt.Println("  --module-prefix  Map existing module paths (e.g., 'docparse' if modules use 'docparse/...')")
+	fmt.Println("  --license        SPDX licence identifier (default: " + pkg.StartingLicence + "). For another licence, add its text as LICENSE.")
+	fmt.Println("                   An existing LICENSE is never replaced; without --license, a different one leaves the choice to you.")
 	fmt.Println("  --dep            Add a dependency (repeatable). Format: vendor/name or vendor/name@version")
 	fmt.Println()
 	fmt.Println("Examples:")
 	fmt.Println("  ailang init package --name sunholo/docparse --module-prefix docparse")
 	fmt.Println("  ailang init package --name sunholo/billing_store --dep sunholo/config --dep sunholo/gcp_auth")
+	fmt.Println("  ailang init package --license MIT")
 	fmt.Println("  ailang init package --dep sunholo/http_helpers@0.2.0")
 	fmt.Println("  ailang init package")
 }

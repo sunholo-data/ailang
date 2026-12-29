@@ -14,6 +14,7 @@ AILANG's package system provides deterministic dependency resolution, explicit m
 ```bash
 ailang init package --name myorg/mylib
 ailang init package --name sunholo/myapp --module-prefix myapp  # keep existing module paths
+ailang init package --name myorg/mylib --license MIT            # default: Apache-2.0, with its LICENSE file
 ailang add --path ../shared-utils
 ailang lock                                                     # atomic ailang.lock write
 ailang lock --check                                             # CI drift check (read-only)

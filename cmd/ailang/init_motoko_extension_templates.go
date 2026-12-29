@@ -25,6 +25,8 @@ import (
 	"strings"
 	"text/template"
 	"unicode"
+
+	"github.com/sunholo-data/ailang/internal/pkg"
 )
 
 // templateData feeds all 6 file templates with deterministic placeholders.
@@ -35,13 +37,15 @@ type templateData struct {
 	Effects     []string // ["FS", "Process"]
 	EffectsCSV  string   // ailang.toml-friendly CSV: `"FS", "Process"`
 	ToolsAilang string   // .ail-friendly list literal: `["OpenKBSearch", "OpenKBList"]`
+	Licence     string   // the license line of ailang.toml, which may be a comment
+	Attribution string   // commented [attribution] example
 	ToolSchemas string   // .ail-friendly on_describe_tools body — per-tool ToolSchema records with valid empty JSON-Schema placeholders
 }
 
 // scaffoldMotokoExtension renders all 5 files and writes them under outDir.
 // Refuses to overwrite an existing directory (the caller already checked,
 // but we re-check here for defense-in-depth in case of races).
-func scaffoldMotokoExtension(outDir, name, shortName string, tools, effects []string) error {
+func scaffoldMotokoExtension(outDir, name, shortName string, tools, effects []string, licence pkg.InitLicence) error {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return fmt.Errorf("create output dir %q: %w", outDir, err)
 	}
@@ -53,6 +57,8 @@ func scaffoldMotokoExtension(outDir, name, shortName string, tools, effects []st
 		Effects:     effects,
 		EffectsCSV:  toQuotedCSV(effects),
 		ToolsAilang: toAilangStringList(tools),
+		Licence:     licence.ManifestLine(),
+		Attribution: pkg.AttributionTemplate,
 		ToolSchemas: toAilangToolSchemas(tools),
 	}
 
@@ -77,7 +83,7 @@ func scaffoldMotokoExtension(outDir, name, shortName string, tools, effects []st
 			return err
 		}
 	}
-	return nil
+	return licence.WriteText(outDir)
 }
 
 // renderTemplateToFile parses + renders + writes. Newly-created file is
@@ -173,7 +179,7 @@ version = "0.1.0"
 edition = "1"
 ailang = ">=0.18.4"
 description = "TODO: describe your extension here"
-license = "Apache-2.0"
+{{.Licence}}
 
 [exports]
 modules = [
@@ -190,7 +196,7 @@ max = [{{.EffectsCSV}}]
 
 [stability]
 level = "experimental"
-`
+{{.Attribution}}`
 
 const tmplRegisterAil = `-- Canonical entry point for this motoko extension.
 -- The registry generator (` + "`ailang generate-extension-registry`" + `) imports

@@ -111,7 +111,7 @@ func TestBuildQualityReport_ReleaseGatesFollowGraceWindow(t *testing.T) {
 // both artifacts so a fresh package passes with zero release findings.
 func TestTarballShipsChangelog_AndInitScaffoldsRelease(t *testing.T) {
 	dir := t.TempDir()
-	if err := InitManifest(dir, "test/scaffold", "v0.40.0"); err != nil {
+	if err := InitManifest(dir, "test/scaffold", "v0.40.0", InitLicence{}); err != nil {
 		t.Fatal(err)
 	}
 	m, err := LoadManifest(dir)

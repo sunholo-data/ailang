@@ -34,7 +34,14 @@ func initCommand(args []string) error {
 	// this repo, made 2026-09-18 01:55). Help is what was asked for; give it.
 	for _, a := range flagSet.Args()[1:] {
 		if a == "--help" || a == "-help" || a == "-h" {
-			printInitHelp()
+			switch kind {
+			case "package":
+				printInitPackageHelp()
+			case "motoko-extension":
+				printInitMotokoExtensionHelp()
+			default:
+				printInitHelp()
+			}
 			return nil
 		}
 	}
@@ -157,10 +164,13 @@ func printInitHelp() {
 	fmt.Println()
 	fmt.Println("Types:")
 	fmt.Println("  web-app    Create a web app with AILANG API backend + React frontend")
-	fmt.Println("  package    Create an ailang.toml package manifest in the current directory")
+	fmt.Println("  package    Create an ailang.toml package manifest and a LICENSE in the current directory")
+	fmt.Println("  motoko-extension")
+	fmt.Println("             Create a motoko_agent extension package")
 	fmt.Println()
 	fmt.Println("Examples:")
 	fmt.Println("  ailang init web-app myproject")
 	fmt.Println("  ailang init web-app")
 	fmt.Println("  ailang init package --name sunholo/mylib")
+	fmt.Println("  ailang init package --help      # the options of one type")
 }

@@ -358,7 +358,7 @@ func TestLicenceMessagesClaimNothing(t *testing.T) {
 		}
 		check(r.Licence.Attribution.Summary().String())
 	}
-	check(attributionTemplate)
+	check(AttributionTemplate)
 }
 
 func TestAttributionSummary(t *testing.T) {
@@ -377,18 +377,18 @@ func TestAttributionSummary(t *testing.T) {
 	}
 }
 
-// The scaffold must load, and declare nothing on the author's behalf.
-func TestInitManifestDeclaresNothing(t *testing.T) {
+// The scaffold must load, and declare no sources on the author's behalf.
+func TestInitManifestDeclaresNoSources(t *testing.T) {
 	dir := t.TempDir()
-	if err := InitManifest(dir, "test/fresh", "1.7.0"); err != nil {
+	if err := InitManifest(dir, "test/fresh", "1.7.0", InitLicence{ID: StartingLicence, Proposed: true}); err != nil {
 		t.Fatal(err)
 	}
 	m, err := LoadManifest(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Attribution != nil || m.Package.License != "" {
-		t.Errorf("the scaffold declares licence %q, attribution %+v", m.Package.License, m.Attribution)
+	if m.Attribution != nil {
+		t.Errorf("the scaffold declares attribution %+v", m.Attribution)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ManifestFile))
 	if err != nil {

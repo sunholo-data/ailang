@@ -555,7 +555,7 @@ func (m *PackageManifest) IsGitDep(name string) bool {
 // InitManifest creates a default ailang.toml in the given directory.
 // ailangVersion is the current AILANG compiler version (used to set the ailang constraint).
 // Pass empty string to omit the constraint.
-func InitManifest(dir, name, ailangVersion string) error {
+func InitManifest(dir, name, ailangVersion string, licence InitLicence) error {
 	path := filepath.Join(dir, ManifestFile)
 
 	// Don't overwrite existing manifest
@@ -588,7 +588,8 @@ func InitManifest(dir, name, ailangVersion string) error {
 name = %q
 version = "0.1.0"
 edition = "1"
-%s
+%s%s
+
 [exports]
 modules = [%q]
 
@@ -600,9 +601,12 @@ level = %q
 
 [release]
 kind = "feature"   # security | fix | feature | breaking — what THIS version changes
-%s`, name, ailangLine, moduleBase+"/core", stability, attributionTemplate)
+%s`, name, ailangLine, licence.ManifestLine(), moduleBase+"/core", stability, AttributionTemplate)
 
 	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		return err
+	}
+	if err := licence.WriteText(dir); err != nil {
 		return err
 	}
 	// M-PKG-QUALITY-LADDER M4: every release describes itself; scaffold the

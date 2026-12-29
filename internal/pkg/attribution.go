@@ -30,12 +30,11 @@ var AttributionRelations = []string{
 	RelationSpecification, RelationInterfaceFrom, RelationCheckedAgainst, RelationInspiredBy,
 }
 
-// attributionTemplate is what `ailang init package` leaves in a new manifest. It
-// is a comment: only the author knows the licence and the sources, and a filled
-// default would be a statement nobody made.
-const attributionTemplate = `
-# Before publishing: set license = "<SPDX id>" under [package], add a LICENSE
-# file, and record what the package is based on as you work.
+// AttributionTemplate is what `ailang init` leaves in a new package manifest. It
+// is a comment: only the author knows the sources, and a filled default would be
+// a statement nobody made.
+const AttributionTemplate = `
+# As you work, record here what the package is based on.
 # https://ailang.sunholo.com/docs/guides/package-publishing
 #
 # [attribution]

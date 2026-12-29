@@ -17,6 +17,8 @@ import (
 	"os"
 	"path"
 	"strings"
+
+	"github.com/sunholo-data/ailang/internal/pkg"
 )
 
 // motokoExtensionFlags holds parsed CLI flags for `ailang init motoko-extension`.
@@ -25,7 +27,10 @@ type motokoExtensionFlags struct {
 	tools     []string // e.g. ["OpenKBSearch", "OpenKBList"]
 	effects   []string // e.g. ["FS", "Process"]
 	outputDir string   // override of derived dir; empty = use derived
+	license   string   // SPDX expression; empty = the starting choice
 	help      bool
+
+	set *flag.FlagSet
 }
 
 // canonicalEffects is the set of effect names the host can declare in
@@ -70,7 +75,11 @@ func initMotokoExtensionCommand(args []string) error {
 		return fmt.Errorf("directory %q already exists; pass --output-dir to scaffold elsewhere", outDir)
 	}
 
-	if err := scaffoldMotokoExtension(outDir, mef.name, shortName, mef.tools, mef.effects); err != nil {
+	licence, err := chooseInitLicence(mef.set, outDir, mef.license)
+	if err != nil {
+		return err
+	}
+	if err := scaffoldMotokoExtension(outDir, mef.name, shortName, mef.tools, mef.effects, licence); err != nil {
 		return err
 	}
 
@@ -80,7 +89,12 @@ func initMotokoExtensionCommand(args []string) error {
 	fmt.Println("  ├── register.ail         (canonical register_with_config)")
 	fmt.Println("  ├── types.ail            (placeholder — edit me)")
 	fmt.Printf("  ├── %s.ail%s(8-hook ExtensionHooks, all no-op)\n", shortName, padTo(len(shortName)+4, 20))
+	if licence.WritesText() {
+		fmt.Println("  ├── LICENSE              (the licence text, published with the package)")
+	}
 	fmt.Println("  └── README.md            (links to tutorial + publishing guide)")
+	fmt.Println()
+	printInitLicence(licence)
 	fmt.Println()
 	fmt.Println("Next steps:")
 	fmt.Printf("  cd %s\n", outDir)
@@ -94,13 +108,14 @@ func initMotokoExtensionCommand(args []string) error {
 // actionable hint.
 func parseInitMotokoExtensionFlags(args []string) (*motokoExtensionFlags, error) {
 	fs := flag.NewFlagSet("init motoko-extension", flag.ContinueOnError)
-	mef := &motokoExtensionFlags{}
+	mef := &motokoExtensionFlags{set: fs}
 	var toolsCSV, effectsCSV string
 
 	fs.StringVar(&mef.name, "name", "", "Package name in <namespace>/<motoko_ext_xxx> form (REQUIRED)")
 	fs.StringVar(&toolsCSV, "tools", "", "Comma-separated list of tool names this extension provides (e.g. \"OpenKBSearch,OpenKBList\")")
 	fs.StringVar(&effectsCSV, "effects", "", "Comma-separated list of effect names this extension uses (e.g. \"FS,Process\")")
 	fs.StringVar(&mef.outputDir, "output-dir", "", "Override output directory (default: packages/motoko-ext-<short>)")
+	fs.StringVar(&mef.license, "license", "", "Licence as an SPDX identifier (default: "+pkg.StartingLicence+")")
 	fs.BoolVar(&mef.help, "help", false, "Show help")
 
 	if err := parseNormalizedFlags(fs, args); err != nil {
@@ -247,6 +262,7 @@ func printInitMotokoExtensionHelp() {
 	fmt.Println("                         Example: --effects \"FS,Process,Env\"")
 	fmt.Println("                         Valid: IO, FS, Net, Env, Process, Clock, AI,")
 	fmt.Println("                                SharedMem, Stream, SharedIndex, Rand")
+	fmt.Println("  --license <spdx-id>    Licence (default: " + pkg.StartingLicence + "). For another one, add its text as LICENSE.")
 	fmt.Println("  --output-dir <path>    Override output dir (default: packages/motoko-ext-<short>)")
 	fmt.Println()
 	fmt.Println("Example:")

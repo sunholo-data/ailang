@@ -165,6 +165,7 @@ All are static and assembled in `BuildQualityReport`, used by client and registr
 - [x] Pack the licence files; manifest types and parsing; metadata and index fields
 - [x] `ailang pkg quality`, `pkg info` and `pkg docs` show them; JSON fields are additions only
 - [x] `ailang init package` writes a starting `[attribution]` as a comment: a filled default would be a statement nobody made
+- [x] `ailang init package` and `init motoko-extension` propose `license = "Apache-2.0"`, marked in the manifest as a starting choice, and write its text; `--license` picks another (approved by Mark, 2026-12-29). This replaces the earlier rule that the scaffold leaves the licence open. A different licence file in the package or its repository leaves the choice open. A licence that is missing at publish is never filled in, by the client, the registry or the pages; tests cover all three
 
 **Phase 2: checks**
 - [x] `PUB033` to `PUB039`, all as warnings, in client and registry

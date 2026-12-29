@@ -16,6 +16,8 @@ effects and contracts at the version your ailang.lock pins, and
 ## Structure and style
 
 - Scaffold with `ailang init package --name vendor/name`. Names use underscores.
+  It starts with Apache-2.0 and a LICENSE file; `--license <SPDX id>` picks
+  another. The licence is the author's choice: tell them which one was set.
 - Keep reusable logic in packages; keep application configuration in the demo.
 - Separate pure domain logic from small effectful adapters. Prefer ADTs for
   closed states/errors, explicit Result/Option, and exported boundary types.

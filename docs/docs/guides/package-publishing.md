@@ -92,6 +92,10 @@ url = "https://doi.org/..."
 relation = "method-from"
 ```
 
+`ailang init package` starts a new package with `license = "Apache-2.0"` and writes the matching `LICENSE`. That is a proposal, not a rule: `--license <SPDX id>` picks another licence, and you can change both files at any time. AILANG carries only the Apache-2.0 text; for any other licence, add its text as `LICENSE` yourself. An existing `LICENSE` is never replaced. If the package folder or the repository around it already has a different licence file, `license` is left as a comment for you to fill in. `ailang init motoko-extension` works the same way.
+
+Nothing fills in a missing licence later: not `ailang publish`, not the registry, not its pages. Only the author can license their code, so a package that states no licence is shown without one.
+
 An entry has a `name` (a project) or a `citation` (a publication). List a source once for each relation it has:
 
 | `relation` | Meaning |

@@ -226,7 +226,7 @@ edition = "1"
 func TestInitManifest(t *testing.T) {
 	dir := t.TempDir()
 
-	if err := InitManifest(dir, "sunholo/mylib", "0.9.9"); err != nil {
+	if err := InitManifest(dir, "sunholo/mylib", "0.9.9", InitLicence{}); err != nil {
 		t.Fatalf("InitManifest failed: %v", err)
 	}
 
@@ -250,7 +250,7 @@ func TestInitManifest_AlreadyExists(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, ManifestFile), []byte("existing"), 0644)
 
-	err := InitManifest(dir, "sunholo/mylib", "0.9.9")
+	err := InitManifest(dir, "sunholo/mylib", "0.9.9", InitLicence{})
 	if err == nil {
 		t.Fatal("expected error when manifest already exists")
 	}

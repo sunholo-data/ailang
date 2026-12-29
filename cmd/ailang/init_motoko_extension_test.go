@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sunholo-data/ailang/internal/pkg"
 )
 
 func TestValidatePackageName(t *testing.T) {
@@ -257,17 +259,18 @@ func TestScaffoldMotokoExtension_ProducesValidPackage(t *testing.T) {
 		"openkb",
 		[]string{"OpenKBSearch", "OpenKBList"},
 		[]string{"FS", "Process", "Env"},
+		startingLicence(t, outDir),
 	)
 	if err != nil {
 		t.Fatalf("scaffoldMotokoExtension: %v", err)
 	}
 
-	// Assertion 1: all 6 expected files exist
+	// Assertion 1: all 7 expected files exist
 	// M-EXT-AUTHOR-DX M2 (v0.20.1): added _smoke.ail to the scaffold so the
 	// publish sandbox has a real smoke to run; without it 0.2.1-style stub
 	// register bugs ship as functional regressions (cf. context_mode 0.2.1
 	// → 0.2.3 stub-register-class incident).
-	wantFiles := []string{"ailang.toml", "register.ail", "types.ail", "openkb.ail", "_smoke.ail", "README.md"}
+	wantFiles := []string{"ailang.toml", "register.ail", "types.ail", "openkb.ail", "_smoke.ail", "README.md", "LICENSE"}
 	for _, f := range wantFiles {
 		if _, statErr := os.Stat(filepath.Join(outDir, f)); statErr != nil {
 			t.Errorf("expected file missing: %s (%v)", f, statErr)
@@ -352,8 +355,17 @@ func TestScaffoldMotokoExtension_StillWritesIfDirExists(t *testing.T) {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		t.Fatalf("setup mkdir: %v", err)
 	}
-	err := scaffoldMotokoExtension(outDir, "ns/motoko_ext_x", "x", nil, nil)
+	err := scaffoldMotokoExtension(outDir, "ns/motoko_ext_x", "x", nil, nil, startingLicence(t, outDir))
 	if err != nil {
 		t.Errorf("scaffold should write into pre-existing empty dir: %v", err)
 	}
+}
+
+func startingLicence(t *testing.T, dir string) pkg.InitLicence {
+	t.Helper()
+	licence, err := pkg.ChooseInitLicence(dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return licence
 }
