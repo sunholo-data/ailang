@@ -4168,6 +4168,26 @@ models:
       any result from this entry — a failure here may be the upgrade, not the model.
       Requires: Ollama >= 0.32.12, qwen3.8:27b-mxfp8 pulled.
 
+  motoko-local-qwen4-35b-a3b-microrag:
+    api_name: "qwen4:35b-a3b-dflash2-nvfp4"
+    provider: "ollama"
+    default_thinking: "on"  # adaptive, see opencode-qwen4-35b-a3b
+    description: "Qwen4 35B-A3B (NVFP4 + draft) via motoko on the ollama_microrag profile — the full local stack"
+    env_var: ""
+    agent_cli: "motoko"
+    motoko_profile: "ollama_microrag"   # its compaction_ai.json must name this same tag, or compaction fails
+    agent_model_name: "ollama/qwen4:35b-a3b-dflash2-nvfp4"
+    model_family: "qwen4-35b-a3b"
+    max_output_tokens: 32768
+    pricing:
+      input_per_1k: 0.0
+      output_per_1k: 0.0
+    budgets:
+      max_tokens_per_bench: 3000000
+      hard_timeout_secs: 3600
+    notes: |
+      Added 2026-12-29, replaces motoko-local-qwen3-8-27b-microrag in the rotation.
+
   motoko-local-qwen3-8-27b-microrag:
     api_name: "qwen3.8:27b-mxfp8"
     provider: "ollama"
@@ -4623,6 +4643,58 @@ models:
   # cost cap on or-qwen3-8-27b. To recover the operational number, compare
   # recorded durations against the rotation's real 600s budget post-hoc.
   # ---------------------------------------------------------------------------
+  # RIG INCUMBENT since 2026-12-29 (Mark): replaces qwen3.8:27b-mxfp8 on opencode, pi and
+  # motoko. The tag is pinned to the exact build: on Apple silicon `qwen4:35b-a3b` resolves
+  # to this one (MLX NVFP4 with a DFlash2 draft model), but elsewhere to the Q4_K_M GGUF.
+  # Needs ollama >= 0.40.22 (the build's own `requires`).
+  opencode-qwen4-35b-a3b:
+    api_name: "qwen4:35b-a3b-dflash2-nvfp4"
+    provider: "ollama-rig"
+    default_thinking: "on"  # adaptive: or-qwen4-35b-a3b probe 2026-12-08 (reasons unprompted)
+    description: "Qwen4 35B-A3B (MoE, ~3B active, NVFP4 + draft, 36.7GB) via opencode+Ollama — LOCAL rig incumbent"
+    env_var: ""
+    agent_cli: "opencode"
+    agent_model_name: "ollama-rig/qwen4:35b-a3b-dflash2-nvfp4"
+    model_family: "qwen4-35b-a3b"
+    max_output_tokens: 32768
+    ttft_timeout: 1800
+    generation_timeout: 3600
+    budgets:
+      # WORK gate for a free local lane, same 3.0M ceiling as the other rotation rows (#545).
+      max_tokens_per_bench: 3000000
+      hard_timeout_secs: 3600
+    pricing:
+      input_per_1k: 0.0
+      output_per_1k: 0.0
+    notes: |
+      Added 2026-12-29. Same budgets as the qwen3.8 pair, so the model is the only change.
+      Prior evidence: 21/24 on Held-Out 24 via motoko, this build, 2026-12-22
+      (docs/docs/finetuning/qwen4-35b-a3b.md calls it Q4_K_M; the stored manifest is this
+      tag). Standard mode via OpenRouter was weaker than qwen3.8: ~81% vs ~88%.
+
+  pi-qwen4-35b-a3b:
+    api_name: "qwen4:35b-a3b-dflash2-nvfp4"
+    provider: "ollama-rig"
+    default_thinking: "on"  # adaptive, see opencode-qwen4-35b-a3b
+    description: "Qwen4 35B-A3B (NVFP4 + draft) via pi+Ollama — LOCAL, cross-harness sibling of opencode-qwen4-35b-a3b"
+    env_var: ""
+    agent_cli: "pi"
+    agent_model_name: "ollama-rig/qwen4:35b-a3b-dflash2-nvfp4"
+    model_family: "qwen4-35b-a3b"
+    max_output_tokens: 32000  # PI_WIRE_CLAMP
+    ttft_timeout: 1800
+    generation_timeout: 3600
+    budgets:
+      # WORK gate for a free local lane, same 3.0M ceiling as the other rotation rows (#545).
+      max_tokens_per_bench: 3000000
+      hard_timeout_secs: 3600
+    pricing:
+      input_per_1k: 0.0
+      output_per_1k: 0.0
+    notes: |
+      Added 2026-12-29. Requires the tag in the ollama-rig block of ~/.pi/agent/models.json
+      (canonical copy: tools/setup/pi-ollama-models.json).
+
   opencode-qwen3-8-27b:
     api_name: "qwen3.8:27b-mxfp8"
     provider: "ollama-rig"
