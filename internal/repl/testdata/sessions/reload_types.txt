@@ -33,7 +33,7 @@ Importing lib/t from registry...
 > let p = mk(4)
 () :: ()
 > p.d
-8 :: α1
+8 :: Int
 # a field before the others, and a constructor before the others
 > !load lib/t
 | module lib/t

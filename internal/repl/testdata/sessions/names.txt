@@ -7,7 +7,7 @@
 > f(1)
 11 :: Int
 > k
-99 :: α1
+99 :: Int
 > f(k)
 109 :: Int
 > let f = \x. f(x) * 2
@@ -38,7 +38,7 @@ Type error: undefined variable: f at <repl>:1:1
 > let base = base + 1
 () :: ()
 > base
-51 :: α1
+51 :: Int
 # a session name may be that of a builtin or of an import
 > let show = \x. "mine"
 () :: ()
@@ -62,8 +62,8 @@ Importing std/list from registry...
 > let base = 1 / 0
 Runtime error: RT001: integer division by zero at <repl>:1:14
 > base
-51 :: α1
+51 :: Int
 > let base = "x" + 1
 Type error: at <repl>:1:16: No instance for Num[string] in scope. Arithmetic operators (+, -, *, /) need numbers, but this is a string. To join strings use "${a}${b}" interpolation (or concat([a, b]) from std/string); to convert a string to a number use stringToInt; to print a number use show(n).
 > base
-51 :: α1
+51 :: Int
