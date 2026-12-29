@@ -1,0 +1,20 @@
+# std/fs: no `listDirResult` — `listDir` aborts the program on an unreadable directory (matchGlob/walk related gaps)
+
+- **Date**: 2026-12-29
+- **Class**: feature
+- **Recommend**: design-doc
+- **Searched**: `grep -rli listDir design_docs/`, `grep -rn "listDirResult" .` (all file types), `grep -rn listDirResult|matchGlob|glob design_docs/planned/v1_8*/ v1_7*/`, `grep listDir design_docs/planned/ailang-core-backlog.md`, `grep listDir design_docs/planned/ailang-core-triage/*.md`
+- **Estimate**: ~120–200 lines across ≥4 files (`std/fs.ail`, `internal/effects/fs.go`, `internal/builtins/fs.go`, `internal/bytecode/effect_names.go`, plus docs/examples/tests) — far over DIRECT_FIX_MAX_LINES=2 / MAX_FILES=1, so rows 5/6 force design-doc regardless.
+
+**Verified in-repo (release v1.9.0, `std/fs.ail`)**: there is no `listDirResult` anywhere — not in `std/fs.ail` (exported listDir at :78 is `-> [string] ! {FS}` panic-style), not in `internal/builtins/fs.go` (the `M-AILANG-FS-RESULT` v0.16.0 block registers `readFileResult`/`writeFileResult`/`appendFileResult`/`mkdirAllResult` etc., but no list variant), not in `internal/effects/fs.go` (`fsListDir` at :189 returns `nil, fmt.Errorf("listDir: %w", err)`, which surfaces as a fatal execution error, matching the report's repro). Every sibling call has a `*Result` variant, so this is a real asymmetry, not user error. Related: `walk`/`walkWithSuffix` (`std/fs.ail` :207–229, `M-STD-FS-WALK`) are composed from `listDir`, so they abort on the first unreadable subdirectory mid-walk; `matchGlob` (`std/fs.ail` :286, `_fs_glob`) already returns `Result[[string], string]` but conflates "no matches" with "root unreadable" as `Ok([])` per the report.
+
+**Why design-doc, not direct-fix or duplicate (rubric rows in order):**
+1. **No existing doc rules on `listDirResult` (row 1 — no).** Closest is `design_docs/planned/v1_8_0/m-core4-fs-metadata-streaming.md`, which covers `matchGlob`/`stat`/`copyFile`/`tempDir`/streaming folds but never mentions `listDir` or its Result shape (verified: zero `listDir` hits in that doc). The abort-on-unreadable behaviour is only tangentially touched by `design_docs/planned/v1_2_0/m-fs-readonly-mode.md` (op inventory + `E_FS_READ_ONLY` conventions), which does not propose a list variant either. So: not covered, not actionable-to-drop (full repro + affected-models 1.7.0/1.8.1 + real agent stoppage).
+2. **Public-surface + semantics change (row 4)**: a new `std/fs` export and a new `FS` op (`RegisterOp` + `EffectBuiltinNames`) is by definition a public surface, and the report itself raises open semantics questions that need a ruling, with more than one acceptable answer each (row 3):
+   - Err payload shape — bare OS error string (like `fsListDir` today) vs. the `"<op>: <err>"` convention the other `*Result` ops use (`internal/effects/fs.go` `fsReadFileResult`), and whether `NotFound` vs `PermissionDenied` should be distinguishable (agents need to know whether to skip or retry a vanished dir).
+   - `matchGlob`'s `Ok([])` conflation — should an unreadable glob root become `Err`, or is silent-empty acceptable-but-documented? Changing it is a semantics break for existing callers.
+   - Whether `walk`/`walkWithSuffix` get a Result/`skip-unreadable` policy, since the report's motivating agents (skill-folder scanning) actually traverse via `walk`, not `listDir` — a `listDirResult` alone leaves the reported agent stoppage only half-fixed.
+   - Whether the sandboxed path (`AILANG_FS_SANDBOX`) behaves differently from the unsandboxed `os.ReadDir` path.
+3. **Size (rows 5/6)**: the smallest honest version touches ≥4 files (new effect op + builtin registration + `EffectBuiltinNames` entry + std wrapper + docs/tests), far past the direct-fix thresholds.
+
+Suggested next step: a small design doc (could extend `m-core4-fs-metadata-streaming.md`'s scope or start a new `M-STD-FS-LISTDIR-RESULT`) settling the four rulings above; implementation afterwards is mechanical, following the `_fs_readFileResult` template in `internal/builtins/fs.go` (:450–481).
