@@ -291,7 +291,9 @@ type EffectConfig struct {
 
 // StabilityConfig holds the [stability] section.
 type StabilityConfig struct {
-	Level string `toml:"level"`
+	Level           string `toml:"level"`
+	MovedTo         string `toml:"moved_to,omitempty"`
+	DeprecationNote string `toml:"deprecation_note,omitempty"`
 }
 
 // LoadManifest reads and validates an ailang.toml from the given directory.
@@ -426,14 +428,28 @@ func (m *PackageManifest) Validate() error {
 		return err
 	}
 
-	// Validate stability level if set
+	// Validate stability level and deprecation metadata (M-PKG-NAMESPACE-MIGRATION)
 	if m.Stability.Level != "" {
 		switch m.Stability.Level {
-		case "experimental", "stable", "frozen":
+		case "experimental", "stable", "frozen", "deprecated":
 			// valid
 		default:
-			return fmt.Errorf("invalid stability level %q, must be experimental|stable|frozen", m.Stability.Level)
+			return fmt.Errorf("invalid stability level %q, must be experimental|stable|frozen|deprecated", m.Stability.Level)
 		}
+	}
+	if m.Stability.MovedTo != "" {
+		if m.Stability.Level != "deprecated" {
+			return fmt.Errorf("[stability].moved_to requires level = \"deprecated\", got %q", m.Stability.Level)
+		}
+		if !IsValidPackageName(m.Stability.MovedTo) {
+			return fmt.Errorf("[stability].moved_to must be vendor/name format, got %q", m.Stability.MovedTo)
+		}
+		if m.Stability.MovedTo == m.Package.Name {
+			return fmt.Errorf("[stability].moved_to %q must not be the same as [package].name", m.Stability.MovedTo)
+		}
+	}
+	if m.Stability.DeprecationNote != "" && m.Stability.Level != "deprecated" {
+		return fmt.Errorf("[stability].deprecation_note requires level = \"deprecated\", got %q", m.Stability.Level)
 	}
 
 	// Validate [[ai_provider]] blocks (M-AI-PROVIDER-CONFIG, v0.16.0)

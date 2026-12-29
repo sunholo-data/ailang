@@ -64,6 +64,11 @@ func pkgSubcommands() []Command {
 			Run:     pkgSearchCommand,
 		},
 		{
+			Name:    "migrate",
+			Summary: "Migrate a consumer package from a deprecated namespace (<old> [<new>])",
+			Run:     pkgMigrateCommand,
+		},
+		{
 			Name:      "publish",
 			Authority: []pkg.Authority{pkg.AuthNetwork, pkg.AuthHomeWrite},
 			Summary:   "Publish the current package (--key-file PATH or legacy env key)",

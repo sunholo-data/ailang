@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -62,26 +63,31 @@ func pkgInfoCommand(args []string) error {
 	if err != nil {
 		return fmt.Errorf("failed to fetch %s: %w", name, err)
 	}
+	return renderPkgInfo(os.Stdout, data)
+}
 
+func renderPkgInfo(w io.Writer, data []byte) error {
 	var detail struct {
 		Index struct {
-			Name        string   `json:"name"`
-			Latest      string   `json:"latest"`
-			Versions    []string `json:"versions"`
-			AISummary   string   `json:"ai_summary"`
-			Tags        []string `json:"tags"`
-			Effects     []string `json:"effects"`
-			Stability   string   `json:"stability"`
-			Exports     []string `json:"exports"`
-			HasAgent    bool     `json:"has_agent_doc"`
-			Deps        []string `json:"dependencies"`
-			LastUpdate  string   `json:"last_updated"`
-			UpdatedBy   string   `json:"updated_by"`
-			Repository  string   `json:"repository"`
-			Homepage    string   `json:"homepage"`
-			LicenseURL  string   `json:"license_url"`
-			ReleaseKind string   `json:"release_kind"`
-			License     string   `json:"license"`
+			Name            string   `json:"name"`
+			Latest          string   `json:"latest"`
+			Versions        []string `json:"versions"`
+			AISummary       string   `json:"ai_summary"`
+			Tags            []string `json:"tags"`
+			Effects         []string `json:"effects"`
+			Stability       string   `json:"stability"`
+			MovedTo         string   `json:"moved_to"`
+			DeprecationNote string   `json:"deprecation_note"`
+			Exports         []string `json:"exports"`
+			HasAgent        bool     `json:"has_agent_doc"`
+			Deps            []string `json:"dependencies"`
+			LastUpdate      string   `json:"last_updated"`
+			UpdatedBy       string   `json:"updated_by"`
+			Repository      string   `json:"repository"`
+			Homepage        string   `json:"homepage"`
+			LicenseURL      string   `json:"license_url"`
+			ReleaseKind     string   `json:"release_kind"`
+			License         string   `json:"license"`
 
 			Attribution *pkg.AttributionSummary `json:"attribution"`
 		} `json:"index"`
@@ -122,58 +128,75 @@ func pkgInfoCommand(args []string) error {
 	if idx.Latest == "" {
 		header = yellow("no version available")
 	}
-	fmt.Printf("%s %s\n", bold(idx.Name), header)
-	fmt.Printf("%s\n\n", idx.AISummary)
+	fmt.Fprintf(w, "%s %s\n", bold(idx.Name), header)
+	if idx.Stability == "deprecated" {
+		if idx.MovedTo != "" {
+			fmt.Fprintf(w, "%s — moved to %s\n", yellow("DEPRECATED"), bold(idx.MovedTo))
+		} else {
+			fmt.Fprintf(w, "%s\n", yellow("DEPRECATED"))
+		}
+		if idx.DeprecationNote != "" {
+			fmt.Fprintf(w, "  Note: %s\n", idx.DeprecationNote)
+		}
+		if idx.MovedTo != "" {
+			fmt.Fprintf(w, "  Migrate: ailang pkg migrate %s %s\n", idx.Name, idx.MovedTo)
+		}
+		fmt.Fprintln(w)
+	}
+	fmt.Fprintf(w, "%s\n\n", idx.AISummary)
 
 	// Manifest
-	fmt.Printf("  Stability:  %s\n", idx.Stability)
-	fmt.Printf("  Effects:    %s\n", effects)
-	if len(idx.Tags) > 0 {
-		fmt.Printf("  Tags:       %s\n", strings.Join(idx.Tags, ", "))
+	fmt.Fprintf(w, "  Stability:  %s\n", idx.Stability)
+	if idx.MovedTo != "" {
+		fmt.Fprintf(w, "  Moved to:   %s\n", idx.MovedTo)
 	}
-	fmt.Printf("  AGENT.md:   %v\n", idx.HasAgent)
+	fmt.Fprintf(w, "  Effects:    %s\n", effects)
+	if len(idx.Tags) > 0 {
+		fmt.Fprintf(w, "  Tags:       %s\n", strings.Join(idx.Tags, ", "))
+	}
+	fmt.Fprintf(w, "  AGENT.md:   %v\n", idx.HasAgent)
 	if idx.ReleaseKind != "" {
-		fmt.Printf("  Release:    %s\n", idx.ReleaseKind)
+		fmt.Fprintf(w, "  Release:    %s\n", idx.ReleaseKind)
 	}
 	if idx.Repository != "" {
-		fmt.Printf("  Repository: %s\n", idx.Repository)
+		fmt.Fprintf(w, "  Repository: %s\n", idx.Repository)
 	}
 	if idx.Homepage != "" {
-		fmt.Printf("  Homepage:   %s\n", idx.Homepage)
+		fmt.Fprintf(w, "  Homepage:   %s\n", idx.Homepage)
 	}
 	if license := strings.TrimSpace(idx.License + " " + idx.LicenseURL); license != "" {
-		fmt.Printf("  License:    %s\n", license)
+		fmt.Fprintf(w, "  License:    %s\n", license)
 	}
-	fmt.Printf("  Sources:    %s\n", idx.Attribution)
-	fmt.Println()
+	fmt.Fprintf(w, "  Sources:    %s\n", idx.Attribution)
+	fmt.Fprintln(w)
 
 	// Exports
-	fmt.Printf("  %s\n", bold("Exports"))
+	fmt.Fprintf(w, "  %s\n", bold("Exports"))
 	for _, exp := range idx.Exports {
-		fmt.Printf("    %s %s\n", cyan("›"), exp)
+		fmt.Fprintf(w, "    %s %s\n", cyan("›"), exp)
 	}
-	fmt.Println()
+	fmt.Fprintln(w)
 
 	// Dependencies
 	if len(idx.Deps) > 0 {
-		fmt.Printf("  %s\n", bold("Dependencies"))
+		fmt.Fprintf(w, "  %s\n", bold("Dependencies"))
 		for _, dep := range idx.Deps {
-			fmt.Printf("    %s %s\n", cyan("→"), dep)
+			fmt.Fprintf(w, "    %s %s\n", cyan("→"), dep)
 		}
-		fmt.Println()
+		fmt.Fprintln(w)
 	}
 
 	// Dependents
 	if len(detail.Dependents) > 0 {
-		fmt.Printf("  %s\n", bold("Used By"))
+		fmt.Fprintf(w, "  %s\n", bold("Used By"))
 		for _, dep := range detail.Dependents {
-			fmt.Printf("    %s %s\n", cyan("←"), dep)
+			fmt.Fprintf(w, "    %s %s\n", cyan("←"), dep)
 		}
-		fmt.Println()
+		fmt.Fprintln(w)
 	}
 
 	// Versions
-	fmt.Printf("  %s (%d versions)\n", bold("Versions"), len(detail.Versions))
+	fmt.Fprintf(w, "  %s (%d versions)\n", bold("Versions"), len(detail.Versions))
 	for i := len(detail.Versions) - 1; i >= 0; i-- {
 		v := detail.Versions[i]
 		latest := ""
@@ -187,14 +210,14 @@ func pkgInfoCommand(args []string) error {
 				pubDate = t.Format("2006-01-02")
 			}
 			sizeKB := fmt.Sprintf("%.1f KB", float64(v.Metadata.TarballSize)/1024)
-			fmt.Printf("    %s  %s  %s%s\n", cyan("v"+v.Version), pubDate, sizeKB, latest)
+			fmt.Fprintf(w, "    %s  %s  %s%s\n", cyan("v"+v.Version), pubDate, sizeKB, latest)
 		} else {
-			fmt.Printf("    %s%s\n", cyan("v"+v.Version), latest)
+			fmt.Fprintf(w, "    %s%s\n", cyan("v"+v.Version), latest)
 		}
 	}
 
 	// Browse link
-	fmt.Printf("\n  %s https://ailang.sunholo.com/docs/packages/%s\n", bold("Browse:"), idx.Name)
+	fmt.Fprintf(w, "\n  %s https://ailang.sunholo.com/docs/packages/%s\n", bold("Browse:"), idx.Name)
 
 	return nil
 }

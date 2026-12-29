@@ -3,14 +3,22 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/pkg"
 )
 
 func pkgSearchCommand(args []string) error {
-	flagSet := flag.NewFlagSet("search", flag.ExitOnError)
+	return runPkgSearch(os.Stdout, pkg.NewRegistryClient(), args)
+}
+
+func runPkgSearch(w io.Writer, client *pkg.RegistryClient, args []string) error {
+	flagSet := flag.NewFlagSet("search", flag.ContinueOnError)
+	flagSet.SetOutput(io.Discard)
 	tagFlag := flagSet.String("tag", "", "Filter by tag")
+	includeDeprecated := flagSet.Bool("include-deprecated", false, "Include deprecated packages in search results")
 	helpFlag := flagSet.Bool("help", false, "Show help")
 
 	if err := parseNormalizedFlags(flagSet, args); err != nil {
@@ -18,17 +26,19 @@ func pkgSearchCommand(args []string) error {
 	}
 
 	if *helpFlag {
-		fmt.Println("Usage: ailang search [query] [--tag TAG]")
-		fmt.Println()
-		fmt.Println("Search the AILANG package registry.")
-		fmt.Println()
-		fmt.Println("Flags:")
-		fmt.Println("  --tag TAG    Filter by tag (e.g., gcp, auth, logging)")
-		fmt.Println()
-		fmt.Println("Examples:")
-		fmt.Println("  ailang search auth")
-		fmt.Println("  ailang search --tag gcp")
-		fmt.Println("  ailang search                    # list all packages")
+		fmt.Fprintln(w, "Usage: ailang search [query] [--tag TAG] [--include-deprecated]")
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "Search the AILANG package registry.")
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "Flags:")
+		fmt.Fprintln(w, "  --tag TAG              Filter by tag (e.g., gcp, auth, domain:ml)")
+		fmt.Fprintln(w, "  --include-deprecated   Include deprecated packages in results")
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "Examples:")
+		fmt.Fprintln(w, "  ailang search auth")
+		fmt.Fprintln(w, "  ailang search --tag domain:ml")
+		fmt.Fprintln(w, "  ailang search --include-deprecated")
+		fmt.Fprintln(w, "  ailang search                    # list all active packages")
 		return nil
 	}
 
@@ -37,18 +47,16 @@ func pkgSearchCommand(args []string) error {
 		query = flagSet.Arg(0)
 	}
 
-	client := pkg.NewRegistryClient()
-
-	results, err := client.SearchPackages(query, *tagFlag)
+	results, err := client.SearchPackagesWithOptions(query, *tagFlag, *includeDeprecated)
 	if err != nil {
 		return fmt.Errorf("search failed: %w", err)
 	}
 
 	if len(results) == 0 {
 		if query != "" {
-			fmt.Printf("No packages found for %q\n", query)
+			fmt.Fprintf(w, "No packages found for %q\n", query)
 		} else {
-			fmt.Println("No packages in registry")
+			fmt.Fprintln(w, "No packages in registry")
 		}
 		return nil
 	}
@@ -58,10 +66,18 @@ func pkgSearchCommand(args []string) error {
 		if len(p.Effects) > 0 {
 			effects = strings.Join(p.Effects, ", ")
 		}
-		fmt.Printf("%s@%s — %s [%s]\n", cyan(p.Name), p.Latest, p.AISummary, effects)
+		depTag := ""
+		if p.Stability == "deprecated" {
+			if p.MovedTo != "" {
+				depTag = fmt.Sprintf(" [deprecated → %s]", p.MovedTo)
+			} else {
+				depTag = " [deprecated]"
+			}
+		}
+		fmt.Fprintf(w, "%s@%s — %s [%s]%s\n", cyan(p.Name), p.Latest, p.AISummary, effects, depTag)
 	}
 
-	fmt.Printf("\n%d package(s) found. Install with: %s\n", len(results), bold("ailang install vendor/name@version"))
+	fmt.Fprintf(w, "\n%d package(s) found. Install with: %s\n", len(results), bold("ailang install vendor/name@version"))
 
 	return nil
 }

@@ -25,6 +25,7 @@ var pkgVerbAuthority = map[string][]pkg.Authority{
 	"install":        {pkg.AuthNetwork, pkg.AuthHomeWrite},
 	"bin":            {pkg.AuthHomeWrite}, // uninstall only; list is read-only
 	"search":         nil,                 // gated by the registry transport
+	"migrate":        nil,                 // local workspace rewrite; registry lookup gated by transport
 	"publish":        {pkg.AuthNetwork, pkg.AuthHomeWrite},
 	"unpublish":      {pkg.AuthNetwork},
 	"quality":        nil,
