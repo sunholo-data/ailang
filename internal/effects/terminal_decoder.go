@@ -12,6 +12,7 @@ const terminalControlLimit = 64
 const terminalReplyLimit = 262144
 
 type terminalDecoder struct {
+	discardControl bool
 	inString       bool
 	stringEscape   bool
 	stringOverflow bool
@@ -99,6 +100,9 @@ func (d *terminalDecoder) consume(n int, now time.Time) {
 	}
 }
 func (d *terminalDecoder) next(now time.Time, eof bool) (eval.Value, error) {
+	if d.discardControl {
+		d.skipControlTail(0, now, eof)
+	}
 	if d.inString {
 		return d.readString(now, eof)
 	}
@@ -182,14 +186,8 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 	for i := 2; i < len(d.pending); i++ {
 		b := d.pending[i]
 		if i >= terminalControlLimit {
-			// The rest of the sequence goes too, or it would arrive as typed text.
-			for i < len(d.pending) && d.pending[i] >= 0x20 && d.pending[i] <= 0x3f {
-				i++
-			}
-			if i < len(d.pending) && d.pending[i] >= 0x40 && d.pending[i] <= 0x7e {
-				i++
-			}
-			return d.reject(i, now, "control sequence exceeds %d bytes", terminalControlLimit)
+			d.skipControlTail(i, now, eof)
+			return nil, fmt.Errorf("control sequence exceeds %d bytes", terminalControlLimit)
 		}
 		if b >= 0x40 && b <= 0x7e {
 			end = i + 1
@@ -279,4 +277,17 @@ func (d *terminalDecoder) finishString(consumed int, now time.Time) (eval.Value,
 	}
 	d.consume(consumed, now)
 	return terminalReply(payload), nil
+}
+
+// An oversized CSI or SS3 may span reads. Discard through its final byte,
+// leaving any malformed boundary for the normal key decoder.
+func (d *terminalDecoder) skipControlTail(i int, now time.Time, eof bool) {
+	for i < len(d.pending) && d.pending[i] >= 0x20 && d.pending[i] <= 0x3f {
+		i++
+	}
+	d.discardControl = i == len(d.pending) && !eof
+	if i < len(d.pending) && d.pending[i] >= 0x40 && d.pending[i] <= 0x7e {
+		i++
+	}
+	d.consume(i, now)
 }

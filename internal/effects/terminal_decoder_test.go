@@ -357,3 +357,27 @@ func TestTerminalStringEOF(t *testing.T) {
 		t.Fatalf("after EOF: %v %v", ev, err)
 	}
 }
+
+func TestTerminalOversizedControlSplitAcrossReads(t *testing.T) {
+	now := time.Now()
+	var d terminalDecoder
+	if err := d.feed([]byte("\x1b["+strings.Repeat("1", 63)), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.next(now, false); err == nil || !strings.Contains(err.Error(), "exceeds 64") {
+		t.Fatalf("expected overflow, got %v", err)
+	}
+	for _, chunk := range []string{";2", "Da"} {
+		if err := d.feed([]byte(chunk), now); err != nil {
+			t.Fatal(err)
+		}
+		ev, err := d.next(now, false)
+		if chunk == ";2" {
+			if ev != nil || err != nil {
+				t.Fatalf("partial tail leaked: %v %v", ev, err)
+			}
+		} else if err != nil || ev == nil || ev.String() != "Key(Text(a))" {
+			t.Fatalf("following key: %v %v", ev, err)
+		}
+	}
+}
