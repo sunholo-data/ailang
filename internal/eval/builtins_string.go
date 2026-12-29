@@ -3,6 +3,8 @@ package eval
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/sunholo-data/ailang/internal/strutil"
 )
 
 // registerStringBuiltins registers string comparison operations
@@ -92,27 +94,7 @@ func registerStringPrimitiveBuiltins() {
 		NumArgs: 3,
 		IsPure:  true,
 		Impl: func(s *StringValue, start *IntValue, end *IntValue) (*StringValue, error) {
-			runes := []rune(s.Value)
-			length := len(runes)
-
-			// Clamp indices to valid range
-			st := start.Value
-			if st < 0 {
-				st = 0
-			}
-			if st > length {
-				st = length
-			}
-
-			en := end.Value
-			if en < st {
-				en = st
-			}
-			if en > length {
-				en = length
-			}
-
-			return &StringValue{Value: string(runes[st:en])}, nil
+			return &StringValue{Value: strutil.RuneSlice(s.Value, start.Value, end.Value)}, nil
 		},
 	}
 
