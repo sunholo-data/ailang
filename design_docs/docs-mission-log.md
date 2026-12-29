@@ -2229,6 +2229,28 @@ could not load @babel/core. The Docusaurus server compiled, but the sandbox
 blocked the client from reading the host checkout’s docs/package.json.
 World exposes checkpoints only in this profile.
 
+## 50 — 2026-12-29 — docs-18 engine and status claims (World, partial verification)
+
+Six pages, the shared engine diagram and llms.txt still described the evaluator
+as the default engine, or the VM as opt-in. The VM has been the default since
+v1.6.0. Rewrote Implementation Status, which named v1.0.1, prompt v0.16.20 and a
+make target that does not exist (`gate-all-packages`), and dropped its CI section.
+Removed two effect gaps from What 1.0 Means after both v1.1.0 regression programs
+were rejected by `ailang check` (binary v1.8.0).
+
+A short docs-sync timed out and left the generated roadmap truncated. Finished it
+from the design docs with the generator's rules, so the three generated pages are
+refreshed in this change. Take a checkpoint before running docs-sync.
+
+All 29 benchmark tests passed once the build had linked dependencies. The site
+build timed out while compiling. The sandbox denied mktemp during example
+verification (39 failed, nine skipped). Long starts returned no run IDs. Open PRs
+were not checked (no network), and World has no branch commit command.
+
+Follow-ups: `cmd/ailang/commands.go` still says "--bytecode for the VM" (V1). The
+roadmap generator publishes `ailang-core-triage`, `issue-sweep` and
+`docparse-billing` as planned versions. docs-15 and docs-22 need a status review.
+
 ## 49 — 2026-12-29 — docs-16 local service startup (World, partial verification)
 
 Checked make/services.mk, make/build.mk and cmd/ailang/ops_absent.go.

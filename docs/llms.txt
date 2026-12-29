@@ -18,7 +18,7 @@
 | **5. Query expected type & bindings at expression** | Put `_?` or `?goal` in code -> `ailang check --format=agent` | `ailang_check` | https://ailang.sunholo.com/docs/guides/lsp |
 | **6. Prove `requires`/`ensures` contracts via Z3** | `ailang verify --json <file.ail>` (add `--int-model=int64` for overflow) | — (local CLI) | https://ailang.sunholo.com/docs/guides/contracts |
 | **7. Run inline `tests [...]` & property checks** | `ailang test <file.ail>` (or `--package`) | — (local CLI) | https://ailang.sunholo.com/docs/guides/testing |
-| **8. Execute deterministically (interpreter or VM)** | `ailang run --caps IO,FS --bytecode <file.ail>` | `ailang_run` (sandboxed) | https://ailang.sunholo.com/docs/reference/effects |
+| **8. Execute deterministically** | `ailang run --caps IO,FS <file.ail>` | `ailang_run` (sandboxed) | https://ailang.sunholo.com/docs/reference/effects |
 | **9. Look up stdlib module exports & signatures** | `ailang docs --list` / `ailang docs std/json` | `stdlib_modules`, `stdlib_module` | https://ailang.sunholo.com/docs/reference/stdlib |
 | **10. Find working runnable `.ail` examples** | `ailang examples search "<query>"` | `example_for_concept`, `example_get` | https://ailang.sunholo.com/docs/examples |
 | **11. Inspect JSON module interface & lock packages** | `ailang iface <mod>` / `ailang pkg docs <pkg>` | `docs_search` | https://ailang.sunholo.com/docs/guides/packages |

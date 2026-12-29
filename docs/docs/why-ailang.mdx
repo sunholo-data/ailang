@@ -56,7 +56,7 @@ The signature proves `processFile` can only read files (`FS`) and print (`IO`) â
 
 ![One Binary, Two Aligned Engines](/img/diagrams/two-engines-architecture.svg)
 
-A single Go binary ships the **reference evaluator** (specification oracle, `--verify-contracts`, `--emit-trace`) and the **bytecode VM** (`--bytecode`, ~40Ã— faster on pure code), plus a client-side **WASM** build for browsers. Host applications can invoke `ailang` as a subprocess exchanging JSON over stdin/stdout ([Go Interop](/docs/guides/go-interop)).
+A single Go binary runs programs on the **[bytecode VM](/docs/guides/bytecode-vm)** and keeps a **reference evaluator** (`--evaluator`, deprecated) that AILANG's own tests check the VM against. A client-side **WASM** build runs the same VM in browsers. Host applications can invoke `ailang` as a subprocess exchanging JSON over stdin/stdout ([Go Interop](/docs/guides/go-interop)).
 
 ### 3. Compile-Time Information-Flow Control (IFC)
 
@@ -89,7 +89,7 @@ Labels are open identifiers (`<pii>`, `<sql>`, `<user_input>`, `<api_key>`), com
 | **Agent Workflows & Tooling** | Typed `std/ai` effect, `--policy` confinement, deterministic stubs |
 | **Document & Data Pipelines** | Pure transformations, `std/json`/`std/xml`/`std/zip`, reproducible replay |
 | **Policy & Business Logic** | Z3-verified `requires`/`ensures` contracts, exhaustive ADTs |
-| **Browser / Edge Execution** | Full interpreter in WebAssembly with JS-injected effect handlers |
+| **Browser / Edge Execution** | Bytecode VM in WebAssembly with JS-injected effect handlers |
 
 ---
 
