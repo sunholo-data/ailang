@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -65,6 +66,9 @@ type SolverResult struct {
 	SMTLib     string // The input SMT-LIB program (for --verbose)
 	RawOutput  string // Raw Z3 stdout
 	Error      string // Error message if Status == StatusError
+	// InvalidModel: Z3 answered sat, but its model failed its own validation
+	// (model_validate). The sat is then no evidence of a violation.
+	InvalidModel bool
 }
 
 // SolverConfig holds configuration for the Z3 solver.
@@ -123,6 +127,11 @@ func FindZ3() (string, error) {
 	return "", fmt.Errorf("Z3 solver not found. Install with: brew install z3 (macOS) or apt install z3 (Linux). Or set AILANG_Z3_PATH")
 }
 
+// invalidModelLine is the error Z3 prints, on a line of its own, when
+// model_validate rejects the model behind a sat. It is anchored to the error
+// form so that a string value in a model cannot match.
+var invalidModelLine = regexp.MustCompile(`(?m)^\(error "line \d+ column \d+: an invalid model was generated"\)`)
+
 // Solve runs Z3 on an SMT-LIB program and parses the result. The solver has a
 // hard wall-clock bound of the greater of the configured timeout and effective
 // Z3 timeout, plus solverKillGrace. Expiry returns StatusUnknown with a
@@ -171,6 +180,9 @@ func Solve(smtlib string, config SolverConfig) (*SolverResult, error) {
 	args := []string{
 		"-smt2",
 		fmt.Sprintf("-T:%d", timeoutSecs),
+		// Z3 can answer sat with a model that does not satisfy the query (seen
+		// over (Seq String)). This makes it check the model and say so.
+		"model_validate=true",
 		tmpPath,
 	}
 
@@ -208,6 +220,7 @@ func Solve(smtlib string, config SolverConfig) (*SolverResult, error) {
 		result.Status = StatusCounterexample
 		result.Model = parseModel(outputStr)
 		fillResultSort(result.Model, smtlib)
+		result.InvalidModel = invalidModelLine.MatchString(outputStr)
 		return result, nil
 	}
 

@@ -37,7 +37,7 @@ flowchart LR
     SMT --> Z3["Z3 Solver (negate ensures)"]
     Z3 -->|unsat| Ver["✓ VERIFIED (notes: int_overflow / helpers_not_checked)"]
     Z3 -->|sat, no unroll| Cex["✗ VIOLATION (canonical AILANG counterexample)"]
-    Z3 -->|sat, bounded| Replay["Witness Replay on Evaluator"]
+    Z3 -->|sat, bounded or invalid model| Replay["Witness Replay on Evaluator"]
     Replay -->|Fails ensures| Cex
     Replay -->|Passes / not replayable| Inc["? INCONCLUSIVE (bounded: depth N)"]
 ```
@@ -113,7 +113,7 @@ Every `ailang verify` run prints its `Scope:` line (and JSON `numeric_model` / `
 | All obligations proved | `0` | `verified` |
 | Some proved, some skipped (`requires`-only rows don't fail) | `0` (`1` with `--strict`) | `partial` |
 | Obligations exist, none proved | `1` | `unproved` |
-| Bounded recursion model (`INCONCLUSIVE`) | `1` (`0` with `--allow-inconclusive`) | `inconclusive` |
+| Bounded recursion model, or a model Z3's own check rejects (`solver_invalid_model`) (`INCONCLUSIVE`) | `1` (`0` with `--allow-inconclusive`) | `inconclusive` |
 | Any counterexample (`VIOLATION`) | `1` | `counterexample` |
 | Verifier proved contract, runtime returned false (`--exercise`) | `1` | `contradicted` |
 | Solver error / `unknown` / timeout / missing Z3 | `1` | `error` / `unavailable` |

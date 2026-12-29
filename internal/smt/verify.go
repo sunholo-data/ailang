@@ -441,6 +441,9 @@ func (r *VerifyReport) tally(vr VerifyResult) {
 //     let-expression over the stub, not an input.
 //
 // M-VERIFY-BOUNDED-UNROLLING-FALSE-COUNTEREXAMPLE.
+//
+// A sat whose model Z3 itself rejects (InvalidModel) is inconclusive too: the
+// contract may well hold. Witness replay then decides, as for a bounded sat.
 func solverVerifyResult(name string, result *SolverResult, boundedDepth int, verbose bool) VerifyResult {
 	r := VerifyResult{Function: name, Status: result.Status.String(), Duration: result.Duration, ReasonCode: result.ReasonCode, BoundedDepth: boundedDepth}
 	switch result.Status {
@@ -449,6 +452,15 @@ func solverVerifyResult(name string, result *SolverResult, boundedDepth int, ver
 			r.Status = "inconclusive"
 			r.ReasonCode = verification.BoundedInconclusive
 			r.Reason = boundedInconclusiveReason(name, boundedDepth)
+			if verbose {
+				r.Model = result.Model
+			}
+			break
+		}
+		if result.InvalidModel {
+			r.Status = "inconclusive"
+			r.ReasonCode = verification.SolverInvalidModel
+			r.Reason = invalidModelReason
 			if verbose {
 				r.Model = result.Model
 			}
@@ -467,6 +479,9 @@ func solverVerifyResult(name string, result *SolverResult, boundedDepth int, ver
 	}
 	return r
 }
+
+const invalidModelReason = "the solver reported a violation, but its example failed the solver's own check, " +
+	"so it is neither a proof nor a confirmed violation; stating the contract another way may let it be decided"
 
 // boundedInconclusiveReason explains an inconclusive outcome. The depth advice
 // is deliberately conditional. When inputs are unbounded (any-length lists)

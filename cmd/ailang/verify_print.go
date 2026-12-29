@@ -77,9 +77,9 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 				}
 			}
 		case "inconclusive":
-			// A sat under bounded unrolling: not a violation, not a proof. The
-			// model is withheld by default (it is usually a let-expression over
-			// the frontier stub, not an input); --verbose keeps it.
+			// A sat under bounded unrolling, or one whose model the solver itself
+			// rejects: not a violation, not a proof. The model is withheld by
+			// default (it is not a trustworthy input); --verbose keeps it.
 			label := "? INCONCLUSIVE"
 			if r.BoundedDepth > 0 {
 				label = fmt.Sprintf("? INCONCLUSIVE (bounded: depth %d)", r.BoundedDepth)
@@ -89,7 +89,11 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 				fmt.Printf("    %s\n", r.Reason)
 			}
 			if verbose && len(r.Model) > 0 {
-				fmt.Printf("    Candidate model (may depend on the unrolling frontier):\n")
+				note := "may depend on the unrolling frontier"
+				if r.ReasonCode == verification.SolverInvalidModel {
+					note = "rejected by the solver's own check"
+				}
+				fmt.Printf("    Candidate model (%s):\n", note)
 				for _, b := range r.Model {
 					fmt.Printf("      %s: %s = %s\n", b.Name, b.Sort, b.Value)
 				}
