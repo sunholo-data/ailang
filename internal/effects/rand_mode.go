@@ -68,7 +68,7 @@ func (e *SeededModeError) Error() string {
 		"RAND_SEEDED_NO_SEED: %s ran under Rand[mode=seeded] but no seed was provided. "+
 			"mode=seeded requires an explicit seed for determinism and does NOT read rand_seed "+
 			"(which seeds the os-mode source).\n"+
-			"  Fix: set the AILANG_SEED environment variable (e.g. AILANG_SEED=42 ailang run ...) "+
+			"  Fix: pass --seed to ailang run, or set the AILANG_SEED environment variable (e.g. AILANG_SEED=42 ailang run ...), "+
 			"to seed the deterministic source.", e.Op)
 }
 

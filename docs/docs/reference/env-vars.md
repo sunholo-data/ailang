@@ -69,7 +69,7 @@ comes from the fallback the description names. The `DEBUG_*` compiler knobs are 
 | `AILANG_RECORDS_V2` | `0` | 1 enables the records-v2 type-checker path. |
 | `AILANG_REDACT_ENV` | `on` | off disables redaction of sensitive environment values in traces and errors. |
 | `AILANG_RELAX_MODULES` | — | 1, true or yes relaxes module checking, the same as --relax-modules; the flag and the variable are OR-ed. |
-| `AILANG_SEED` | — | Integer seed for the effect runtime; when present, seeded mode may draw from Rand. |
+| `AILANG_SEED` | — | Integer seed for the effect runtime; when present, seeded mode may draw from Rand. `ailang run --seed` beats it. |
 | `GOGC` | — | Go's GC percent; when unset the run and exec commands raise it to 500 for a faster compile. |
 | `GOMEMLIMIT` | — | Go's own soft memory limit, applied by the Go runtime itself; ailang only reports it (doctor memory). Prefer AILANG_MEMLIMIT, which also understands cgroup. |
 | `LANG` | `C` | Locale the effect runtime reports. |
