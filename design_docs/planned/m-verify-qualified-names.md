@@ -1,6 +1,6 @@
 # M-VERIFY-QUALIFIED-NAMES: the prover identifies functions by module and name
 
-**Status**: Stage 1, Stage 1b and the two soundness fixes they led to are on `dev`. The last review round found a false proof, which is fixed; the fixed version has not been reviewed again. Mark approved merging it on 2026-12-29.
+**Status**: On `dev`, not released. **Blocked by review round 5** (2026-12-29): more false proofs, one of them introduced by Stage 1. See Outcome of round 5. Mark decides what happens next.
 **Target**: the next minor release after v1.8.0
 **Priority**: P1
 **Estimated**: about 420 lines of code and 450 of tests, one agent session per stage, most of it test runs (`go test ./internal/smt` takes 2 to 3 minutes)
@@ -303,6 +303,7 @@ export pure func viaBad(x: int) -> int
 
 ## Success Criteria
 
+- [ ] No false proof (the fixtures pass, but round 5 found more)
 - [x] No false proof in any adversarial fixture: TST-VQN-01 to TST-VQN-06, TST-VQN-14 to TST-VQN-16
 - [x] A broken rename is refused, not proved: TST-VQN-07
 - [x] Zero name-collision skips over the published packages, and no lost proof: TST-VQN-09
@@ -403,6 +404,42 @@ to connect. Round 4: `gpt-6.3-astra` rejected it with a second reproduced false 
 v1.8.0; its fix was adopted. `gemini-4-neon` timed out. The process allows no further round, and Mark approved merging Stage 1 on 2026-12-29 without another. Both false
 proofs were older than this design. After the fixes, all 1,037 contracts proved in the packages were run with
 `--exercise`: 822 ran on real inputs and none was contradicted; 215 have no input generator.
+
+## Outcome of round 5
+
+Two reviewers answered: `gpt-6.3-astra`, and an agent that could run the code and was asked only to get a false
+contract proved. The Gemini, GLM and Kimi seats could not be reached. Each case below was run again by the author:
+`verify` proves it and the runtime contradicts it.
+
+| # | Cause | v1.8.0, v1.8.1 | `dev` |
+|---|---|---|---|
+| 1 | A function named like a Z3 operator (`div`, `abs`, `to_real`, `ite`) replaces that operator in the whole script. An imported module's private helper `div` is enough | false proof | false proof |
+| 2 | A local variable that holds a function, `let inc = five`, is ignored in the call `inc()`; the global `inc` is used | false proof | false proof |
+| 3 | A qualified name can be a Z3 symbol: function `len` in a one-part module `str` becomes `str.len` | skipped | **false proof, new with Stage 1** |
+| 4 | Two modules define a type alias of one name differently; the first is used for both, and Z3 converts between Int and Real silently | false proof | false proof |
+| 5 | The same for named record types | false proof | false proof |
+| 6 | A `forall` variable named like a function without arguments hides it | false proof | false proof |
+| 7 | The internal names `_hof_h` and similar are legal AILANG names | false proof | false proof |
+| 8 | A constructor's field accessor `Mk_0` can be another constructor's name | false proof | false proof |
+
+V4 and V25 are therefore wrong as written: same-named record types and aliases are **not** refused, and there were
+more false proofs of this kind.
+
+**What this means.** The mistake is not in the renaming. AILANG names, Z3's own names and the encoder's internal names
+share one namespace, and every fix so far closed one pair. Five rounds found a new pair each time. A sixth fix of
+the same sort would not show that none is left. Guard 1 cannot help, because it checks the renaming against the
+same rule.
+
+**Proposed instead**, as its own design:
+1. Every AILANG name reaches Z3 with a mark that says what it is: function, type, constructor, field, accessor or
+   binder. No AILANG identifier can contain `$`, so nothing can clash with Z3 or with the encoder. This closes 1, 3, 6, 7 and 8.
+2. A separate Go type for Z3 symbols, which only one constructor can make, so that a raw name does not compile.
+3. A call looks at local variables before functions. This closes 2.
+4. Types are identified by module and name, or refused when two definitions differ. This closes 4 and 5.
+5. A generated test: random programs, each verified with its own names and with all names made unique. The verdicts
+   must agree, and proofs are run against the runtime. This tests the class, not the cases people thought of.
+
+With 1 in place, the module can be part of the mark and this design's renaming pass becomes unnecessary. Its fixtures stay useful.
 
 ## Related Documents
 
