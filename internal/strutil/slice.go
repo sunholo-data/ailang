@@ -159,7 +159,7 @@ func sliceWithIndex(idx *sliceIndex, start, end int) string {
 		return ""
 	}
 	startByte := runeIndexToByte(s, idx.checkpoints, start)
-	endByte := startByte
+	var endByte int
 	if end-start <= sliceRuneStride {
 		endByte = advanceRunes(s, startByte, end-start)
 	} else {
