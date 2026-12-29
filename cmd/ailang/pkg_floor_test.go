@@ -222,3 +222,11 @@ func TestFloorLockPackageWarnings(t *testing.T) {
 		t.Errorf("did not expect warning for satisfied package sunholo/old: %q", got)
 	}
 }
+
+func TestFloorRunFile(t *testing.T) {
+	dir := writeFloorFixturePkg(t, ">=2.5.0", "module test/floorpkg/core\n")
+	file := filepath.Join(dir, "core.ail")
+	if err := checkRunFloor("", file, "1.9.0"); err == nil || !strings.Contains(err.Error(), "VER003") {
+		t.Fatalf("expected VER003 for package source, got %v", err)
+	}
+}

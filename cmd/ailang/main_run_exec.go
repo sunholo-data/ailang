@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -188,19 +189,25 @@ func runFile(filename string, programArgs []string, trace bool, seed int, virtua
 		Policy:       activeRunPolicy,
 	}
 
-	// M-PKG-VERSION-FLOOR-CONTRACT (Phase 4): refuse with VER003 before running
-	// package code when --package-dir (including [bin] shims) declares a floor
-	// higher than this binary, so version mismatches never surface as IMP010.
-	if packageDir != "" {
-		if floorErr := checkPackageDirFloor(packageDir, Version); floorErr != nil {
-			fmt.Fprintln(os.Stderr, floorErr)
-			os.Exit(1)
-		}
+	if floorErr := checkRunFloor(packageDir, filename, Version); floorErr != nil {
+		fmt.Fprintln(os.Stderr, floorErr)
+		os.Exit(1)
 	}
 
 	if code := runner.Run(ctx, opts); code != 0 {
 		os.Exit(code)
 	}
+}
+
+func checkRunFloor(packageDir, filename, binVersion string) error {
+	// An explicit package root takes precedence over source ancestry.
+	if packageDir == "" {
+		packageDir = pkg.FindManifest(filepath.Dir(filename))
+		if packageDir == "" {
+			return nil
+		}
+	}
+	return checkPackageDirFloor(packageDir, binVersion)
 }
 
 // checkPackageDirFloor verifies that binVersion satisfies the [package] ailang
