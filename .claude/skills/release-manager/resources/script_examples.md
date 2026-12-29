@@ -111,10 +111,10 @@ Verifying release v0.3.14...
   ✓ GitHub release v0.3.14 exists
 
 3/4 Checking release binaries...
-  ✓ ailang-darwin-amd64.tar.gz
-  ✓ ailang-darwin-arm64.tar.gz
-  ✓ ailang-linux-amd64.tar.gz
-  ✓ ailang-windows-amd64.zip
+  ✓ darwin.x64.ailang.tar.gz
+  ✓ darwin.arm64.ailang.tar.gz
+  ✓ linux.x64.ailang.tar.gz
+  ✓ win32.x64.ailang.zip
   ✓ All platform binaries present
 
 4/4 Checking CI status...

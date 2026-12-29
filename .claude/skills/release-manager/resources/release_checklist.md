@@ -9,44 +9,36 @@
       (it names why each red day was red: regression, once, flake or external)
 - [ ] Last nightly `Race` workflow (`.github/workflows/race.yml`): no race in the language
       core (`make race-core` locally if in doubt)
-- [ ] Working directory is clean (`git status --short` shows nothing)
-- [ ] Current branch is `dev` or `main`
+- [ ] Working directory is clean, or release from a clean worktree of `origin/dev`
 
 ## Version Updates
 
-- [ ] README.md: Update "Current Version: vX.X.X"
-- [ ] docs/reference/implementation-status.md: Update "Current Version: vX.X.X"
-- [ ] CHANGELOG.md: Change `## [Unreleased]` to `## [vX.X.X] - YYYY-MM-DD`
+- [ ] `scripts/changelog_fold.sh`, then add `## [vX.X.X] - YYYY-MM-DD` below `## [Unreleased]`
+      in the active `changelogs/` file (keep the empty `[Unreleased]` heading)
+- [ ] `std/VERSION` is `vX.X.X`
+- [ ] `scripts/update_version_constants.sh X.X.X` (in this skill)
 
 ## Post-Update Verification (REQUIRED)
 
-- [ ] Tests still pass after documentation changes (`make test`)
-- [ ] Linting still passes after documentation changes (`make lint`)
+- [ ] `make test`, `make lint`, `make check-changelog`, `make check-stable-surface`
 
-## Git Operations
+## Release the CLI (this repo)
 
-- [ ] Stage changes: `git add README.md CHANGELOG.md docs/reference/implementation-status.md`
-- [ ] Commit: `git commit -m "Release vX.X.X"`
-- [ ] Create annotated tag: `git tag -a vX.X.X -m "Release vX.X.X"`
-- [ ] Push tag: `git push origin vX.X.X`
-- [ ] Push commit: `git push`
+- [ ] `git add changelogs/ std/VERSION docs/src/constants/version.js`
+- [ ] Commit `Release vX.X.X`, push to `dev`, wait for CI on that commit
+- [ ] Annotated tag on that same commit, then push the tag
+- [ ] `release.yml` finished (it waits for the per-OS builds, up to 90 min)
+- [ ] `scripts/post_release_checks.sh X.X.X` passes and the release is not a draft
 
-## CI/CD Monitoring
+## Release the cloud (`ailang-ops`, then prod)
 
-- [ ] Check CI status: `gh run list --limit 3`
-- [ ] Verify builds pass on all platforms (Linux, macOS, Windows)
-- [ ] Wait for release workflow to complete (~2-3 minutes)
-
-## Release Verification
-
-- [ ] Release created: `gh release view vX.X.X`
-- [ ] All platform binaries present:
-  - [ ] ailang-darwin-amd64.tar.gz (macOS Intel)
-  - [ ] ailang-darwin-arm64.tar.gz (macOS Apple Silicon)
-  - [ ] ailang-linux-amd64.tar.gz (Linux)
-  - [ ] ailang-windows-amd64.zip (Windows)
-- [ ] Release is published (not draft)
-- [ ] Release notes are present
+- [ ] Bump PR `chore/ailang-vX.X.X` in `ailang-ops`: CI green, merged
+- [ ] Listed the other `ailang-ops` commits that will ship; user approved
+- [ ] No other `ailang-core-release` build is running
+- [ ] Tagged `ailang-ops` (a final tag also redeploys the live package registry)
+- [ ] `ailang-core-release` build SUCCESS, including the smoke gate
+- [ ] `promote core <ailang-ops version>` build SUCCESS
+- [ ] `mcp.ailang.sunholo.com` reports AILANG `X.X.X`
 
 ## If CI Fails
 
