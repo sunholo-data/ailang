@@ -179,6 +179,7 @@ func TestRunPolicy_OwnedCancellation(t *testing.T) {
 					t.Fatalf("expected supervisor and worker groups: %v", pids)
 				}
 				started := time.Now()
+				shutdownDeadline := started.Add(2500 * time.Millisecond)
 				switch scenario {
 				case "sigint":
 					err = cmd.Process.Signal(os.Interrupt)
@@ -195,7 +196,7 @@ func TestRunPolicy_OwnedCancellation(t *testing.T) {
 				select {
 				case <-waited:
 					finished = true
-				case <-time.After(2500 * time.Millisecond):
+				case <-time.After(time.Until(shutdownDeadline)):
 					t.Fatal("shared shutdown exceeded 2s + observation allowance")
 				}
 				expected := 0
@@ -219,12 +220,42 @@ func TestRunPolicy_OwnedCancellation(t *testing.T) {
 						t.Fatalf("missing acknowledged cancellation: %s %s", stdout.String(), stderr.String())
 					}
 				}
-				for _, pid := range pids {
-					if !processGone(pid) {
-						t.Fatalf("acknowledged process or zombie %d survived successful host cleanup after %s", pid, time.Since(started))
-					}
+				if pid := survivingPolicyPID(pids, shutdownDeadline, processGone); pid != 0 {
+					t.Fatalf("process or zombie %d survived host cleanup after %s", pid, time.Since(started))
 				}
 			})
 		}
+	}
+}
+
+// A host can exit before the OS reaps its descendants. Share the host's
+// original shutdown budget across all PIDs, including zombies.
+func survivingPolicyPID(pids []int, deadline time.Time, gone func(int) bool) int {
+	for _, pid := range pids {
+		for !gone(pid) {
+			remaining := time.Until(deadline)
+			if remaining <= 0 {
+				return pid
+			}
+			time.Sleep(min(5*time.Millisecond, remaining))
+		}
+	}
+	return 0
+}
+
+func TestPolicyCleanupDelayedReaping(t *testing.T) {
+	checks := 0
+	gone := func(pid int) bool {
+		if pid == 42 {
+			checks++
+			return checks > 1
+		}
+		return true
+	}
+	if pid := survivingPolicyPID([]int{41, 42}, time.Now().Add(time.Second), gone); pid != 0 {
+		t.Fatalf("reported PID %d before reaping completed", pid)
+	}
+	if pid := survivingPolicyPID([]int{42}, time.Now(), func(int) bool { return false }); pid != 42 {
+		t.Fatalf("missed surviving process at deadline: %d", pid)
 	}
 }
