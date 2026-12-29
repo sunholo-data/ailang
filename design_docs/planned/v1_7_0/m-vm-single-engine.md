@@ -87,7 +87,7 @@ time, with a changelog entry.
 
 ### Design Freeze
 
-- [ ] D1, D2 and D3 in "Open decisions" are answered.
+- [x] D1, D2 and D3 in "Open decisions" are answered.
 - [ ] The design quorum has run. It is required because this section has open items (trigger 1). It was
       not run here, because this document was written without network access.
 
@@ -376,9 +376,9 @@ refusals and trace marks), `internal/diag/closure_test.go` (~40, the import test
 
 | | Question | Recommendation |
 |---|---|---|
-| **D1** | What happens to `--evaluator`? If it counts as Stable, it cannot go before 2.0 | Mark it Experimental and deprecated in the next release, with a changelog note: it is one release old and has no listed tier. When the engine leaves, the flag stays known and exits 2 with an explanation. It must not silently run the VM |
-| **D2** | When may the evaluator leave the binary? | After one full release in which every user has moved and no bug needed the flag. v1.8.0 at the earliest |
-| **D3** | Must the REPL and the browser build move before anything is removed? | Yes. Shipping the evaluator only there would keep two behaviours, in the place where people first try the language |
+| **D1** | What happens to `--evaluator`? | **Decided 2026-12-29 (Mark):** deprecated in the first release after v1.8.0, with a notice on stderr. Removed in the release after that. The flag then stays known and exits 2 with an explanation. It must not silently run the VM |
+| **D2** | When may the evaluator leave the binary? | **Decided 2026-12-29 (Mark):** with D1, in the release after the one with the notice, if nobody has reported needing it. AILANG's own tests keep the evaluator |
+| **D3** | Must the REPL and the browser build move before anything is removed? | Yes. Done in Phase 5b, v1.8.0 |
 
 ## Verification Log
 

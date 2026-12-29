@@ -13,6 +13,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/display"
 	"github.com/sunholo-data/ailang/internal/pipeline"
+	"github.com/sunholo-data/ailang/internal/runner"
 	ailangTesting "github.com/sunholo-data/ailang/internal/testing"
 	"github.com/sunholo-data/ailang/internal/verification"
 )
@@ -261,7 +262,7 @@ func runTestCommand(args []string) error {
 	maxRecursionDepthFlag := testFlags.Int("max-recursion-depth", 10000, "Maximum recursion depth for tests (same as ailang run)")
 	timeoutFlag := testFlags.Duration("timeout", 0, "Fail a test or property that runs longer than this (e.g. 30s) and stop the run there; 0 = no limit")
 	bytecodeFlag := testFlags.Bool("bytecode", false, "Name the bytecode VM, the default engine, and report which engine ran the tests")
-	evaluatorFlag := testFlags.Bool("evaluator", false, "Run the tests on the evaluator instead of the bytecode VM. Cannot be combined with --bytecode or --strict-bytecode")
+	evaluatorFlag := testFlags.Bool("evaluator", false, "Deprecated: run the tests on the evaluator instead of the bytecode VM. Cannot be combined with --bytecode or --strict-bytecode")
 	strictBytecodeFlag := testFlags.Bool("strict-bytecode", false, "Like --bytecode, but fail a test that the VM cannot run instead of running it on the evaluator")
 	helpTestFlag := testFlags.Bool("help", false, "Show help for test command")
 
@@ -305,6 +306,9 @@ func runTestCommand(args []string) error {
 	if *timeoutFlag < 0 {
 		fmt.Fprintf(os.Stderr, "Error: --timeout must not be negative, got %v\n", *timeoutFlag)
 		os.Exit(2)
+	}
+	if *evaluatorFlag {
+		runner.WarnEvaluator(os.Stderr)
 	}
 	// Capture os.Getwd() ONCE, before any path walking.
 	cwd, err := os.Getwd()

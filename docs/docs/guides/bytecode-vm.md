@@ -12,7 +12,10 @@ AILANG has two engines that run the same programs:
   register-based virtual machine written in Go. `ailang run`, `ailang test` and `ailang serve-api`
   use it by default. The REPL and the browser build always use it.
 - **The evaluator**, which walks the program's Core IR directly. It is the reference
-  implementation of the language. You ask for it with `--evaluator`.
+  implementation of the language. You ask for it with `--evaluator`, which is **deprecated**: a
+  later release removes the evaluator from the program. AILANG's own tests keep it, to check the VM.
+  If a program gives a different result with it, please
+  [report that](https://github.com/sunholo-data/ailang/issues).
 
 Releases up to v1.5.0 ran programs on the evaluator unless you passed `--bytecode`.
 
@@ -33,6 +36,8 @@ first two rows were measured on 2026-12-04, the others on 2026-12-23:
 | Game of Life, `life_grid` workload | 45.1 s, 875 MB | 2.18 s, 255 MB |
 | Chess move generation (`perft`) | 0.38 s | 0.06 s |
 | 200,000-element list built with `::` | 0.24 s | 0.05 s |
+
+[How AILANG got faster](/docs/guides/how-ailang-got-faster) compares releases.
 
 Both engines printed the same results. A short program gains nothing: most of its time is
 type checking, and half of the repository's small examples start less than 1 ms slower. A

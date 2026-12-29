@@ -65,7 +65,7 @@ comes from the fallback the description names. The `DEBUG_*` compiler knobs are 
 | `AILANG_NO_CACHE` | `0` | 1 disables the compile cache for this run. |
 | `AILANG_NO_PRELUDE` | `0` | 1 starts the type checker with an empty instance environment instead of auto-importing std/prelude's Eq, Ord, Num and Show instances. |
 | `AILANG_NO_VERSION_WARNINGS` | — | Set to anything to suppress the stdlib version-mismatch warning. |
-| `AILANG_QUIET_WARNINGS` | — | Set by the CLI in JSON and quiet modes to suppress the stdlib version warning. |
+| `AILANG_QUIET_WARNINGS` | — | Set by the CLI in JSON and quiet modes to suppress the stdlib version warning and the notice that --evaluator is deprecated. |
 | `AILANG_RECORDS_V2` | `0` | 1 enables the records-v2 type-checker path. |
 | `AILANG_REDACT_ENV` | `on` | off disables redaction of sensitive environment values in traces and errors. |
 | `AILANG_RELAX_MODULES` | — | 1, true or yes relaxes module checking, the same as --relax-modules; the flag and the variable are OR-ed. |

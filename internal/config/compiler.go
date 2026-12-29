@@ -70,7 +70,7 @@ var compilerVars = []Var{
 	{EnvHubURL, "", AreaCompiler, "Collaboration-hub URL the metrics collector POSTs to; unset sends nothing."},
 	{EnvDumpSMT, "", AreaCompiler, "Set to anything to keep the SMT-LIB file handed to Z3 instead of deleting it."},
 	{EnvNoVersionWarnings, "", AreaCompiler, "Set to anything to suppress the stdlib version-mismatch warning."},
-	{EnvQuietWarnings, "", AreaCompiler, "Set by the CLI in JSON and quiet modes to suppress the stdlib version warning."},
+	{EnvQuietWarnings, "", AreaCompiler, "Set by the CLI in JSON and quiet modes to suppress the stdlib version warning and the notice that --evaluator is deprecated."},
 	{EnvGOGC, "", AreaCompiler, "Go's GC percent; when unset the run and exec commands raise it to 500 for a faster compile."},
 	{EnvGOMEMLIMIT, "", AreaCompiler, "Go's own soft memory limit, applied by the Go runtime itself; ailang only reports it (doctor memory). Prefer AILANG_MEMLIMIT, which also understands cgroup."},
 	{EnvNoColor, "", AreaCompiler, "Any non-empty value disables ANSI colour in CLI output (https://no-color.org). Colour is also off whenever stdout is not a terminal."},
@@ -232,3 +232,6 @@ func GOGCSet() bool { return get(EnvGOGC) != "" }
 
 // IFCCorpus returns the source-root path list for opt-in IFC corpus verification.
 func IFCCorpus() string { return get(EnvIFCCorpus) }
+
+// QuietWarnings reports whether AILANG_QUIET_WARNINGS is set.
+func QuietWarnings() bool { return get(EnvQuietWarnings) != "" }

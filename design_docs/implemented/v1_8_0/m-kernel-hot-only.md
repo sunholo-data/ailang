@@ -81,12 +81,14 @@ timed on nine programs: it changed no gain, and nothing with `off`. `verify_reda
    | Issue | Processor | Can it affect us? |
    |---|---|---|
    | [2588](https://github.com/wazero/wazero/issues/2588), remainder | arm64 | Avoided: we compute remainders without that instruction. Fixed in wazero after 1.12.0 |
-   | [2516](https://github.com/wazero/wazero/issues/2516), [2590](https://github.com/wazero/wazero/issues/2590), Rust programs | arm64 | **Unknown.** The cause has not been found, so it cannot be ruled out |
+   | [2516](https://github.com/wazero/wazero/issues/2516), [2590](https://github.com/wazero/wazero/issues/2590), Rust programs | arm64 | No (found 2026-12-29): the same bug as 2588, and we do not use that instruction |
    | [2620](https://github.com/wazero/wazero/issues/2620), `0 >= (x & mask)` unsigned | amd64 | Not found in our code: an index check has this comparison, but its right side is not a mask. `TestKernelFirstElement` watches it |
    | [2555](https://github.com/wazero/wazero/issues/2555), copysign | amd64 | No: we call Go for it |
    | [2545](https://github.com/wazero/wazero/issues/2545), popcnt on old processors | amd64 | No: we do not generate it |
 
-   Upgrade when a release has the fix for 2588, and see then whether 2516 and 2590 are the same bug.
+   Checked on 2026-12-29 on an M4 Max: the module of 2516 and both modules of 2590 fail with 1.12.0. With 1.12.0 plus only the fix for 2588
+   (`89079b916`, wazero pull request 2508) all three give the interpreter's results, and so they do with wazero `main` (`403749ff3`).
+   Upgrade when a release has the fix. Until then the rule in `internal/kernel/expr.go`, no remainder instruction, has to stay.
 3. **CI on arm64.** The tests of compiled code run on amd64 in CI, and on arm64 only on the development machine. The arm64 bugs above are
    a reason to run them there too.
 4. **The browser build** does not contain the compiler. It stays on the VM and needs no change.

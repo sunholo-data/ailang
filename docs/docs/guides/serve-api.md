@@ -265,7 +265,7 @@ Usage: ailang serve-api [flags] <path...>   (flags must precede paths)
   --net-timeout D          Net per-request timeout (default 30s; --net-max-bytes caps bodies)
   --ai MODEL / --ai-stub   AI provider model or stub
   --verify-contracts       Runtime requires/ensures validation
-  --evaluator              Run requests on the evaluator, not on the bytecode VM
+  --evaluator              Deprecated: run requests on the evaluator, not on the bytecode VM
   --routes-only            Expose only @route functions
   --no-introspection       Disable /api/_meta/* and /api/_health (404)
   --mcp / --mcp-http       MCP stdio or HTTP (/mcp/ & /mcp/connect/)

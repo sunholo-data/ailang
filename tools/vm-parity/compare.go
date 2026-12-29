@@ -153,7 +153,7 @@ func programLines(stderr string) []string {
 			continue
 		}
 		warning = false
-		if line == "" || statusLines.MatchString(line) || fellBack.MatchString(line) {
+		if line == "" || strings.Contains(line, "--evaluator is deprecated") || statusLines.MatchString(line) || fellBack.MatchString(line) {
 			continue
 		}
 		out = append(out, line)

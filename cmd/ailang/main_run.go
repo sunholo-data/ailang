@@ -157,7 +157,7 @@ func runCommand() {
 
 	// M-BYTECODE-VM Phase 2D: bytecode VM execution path
 	bytecodeFlag := fs.Bool("bytecode", false, "Name the bytecode VM, the default engine, and warn about every function that runs on the evaluator instead")
-	evaluatorFlag := fs.Bool("evaluator", false, "Run on the evaluator instead of the bytecode VM. Cannot be combined with --bytecode or --strict-bytecode")
+	evaluatorFlag := fs.Bool("evaluator", false, "Deprecated: run on the evaluator instead of the bytecode VM. Cannot be combined with --bytecode or --strict-bytecode")
 	strictBytecodeFlag := fs.Bool("strict-bytecode", false, "Fail instead of falling back to the evaluator; implies --bytecode")
 
 	// OpenRouter app-attribution flags
@@ -187,6 +187,9 @@ func runCommand() {
 		explicitQuiet = false
 	}
 	runExplicitQuiet = explicitQuiet && *quietFlag
+	if *evaluatorFlag && !runExplicitQuiet {
+		runner.WarnEvaluator(os.Stderr)
+	}
 	if *chdirFlag != "" {
 		if err := os.Chdir(*chdirFlag); err != nil {
 			fmt.Fprintf(os.Stderr, "Error: --chdir %s: %v\n", *chdirFlag, err)

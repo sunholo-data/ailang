@@ -57,6 +57,8 @@ func (m *module) exports() []string {
 
 // UseEvaluator makes the engine run programs on the evaluator, and not on the
 // bytecode VM. Results are the same. Call it before a module is loaded.
+//
+// Deprecated: a later release removes the evaluator from the program.
 func (e *Engine) UseEvaluator() {
 	e.mu.Lock()
 	defer e.mu.Unlock()

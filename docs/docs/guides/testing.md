@@ -208,7 +208,7 @@ ailang test                             # All tests in current dir (recursive)
 ailang test tests/                      # Directory
 ailang test file1.ail file2.ail         # Multiple files
 ailang test --package .                 # Every *_test.ail via ailang.toml
-ailang test --evaluator .               # On the evaluator instead of the bytecode VM; same report
+ailang test --evaluator .               # Deprecated: on the evaluator, not the bytecode VM; same report
 ailang test --json .                    # Pure JSON on stdout (progress on stderr)
 ailang test --no-color .                # Plain output for logs
 ailang test --seed -6170952522490737774 fail_test.ail

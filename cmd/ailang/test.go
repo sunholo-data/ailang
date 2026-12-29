@@ -424,7 +424,7 @@ func printTestHelp() {
 	fmt.Println("  --timeout D        Fail a test or property that runs longer than D (30s, 2m) and stop the run there (default: no limit)")
 	fmt.Println("  --bytecode         Name the bytecode VM, the default engine, and report which engine ran the tests")
 	fmt.Println("  --strict-bytecode  As --bytecode, but a test that the VM cannot run fails")
-	fmt.Println("  --evaluator        Run the tests on the evaluator instead. Outcomes and seeds are the same")
+	fmt.Println("  --evaluator        Deprecated: run the tests on the evaluator instead. Outcomes and seeds are the same")
 	fmt.Println()
 	fmt.Println("Examples:")
 	fmt.Println("  ailang test                    # Run all tests in current directory")

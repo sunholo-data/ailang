@@ -67,6 +67,7 @@ const sidebars = {
         'guides/quick-start-examples',
         'guides/upgrading-to-1-0',
         'guides/module_execution',
+        'guides/how-ailang-got-faster',
         'guides/editor-setup',
         'guides/lsp',
         'guides/testing',

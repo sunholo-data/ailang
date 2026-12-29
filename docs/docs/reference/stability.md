@@ -210,6 +210,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 
 - **Experimental flags on Stable commands:** `run --bytecode`, `run --policy`, `--ai*` / `--routing-*` / `--allow-routing`, `--budget-report`, resource caps (`--max-memory`, `--net-*`, `--fs-max-bytes`, `--process-allowlist`), `check --format agent`, and `ai-check` JSON report schema (`--no-verify`).
 - **Stable contract behaviour:** `check --verify` exit codes follow [Contracts Guide](/docs/guides/contracts#exit-codes); `ailang run` checks contracts only with `--verify-contracts`.
+- **Deprecated flag:** `--evaluator` on `run`, `test` and `serve-api`. It writes a notice to stderr. A later release removes the evaluator from the program, and the flag then exits with an explanation.
 
 ### Experimental CLI (27)
 

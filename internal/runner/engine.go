@@ -2,6 +2,7 @@ package runner
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/sunholo-data/ailang/internal/config"
@@ -57,6 +58,16 @@ func SelectEngine(opts Options, preferVM bool) EngineChoice {
 // The evaluator checks contracts only if its effect context is an
 // eval.ContractChecker, and says nothing if it is not. So say it here.
 var _ eval.ContractChecker = (*effects.EffContext)(nil)
+
+// EvaluatorDeprecated is the one line that --evaluator writes to stderr.
+const EvaluatorDeprecated = "--evaluator is deprecated and will be removed in a later release. If a program needs it, please report it: https://github.com/sunholo-data/ailang/issues"
+
+// WarnEvaluator writes EvaluatorDeprecated, unless warnings are turned off.
+func WarnEvaluator(w io.Writer) {
+	if !config.QuietWarnings() {
+		fmt.Fprintf(w, "%s %s\n", yellow("Warning:"), EvaluatorDeprecated)
+	}
+}
 
 // fallbackWarning is the one line for a whole program that asked for the VM
 // and runs on the evaluator.
