@@ -90,11 +90,11 @@ Constraints found while checking:
 
 ---
 
+## STATUS 2026-12-29 — Iteration 8: Completed zero-GPU Clause 4 harness & measurement prep for Queue Item 5 in public `tools/pkgpar_swarm/` (ADR-003 Bucket 2, `D-8`-independent; `D-8` remains `OPEN`). Live inspection of `ailang iface --compact tools/pkgpar_swarm/task-chess/base/board/board.ail` (`AILANG v1.6.3`) uncovered that `compactInterface()` (`cmd/ailang/check.go:447-503`) silently omits exported `requires`/`ensures` contracts even though `InterfaceJSON` (`internal/iface/json.go:67`) already emits `"contracts": [...]`; filed [iface-compact-omits-contracts.md](planned/ailang-core-triage/iface-compact-omits-contracts.md) to `ailang-core-triage` per the Boundaries table. Landed Z3-verified `D-6` AILANG Clause 4 rules (`tools/pkgpar_swarm/clause4_rules.ail`: `5/5` Z3-proved, `0` caveats, `54` AILANG tests passing), opt-in `PILOT_INLINE_IFACE=1` (compact signatures + `requires`/`ensures` contracts rendered from `ailang iface` JSON), `PILOT_INLINE_SELF=1`, `PILOT_BEST_OF_N=N` independent tier-0 local retries before escalation, Clause 1 three-version `run_provenance.json` + durable `motoko_sessions/` archival, and Clause 4 `summary.json` metrics (`tier0_fill_rate`, `escalation_rate`, `best_of_n_*`, `lead_cost_usd`) in `tools/pkgpar_swarm/{pilot.sh,pilotlib.py}` (`6/6` offline tests passing via `py-test-file`; `TestNoOpsTreesInPublicRepo` passing). Live 12B tier-0 fill rate, escalation rate, wall-clock time, and lead cost remain UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run (exact D-4 command added under Queue Item 5) and Mark's ruling on `D-8`.
+
 ## STATUS 2026-12-28 — Iteration 7: Completed Queue Item 9(d) `$0` Cloud Run GPU vs. Mac Studio Executor paper cost/latency audit ([m-symbiosis-ai-contract-linter-cost-audit.md](planned/v1_1_0/m-symbiosis-ai-contract-linter-cost-audit.md)), grounding `/publish` deterministic CPU caps in `cmd/registry-validator/` and PoC yields (`7/12 = 58.3%`, `10.6–36 s`/fn, `8.5 GB` Metal RAM) while flagging Cloud Run `1× L4` SKU/cold-start numbers as UNMEASURED/modeled. Reality check on Queue Item 9(a) (`D-6` port of `ai_contract_linter.py`) uncovered a post-ADR-003 Stage 3C-2 (`2026-12-24`, `v1.6.0`) repo boundary block: `tools/finetune/` (all Python reference oracles), `tools/symbiosis_*`, and `internal/ops/` were pruned from public `sunholo-data/ailang` into private `sunholo-data/ailang-ops` (`TestNoOpsTreesInPublicRepo` passes and forbids `tools/finetune/`; `workspace-exec py-test-finetune` fails with `No such file or directory`). Opened `[DECISION]` **`D-8`** in the decision ledger for Mark to rule on migrating `symbiosis-mission` (schedule, charter, `D-6` AILANG ports) to `sunholo-data/ailang-ops` (Option A, recommended per ADR-003 Bucket 4) vs. splitting public contract-lint tooling here (Option B). Next: await `D-8` (and `[ATTENDED-RUN]` / `[GPU-NEEDED]` runs from `sunholo-data/ailang-ops`).
 
 ## STATUS 2026-12-23 — Iteration 6: Landed Queue Item 7 World episode labelled-data spec (`m-symbiosis-world-episode-data-source.md`, Clauses 2 & 3), Z3-verified `D-6` AILANG row-eligibility/privacy/held-out module (`tools/symbiosis_world_data/*.ail`, `1/1` Z3 proved, `15/15` AILANG + Go tests passing), and uniform World ACP `session/update` transcript support in `tools/finetune/error_recovery_rate.py` (`--acp-glob`, streaming `tool_call_update` coalescing, attended `launch-*` quarantine, and fix for World `ailang-check` `ok:true` vs `passed:false`/`errors` JSON unpacking; `17/17` Python tests passing). Verified live in World that PR #1024 tools (`episode-summary`, `workspace-checkpoint*`) and `AILANG v1.5.0` interpreter are now active on the daemon. Host ACP transcript recovery rates UNMEASURED in World (`D-5`) — awaiting `[ATTENDED-RUN]` (or `mission-world` preset-scoped `Workspace.Read` in `episodes:preset=...`). Next: queue item 9a (`[NEXT]` — port `ai_contract_linter.py` to AILANG under `D-6` against committed fixtures).
-
-## STATUS 2026-12-18 — Iteration 5: Landed Clause 5 untrained base-model watch manifest (`symbiosis_base_candidates.json`), controlled Motoko/standard untrained registry lanes (`motoko-local-inkling-2-mini`, `ollama-inkling-2-mini`, `motoko-local-gemma4-12b` in `models.yml`), pure-AILANG 4-gate entry & `anchor_v1` anchored-ELO analyzer (`tools/symbiosis_base_watch/*.ail`, `D-6`; matches Go `FitFromTrialsAnchored` within `< 0.1` ELO, closing `eval-elo`'s unanchored `--agent` gap), and durable rig runner (`base_model_entry_gate.sh`, `4/4` Python + Go tests passing). Hardware fit/shape verified from banked specs (`GREEN`: `~22 GB <= 50 GB`, `3.4B <= 8B` active); live Ollama prefix-cache re-probe, MLX looped-MoE LoRA check, and solo Motoko Held-Out Core ELO delta UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run. Next: queue item 7 (`[NEXT]` — World episodes as a labelled data source + ACP transcript parser).
 
 ## Background: what has been measured (2026-12-15)
 
@@ -228,7 +228,7 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 
 ## Queue (top = next)
 
-> **Post-ADR-003 Stage 3C-2 note (2026-12-28, Iteration 7):** `tools/finetune/` (and `internal/ops/`, `cmd/ailang-ops/`, `tools/symbiosis_*`) were extracted from public `sunholo-data/ailang` to private `sunholo-data/ailang-ops` in `v1.6.0` (`2026-12-24`; enforced by `TestNoOpsTreesInPublicRepo`). Attended host/rig commands below that invoke `tools/finetune/*` now run from the `sunholo-data/ailang-ops` checkout. All remaining unattended coding items (`2`, `9a`, `9c`) are blocked on **`D-8`** (and all other queue items are `[GPU-NEEDED]` or `[ATTENDED-RUN]`); no further unattended coding sprint can land in `sunholo-data/ailang` until Mark resolves `D-8` (or pauses/migrates the `symbiosis-mission` World schedule).
+> **Post-ADR-003 Stage 3C-2 note (2026-12-28 Iteration 7; updated 2026-12-29 Iteration 8):** `tools/finetune/` (and `internal/ops/`, `cmd/ailang-ops/`, `tools/symbiosis_*`) were extracted from public `sunholo-data/ailang` to private `sunholo-data/ailang-ops` in `v1.6.0` (`2026-12-24`; enforced by `TestNoOpsTreesInPublicRepo`). Attended host/rig commands below that invoke `tools/finetune/*` now run from the `sunholo-data/ailang-ops` checkout; `tools/pkgpar_swarm/` remains public in `sunholo-data/ailang` (ADR-003 Bucket 2), and its Clause 4 zero-GPU prep (item 5) landed in Iteration 8. All remaining unattended coding items (`2`, `9a`, `9c`) are blocked on **`D-8`** (and all other queue items are `[GPU-NEEDED]` or `[ATTENDED-RUN]`); no further unattended coding sprint can land in `sunholo-data/ailang` until Mark resolves `D-8` (or pauses/migrates the `symbiosis-mission` World schedule).
 
 1. `[ATTENDED-RUN]` `[GPU-NEEDED]` **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
    Opus eval transcripts (`ailang chains`, motoko session JSONL). Output: a ranked table, and the
@@ -480,6 +480,54 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
    - *Next experiment for this item*: test deterministic harness pre-injection of `ailang iface --compact <deps>`
      + lead-written Z3 `requires`/`ensures` contracts + `Best-of-2/4` on leaf packages (`≤ 1,650` ELO) to measure
      how much cross-package work collapses into verified single-file synthesis without weight changes.
+   - *2026-12-29 (Iteration 8)*: Landed zero-GPU Clause 4 harness & measurement prep in public
+     `tools/pkgpar_swarm/` (ADR-003 Bucket 2, `D-8`-independent):
+     1. **AILANG-fix lane finding**: verified live via `ailang iface --compact tools/pkgpar_swarm/task-chess/base/board/board.ail`
+        (`AILANG v1.6.3`) that `compactInterface()` (`cmd/ailang/check.go:447-503`) silently omits all
+        exported `requires`/`ensures` contracts (`bit`, `coordToSq`, `fileOf`, `rankOf`, `popcount`) even
+        though `InterfaceJSON` (`internal/iface/json.go:67`) already emits `"contracts": [...]`. Filed
+        [iface-compact-omits-contracts.md](planned/ailang-core-triage/iface-compact-omits-contracts.md) per
+        the Boundaries table; `pilotlib.py` renders compact signatures + contracts directly from `ailang iface`
+        JSON so Clause 4 runs do not wait on the CLI patch.
+     2. **Z3-verified `D-6` AILANG rules**: `tools/pkgpar_swarm/clause4_rules.ail` (`5/5` Z3-proved via
+        `ailang-verify`, `0` skipped, `0` caveats; `54` passed / `0` failed via `ailang test`) proves
+        tier-0 fill/escalation basis-point bounds, `bestOfNShouldRetry` invariants (tier 0 local only,
+        never retries on pass / `DISPUTE` / `harness_error`), and Run-9 comparison classification.
+     3. **Opt-in `iface` pre-injection, `Best-of-N` tier-0 sampling, provenance & Clause 4 metrics**:
+        `tools/pkgpar_swarm/{pilot.sh,pilotlib.py}` adds `PILOT_INLINE_IFACE=1` (bounded direct-dep compact
+        interfaces + `requires`/`ensures`), `PILOT_INLINE_SELF=1` (bounded package stubs), `PILOT_BEST_OF_N=N`
+        (independent tier-0 local candidates before escalation), Clause 1 `run_provenance.json` + durable
+        `motoko_sessions/` archival, and `summary.json["clause4"]` (`tier0_fill_rate`, `escalation_rate`,
+        `best_of_n_*`, `lead_cost_usd`, `wall_seconds`, `outcome_class`), verified offline by
+        `tools/pkgpar_swarm/test_clause4_harness.py` (`6/6` passing via `workspace-exec py-test-file`).
+        **Live 12B tier-0 fill rate, escalation rate, wall-clock time, and lead cost remain UNMEASURED in World.**
+   - **Exact rig command (`[GPU-NEEDED]`, D-4 compliant: Claude lead/escalation + local `motoko` 12B `Best-of-2` with compact+contract dep `iface` & self-stub pre-injection on `task-chess` Arm F)**:
+     ```bash
+     RUN_ID="chess-c4-iface-bon2-$(date -u +%Y%m%d)"
+     OUT_BASE="${PKGPAR_OUT:-$HOME/.ailang/state/pkgpar-pilot}"
+     PILOT_TASK=chess \
+     PILOT_LEAD="claude:claude-opus-5-5" \
+     PILOT_LADDER="motoko:marked/ailang-gemma-4-12b:v1.1.0 claude:claude-haiku-5-5 claude:claude-opus-5-5" \
+     PILOT_OLLAMA_URL="${PILOT_OLLAMA_URL:-http://127.0.0.1:11436}" \
+     PILOT_LOCAL_CONCURRENCY=4 \
+     PILOT_PI_SECS=240 \
+     PILOT_INLINE_IFACE=1 \
+     PILOT_INLINE_SELF=1 \
+     PILOT_BEST_OF_N=2 \
+     AILANG_BIN="$(command -v ailang)" \
+       tools/pkgpar_swarm/pilot.sh F "$RUN_ID" 1,2,3
+
+     # Archive durable motoko sessions into Observatory chains (Clause 1 / Fault 3b):
+     for f in "$OUT_BASE/${RUN_ID}-F/motoko_sessions"/session_*.jsonl; do
+       [ -f "$f" ] && ailang chains import-motoko "$f"
+     done
+     ```
+     Expected output: writes `$OUT_BASE/${RUN_ID}-F/run_provenance.json` (Clause 1 three-version pin +
+     `inline_iface=1`, `inline_self=1`, `best_of_n=2`), durable `motoko_sessions/session_*.jsonl` imported
+     via `ailang chains import-motoko`, and `summary.json` reporting `clause4.tier0_fill_rate`,
+     `clause4.escalation_rate`, `clause4.best_of_n_first_try_wins`, `clause4.best_of_n_retry_wins`,
+     `clause4.wall_seconds`, `clause4.lead_cost_usd`, and `clause4.outcome_class` banked directly against
+     Run 9's `0/4` tier-0 baseline (fulfilling Clause 4's *Done when*, either result counts as done).
 6. `[GPU-NEEDED]` **One compiler-graded self-training round**: clause 2, large. Generate tasks, sample the 12B on
    the rig at no cost, filter with the compiler, retrain, and run a paired eval.
 7. `[ATTENDED-RUN]` **World episodes as a labelled data source**: clauses 2 and 3, small design first. Specify what one

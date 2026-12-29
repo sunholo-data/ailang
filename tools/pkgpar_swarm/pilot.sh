@@ -77,6 +77,16 @@ MOTOKO_PROFILE=${PILOT_MOTOKO_PROFILE:-ollama_12b}
 MAX_TURNS=${PILOT_MAX_TURNS:-60}
 STAGE_SECS=${PILOT_STAGE_SECS:-7200}
 ROUNDS=${PILOT_ROUNDS:-3}
+# Clause 4 opt-in switches (default off / 1 so existing invocations behave identically):
+#   PILOT_INLINE_IFACE=1  pre-inject compact signatures + requires/ensures contracts of direct deps
+#   PILOT_INLINE_SELF=1   pre-inject this package's current .ail interface & todo stubs
+#   PILOT_BEST_OF_N=2|4   sample up to N independent tier-0 local candidates (motoko/pi/mock) before escalating
+BEST_OF_N=${PILOT_BEST_OF_N:-1}
+INLINE_IFACE=${PILOT_INLINE_IFACE:-0}
+INLINE_IFACE_MAX_CHARS=${PILOT_INLINE_IFACE_MAX_CHARS:-8000}
+INLINE_SELF=${PILOT_INLINE_SELF:-0}
+INLINE_SELF_MAX_CHARS=${PILOT_INLINE_SELF_MAX_CHARS:-10000}
+case $BEST_OF_N in '' | *[!0-9]* | 0) echo "PILOT_BEST_OF_N must be a positive integer (>= 1)" >&2; exit 2 ;; esac
 # arm M: what the lead optimises when it chooses a mode
 OBJECTIVE=${PILOT_OBJECTIVE:-balanced}
 case $OBJECTIVE in cost | speed | balanced) ;; *) echo "PILOT_OBJECTIVE must be cost, speed or balanced" >&2; exit 2 ;; esac
@@ -321,7 +331,11 @@ run_agent() {
 			sandbox-exec -f "$d/$tag.sb" "$MOTOKO_REPO/scripts/run-agent.sh" --headless "$(cat "$pf.mk")" \
 			</dev/null >"$d/$tag.out" 2>"$d/$tag.err")
 		rc=$?
-		cp "$MOTOKO_REPO/.motoko/logfile/session_$RUN-$tag.jsonl" "$d/$tag.raw" 2>/dev/null
+		mkdir -p "$OUT/motoko_sessions"
+		if [ -f "$MOTOKO_REPO/.motoko/logfile/session_$RUN-$tag.jsonl" ]; then
+			cp "$MOTOKO_REPO/.motoko/logfile/session_$RUN-$tag.jsonl" "$d/$tag.raw" 2>/dev/null
+			cp "$MOTOKO_REPO/.motoko/logfile/session_$RUN-$tag.jsonl" "$OUT/motoko_sessions/session_$RUN-$tag.jsonl" 2>/dev/null
+		fi
 		cp "$R/.motoko/config/$mkprof/verify.sh" "$d/$tag.verify.sh"
 		rm -rf "$mksys" "$R/.motoko/config/$mkprof"
 		(exit $rc)
@@ -454,13 +468,14 @@ motoko_clean() {
 	fi
 }
 
-# attempt <k> <round> <pkg> <tier-index>: one package agent; prints ok | <reason>
+# attempt <k> <round> <pkg> <tier-index> [candidate=1] [max-candidates=1]: one package agent; prints ok | <reason>
 attempt() {
-	local k=$1 rd=$2 p=$3 i=$4 lane id before after cls pf brief note dep
+	local k=$1 rd=$2 p=$3 i=$4 cand=${5:-1} max_c=${6:-1} lane id before after cls pf brief note dep dep_if self_src
 	lane=$(echo $LADDER | cut -d' ' -f$((i + 1)))
 	local RUN_SECS=""
 	[ -n "$TIER_SECS" ] && RUN_SECS=$(echo $TIER_SECS | cut -d' ' -f$((i + 1)))
 	id="$RUN-s$k-r$rd-$p-t$i"
+	[ "$max_c" -gt 1 ] && id="$id-c$cand"
 	brief=$(cat "$OUT/stage$k/brief-$p.txt")
 	note=$(cat "$OUT/stage$k/note-$p.txt" 2>/dev/null)
 	before=$(head_digest "$p")
@@ -473,12 +488,20 @@ attempt() {
 		[ "$MODE" = parallel ] && echo "The lead has already written this change's interface: every new or changed exported type, signature and contract, with the body \`unreachable(\"todo: ...\")\` wherever code is still missing. Replace every todo body in your package with working code. You may add private helpers and new exports, but do not change or remove an exported signature or contract that exists now: that is a breaking change and is refused. The other packages' agents are filling in their own todo bodies at the same time as you, so a call into a dependency may still stop at a todo: write your code against its signature and contract, and do not wait for it. Do not run \`ailang lock --refresh-checkpoints\` yourself: your lock already holds the interface you build against, other packages may be half-way through checkpointing, and the harness refreshes every package once all agents finish."
 		echo "$AILANG_NOTE"
 		echo "Your dependencies resolve from checkpoints, and \`ailang lock --refresh-checkpoints\` has already picked up their latest ones. When your package is done, \`ailang check --package .\` must pass, and every requires/ensures in it must hold: the harness proves them with Z3 and refuses a body it refutes, and \`ailang verify <file>\` shows you the same check with a counterexample; then run \`ailang pkg checkpoint --agent $id\` in $R/$p. Your work counts only if that command succeeds."
+		if [ "$INLINE_IFACE" = 1 ]; then
+			dep_if=$($LIB dep-ifaces "$R" "$p" "$BIN" "$INLINE_IFACE_MAX_CHARS" 2>/dev/null)
+			[ -n "$dep_if" ] && printf '\nDependency interfaces (compact signatures and requires/ensures contracts — use these exact types and contracts without guessing):\n```ailang\n%s\n```\n' "$dep_if"
+		fi
+		if [ "$INLINE_SELF" = 1 ]; then
+			self_src=$($LIB self-stubs "$R" "$p" "$INLINE_SELF_MAX_CHARS" 2>/dev/null)
+			[ -n "$self_src" ] && printf '\nYour package files in %s/ (current signatures, contracts, and todo stubs):\n```ailang\n%s\n```\n' "$p" "$self_src"
+		fi
 		printf '\nYour brief:\n%s\n' "$brief"
 		[ -n "$note" ] && printf '\nAn earlier attempt at this package failed, and its edits were discarded:\n%s\n' "$note"
 		printf '\nThe overall request, for context:\n%s\n' "$(cat "$TASK/requests/r$k.md")"
 	} >"$pf"
 	MK_PKG=$p MK_BEFORE=$before # read by the motoko lane (attempt runs in its own subshell)
-	run_agent "$id" "$lane" "$R/$p" "$pf" ",\"stage\":$k,\"role\":\"worker\",\"round\":$rd,\"package\":\"$p\",\"tier\":$i" \
+	run_agent "$id" "$lane" "$R/$p" "$pf" ",\"stage\":$k,\"role\":\"worker\",\"round\":$rd,\"package\":\"$p\",\"tier\":$i,\"candidate\":$cand,\"best_of_n\":$max_c" \
 		"$R/$p" "$ST/$NS/$p" "(regex #\"^$ST/leases/$NS/$p\\.json\")" >/dev/null
 	case $lane in motoko:*) motoko_clean "$p" "$before" "$id" || return ;; esac
 	(cd "$R/$p" && q ailang pkg release . --agent "$id")
@@ -527,33 +550,53 @@ attempt() {
 	echo ok
 }
 
-# escalate <k> <round> <pkg> <start-tier>: climb the ladder; records the tier that succeeded
+# escalate <k> <round> <pkg> <start-tier>: climb the ladder; records the tier that succeeded.
+# When PILOT_BEST_OF_N > 1 and tier 0 is a local/mock lane (motoko/pi/mock), runs up to N
+# independent candidates on tier 0 against the same starting checkpoint, stopping at the first
+# candidate that clears all deterministic gates (checkpoint, no todo, Z3 contracts, non-breaking).
 escalate() {
-	local k=$1 rd=$2 p=$3 i=$4 n res
+	local k=$1 rd=$2 p=$3 i=$4 n lane exe max_c c tag_id res
 	n=$(echo $LADDER | wc -w | tr -d ' ')
 	while [ "$i" -lt "$n" ]; do
-		res=$(attempt "$k" "$rd" "$p" "$i")
-		log "stage $k round $rd: $p tier $i -> ${res:0:120}"
-		echo "{\"stage\":$k,\"round\":$rd,\"package\":\"$p\",\"tier\":$i,\"result\":$(printf '%s' "$res" | python3 -c 'import json,sys;print(json.dumps(sys.stdin.read()))')}" >>"$OUT/escalations.jsonl"
-		if [ "$res" = ok ]; then echo "$i" >"$OUT/stage$k/tier-$p.txt"; return 0; fi
-		case $res in harness_error*) echo FAIL >"$OUT/stage$k/tier-$p.txt"; return 1 ;; esac
-		# parallel mode: the lead wrote the interface. Models of every tier have rejected the same
-		# lead-written signature (runs 3 and 5), so the refusal goes back to the lead, who may
-		# change the interface or insist; the package then restarts at the cheapest tier.
-		case $res in "unapproved breaking change"*)
-			if [ "$MODE" = parallel ]; then
-				{
-					printf 'Package %s: its agent (tier %s) changed the interface you wrote, and the change was refused: %s\n' "$p" "$i" "$res"
-					python3 -c 'import json,sys
-d=[e for e in json.load(open(sys.argv[1]))["dependencies"] if e["name"]==sys.argv[2]]
-for e in d: print("Your signatures it removed or changed:", "; ".join(e.get("removed") or []) or "none"); print("What it wrote instead:", "; ".join(e.get("added") or []) or "none")' "$OUT/stage$k/$RUN-s$k-r$rd-$p-t$i.class.json" "$NS/$p" 2>/dev/null
-					printf 'What the agent said at the end:\n%s\n\n' "$(tail -c 1500 "$OUT/agents/$RUN-s$k-r$rd-$p-t$i.txt" 2>/dev/null)"
-				} >"$OUT/stage$k/dispute-$p.txt"
-				echo DISPUTE >"$OUT/stage$k/tier-$p.txt"
-				return 1
+		lane=$(echo $LADDER | cut -d' ' -f$((i + 1)))
+		exe=${lane%%:*}
+		max_c=1
+		if [ "$i" -eq 0 ] && [ "$BEST_OF_N" -gt 1 ]; then
+			case $exe in motoko | pi | mock) max_c=$BEST_OF_N ;; esac
+		fi
+		c=1
+		res=""
+		while [ "$c" -le "$max_c" ]; do
+			tag_id="$RUN-s$k-r$rd-$p-t$i"
+			[ "$max_c" -gt 1 ] && tag_id="$tag_id-c$c"
+			res=$(attempt "$k" "$rd" "$p" "$i" "$c" "$max_c")
+			if [ "$max_c" -gt 1 ]; then
+				log "stage $k round $rd: $p tier $i cand $c/$max_c -> ${res:0:120}"
+			else
+				log "stage $k round $rd: $p tier $i -> ${res:0:120}"
 			fi
-			;;
-		esac
+			echo "{\"stage\":$k,\"round\":$rd,\"package\":\"$p\",\"tier\":$i,\"candidate\":$c,\"best_of_n\":$max_c,\"result\":$(printf '%s' "$res" | python3 -c 'import json,sys;print(json.dumps(sys.stdin.read()))')}" >>"$OUT/escalations.jsonl"
+			if [ "$res" = ok ]; then echo "$i" >"$OUT/stage$k/tier-$p.txt"; return 0; fi
+			case $res in harness_error*) echo FAIL >"$OUT/stage$k/tier-$p.txt"; return 1 ;; esac
+			# parallel mode: the lead wrote the interface. Models of every tier have rejected the same
+			# lead-written signature (runs 3 and 5), so the refusal goes back to the lead, who may
+			# change the interface or insist; the package then restarts at the cheapest tier.
+			case $res in "unapproved breaking change"*)
+				if [ "$MODE" = parallel ]; then
+					{
+						printf 'Package %s: its agent (tier %s) changed the interface you wrote, and the change was refused: %s\n' "$p" "$i" "$res"
+						python3 -c 'import json,sys
+d=[e for e in json.load(open(sys.argv[1]))["dependencies"] if e["name"]==sys.argv[2]]
+for e in d: print("Your signatures it removed or changed:", "; ".join(e.get("removed") or []) or "none"); print("What it wrote instead:", "; ".join(e.get("added") or []) or "none")' "$OUT/stage$k/$tag_id.class.json" "$NS/$p" 2>/dev/null
+						printf 'What the agent said at the end:\n%s\n\n' "$(tail -c 1500 "$OUT/agents/$tag_id.txt" 2>/dev/null)"
+					} >"$OUT/stage$k/dispute-$p.txt"
+					echo DISPUTE >"$OUT/stage$k/tier-$p.txt"
+					return 1
+				fi
+				;;
+			esac
+			c=$((c + 1))
+		done
 		printf '%s\n' "$res" | head -c 3000 >"$OUT/stage$k/note-$p.txt"
 		i=$((i + 1))
 	done
@@ -744,7 +787,28 @@ arm_d_stage() {
 	stage_record "$k" "$t0" "$rd" "$vis" ",\"tiers\":{$tiers}"
 }
 
-log "pilot arm $ARM run $RUN task $(basename "$TASK") stages $STAGES; ailang $BIN; out $OUT"
+LANG_VER=$("$BIN" version 2>/dev/null | head -1)
+HARNESS_PROFILE="default"
+if [ -n "$MK_MODELS" ]; then
+	HARNESS_PROFILE="motoko:$MOTOKO_PROFILE"
+elif [ -n "$PI_MODELS" ]; then
+	HARNESS_PROFILE="pi:lean"
+fi
+$LIB provenance "$OUT/run_provenance.json" \
+	"language_version=$LANG_VER" \
+	"prompt_version=$PI_PROMPT_VERSION" \
+	"harness_profile=$HARNESS_PROFILE" \
+	"arm=$ARM" \
+	"run=$RUN" \
+	"task=$(basename "$TASK")" \
+	"stages=$STAGES" \
+	"lead=$LEAD" \
+	"ladder=$LADDER" \
+	"best_of_n=$BEST_OF_N" \
+	"inline_iface=$INLINE_IFACE" \
+	"inline_self=$INLINE_SELF" \
+	"local_concurrency=$LOCAL_CONCURRENCY"
+log "pilot arm $ARM run $RUN task $(basename "$TASK") stages $STAGES; ailang $BIN ($LANG_VER); out $OUT; best_of_n=$BEST_OF_N inline_iface=$INLINE_IFACE inline_self=$INLINE_SELF"
 [ "$ARM" = M ] && log "objective $OBJECTIVE; lead $LEAD; ladder $LADDER"
 for k in $(echo "$STAGES" | tr ',' ' '); do
 	mkdir -p "$OUT/stage$k"

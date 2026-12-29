@@ -15,11 +15,16 @@
                                      exit 2 if the report is unreadable or says the refresh is refused
   pi-models <out.json> <context> <max-tokens> <ollama-url> <model>...   a private pi models.json for local 12B lanes
   lean-prompt <lean.go>              print the lean pi lane's system prompt from its Go definition
+  compact-iface <iface.json>         render compact signatures + requires/ensures contracts from `ailang iface` JSON
+  dep-ifaces <repo> <pkg> <bin> [max_chars]   render compact+contract interfaces of <pkg>'s direct dependencies
+  self-stubs <repo> <pkg> [max_chars]         render <pkg>'s current .ail interface/stub files (bounded)
+  provenance <out.json> <kv...>      write run_provenance.json (Clause 1 three-version + Clause 4 flags)
 """
 import glob
 import json
 import os
 import re
+import subprocess
 import sys
 
 FRONTIER = ("claude-opus", "gpt-6-1-sol", "gpt-6.1-sol")
@@ -197,7 +202,8 @@ def graph(repo):
         f = os.path.join(repo, d, "ailang.toml")
         if not os.path.isfile(f):
             continue
-        text = open(f).read()
+        with open(f) as fh:
+            text = fh.read()
         m = re.search(r'^name\s*=\s*"([^"]+)"', text, re.M)
         deps = re.findall(r'path\s*=\s*"\.\./([^"]+)"', text)
         g[d] = (m.group(1) if m else d, sorted(deps))
@@ -253,12 +259,191 @@ def dependent(repo, pkg_dir):
     return ""
 
 
+def compact_iface_from_obj(d):
+    """Render normalized `ailang iface` JSON as dense one-line signatures PLUS
+    exported `requires`/`ensures` contracts (working around `ailang iface --compact`
+    currently omitting `contracts` in cmd/ailang/check.go:447-503)."""
+    lines = [f"module {d.get('module', '')}"]
+    for t in d.get("types") or []:
+        name = t.get("name", "")
+        ctors = t.get("ctors") or []
+        alias = t.get("alias") or ""
+        if ctors:
+            lines.append(f"type {name} = {' | '.join(ctors)}")
+        elif alias:
+            lines.append(f"type {name} = {alias}")
+        else:
+            lines.append(f"type {name}")
+    funcs = d.get("funcs") or []
+    mixed_tiers = any((f.get("tier") or "") != "experimental" for f in funcs)
+    for f in funcs:
+        marks = []
+        if f.get("replaced_by"):
+            marks.append("deprecated: use " + f["replaced_by"])
+        if f.get("tier") == "experimental" and mixed_tiers:
+            marks.append("experimental")
+        sig = f"{f.get('name', '')} : {f.get('type', '')}"
+        if marks:
+            sig += "  -- " + "; ".join(marks)
+        lines.append(sig)
+        for c in f.get("contracts") or []:
+            lines.append(f"  {c}")
+    return "\n".join(lines) + "\n"
+
+
+def compact_iface(json_path):
+    with open(json_path) as fh:
+        return compact_iface_from_obj(json.load(fh))
+
+
+def _truncate_lines(text, max_chars, note):
+    if not max_chars or len(text) <= max_chars:
+        return text
+    out, total = [], 0
+    for line in text.splitlines(True):
+        if total + len(line) > max_chars:
+            break
+        out.append(line)
+        total += len(line)
+    if not out:
+        return text[:max_chars] + "\n" + note + "\n"
+    return "".join(out).rstrip("\n") + "\n" + note + "\n"
+
+
+def _exported_ail_files(pkg_dir):
+    toml_path = os.path.join(pkg_dir, "ailang.toml")
+    found = []
+    if os.path.isfile(toml_path):
+        with open(toml_path) as fh:
+            txt = fh.read()
+        m = re.search(r"modules\s*=\s*\[([^\]]*)\]", txt, re.S)
+        if m:
+            for mod in re.findall(r'"([^"]+)"', m.group(1)):
+                leaf = mod.rsplit("/", 1)[-1]
+                cand = os.path.join(pkg_dir, leaf + ".ail")
+                if os.path.isfile(cand) and cand not in found:
+                    found.append(cand)
+    if not found:
+        found = sorted(glob.glob(os.path.join(pkg_dir, "*.ail")))
+    return found
+
+
+def dep_ifaces(repo, pkg_dir, ailang_bin, max_chars=8000):
+    """Render compact signatures + requires/ensures contracts for every direct dependency of pkg_dir."""
+    g = graph(repo)
+    if pkg_dir not in g:
+        return ""
+    _, deps = g[pkg_dir]
+    if not deps:
+        return ""
+    env = dict(os.environ, AILANG_QUIET_WARNINGS="1")
+    blocks = []
+    for dep in deps:
+        dep_path = os.path.join(repo, dep)
+        if not os.path.isdir(dep_path):
+            continue
+        dep_pkg_name = g[dep][0] if dep in g else dep
+        for ail_file in _exported_ail_files(dep_path):
+            rel = os.path.relpath(ail_file, repo)
+            rendered = ""
+            r = subprocess.run([ailang_bin, "iface", ail_file], capture_output=True, text=True,
+                               env=env, timeout=30, check=False)
+            if r.returncode == 0 and r.stdout.strip():
+                try:
+                    obj = json.loads(r.stdout)
+                    if isinstance(obj, dict) and "module" in obj:
+                        rendered = compact_iface_from_obj(obj)
+                except ValueError:
+                    rendered = ""
+            if not rendered:
+                r2 = subprocess.run([ailang_bin, "iface", "--compact", ail_file], capture_output=True, text=True,
+                                    env=env, timeout=30, check=False)
+                if r2.returncode == 0 and r2.stdout.strip():
+                    rendered = r2.stdout.rstrip("\n") + "\n"
+            if rendered:
+                blocks.append(f"-- dependency: {dep_pkg_name} ({rel})\n{rendered.rstrip()}")
+    combined = "\n\n".join(blocks)
+    if combined:
+        combined += "\n"
+    return _truncate_lines(
+        combined,
+        int(max_chars) if max_chars else 0,
+        f"-- ... (truncated to {max_chars} chars; read remaining dependency files directly if needed)",
+    )
+
+
+def self_stubs(repo, pkg_dir, max_chars=10000):
+    """Render pkg_dir's current .ail files (signatures, contracts, and todo stubs) bounded to max_chars."""
+    full_dir = os.path.join(repo, pkg_dir)
+    if not os.path.isdir(full_dir):
+        return ""
+    blocks = []
+    for ail_file in sorted(glob.glob(os.path.join(full_dir, "*.ail"))):
+        rel = os.path.relpath(ail_file, repo)
+        with open(ail_file, errors="replace") as fh:
+            body = fh.read().rstrip("\n")
+        blocks.append(f"-- file: {rel}\n{body}")
+    combined = "\n\n".join(blocks)
+    if combined:
+        combined += "\n"
+    return _truncate_lines(
+        combined,
+        int(max_chars) if max_chars else 0,
+        f"-- ... (truncated to {max_chars} chars; read remaining files in {pkg_dir}/ directly)",
+    )
+
+
+def write_provenance(out_path, *kvs):
+    """Write Clause 1 three-version provenance + Clause 4 experiment flags as JSON."""
+    obj = {}
+    for kv in kvs:
+        if "=" not in kv:
+            continue
+        k, v = kv.split("=", 1)
+        if v.isdigit():
+            obj[k] = int(v)
+        elif v in ("true", "false"):
+            obj[k] = (v == "true")
+        else:
+            obj[k] = v
+    with open(out_path, "w") as fh:
+        json.dump(obj, fh, indent=2)
+
+
+def _classify_clause4(tier0_filled, tier0_attempted, hidden_passed, hidden_total):
+    """Mirror of tools/pkgpar_swarm/clause4_rules.ail::classifyClause4Outcome."""
+    if tier0_attempted == 0:
+        return "invalid_no_attempts"
+    if tier0_filled == 0:
+        return "no_tier0_fill"
+    if hidden_total > 0 and hidden_passed == hidden_total:
+        return "improved_over_run9"
+    return "partial_tier0_fill"
+
+
 def summary(out_dir):
-    rec = [json.loads(l) for l in open(os.path.join(out_dir, "receipts.jsonl"))] \
-        if os.path.exists(os.path.join(out_dir, "receipts.jsonl")) else []
+    rec_path = os.path.join(out_dir, "receipts.jsonl")
+    if os.path.exists(rec_path):
+        with open(rec_path) as fh:
+            rec = [json.loads(l) for l in fh if l.strip()]
+    else:
+        rec = []
+    esc_path = os.path.join(out_dir, "escalations.jsonl")
+    if os.path.exists(esc_path):
+        with open(esc_path) as fh:
+            esc = [json.loads(l) for l in fh if l.strip()]
+    else:
+        esc = []
+    prov_path = os.path.join(out_dir, "run_provenance.json")
+    if os.path.exists(prov_path):
+        with open(prov_path) as fh:
+            prov = json.load(fh)
+    else:
+        prov = {}
     stages = []
     for f in sorted(glob.glob(os.path.join(out_dir, "stage*", "stage.json"))):
-        stages.append(json.load(open(f)))
+        with open(f) as fh:
+            stages.append(json.load(fh))
 
     def tok(rs):
         return {"fresh_input": sum(r["fresh_input"] + r["cache_write"] for r in rs),
@@ -269,13 +454,73 @@ def summary(out_dir):
     for r in rec:
         by_model.setdefault(r["model"], []).append(r)
     frontier = [r for r in rec if r["model"].startswith(FRONTIER)]
+
+    # Clause 4 metrics: tier-0 fill rate, escalation rate, Best-of-N wins, lead cost & wall time.
+    tier0_attempted_pkgs = set()
+    tier0_filled_pkgs = set()
+    tier0_first_try_pkgs = set()
+    tier0_retry_pkgs = set()
+    escalated_pkgs = set()
+    disputed_pkgs = set()
+    tier0_attempts = 0
+    for e in esc:
+        key = (e.get("stage"), e.get("round"), e.get("package"))
+        tier = e.get("tier")
+        res = e.get("result") or ""
+        cand = int(e.get("candidate") or 1)
+        if tier == 0:
+            tier0_attempted_pkgs.add(key)
+            tier0_attempts += 1
+            if res == "ok":
+                tier0_filled_pkgs.add(key)
+                if cand == 1:
+                    tier0_first_try_pkgs.add(key)
+                else:
+                    tier0_retry_pkgs.add(key)
+            elif res.startswith("unapproved breaking change"):
+                disputed_pkgs.add(key)
+        elif isinstance(tier, int) and tier > 0:
+            escalated_pkgs.add(key)
+    escalated_from_t0 = escalated_pkgs & tier0_attempted_pkgs
+    n_att = len(tier0_attempted_pkgs)
+    n_fill = len(tier0_filled_pkgs)
+    n_esc = len(escalated_from_t0)
+    passed_stages = sum(1 for x in stages if x.get("hidden_pass"))
+    wall_seconds = sum(x.get("seconds", 0) for x in stages)
+    lead_recs = [r for r in rec if r.get("role") == "lead"]
+    worker_recs = [r for r in rec if r.get("role") == "worker"]
+    clause4 = {
+        "tier0_packages_attempted": n_att,
+        "tier0_packages_filled": n_fill,
+        "tier0_fill_rate": round(n_fill / n_att, 4) if n_att else None,
+        "tier0_fill_rate_bps": (n_fill * 10000) // n_att if n_att else None,
+        "escalated_packages": n_esc,
+        "escalation_rate": round(n_esc / n_att, 4) if n_att else None,
+        "escalation_rate_bps": (n_esc * 10000) // n_att if n_att else None,
+        "disputed_packages": len(disputed_pkgs),
+        "best_of_n_attempts": tier0_attempts,
+        "best_of_n_wins": n_fill,
+        "best_of_n_first_try_wins": len(tier0_first_try_pkgs),
+        "best_of_n_retry_wins": len(tier0_retry_pkgs),
+        "lead_cost_usd": round(sum(r.get("reported_cost_usd") or 0.0 for r in lead_recs), 6),
+        "worker_cost_usd": round(sum(r.get("reported_cost_usd") or 0.0 for r in worker_recs), 6),
+        "total_cost_usd": round(sum(r.get("reported_cost_usd") or 0.0 for r in rec), 6),
+        "lead_seconds": sum(r.get("seconds") or 0 for r in lead_recs),
+        "worker_seconds": sum(r.get("seconds") or 0 for r in worker_recs),
+        "wall_seconds": wall_seconds,
+        "outcome_class": _classify_clause4(n_fill, n_att, passed_stages, len(stages)),
+        "provenance": prov,
+    }
+
     s = {"stages": stages,
-         "passed_stages": sum(1 for x in stages if x.get("hidden_pass")),
-         "wall_seconds": sum(x.get("seconds", 0) for x in stages),
+         "passed_stages": passed_stages,
+         "wall_seconds": wall_seconds,
          "tokens_total": tok(rec), "tokens_frontier": tok(frontier),
          "tokens_by_model": {m: tok(rs) for m, rs in by_model.items()},
-         "outcomes": sorted({r["outcome"] for r in rec})}
-    json.dump(s, open(os.path.join(out_dir, "summary.json"), "w"), indent=2)
+         "outcomes": sorted({r["outcome"] for r in rec}),
+         "clause4": clause4}
+    with open(os.path.join(out_dir, "summary.json"), "w") as fh:
+        json.dump(s, fh, indent=2)
     print(json.dumps({k: s[k] for k in ("passed_stages", "wall_seconds", "tokens_total", "tokens_frontier")}))
 
 
@@ -306,6 +551,14 @@ if __name__ == "__main__":
         pi_models(*a[1:])
     elif a[0] == "lean-prompt":
         print(lean_prompt(a[1]))
+    elif a[0] == "compact-iface":
+        sys.stdout.write(compact_iface(a[1]))
+    elif a[0] == "dep-ifaces":
+        sys.stdout.write(dep_ifaces(a[1], a[2], a[3], a[4] if len(a) > 4 else 8000))
+    elif a[0] == "self-stubs":
+        sys.stdout.write(self_stubs(a[1], a[2], a[3] if len(a) > 3 else 10000))
+    elif a[0] == "provenance":
+        write_provenance(a[1], *a[2:])
     else:
         print(__doc__)
         sys.exit(2)
