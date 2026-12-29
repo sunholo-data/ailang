@@ -53,10 +53,15 @@ type SessionEvent struct {
 	ToolCallsRaw json.RawMessage `json:"tool_calls,omitempty"`
 
 	// session_start
-	Task          string `json:"task,omitempty"`
-	MotokoCommit  string `json:"motoko_commit,omitempty"`
-	BrainVersion  string `json:"brainVersion,omitempty"`
-	ConfigProfile string `json:"config_profile,omitempty"`
+	Task             string    `json:"task,omitempty"`
+	MotokoCommit     string    `json:"motoko_commit,omitempty"`
+	BrainVersion     string    `json:"brainVersion,omitempty"`
+	ConfigProfile    string    `json:"config_profile,omitempty"`
+	LoadedExtensions *[]string `json:"loaded_extensions,omitempty"`
+
+	// context_limit_resolved (motoko main step-0 context window resolution, Row 22a)
+	ContextLimit       *int                `json:"context_limit,omitempty"`
+	ContextLimitSource *ContextLimitSource `json:"context_limit_source,omitempty"`
 
 	// done event (per-step success)
 	Output string `json:"output,omitempty"`
@@ -89,6 +94,49 @@ type SessionEvent struct {
 	// when ev.Type == "native_tool_calls" (where the field is an array).
 	// Not json-tagged — set by the parser, not the decoder.
 	NativeToolCalls []json.RawMessage `json:"-"`
+}
+
+// ContextLimitSource records how motoko main resolved the session's context
+// window limit at step 0 (`context_limit_resolved` event, Motoko Mission Row 22a).
+type ContextLimitSource struct {
+	Arm           string `json:"arm,omitempty"`
+	Origin        string `json:"origin,omitempty"`
+	ProfileMiss   string `json:"profile_miss,omitempty"`
+	CatalogueMiss string `json:"catalogue_miss,omitempty"`
+	Model         string `json:"model,omitempty"`
+}
+
+// Format renders a concise, deterministic description of how context_limit was
+// resolved (e.g. "profile (origin=ollama_microrag)" or
+// "unknown (profile_miss=profile_key_absent, catalogue_miss=catalogue_absent)").
+func (s *ContextLimitSource) Format() string {
+	if s == nil {
+		return ""
+	}
+	var details []string
+	if s.Origin != "" {
+		details = append(details, "origin="+s.Origin)
+	}
+	if s.Model != "" {
+		details = append(details, "model="+s.Model)
+	}
+	if s.ProfileMiss != "" {
+		details = append(details, "profile_miss="+s.ProfileMiss)
+	}
+	if s.CatalogueMiss != "" {
+		details = append(details, "catalogue_miss="+s.CatalogueMiss)
+	}
+	arm := strings.TrimSpace(s.Arm)
+	if arm == "" && len(details) == 0 {
+		return ""
+	}
+	if arm == "" {
+		arm = "unknown"
+	}
+	if len(details) == 0 {
+		return arm
+	}
+	return fmt.Sprintf("%s (%s)", arm, strings.Join(details, ", "))
 }
 
 // ToolCall is one entry of a native_tool_calls event's array.
@@ -342,6 +390,12 @@ func parseSessionJSONL(path string) (*executor.Result, error) {
 		resolvedExtensions string          // extension ids actually LOADED — treatment-integrity evidence
 		transcript         strings.Builder // compact tool-call/turn log (M-MOTOKO-OBS-TRANSCRIPT)
 
+		// Step-0 context-window resolution telemetry (Motoko Mission Row 22a).
+		// sawContextLimit separates observed 0 from an absent event on older builds.
+		sawContextLimit    bool
+		resolvedContextLim int
+		contextLimitSource *ContextLimitSource
+
 		// Context-compaction telemetry (M-AILANG-SEMANTIC-CONTEXT). Counts every
 		// compaction event (structural elision, extension, exhausted) as a
 		// leading indicator of convergence thrash.
@@ -371,8 +425,33 @@ func parseSessionJSONL(path string) (*executor.Result, error) {
 			if ev.SessionID != "" {
 				res.SessionID = ev.SessionID
 			}
-			motokoCommit = ev.MotokoCommit
-			motokoModel = ev.Model
+			if ev.MotokoCommit != "" {
+				motokoCommit = ev.MotokoCommit
+			}
+			if ev.Model != "" {
+				motokoModel = ev.Model
+			}
+			// Motoko main (ABI 8.0) never emits runtime_config_resolved; its
+			// launcher emits config_profile and loaded_extensions on the first
+			// session_start event (followed by a v2-core session_start that
+			// omits them). Preserve non-empty launcher values here;
+			// runtime_config_resolved still overrides if present on older forks.
+			if ev.ConfigProfile != "" && resolvedProfile == "" {
+				resolvedProfile = ev.ConfigProfile
+			}
+			if ev.LoadedExtensions != nil && len(*ev.LoadedExtensions) > 0 && resolvedExtensions == "" {
+				resolvedExtensions = strings.Join(*ev.LoadedExtensions, ",")
+			}
+
+		case "context_limit_resolved":
+			sawContextLimit = true
+			if ev.ContextLimit != nil {
+				resolvedContextLim = *ev.ContextLimit
+			}
+			if ev.ContextLimitSource != nil {
+				cp := *ev.ContextLimitSource
+				contextLimitSource = &cp
+			}
 
 		case "thinking":
 			numTurns++
@@ -546,6 +625,30 @@ func parseSessionJSONL(path string) (*executor.Result, error) {
 	}
 	if resolvedExtensions != "" {
 		res.ProviderData["resolved_extensions"] = resolvedExtensions
+	}
+	if sawContextLimit {
+		res.ProviderData["context_limit"] = resolvedContextLim
+		res.ProviderData["context_limit_resolved"] = true
+		if contextLimitSource != nil {
+			if formatted := contextLimitSource.Format(); formatted != "" {
+				res.ProviderData["context_limit_source"] = formatted
+			}
+			if contextLimitSource.Arm != "" {
+				res.ProviderData["context_limit_arm"] = contextLimitSource.Arm
+			}
+			if contextLimitSource.Origin != "" {
+				res.ProviderData["context_limit_origin"] = contextLimitSource.Origin
+			}
+			if contextLimitSource.ProfileMiss != "" {
+				res.ProviderData["context_limit_profile_miss"] = contextLimitSource.ProfileMiss
+			}
+			if contextLimitSource.CatalogueMiss != "" {
+				res.ProviderData["context_limit_catalogue_miss"] = contextLimitSource.CatalogueMiss
+			}
+			if contextLimitSource.Model != "" {
+				res.ProviderData["context_limit_model"] = contextLimitSource.Model
+			}
+		}
 	}
 	res.ProviderData["motoko_run_summary_present"] = gotRunSummary
 

@@ -479,4 +479,31 @@ func TestParseSessionJSONL_MotokoMainSuccess(t *testing.T) {
 	if model := res.ProviderData["motoko_model"]; model != "openrouter/deepseek/deepseek-v4-flash" {
 		t.Errorf("ProviderData[motoko_model] = %v", model)
 	}
+	// Motoko main (ABI 8.0) broadcasts config_profile + loaded_extensions on
+	// session_start (no runtime_config_resolved) and emits context_limit_resolved.
+	if got, _ := res.ProviderData["resolved_profile"].(string); got != "cloud" {
+		t.Errorf("ProviderData[resolved_profile] = %q, want %q", got, "cloud")
+	}
+	wantExt := "empty_stop_guard,compaction_ai,context_mode,ailang_docs,ailang_tools,microrag"
+	if got, _ := res.ProviderData["resolved_extensions"].(string); got != wantExt {
+		t.Errorf("ProviderData[resolved_extensions] = %q, want %q", got, wantExt)
+	}
+	if limit, ok := res.ProviderData["context_limit"].(int); !ok || limit != 0 {
+		t.Errorf("ProviderData[context_limit] = (%v, ok=%v), want (0, true)", res.ProviderData["context_limit"], ok)
+	}
+	if resolved, _ := res.ProviderData["context_limit_resolved"].(bool); !resolved {
+		t.Errorf("ProviderData[context_limit_resolved] = %v, want true", res.ProviderData["context_limit_resolved"])
+	}
+	if arm, _ := res.ProviderData["context_limit_arm"].(string); arm != "unknown" {
+		t.Errorf("ProviderData[context_limit_arm] = %q, want %q", arm, "unknown")
+	}
+	if pm, _ := res.ProviderData["context_limit_profile_miss"].(string); pm != "profile_key_absent" {
+		t.Errorf("ProviderData[context_limit_profile_miss] = %q, want %q", pm, "profile_key_absent")
+	}
+	if cm, _ := res.ProviderData["context_limit_catalogue_miss"].(string); cm != "catalogue_absent" {
+		t.Errorf("ProviderData[context_limit_catalogue_miss] = %q, want %q", cm, "catalogue_absent")
+	}
+	if src, _ := res.ProviderData["context_limit_source"].(string); !strings.Contains(src, "profile_key_absent") || !strings.Contains(src, "catalogue_absent") {
+		t.Errorf("ProviderData[context_limit_source] = %q, want profile_key_absent and catalogue_absent", src)
+	}
 }

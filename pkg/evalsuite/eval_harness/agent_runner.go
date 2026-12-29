@@ -157,6 +157,14 @@ type AgentBenchmarkResult struct {
 	// subject reports it actually LOADED. Treatment-integrity evidence for any
 	// experiment whose treatment IS an extension.
 	ResolvedExtensions string `json:"resolved_extensions,omitempty"`
+	// ResolvedContextLimit is the context window size (tokens) the subject
+	// reports it resolved at step 0 (motoko main `context_limit_resolved`,
+	// Motoko Mission Row 22a). Pointer so absent (nil) stays distinct from an
+	// observed 0 (compaction/budget ran blind).
+	ResolvedContextLimit *int `json:"resolved_context_limit,omitempty"`
+	// ResolvedContextLimitSource explains where ResolvedContextLimit came from
+	// (e.g. "profile (origin=ollama_microrag)" or "unknown (profile_miss=...)").
+	ResolvedContextLimitSource string `json:"resolved_context_limit_source,omitempty"`
 	// ExecutorVersion is what the harness CLI reported for --version
 	// ("pi@0.85.1"). Absent => unmeasured. See executor.Result.ExecutorVersion.
 	ExecutorVersion string `json:"executor_version,omitempty"`

@@ -1,6 +1,9 @@
 package eval_harness
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // DefaultMotokoProfile mirrors the executor's fallback when models.yml sets no
 // motoko_profile (see internal/executor/motoko/motoko.go). Kept here so the
@@ -45,4 +48,59 @@ func AssertResolvedProfile(claimed, resolved string) *Validity {
 		"models.yml claimed motoko_profile %q but the run resolved profile %q — this row does not measure what it says it does",
 		claimed, resolved)
 	return v
+}
+
+// AssertResolvedContextLimit checks the step-0 context window resolution
+// reported by the subject (Motoko Mission Row 22a). Returns nil when there is
+// nothing to flag, or Validity{Valid:false, Reason:ReasonConfigMismatch} when
+// the subject reported an unresolved context limit (<=0, or an "unknown" /
+// "*_absent" resolution arm), meaning compaction and context-budget logic ran
+// blind.
+//
+// Permissive on absence: limit == nil means the executor did not emit
+// context_limit_resolved (older motoko or non-motoko harnesses), so nothing is
+// flagged. Observed *limit == 0 IS flagged — the pointer separates "unmeasured"
+// from "resolved to zero". A catalogue hit that also carries a diagnostic
+// profile_miss=profile_key_absent note stays valid because its resolution arm
+// is "catalogue", not "unknown" / "*_absent".
+func AssertResolvedContextLimit(limit *int, source string) *Validity {
+	if limit == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(source)
+	arm := contextLimitResolutionArm(trimmed)
+	unresolvedArm := arm == "unknown" || strings.HasSuffix(arm, "_absent")
+	if *limit > 0 && !unresolvedArm {
+		return nil
+	}
+	v := MarkInvalid(ReasonConfigMismatch)
+	if *limit <= 0 {
+		if trimmed != "" {
+			v.Detail = fmt.Sprintf(
+				"motoko resolved context_limit=%d (%s) — compaction and context-budget logic ran blind (Motoko Mission Row 22a)",
+				*limit, trimmed)
+		} else {
+			v.Detail = fmt.Sprintf(
+				"motoko resolved context_limit=%d — compaction and context-budget logic ran blind (Motoko Mission Row 22a)",
+				*limit)
+		}
+		return v
+	}
+	v.Detail = fmt.Sprintf(
+		"motoko reported context_limit=%d with unresolved source %q — resolution arm must not be unknown or *_absent (Motoko Mission Row 22a)",
+		*limit, trimmed)
+	return v
+}
+
+// contextLimitResolutionArm returns the leading resolution arm token from a
+// formatted context_limit_source string (e.g. "catalogue" from
+// "catalogue (model=..., profile_miss=profile_key_absent)").
+func contextLimitResolutionArm(source string) string {
+	if source == "" {
+		return ""
+	}
+	if i := strings.IndexAny(source, " \t("); i >= 0 {
+		return strings.TrimSpace(source[:i])
+	}
+	return source
 }

@@ -86,3 +86,111 @@ func TestAssertResolvedProfile_MessageNamesBothSides(t *testing.T) {
 		}
 	}
 }
+
+// TestAssertResolvedContextLimit pins Motoko Mission Row 22a: a motoko run that
+// resolves context_limit=0 (or unknown/*_absent arm) must be quarantined as
+// ReasonConfigMismatch, while absent (nil) stays permissive for executors that
+// do not broadcast context_limit_resolved, and catalogue hits with a diagnostic
+// profile_miss stay valid.
+func TestAssertResolvedContextLimit(t *testing.T) {
+	intPtr := func(v int) *int { return &v }
+	tests := []struct {
+		name       string
+		limit      *int
+		source     string
+		wantValid  bool
+		wantReason string
+	}{
+		{
+			name:      "absent (nil) is permissive for older motoko and other harnesses",
+			limit:     nil,
+			source:    "",
+			wantValid: true,
+		},
+		{
+			name:      "positive profile resolution is valid",
+			limit:     intPtr(262144),
+			source:    "profile (origin=ollama_microrag)",
+			wantValid: true,
+		},
+		{
+			name:      "positive catalogue resolution with diagnostic profile_miss is valid",
+			limit:     intPtr(16384),
+			source:    "catalogue (model=marked/ailang-gemma-4-12b, profile_miss=profile_key_absent)",
+			wantValid: true,
+		},
+		{
+			name:      "positive limit with empty source is valid",
+			limit:     intPtr(131072),
+			source:    "",
+			wantValid: true,
+		},
+		{
+			name:       "zero limit with unknown/absent source is quarantined (Row 22a)",
+			limit:      intPtr(0),
+			source:     "unknown (profile_miss=profile_key_absent, catalogue_miss=catalogue_absent)",
+			wantValid:  false,
+			wantReason: ReasonConfigMismatch,
+		},
+		{
+			name:       "zero limit with empty source is quarantined",
+			limit:      intPtr(0),
+			source:     "",
+			wantValid:  false,
+			wantReason: ReasonConfigMismatch,
+		},
+		{
+			name:       "negative limit is quarantined",
+			limit:      intPtr(-1),
+			source:     "profile",
+			wantValid:  false,
+			wantReason: ReasonConfigMismatch,
+		},
+		{
+			name:       "positive limit with unknown arm is quarantined",
+			limit:      intPtr(128000),
+			source:     "unknown (profile_miss=profile_key_absent)",
+			wantValid:  false,
+			wantReason: ReasonConfigMismatch,
+		},
+		{
+			name:       "positive limit with *_absent arm is quarantined",
+			limit:      intPtr(128000),
+			source:     "catalogue_absent",
+			wantValid:  false,
+			wantReason: ReasonConfigMismatch,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := AssertResolvedContextLimit(tt.limit, tt.source)
+			if tt.wantValid {
+				if v != nil && !v.Valid {
+					t.Fatalf("expected valid, got invalid(%s): %s", v.Reason, v.Detail)
+				}
+				return
+			}
+			if v == nil || v.Valid {
+				t.Fatalf("expected invalid, got %+v", v)
+			}
+			if v.Reason != tt.wantReason {
+				t.Errorf("reason = %q, want %q", v.Reason, tt.wantReason)
+			}
+		})
+	}
+}
+
+func TestAssertResolvedContextLimit_DetailNamesLimitAndSource(t *testing.T) {
+	zero := 0
+	src := "unknown (profile_miss=profile_key_absent, catalogue_miss=catalogue_absent)"
+	v := AssertResolvedContextLimit(&zero, src)
+	if v == nil {
+		t.Fatal("expected quarantine for context_limit=0")
+	}
+	for _, want := range []string{"context_limit=0", "profile_key_absent", "catalogue_absent"} {
+		if !strings.Contains(v.Detail, want) {
+			t.Errorf("detail %q must name %q", v.Detail, want)
+		}
+	}
+}

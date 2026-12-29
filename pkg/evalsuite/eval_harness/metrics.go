@@ -106,8 +106,10 @@ type RunMetrics struct {
 	// Banking them is what makes a row auditable after the fact; asserting on
 	// them in-flight without recording them (as M4 first did) leaves no evidence
 	// behind.
-	ResolvedProfile    string `json:"resolved_profile,omitempty"`
-	ResolvedExtensions string `json:"resolved_extensions,omitempty"`
+	ResolvedProfile            string `json:"resolved_profile,omitempty"`
+	ResolvedExtensions         string `json:"resolved_extensions,omitempty"`
+	ResolvedContextLimit       *int   `json:"resolved_context_limit,omitempty"`
+	ResolvedContextLimitSource string `json:"resolved_context_limit_source,omitempty"`
 
 	// ExecutorVersion is the harness identity the CLI REPORTED ("pi@0.85.1"),
 	// captured from its own --version at run time. ABSENT MEANS UNMEASURED —
