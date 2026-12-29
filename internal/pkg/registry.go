@@ -26,6 +26,8 @@ type RegistryClient struct {
 
 // ExportOverlap returns other package names sharing at least one exact export.
 // Results are unique, self-excluding, and sorted for deterministic reports.
+// A deprecated predecessor whose moved_to points to name is exempted so
+// namespace migrations do not trigger spurious PUB023 overlap warnings.
 func ExportOverlap(index *RegistryIndex, name string, exports []string) []string {
 	wanted := make(map[string]struct{}, len(exports))
 	for _, export := range exports {
@@ -33,7 +35,7 @@ func ExportOverlap(index *RegistryIndex, name string, exports []string) []string
 	}
 	var overlap []string
 	for _, entry := range index.Packages {
-		if entry.Name == name {
+		if entry.Name == name || (entry.MovedTo != "" && entry.MovedTo == name) {
 			continue
 		}
 		for _, export := range entry.Exports {
@@ -179,8 +181,15 @@ func (rc *RegistryClient) FetchMetadata(name, version string) (*PackageMetadata,
 	return &meta, nil
 }
 
-// SearchPackages searches the index by keyword matching on name, ai_summary, and tags.
+// SearchPackages searches the index by keyword matching on name, ai_summary, and tags,
+// excluding deprecated packages by default (M-PKG-NAMESPACE-MIGRATION).
 func (rc *RegistryClient) SearchPackages(query string, tagFilter string) ([]IndexEntry, error) {
+	return rc.SearchPackagesWithOptions(query, tagFilter, false)
+}
+
+// SearchPackagesWithOptions searches the index by keyword and tag. When
+// includeDeprecated is false, packages with stability == "deprecated" are hidden.
+func (rc *RegistryClient) SearchPackagesWithOptions(query string, tagFilter string, includeDeprecated bool) ([]IndexEntry, error) {
 	index, err := rc.FetchIndex()
 	if err != nil {
 		return nil, err
@@ -193,6 +202,9 @@ func (rc *RegistryClient) SearchPackages(query string, tagFilter string) ([]Inde
 	for _, pkg := range index.Packages {
 		if pkg.Latest == "" {
 			continue // every version is hidden or removed
+		}
+		if !includeDeprecated && pkg.Stability == "deprecated" {
+			continue
 		}
 		if tagFilter != "" {
 			if !containsTag(pkg.Tags, tagFilter) {
@@ -214,6 +226,18 @@ func (rc *RegistryClient) SearchPackages(query string, tagFilter string) ([]Inde
 	}
 
 	return results, nil
+}
+
+// LookupPackage returns the registry index entry for name, or an error if not found.
+func (rc *RegistryClient) LookupPackage(name string) (*IndexEntry, error) {
+	index, err := rc.FetchIndex()
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch registry index: %w", err)
+	}
+	if entry := index.FindEntry(name); entry != nil {
+		return entry, nil
+	}
+	return nil, fmt.Errorf("package %q not found in registry", name)
 }
 
 // RegistryCacheDir returns the local cache directory for registry packages

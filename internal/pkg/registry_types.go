@@ -16,6 +16,8 @@ type IndexEntry struct {
 	Tags              []string `json:"tags"`
 	Effects           []string `json:"effects"`
 	Stability         string   `json:"stability"`
+	MovedTo           string   `json:"moved_to,omitempty"`
+	DeprecationNote   string   `json:"deprecation_note,omitempty"`
 	Exports           []string `json:"exports"`
 	ContractsVerified int      `json:"contracts_verified"`
 	ContractsTotal    int      `json:"contracts_total,omitempty"` // M-PKG-QUALITY-LADDER
@@ -108,18 +110,33 @@ func (idx *RegistryIndex) FindDependents(pkgName string) []string {
 	return dependents
 }
 
+// FindEntry returns the index entry matching name, or nil if absent.
+func (idx *RegistryIndex) FindEntry(name string) *IndexEntry {
+	if idx == nil {
+		return nil
+	}
+	for i := range idx.Packages {
+		if idx.Packages[i].Name == name {
+			return &idx.Packages[i]
+		}
+	}
+	return nil
+}
+
 // MetadataManifest is the manifest section of metadata.json.
 type MetadataManifest struct {
-	Edition     string   `json:"edition"`
-	AILANG      string   `json:"ailang,omitempty"` // Minimum AILANG version (e.g., ">=0.9.5")
-	EffectsMax  []string `json:"effects_max"`
-	Exports     []string `json:"exports"`
-	Stability   string   `json:"stability"`
-	AISummary   string   `json:"ai_summary"`
-	HasAgentDoc bool     `json:"has_agent_doc"`
-	Repository  string   `json:"repository,omitempty"`  // Source code URL (M-PKG-METADATA-URLS)
-	Homepage    string   `json:"homepage,omitempty"`    // Documentation/project homepage
-	LicenseURL  string   `json:"license_url,omitempty"` // Full license text URL
+	Edition         string   `json:"edition"`
+	AILANG          string   `json:"ailang,omitempty"` // Minimum AILANG version (e.g., ">=0.9.5")
+	EffectsMax      []string `json:"effects_max"`
+	Exports         []string `json:"exports"`
+	Stability       string   `json:"stability"`
+	MovedTo         string   `json:"moved_to,omitempty"`
+	DeprecationNote string   `json:"deprecation_note,omitempty"`
+	AISummary       string   `json:"ai_summary"`
+	HasAgentDoc     bool     `json:"has_agent_doc"`
+	Repository      string   `json:"repository,omitempty"`  // Source code URL (M-PKG-METADATA-URLS)
+	Homepage        string   `json:"homepage,omitempty"`    // Documentation/project homepage
+	LicenseURL      string   `json:"license_url,omitempty"` // Full license text URL
 	// For writing the index entry again from this record alone. Null in records
 	// older than the fields, which is why empty lists are written out.
 	Tags         []string `json:"tags"`

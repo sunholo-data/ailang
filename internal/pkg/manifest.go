@@ -291,7 +291,25 @@ type EffectConfig struct {
 
 // StabilityConfig holds the [stability] section.
 type StabilityConfig struct {
-	Level string `toml:"level"`
+	Level           string `toml:"level"`
+	MovedTo         string `toml:"moved_to,omitempty"`
+	DeprecationNote string `toml:"deprecation_note,omitempty"`
+}
+
+// ValidatePackageName checks that name is a valid two-level vendor/name
+// identifier with non-empty segments and no whitespace or extra slashes.
+func ValidatePackageName(name string) error {
+	parts := strings.SplitN(name, "/", 3)
+	if len(parts) != 2 {
+		return fmt.Errorf("must be vendor/name format, got %q", name)
+	}
+	if parts[0] == "" || parts[1] == "" {
+		return fmt.Errorf("vendor/name segments must not be empty: %q", name)
+	}
+	if strings.ContainsAny(name, " \t\r\n") {
+		return fmt.Errorf("vendor/name must not contain whitespace: %q", name)
+	}
+	return nil
 }
 
 // LoadManifest reads and validates an ailang.toml from the given directory.
@@ -426,14 +444,28 @@ func (m *PackageManifest) Validate() error {
 		return err
 	}
 
-	// Validate stability level if set
+	// Validate stability level and deprecation metadata (M-PKG-NAMESPACE-MIGRATION)
 	if m.Stability.Level != "" {
 		switch m.Stability.Level {
-		case "experimental", "stable", "frozen":
+		case "experimental", "stable", "frozen", "deprecated":
 			// valid
 		default:
-			return fmt.Errorf("invalid stability level %q, must be experimental|stable|frozen", m.Stability.Level)
+			return fmt.Errorf("invalid stability level %q, must be experimental|stable|frozen|deprecated", m.Stability.Level)
 		}
+	}
+	if m.Stability.MovedTo != "" {
+		if m.Stability.Level != "deprecated" {
+			return fmt.Errorf("[stability].moved_to requires [stability].level = \"deprecated\" (got %q)", m.Stability.Level)
+		}
+		if err := ValidatePackageName(m.Stability.MovedTo); err != nil {
+			return fmt.Errorf("[stability].moved_to %w", err)
+		}
+		if m.Stability.MovedTo == m.Package.Name {
+			return fmt.Errorf("[stability].moved_to must not self-redirect to [package].name %q", m.Package.Name)
+		}
+	}
+	if m.Stability.DeprecationNote != "" && m.Stability.Level != "deprecated" {
+		return fmt.Errorf("[stability].deprecation_note requires [stability].level = \"deprecated\" (got %q)", m.Stability.Level)
 	}
 
 	// Validate [[ai_provider]] blocks (M-AI-PROVIDER-CONFIG, v0.16.0)

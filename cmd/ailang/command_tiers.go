@@ -53,6 +53,7 @@ var commandTiers = map[string]string{
 	"pkg claims":         tierExperimental,
 	"pkg commit":         tierExperimental,
 	"pkg history":        tierExperimental,
+	"pkg migrate":        tierExperimental,
 	"pkg notify-upgrade": tierExperimental,
 	"pkg provenance":     tierExperimental,
 	"pkg quality":        tierExperimental,

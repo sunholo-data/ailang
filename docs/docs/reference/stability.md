@@ -211,7 +211,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 - **Experimental flags on Stable commands:** `run --bytecode`, `run --policy`, `--ai*` / `--routing-*` / `--allow-routing`, `--budget-report`, resource caps (`--max-memory`, `--net-*`, `--fs-max-bytes`, `--process-allowlist`), `check --format agent`, and `ai-check` JSON report schema (`--no-verify`).
 - **Stable contract behaviour:** `check --verify` exit codes follow [Contracts Guide](/docs/guides/contracts#exit-codes); `ailang run` checks contracts only with `--verify-contracts`.
 
-### Experimental CLI (27)
+### Experimental CLI (28)
 
 | Command | Listed in | Also accepted | Why Experimental |
 |---------|-----------|---------------|------------------|
@@ -222,6 +222,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 | `pkg quality` | pkg | — | the quality ladder is still growing gates |
 | `pkg unpublish` | pkg | `unpublish` | the policy on immutable versions is still settling |
 | `pkg history` | pkg | — | the provenance timeline is new |
+| `pkg migrate` | pkg | — | namespace migration consumer rewriter is new (M-PKG-NAMESPACE-MIGRATION) |
 | `pkg provenance` | pkg | — | the provenance chain is new |
 | `pkg stats` | pkg | — | ecosystem statistics |
 | `pkg affected-by` | pkg | — | package coordination over the message plane (which is Experimental) |
