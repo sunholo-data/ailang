@@ -1,10 +1,10 @@
 # M-KERNEL-HOT-BUDGET: keep compiling the later stages of a long program
 
-**Status**: Planned
-**Target**: v1.8.1 (the first release after v1.8.0, which turns compiled code on by default)
+**Status**: Implemented in v1.9.0 (2026-12-29). The Result section is the record. The unticked boxes further down are the plan as it was written
+**Target**: v1.9.0, the release that turns compiled code on by default
 **Priority**: P1 (High) — must land with, or before, the on-by-default release
 **Estimated**: 4 days (1 day budget, 0.5 day trace, 1–2 days measurement, 0.5 day docs/review)
-**Dependencies**: [M-KERNEL-HOT-ONLY](../implemented/v1_8_0/m-kernel-hot-only.md) (implemented v1.8.0); this replaces its rule 5 ("there are at most 8 modules")
+**Dependencies**: [M-KERNEL-HOT-ONLY](../v1_8_0/m-kernel-hot-only.md) (implemented v1.8.0); this replaces its rule 5 ("there are at most 8 modules")
 **Planner-Lane**: opus-required
 
 ## Result (2026-12-29)
@@ -25,7 +25,8 @@ Built as designed, with `Budget: 512`. macOS arm64, a busy machine, best of 3:
   and 394 MB with no limit.
 - **The demo needs more memory because its PNG stage is compiled now.** One module's own memory grows to 150 MB for the large lists
   that this stage passes, and is kept until the run ends. A budget of functions does not bound that, and neither did the limit of 8.
-  Giving that memory back after a large call is separate work.
+  Giving that memory back after a large call is separate work, planned in
+  [M-WASM-NUMERIC-KERNELS](../../planned/v1_6_0/m-wasm-numeric-kernels.md#what-is-left-after-v190).
 - **The 23 programs of `benchmarks/numeric`** give the same output. `epidemic` is 18% faster. The others are within 6%, which is noise here:
   they never reached the old limit.
 - **Not measured again:** `ailang-packages` and `ailang_parse`. Their tests and servers do not use compiled code.
@@ -481,12 +482,12 @@ The auto-search (SimHash + neural) matched only on the word "budget" in unrelate
 (billing, run budgets); none covers this topic, so the duplicate gate passes. The genuinely
 related documents, found by reading the code's history:
 
-- [M-KERNEL-HOT-ONLY](../implemented/v1_8_0/m-kernel-hot-only.md) — implemented v1.8.0; the
+- [M-KERNEL-HOT-ONLY](../v1_8_0/m-kernel-hot-only.md) — implemented v1.8.0; the
   design this fixes. Its rule 5 ("there are at most 8 modules") is the bug; its comparison
   groups, bars, and memory findings are reused by Phase 3.
-- [M-KERNEL-CEILING](../v1_7_0/m-kernel-ceiling.md) — the measurement that led to hot-only;
+- [M-KERNEL-CEILING](../../planned/v1_7_0/m-kernel-ceiling.md) — the measurement that led to hot-only;
   source of the on/off comparison method and the default-on bar.
-- [M-KERNEL-LIST-MEMORY](../v1_7_0/m-kernel-list-memory.md) — memory-measurement practice
+- [M-KERNEL-LIST-MEMORY](../../planned/v1_7_0/m-kernel-list-memory.md) — memory-measurement practice
   for compiled code.
 
 ## References

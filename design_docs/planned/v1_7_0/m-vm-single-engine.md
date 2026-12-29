@@ -1,7 +1,7 @@
 # M-VM-SINGLE-ENGINE: one engine for users, the evaluator for tests
 
-**Status**: Planned. Phases 0, 1, 2, 3a, 3b, 3c, 4, 5a and 5b are done; Phase 6 waits one release after everything above (D2)
-**Target**: v1.7.0 for Phases 1, 2 and 3b, v1.8.0 for the other moves. The evaluator leaves the shipped binary in v1.8.0 at the earliest
+**Status**: Planned. Phases 0, 1, 2, 3a, 3b, 3c, 4, 5a and 5b are done; **Phase 6 is what is left.** v1.9.0 (2026-12-29) is the release with the notice, so the evaluator may leave the binary in the next feature release, if nobody has reported needing it (D2)
+**Target**: v1.7.0 for Phases 1, 2 and 3b, v1.8.0 for the other moves. The evaluator leaves the shipped binary in the feature release after v1.9.0 at the earliest
 **Priority**: P1
 **Estimated**: 26 to 41 agent-days, plus about 7 for runtime contracts, which has its own document. All estimates here are guesses, not measurements
 **Dependencies**: [M-VM-FULL-COVERAGE](../../implemented/v1_6_2/m-vm-full-coverage.md) (its packages have landed; this plan starts where it ends), [M-RUNTIME-CONTRACT-PARITY](../m-runtime-contract-parity.md) (#2616)
@@ -281,7 +281,8 @@ Estimates are agent-days. Every phase ships alone, and every phase ends with the
         *Exit:* TST-ONEENG-09 (`TestSessions`, and `TestHost`, which runs the browser build in Node). The browser
         build grew by 3.4% in this phase, after 4.7% in Phase 2. That is about 8.2% together, a little over the limit
         of 8%. It still has 184 KB of evaluator code, because the VM refers to it; that goes in Phase 6.
-- [ ] **Phase 6: out of the binary (3 to 4).** After everything above. Release N deprecates the flag. One
+- [ ] **Phase 6: out of the binary (3 to 4).** After everything above. Release N deprecates the flag:
+      this is v1.9.0. Before starting, look for issues and messages that say `--evaluator` was needed. One
       release passes with no engine bug that needed `--evaluator` (this replaces Phase 4 of M-VM-DEFAULT).
       Release N+1 moves the engine, deletes the bridge and changes the docs.
       *Exit:* TST-ONEENG-10 and -11.

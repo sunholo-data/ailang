@@ -1,7 +1,7 @@
 # M-WASM-NUMERIC-KERNELS: compile numeric functions to WebAssembly
 
-**Status**: Planned. Phases 0 to 2 are done and on `dev`, off by default; Phase 3 is next. Phase 0 done 2026-12-25: the speed target is met, and [M-NUMERIC-WORKLOADS](../v1_7_0/m-numeric-workloads.md) says build it, with records and lists of numbers in scope. **Approved by Mark 2026-12-25, wazero included.** Scope revised 2026-12-25 to include records and lists of numbers. **Being built in an attended session; mission loops: please take other work**
-**Target**: v1.7.0, off by default until Phase 4
+**Status**: Phases 0 to 2 and Phase 4 are done: compiled code is **on by default since v1.9.0** (2026-12-29). From Phase 3, the Z3 check and the perf-sweep rows remain. Open work: [What is left after v1.9.0](#what-is-left-after-v190). Approved by Mark 2026-12-25, wazero included; scope revised the same day to include records and lists of numbers
+**Target**: shipped off by default in v1.7.0, on by default in v1.9.0. The open work has no release yet
 **Priority**: P1
 **Estimated**: 2,500 to 3,500 lines and as many of tests (a guess; the spike has 1,850). Four phases, each landed on its own
 **Dependencies**: [M-VM-OPERAND-FORMS](../../implemented/v1_5_1/m-vm-operand-forms.md), done
@@ -260,8 +260,36 @@ back. Where wazero has no compiler for the platform the setting is off, and `on`
       with Phase 1: 11.2× and 10.8×. `montecarlo` is about 3.5×, and `similarity` does not change.
 - [ ] **Phase 3, proof:** random programs (done: 3,000 programs of six functions, no difference), the Z3 check, perf-sweep rows, three new programs by an author who has not seen
       the compiler. **Two independent rounds are done, see below: no wrong answer, nothing more than 5% slower, but 2 of 10 programs gained 2× or more without changes made for them.**
-- [ ] **Phase 4, on by default:** one release after Phase 3, if those programs show no wrong answer and none is more than
+- [x] **Phase 4, on by default (done in v1.9.0, by Mark's decision, with the two open checks of Phase 3 still to do):** one release after Phase 3, if those programs show no wrong answer and none is more than
       5% slower. Documentation and the AILANG prompt then say what is fast.
+
+### What is left after v1.9.0
+
+In the order to do them. None changes what a program computes.
+
+1. **Correct the speed page** (`docs/docs/guides/how-ailang-got-faster.md`). "What comes next" still says that the next feature
+   release compiles busy functions and that v1.8.1 does not have it yet. v1.9.0 has it. Add a v1.9.0 row, measured with the released binary in
+   the same way as the other rows. *Exit:* no sentence there calls compiled code future work, and the row is in the table.
+2. **Give a large working memory back.** Today a module keeps its memory until the run ends (`Module.Close` in `internal/kernel/host.go`).
+   In the `hidden_signal` demo one module grows to 150 MB, and the peak of the run went from 1212 to 1618 MB
+   ([M-KERNEL-HOT-BUDGET](../../implemented/v1_9_0/m-kernel-hot-budget.md)). WebAssembly memory can grow and cannot shrink, so the
+   instance must be replaced: after a call that leaves the memory above a limit, drop the instance and make a new one from the same compiled code.
+   - Never while a call into the module is active. A callback can enter it again.
+   - Texts that the module holds (`m.strs[:m.texts]`), globals and the counters `gTick` and `gCheap` must be the same afterwards.
+   - Measure first what a new instance costs, and choose the limit from that. A function that needs the memory on every call must not
+     get a new instance on every call.
+   - *Exit:* the demo's peak is back near 1212 MB with no more than 5% lost on its time, `make vm-parity` and `vm-parity-compiled` have 0
+     failed, and the 23 programs of `benchmarks/numeric` stay within noise. If Go's own garbage is what holds the peak up, write that here and stop.
+3. **Finish Phase 3:** the Z3 check, and perf-sweep rows so that a slowdown shows up each month.
+4. **Upgrade wazero** when a release contains its PR 2508. v1.12.0, the one we use and the latest on 2026-12-29, does not. It is the one
+   fault behind its issues 2516, 2588 and 2590: a remainder instruction can give a wrong result on ARM. Until then our compiler **must not emit a
+   remainder instruction** ([M-KERNEL-LIST-MEMORY](../v1_7_0/m-kernel-list-memory.md)).
+5. **Cover more programs** (#3016): arrays of records, callbacks that are closures, and functions that take other data types stay on the VM.
+   [M-KERNEL-CEILING](../v1_7_0/m-kernel-ceiling.md) measured what each could gain and recommends building none of them until a real program needs one.
+6. **`sin`, `cos` and `exp`** have their own plan: [M-KERNEL-MATH-IN-MODULE](../v1_8_1/m-kernel-math-in-module.md).
+
+**What we may claim in public:** in the two independent rounds below there was no wrong answer, and 2 of 10 programs gained 2× or more without
+changes made for them. Say that compiled code helps some programs that calculate, not that AILANG is faster in general, until more independent programs confirm more.
 
 ### Independent programs, round 1 (2026-12-25)
 

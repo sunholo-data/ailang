@@ -1,8 +1,8 @@
 # M-KERNEL-MATH-IN-MODULE: sin, cos and exp without leaving the module
 
 **Status**: Planned
-**Target**: v1.8.1
-**Priority**: P1 (High) — compiled code is on by default since v1.8.0, and this is the gap that keeps numeric code from its gain
+**Target**: a release after v1.9.0 (was v1.8.1; not started on 2026-12-29)
+**Priority**: P1 (High) — compiled code is on by default since v1.9.0, and this is the gap that keeps numeric code from its gain
 **Estimated**: 8–10 days of agent time in three tranches (Phase 1 alone: ~4 days), plus ~900 lines of tests
 **Dependencies**: [M-KERNEL-HOT-ONLY](../../implemented/v1_8_0/m-kernel-hot-only.md) (implemented v1.8.0) — this doc keeps the compiled-code lane; it does not change how the VM compiles
 **Planner-Lane**: opus-required
@@ -140,7 +140,7 @@ same algorithm under a stricter no-fusion guarantee than the Go version has.
 
 **What it does not touch:** the VM (`internal/vm/builtins_math.go` still calls mathx directly —
 the VM path is unchanged); `Available`, `poll`, `Options`, the hot-tracking of
-[M-KERNEL-HOT-BUDGET](m-kernel-hot-budget.md); the evaluator. There is no Go backend to keep in
+[M-KERNEL-HOT-BUDGET](../../implemented/v1_9_0/m-kernel-hot-budget.md); the evaluator. There is no Go backend to keep in
 parity (removed in #2389) — parity means evaluator and strict VM, and this design changes neither.
 
 ### Implementation Plan
@@ -379,13 +379,13 @@ read by hand and is below. No planned or implemented doc covers in-module math �
 gate passes (nearest topics: the kernel family, none of which touch math emission).
 
 **Implemented (may inform design):**
-- [M-KERNEL-HOT-ONLY](../../implemented/v1_8_0/m-kernel-hot-only.md) — compiled code on by default in v1.8.0; this doc inherits its module-budget regime
+- [M-KERNEL-HOT-ONLY](../../implemented/v1_8_0/m-kernel-hot-only.md) — sampling for hot functions, in v1.8.0 (compiled code is on by default since v1.9.0); this doc inherits its module-budget regime
 - [M-VM-SINGLE-ENGINE](../v1_7_0/m-vm-single-engine.md) (see M-NUMERIC-WORKLOADS Phase 3) — the evaluator/VM parity this design must not disturb
 
 **Planned (check for overlap):**
 - [M-WASM-NUMERIC-KERNELS](../v1_6_0/m-wasm-numeric-kernels.md) — the kernel itself; its "24 ns per Go→wasm call" measurement is this doc's cost model. Distinct: it built the compiler, this removes host calls from its output
 - [M-KERNEL-LIST-MEMORY](../v1_7_0/m-kernel-list-memory.md) — the helper/memory machinery this design reuses
-- [M-KERNEL-HOT-BUDGET](m-kernel-hot-budget.md) — same target release; orthogonal (how often the VM compiles vs what compiled code emits). No overlap found
+- [M-KERNEL-HOT-BUDGET](../../implemented/v1_9_0/m-kernel-hot-budget.md) — shipped in v1.9.0; orthogonal (how often the VM compiles vs what compiled code emits). No overlap found
 - [M-NUMERIC-WORKLOADS](../v1_7_0/m-numeric-workloads.md) — the workload motivation
 - [M-ECOSYSTEM-NUMERIC-PACKAGES](../v1_7_0/m-ecosystem-numeric-packages.md), [M-CORE2-ARRAY-OPS-BLAS](../v1_7_0/m-core2-array-ops-blas.md) — future array-level math that would sit on top of this
 
@@ -417,7 +417,7 @@ Every load-bearing claim above, checked against the code or a live run (AILANG v
 | 9 | `poll`, `toInt`, `sameString`, `findString` are load-bearing imports (not portable for speed) | Read `library.go:89–104`: `poll` returns the context's error state (called every `pollEvery` loop turns, `compile.go:328–340`); `toInt` exists because "what Go makes of a float outside int64 depends on the CPU" (`library.go:93`) and wasm `i64.trunc_f64_s` traps (MVP trap semantics; `library.go:293`-area `floatToInt` keeps the host fallback); string helpers read module memory from Go | Confirmed |
 | 10 | No existing or planned doc covers in-module math (no duplicate) | Read the kernel doc family (`m-wasm-numeric-kernels`, `m-kernel-list-memory`, `m-kernel-hot-only`, `m-kernel-hot-budget`, `m-numeric-workloads`); grep of `design_docs/planned/` + `implemented/v1_6_0`–`v1_8_0` for `mathx\|GoFunc\|host function\|host import` — hits: `v1_7_0/m-ecosystem-numeric-packages` and `v1_7_0/m-core2-array-ops-blas` (mathx as *library surface*, array bulk ops), `ailang-core-backlog` line 30 (`std/array` float intrinsics, fixed as in-module array ops 2026-12-28) — none cover transcendental math emission into the kernel module | Confirmed |
 | 11 | Regression fixtures exist and are named correctly | `ls examples/runnable/math_trig.ail` — exists (trig constants + functions); `internal/vm/builtins_math_test.go` — exists; `internal/runner/kernels_*_test.go` — exists (incl. `TestKernelArrayFloatOps` VM-vs-WASM parity pattern at `kernels_test.go:641`) | Confirmed |
-| 12 | vm-parity bar "415 programs, 0 failed" | Cited from [M-KERNEL-HOT-BUDGET](m-kernel-hot-budget.md); **not re-run in-session** — re-verify in the sprint before quoting as measured | Reported (re-verify) |
+| 12 | vm-parity bar "415 programs, 0 failed" | Cited from [M-KERNEL-HOT-BUDGET](../../implemented/v1_9_0/m-kernel-hot-budget.md); **not re-run in-session** — re-verify in the sprint before quoting as measured | Reported (re-verify) |
 | 13 | The `hidden_signal` profile (14% in `api.GoFunc.Call`, half in `mathx.Cos`) and model-error timings (0.80/0.34/0.046 ms) | From the task brief, which cites the demo PR (sunholo-data/ailang-demos#9) and the profile | Reported |
 | 14 | `internal/gen/stmt` → kernel is the only emission path; no Go backend exists to keep in parity | `grep -rn "GoCodegenSpec" internal/ cmd/` — no hits (removed in #2389, per design-doc-creator resources: "Engine parity means the evaluator and the strict VM") | Confirmed |
 

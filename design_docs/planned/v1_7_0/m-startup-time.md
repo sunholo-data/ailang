@@ -1,8 +1,8 @@
 # M-STARTUP-TIME: from `ailang run` to the program's first instruction
 
-**Status**: Phase 1 done (for v1.6.2). Phase 2a built (2026-12-24). **Phases 2b, 3 and 4 are parked** (decided before
-Phase 1 was measured; its results are now in this document). Their open objections are [below](#parked-phases-2b-3-and-4)
-**Target**: v1.6.2 for Phase 1, v1.7.0 for Phase 2a. The parked phases have none
+**Status**: Phase 1 done (for v1.6.2). Phase 2a built (2026-12-24). Package init from Phase 4 is done (v1.9.0). **Phases 2b, 3 and the rest
+of 4 are parked** (decided before Phase 1 was measured; its results are now in this document). Their open objections are [below](#parked-phases-2b-3-and-4)
+**Target**: v1.6.2 for Phase 1, v1.7.0 for Phase 2a. The parked phases have none. Next step: answer the four objections and update this plan, before any code
 **Priority**: P1
 **Estimated**: 12 to 20 agent-days. This is a guess, not a measurement
 **Dependencies**: Phases 1 and 2a, and package init in Phase 4: none. Phase 2b: Phase 2a. Phase 3: Phase 2b, [M-VM-SINGLE-ENGINE](m-vm-single-engine.md) Phase 2 and [M-VM-FULL-COVERAGE](../../implemented/v1_6_2/m-vm-full-coverage.md)
