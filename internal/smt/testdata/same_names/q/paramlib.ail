@@ -1,4 +1,4 @@
-module q/shlib
+module q/paramlib
 import std/math as M
 export pure func viaParam(absInt: int, n: int) -> int
   ensures { result == M.absInt(n) }

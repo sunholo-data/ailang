@@ -1,4 +1,4 @@
-module q/helper
+module q/capturelib
 let limit = 10
 export pure func read(x: int) -> int
   ensures { result == limit }
