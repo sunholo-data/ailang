@@ -7,6 +7,29 @@
 **Dependencies**: [M-KERNEL-HOT-ONLY](../implemented/v1_8_0/m-kernel-hot-only.md) (implemented v1.8.0); this replaces its rule 5 ("there are at most 8 modules")
 **Planner-Lane**: opus-required
 
+## Result (2026-12-29)
+
+Built as designed, with `Budget: 512`. macOS arm64, a busy machine, best of 3:
+
+| `hidden_signal`, whole run | Time | Peak memory | Functions compiled |
+|---|---|---|---|
+| Compiled code off | 3247 ms | 1285 MB | 0 |
+| At most 8 modules (before) | 2088 ms | 1212 MB | 55 |
+| Budget 64 | 2234 ms | 1039 MB | 19, then stopped |
+| Budget 128 | 1238 ms | 1756 MB | 66, then stopped |
+| Budget 256 | 1070 ms | 1686 MB | 71 |
+| **Budget 512** | **1125 ms** | **1618 MB** | **71** |
+| Budget 1024 | 1112 ms | 1686 MB | 71 |
+
+- **Compiled code itself is small.** A generated program with 400 stages (1200 functions) peaked at 369 MB before, 373 MB with 512 (85 modules)
+  and 394 MB with no limit.
+- **The demo needs more memory because its PNG stage is compiled now.** One module's own memory grows to 150 MB for the large lists
+  that this stage passes, and is kept until the run ends. A budget of functions does not bound that, and neither did the limit of 8.
+  Giving that memory back after a large call is separate work.
+- **The 23 programs of `benchmarks/numeric`** give the same output. `epidemic` is 18% faster. The others are within 6%, which is noise here:
+  they never reached the old limit.
+- **Not measured again:** `ailang-packages` and `ailang_parse`. Their tests and servers do not use compiled code.
+
 ## Problem Statement
 
 `UsualHeat.Max` bounds how often the VM compiles, not what the comment says it bounds — the
@@ -97,7 +120,7 @@ Before implementation begins, these must be resolved:
 - [x] Sampling continues until the budget is spent; exhaustion stops sampling, drops due functions, and is traced once
 - [x] The first round is always allowed
 - [x] `always`, `off`, and the optional (no-wazero) default path are unchanged
-- [ ] Default `Budget` number — chosen from the Phase 3 measurement against the M-KERNEL-HOT-ONLY memory bar, human confirms
+- [x] Default `Budget` number: 512, from the measurement below
 
 ## Solution Design
 

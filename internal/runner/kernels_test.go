@@ -503,7 +503,7 @@ func randomPrograms(t *testing.T, stress, hot bool) {
 		on, why := enginesWith(t, e, stress), kernel.Explain(e.Source)
 		on.patience = 2 * time.Second
 		if hot { // compile at another moment in each program
-			on.heat = &vm.Heat{From: seed % 7, Every: 1 + seed%5, Due: 1 + seed%4, Max: 1 + seed%3}
+			on.heat = &vm.Heat{From: seed % 7, Every: 1 + seed%5, Due: 1 + seed%4, Budget: 5 * (1 + seed%3)}
 			on.renew()
 		}
 		for i, f := range g.funcs {

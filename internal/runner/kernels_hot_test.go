@@ -128,7 +128,7 @@ func TestKernelHotOnlyLooksAtFew(t *testing.T) {
 }
 
 // TestKernelHotPhases: a program that goes from one busy function to the next
-// compiles more than once, but does not go on for ever.
+// compiles each of them, up to a budget. It says when that is used up.
 func TestKernelHotPhases(t *testing.T) {
 	src, run := "", ""
 	for i := range 14 {
@@ -144,13 +144,31 @@ func twice%d(n: int) -> () ! {IO} = if n == 0 then () else { let _ = phase%d(90,
 		heat    vm.Heat
 		modules int
 	}{
-		{vm.UsualHeat, vm.UsualHeat.Max},
-		{vm.Heat{Every: 7, Due: 1, Max: 3}, 3},
-		{vm.Heat{Every: 7, Due: 1, Max: 100}, 14},
-		{vm.Heat{Every: 7, Due: 1, Price: 3000, Max: 100}, 2}, // more than a phase pays for
+		{vm.UsualHeat, 14},
+		{vm.Heat{Every: 7, Due: 1, Budget: 15}, 3}, // two functions and the module itself make 5 each
+		{vm.Heat{Every: 7, Due: 1, Budget: 14}, 2},
+		{vm.Heat{Every: 7, Due: 1, Budget: 1}, 1}, // the first is free
+		{vm.Heat{Every: 7, Due: 1, Budget: 1000}, 14},
+		{vm.Heat{Every: 7, Due: 1, Price: 3000, Budget: 1000}, 2}, // more than a phase pays for
 	} {
 		if n := len(hotRunWith(t, e, c.heat, "phases", 60).modules); n != c.modules {
 			t.Errorf("%+v: %d modules, want %d", c.heat, n, c.modules)
+		}
+	}
+	for want, budget := range map[string]int{
+		"": 1000,
+		"compile-trace: stopped after 3 modules: the next one would go past the budget (15 of 17 used)\n": 17,
+	} {
+		t.Setenv(envCompileTrace, "1")
+		out := stderrOf(t, func() { hotRunWith(t, e, vm.Heat{Every: 7, Due: 1, Budget: budget}, "phases", 60) })
+		var got string
+		for line := range strings.Lines(out) {
+			if strings.Contains(line, "stopped") {
+				got += line
+			}
+		}
+		if got != want {
+			t.Errorf("with a budget of %d the trace says %q, want %q", budget, got, want)
 		}
 	}
 }
@@ -194,19 +212,19 @@ func TestKernelHotKeepsVerdicts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	hot := vm.Heat{Every: 3, Due: 2, Max: 5}
+	hot := vm.Heat{Every: 3, Due: 2, Budget: 100}
 	stays := &oneFunc{proto: at("outer"), other: -1, outcome: vm.CompiledDone}
 	run(stays, func(m *vm.VM) { m.CompileHot(stays, hot) })
 	if stays.calls < 1900 || stays.compiles != 1 || stays.worth > 12 {
 		t.Errorf("a function that stays compiled: %+v", stays)
 	}
 	again := &oneFunc{proto: at("outer"), other: at("burn"), outcome: vm.CompiledLast}
-	run(again, func(m *vm.VM) { m.CompileHot(again, vm.Heat{Every: 3, Due: 200, Max: 5}) })
+	run(again, func(m *vm.VM) { m.CompileHot(again, vm.Heat{Every: 3, Due: 200, Budget: 100}) })
 	if again.calls != 1 || again.compiles != 2 {
 		t.Errorf("a function that was left comes with the next module: %+v", again)
 	}
 	last := &oneFunc{proto: at("outer"), other: at("cold"), outcome: vm.CompiledDone}
-	run(last, func(m *vm.VM) { m.CompileHot(last, vm.Heat{Every: 3, Due: 2, Max: 1}) })
+	run(last, func(m *vm.VM) { m.CompileHot(last, vm.Heat{Every: 3, Due: 2, Budget: 1}) })
 	if last.compiles != 1 {
 		t.Errorf("a guess is compiled after the last time: %+v", last)
 	}

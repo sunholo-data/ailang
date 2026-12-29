@@ -186,6 +186,13 @@ func (k *kernels) trace(m *kernel.Module, err error) {
 	writeKernelTrace(os.Stderr, m, err)
 }
 
+// Limited says in the trace why nothing more is compiled.
+func (k *kernels) Limited(modules, spent, budget int) {
+	if config.CompileTrace() {
+		fmt.Fprintf(os.Stderr, "compile-trace: stopped after %d modules: the next one would go past the budget (%d of %d used)\n", modules, spent, budget)
+	}
+}
+
 func (k *kernels) close() {
 	for _, m := range k.modules {
 		m.Close()

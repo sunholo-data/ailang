@@ -49,25 +49,9 @@ export pure func runSum(n: int) -> int = sumN(n, 0)
 export pure func greet(s: string) -> string = s
 `)
 
-	captureStderr := func(t *testing.T, fn func()) string {
-		t.Helper()
-		orig := os.Stderr
-		r, w, err := os.Pipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		os.Stderr = w
-		defer func() { os.Stderr = orig }()
-		fn()
-		_ = w.Close()
-		out, _ := io.ReadAll(r)
-		_ = r.Close()
-		return string(out)
-	}
-
 	t.Run("unset_emits_nothing", func(t *testing.T) {
 		t.Setenv(envCompileTrace, "")
-		out := captureStderr(t, func() {
+		out := stderrOf(t, func() {
 			if _, err := kernelCall(t, e, &kernel.Options{}, t.Context(), "runSum", bytecode.NewInt(10)); err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +63,7 @@ export pure func greet(s: string) -> string = s
 
 	t.Run("enabled_logs_compiled_and_refused", func(t *testing.T) {
 		t.Setenv(envCompileTrace, "1")
-		out := captureStderr(t, func() {
+		out := stderrOf(t, func() {
 			if _, err := kernelCall(t, e, &kernel.Options{}, t.Context(), "runSum", bytecode.NewInt(10)); err != nil {
 				t.Fatal(err)
 			}
@@ -94,7 +78,7 @@ export pure func greet(s: string) -> string = s
 
 	t.Run("each_function_once", func(t *testing.T) {
 		t.Setenv(envCompileTrace, "1")
-		out := captureStderr(t, func() { hotRun(t, kernelProgram(t, "hot", kernelHot), "callsOften", 3000) })
+		out := stderrOf(t, func() { hotRun(t, kernelProgram(t, "hot", kernelHot), "callsOften", 3000) })
 		lines := strings.Split(strings.TrimSpace(out), "\n")
 		seen := map[string]bool{}
 		for _, line := range lines {
@@ -108,4 +92,21 @@ export pure func greet(s: string) -> string = s
 			t.Errorf("a busy function is missing:\n%s", out)
 		}
 	})
+}
+
+// stderrOf is what fn writes to stderr.
+func stderrOf(t *testing.T, fn func()) string {
+	t.Helper()
+	orig := os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = w
+	defer func() { os.Stderr = orig }()
+	fn()
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	_ = r.Close()
+	return string(out)
 }

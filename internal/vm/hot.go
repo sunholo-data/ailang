@@ -23,11 +23,11 @@ const never = math.MaxInt
 
 // Heat says when a function has run enough to be compiled.
 type Heat struct {
-	From  int // calls before the first sample
-	Every int // calls from one sample to the next
-	Due   int // samples with a function after which it is due
-	Price int // samples there must have been for each function that is compiled
-	Max   int // how often to compile: this bounds the memory that modules hold
+	From   int // calls before the first sample
+	Every  int // calls from one sample to the next
+	Due    int // samples with a function after which it is due
+	Price  int // samples there must have been for each function that is compiled
+	Budget int // functions to compile, and moduleSize for each time: this bounds the memory that modules hold
 }
 
 // UsualHeat is what programs get. They gain the same with Due from 20 to 160.
@@ -35,7 +35,7 @@ type Heat struct {
 // not always seen at the same place. Due stands for as much work as compiling a
 // few functions, and Price for a bit more than one: a program that would compile
 // many must run longer first, and spends a bounded part of its time on compiling.
-var UsualHeat = Heat{From: 10_000, Every: 251, Due: 80, Price: 16, Max: 8}
+var UsualHeat = Heat{From: 10_000, Every: 251, Due: 80, Price: 16, Budget: 512}
 
 // moduleSize is what a module costs besides its functions, in functions.
 const moduleSize = 3
@@ -54,6 +54,12 @@ type Compiler interface {
 	// Compile returns the compiled functions. It may return others that these
 	// call, and leave out what it cannot compile. With nil it compiles all.
 	Compile(protos []int) (map[int]CompiledFunc, error)
+}
+
+// Limited is what a Compiler may implement to hear that the VM will not call
+// Compile again, because that would take it past the budget.
+type Limited interface {
+	Limited(modules, spent, budget int)
 }
 
 // compiledState is what a VM needs to move over to compiled code.
@@ -229,6 +235,11 @@ func (vm *VM) compileNow(proto int, called due) (CompiledFunc, error) {
 		if *payable = vm.heat.Price * (vm.spent + size); vm.samples < *payable {
 			return nil, nil
 		}
+		// The first time is free: a program with one large busy part gains too.
+		if vm.spent > 0 && vm.spent+size > vm.heat.Budget {
+			vm.compileNoMore()
+			return nil, nil
+		}
 		vm.spent += size
 	}
 	vm.due = later
@@ -250,17 +261,24 @@ func (vm *VM) compileNow(proto int, called due) (CompiledFunc, error) {
 		}
 	}
 	vm.due = slices.DeleteFunc(vm.due, func(i int) bool { _, still := vm.compiled[i].(due); return !still })
-	if vm.compiles++; vm.compiles >= vm.heat.Max { // the last time
-		vm.sampleAt = never
-		for _, i := range vm.due {
-			vm.compiled[i] = nil
-		}
-		vm.due = nil
-	}
+	vm.compiles++
 	if vm.divert(); vm.compiled == nil {
 		return nil, nil
 	}
 	return vm.compiled[proto], nil
+}
+
+// compileNoMore ends the search for busy functions. What is compiled stays in use.
+func (vm *VM) compileNoMore() {
+	vm.sampleAt = never
+	for _, i := range vm.due {
+		vm.compiled[i] = nil
+	}
+	vm.due = nil
+	vm.divert()
+	if l, ok := vm.compiler.(Limited); ok {
+		l.Limited(vm.compiles, vm.spent, vm.heat.Budget)
+	}
 }
 
 // leaveCompiled makes the VM run a function itself from now on.

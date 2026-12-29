@@ -45,7 +45,7 @@ comes from the fallback the description names. The `DEBUG_*` compiler knobs are 
 | Variable | Default | What it does |
 |---|---|---|
 | `AILANG_COMPILE` | `on` | Compile functions over numbers to machine code: off, on (the functions in which a program spends its time), or always (before the first call; for tests). Results are the same. Where the system cannot run compiled code, the default uses the bytecode VM, and on or always is an error. |
-| `AILANG_COMPILE_TRACE` | `0` | 1 logs per-function kernel compilation decisions (compiled vs refused: &lt;reason&gt;) to stderr. |
+| `AILANG_COMPILE_TRACE` | `0` | 1 logs per-function kernel compilation decisions (compiled vs refused: &lt;reason&gt;) to stderr, and when compiling stops because the budget is used. |
 | `AILANG_DEV_STDLIB` | `0` | 1 allows unreleased stdlib symbols present in the installed binary's embedded std/ during stdlib-floor checks (PUB027 info badge instead of gate). |
 | `AILANG_DTREE` | `0` | 1 compiles match expressions through the experimental decision-tree compiler (no guards, no list/record/tuple patterns). |
 | `AILANG_DUMP_SMT` | — | Set to anything to keep the SMT-LIB file handed to Z3 instead of deleting it. |
