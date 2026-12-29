@@ -165,6 +165,16 @@ func canonicalMode(mode string) string {
 	return eval_harness.EvalModeStandard
 }
 
+// Use the same identity for deduplication, three-way overlap and both joins.
+// Rows have already had legacy trial zero normalized to one.
+func harnessSlot(r *BenchmarkResult) pairSlot {
+	return pairSlot{
+		pairKey: pairKey{r.ID, r.Lang, r.Trial},
+		Seed:    r.Seed,
+		Mode:    canonicalMode(r.EvalMode),
+	}
+}
+
 // LoadAndAnalyzeHarnessKPI loads all raw result JSONs from dirs WITHOUT
 // pre-filtering invalid rows or collapsing cross-window duplicates first, then
 // runs AnalyzeHarnessKPI so window bounds and explicit defect accounting see
@@ -329,16 +339,9 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 
 	// Step 3: deduplicate surviving valid measurements within the window per
 	// (model, id, lang, seed, mode, trial) newest-first, then sort by
-	// (id, lang, trial) for deterministic PairArms output.
-	type slotKey struct {
-		ID   string
-		Lang string
-		Seed int64
-		Mode string
-		Tr   int
-	}
+	// (id, lang, trial, seed, mode) for deterministic pairs.
 	validByHarness := map[string][]*BenchmarkResult{}
-	benchSets := map[string]map[string]bool{}
+	slots := map[string]map[pairSlot]bool{}
 
 	for _, harness := range []string{HarnessMotoko, HarnessPi, HarnessOpenCode} {
 		cands := candidatesByHarness[harness]
@@ -352,11 +355,11 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 			return cands[i].Trial < cands[j].Trial
 		})
 
-		seen := make(map[slotKey]bool, len(cands))
+		seen := make(map[pairSlot]bool, len(cands))
 		deduped := make([]*BenchmarkResult, 0, len(cands))
 		dups := 0
 		for _, r := range cands {
-			sk := slotKey{ID: r.ID, Lang: r.Lang, Seed: r.Seed, Mode: canonicalMode(r.EvalMode), Tr: r.Trial}
+			sk := harnessSlot(r)
 			if seen[sk] {
 				dups++
 				continue
@@ -372,15 +375,20 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 			if deduped[i].Lang != deduped[j].Lang {
 				return deduped[i].Lang < deduped[j].Lang
 			}
-			return deduped[i].Trial < deduped[j].Trial
+			a, b := harnessSlot(deduped[i]), harnessSlot(deduped[j])
+			if a.Trial != b.Trial {
+				return a.Trial < b.Trial
+			}
+			if a.Seed != b.Seed {
+				return a.Seed < b.Seed
+			}
+			return a.Mode < b.Mode
 		})
 		validByHarness[harness] = deduped
 
 		passed := 0
 		failures := map[string]int{}
-		bset := map[string]bool{}
 		for _, r := range deduped {
-			bset[r.ID] = true
 			if r.Passed() {
 				passed++
 			} else {
@@ -391,7 +399,7 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 				failures[cat]++
 			}
 		}
-		benchSets[harness] = bset
+		slots[harness] = seen
 
 		rate := 0.0
 		if len(deduped) > 0 {
@@ -412,18 +420,20 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 		}
 	}
 
-	// Count distinct benchmarks present with >=1 valid trial on all 3 harnesses.
-	for id := range benchSets[HarnessMotoko] {
-		if benchSets[HarnessPi][id] && benchSets[HarnessOpenCode][id] {
-			rep.SharedBenchmarks++
+	// Count each benchmark once when all three arms share at least one slot.
+	shared := map[string]bool{}
+	for slot := range slots[HarnessMotoko] {
+		if slots[HarnessPi][slot] && slots[HarnessOpenCode][slot] {
+			shared[slot.ID] = true
 		}
 	}
+	rep.SharedBenchmarks = len(shared)
 
-	// Step 4: paired comparisons via PairArms (motoko = ON subject, peer = OFF control).
-	rep.MotokoVsPi = PairArms(validByHarness[HarnessMotoko], validByHarness[HarnessPi])
+	// Step 4: motoko is the ON subject and each peer is the OFF control.
+	rep.MotokoVsPi = pairArmsBy(validByHarness[HarnessMotoko], validByHarness[HarnessPi], harnessSlot)
 	rep.MotokoVsPi.Headroom = CheckHeadroom(rep.MotokoVsPi.OffPass, rep.MotokoVsPi.OffTotal, ceiling)
 
-	rep.MotokoVsOpenCode = PairArms(validByHarness[HarnessMotoko], validByHarness[HarnessOpenCode])
+	rep.MotokoVsOpenCode = pairArmsBy(validByHarness[HarnessMotoko], validByHarness[HarnessOpenCode], harnessSlot)
 	rep.MotokoVsOpenCode.Headroom = CheckHeadroom(rep.MotokoVsOpenCode.OffPass, rep.MotokoVsOpenCode.OffTotal, ceiling)
 
 	if rep.MotokoVsPi.Headroom.Warn {
