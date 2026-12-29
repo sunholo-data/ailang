@@ -116,8 +116,8 @@ type VerifyReport struct {
 	// false when exercised at runtime (`ailang verify --exercise`).
 	Contradicted int
 	// Inconclusive counts obligations attempted but undecided: a sat found
-	// under bounded recursion unrolling (see solverVerifyResult). Not a
-	// violation, not a proof.
+	// under bounded recursion unrolling, or one whose model the solver itself
+	// found invalid (see solverVerifyResult). Not a violation, not a proof.
 	Inconclusive int
 	Skipped      int
 	Errors       int
@@ -441,6 +441,11 @@ func (r *VerifyReport) tally(vr VerifyResult) {
 //     let-expression over the stub, not an input.
 //
 // M-VERIFY-BOUNDED-UNROLLING-FALSE-COUNTEREXAMPLE.
+//
+// A sat whose model the solver itself disowns (SolverResult.InvalidModel) is
+// inconclusive at any depth: Z3 has answered sat on (Seq String) queries that
+// hold, with a model that satisfies the contract. Witness replay may still
+// confirm a violation on that model's inputs.
 func solverVerifyResult(name string, result *SolverResult, boundedDepth int, verbose bool) VerifyResult {
 	r := VerifyResult{Function: name, Status: result.Status.String(), Duration: result.Duration, ReasonCode: result.ReasonCode, BoundedDepth: boundedDepth}
 	switch result.Status {
@@ -449,6 +454,15 @@ func solverVerifyResult(name string, result *SolverResult, boundedDepth int, ver
 			r.Status = "inconclusive"
 			r.ReasonCode = verification.BoundedInconclusive
 			r.Reason = boundedInconclusiveReason(name, boundedDepth)
+			if verbose {
+				r.Model = result.Model
+			}
+			break
+		}
+		if result.InvalidModel {
+			r.Status = "inconclusive"
+			r.ReasonCode = verification.SolverUnknown
+			r.Reason = invalidModelReason
 			if verbose {
 				r.Model = result.Model
 			}
@@ -467,6 +481,10 @@ func solverVerifyResult(name string, result *SolverResult, boundedDepth int, ver
 	}
 	return r
 }
+
+// invalidModelReason explains an inconclusive outcome from a disowned model.
+const invalidModelReason = "the solver answered with an invalid model: its own check found that the model does not " +
+	"satisfy the query, so it is neither a proof nor a confirmed violation; an equivalent, simpler ensures may be decidable"
 
 // boundedInconclusiveReason explains an inconclusive outcome. The depth advice
 // is deliberately conditional. When inputs are unbounded (any-length lists)

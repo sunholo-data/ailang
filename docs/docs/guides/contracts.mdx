@@ -113,7 +113,7 @@ Every `ailang verify` run prints its `Scope:` line (and JSON `numeric_model` / `
 | All obligations proved | `0` | `verified` |
 | Some proved, some skipped (`requires`-only rows don't fail) | `0` (`1` with `--strict`) | `partial` |
 | Obligations exist, none proved | `1` | `unproved` |
-| Bounded recursion model (`INCONCLUSIVE`) | `1` (`0` with `--allow-inconclusive`) | `inconclusive` |
+| Bounded recursion model, or a model Z3 itself finds invalid (`INCONCLUSIVE`) | `1` (`0` with `--allow-inconclusive`) | `inconclusive` |
 | Any counterexample (`VIOLATION`) | `1` | `counterexample` |
 | Verifier proved contract, runtime returned false (`--exercise`) | `1` | `contradicted` |
 | Solver error / `unknown` / timeout / missing Z3 | `1` | `error` / `unavailable` |

@@ -61,10 +61,13 @@ type SolverResult struct {
 	ReasonCode verification.ReasonCode
 	Status     SolverStatus
 	Model      []ModelBinding // Populated when Status == StatusCounterexample
-	Duration   time.Duration
-	SMTLib     string // The input SMT-LIB program (for --verbose)
-	RawOutput  string // Raw Z3 stdout
-	Error      string // Error message if Status == StatusError
+	// InvalidModel: the solver answered sat but its own validation found that
+	// the model does not satisfy the query, so the model refutes nothing.
+	InvalidModel bool
+	Duration     time.Duration
+	SMTLib       string // The input SMT-LIB program (for --verbose)
+	RawOutput    string // Raw Z3 stdout
+	Error        string // Error message if Status == StatusError
 }
 
 // SolverConfig holds configuration for the Z3 solver.
@@ -171,6 +174,7 @@ func Solve(smtlib string, config SolverConfig) (*SolverResult, error) {
 	args := []string{
 		"-smt2",
 		fmt.Sprintf("-T:%d", timeoutSecs),
+		"model_validate=true", // check a sat model against the query (modelDisowned)
 		tmpPath,
 	}
 
@@ -206,6 +210,7 @@ func Solve(smtlib string, config SolverConfig) (*SolverResult, error) {
 
 	if strings.HasPrefix(outputStr, "sat") {
 		result.Status = StatusCounterexample
+		result.InvalidModel = modelDisowned(outputStr)
 		result.Model = parseModel(outputStr)
 		fillResultSort(result.Model, smtlib)
 		return result, nil
@@ -237,6 +242,18 @@ func Solve(smtlib string, config SolverConfig) (*SolverResult, error) {
 	result.Status = StatusError
 	result.Error = fmt.Sprintf("unexpected Z3 output: %s", outputStr)
 	return result, nil
+}
+
+// modelDisowned reports whether Z3, run with model_validate=true, printed that
+// the model of its sat answer is invalid. Only an error line counts: a model
+// value may hold the same text, but never at the start of a line.
+func modelDisowned(output string) bool {
+	for _, line := range strings.Split(output, "\n") {
+		if strings.HasPrefix(line, "(error ") && strings.Contains(line, "an invalid model was generated") {
+			return true
+		}
+	}
+	return false
 }
 
 // parseModel extracts variable bindings from Z3 sat output.
