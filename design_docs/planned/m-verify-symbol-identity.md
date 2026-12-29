@@ -125,7 +125,7 @@ missing from it breaks rule 1, so the script is refused and nothing is proved. T
 list lacked the bit operators, and the contracts that use them were refused until they were added.
 
 One case is left: a user's function named like a Z3 operator that the prover never writes. That is safe if Z3 always uses
-the script's own definition. It was tested on 4.16.0 with all 5,226 identifier-shaped strings in the Z3 binary and library, in 8 signatures
+the script's own definition. It was tested on 4.16.0 with the 5,226 identifier-shaped names found in the Z3 binary and library, in 8 signatures
 (41,808 runs). Z3 silently kept its own meaning for one name, `not`, which is on the list. TST-VSI-09 repeats this in
 CI, so a new Z3 version cannot change it unnoticed.
 
@@ -335,7 +335,7 @@ translation of an operator would pass the script check, and only the runtime com
 | V8 | Record aliases likewise, with no conflict recorded; for types with constructors it is recorded | read `record_names.go:110-148` | confirmed |
 | V9 | Strict mode refuses Int with Real in `+`, `*`, `ite`, `=` and calls | five scripts | error in each; without it, `f(2.5)` for an Int parameter gives `sat` |
 | V10 | After an error Z3 can still print `sat` or `unsat` | output of V9 | confirmed. `Solve` accepts `unsat` only at the start of the output, so an earlier error is not a proof; TST-VSI-05 pins this |
-| V17 | For names outside the list, the script's definition wins over Z3's | 5,226 names × 8 signatures on 4.16.0; the names include all of a control set of 26 known operators | only `not` keeps Z3's meaning, and it is on the list |
+| V17 | For names outside the list, the script's definition wins over Z3's | 5,226 names × 8 signatures on 4.16.0. Names are whole strings of up to 24 characters in the binary and library. Control: of 81 operator names written down separately, 78 are among them; missing are `card`, `as_array` and `array_ext` (Z3 spells the last two with a dash) | only `not` keeps Z3's meaning, and it is on the list |
 | V18 | An operator missing from the list is refused | prototype before the bit operators were added | the scripts that used them were refused |
 | V11 | Strict mode alone loses no proof | 120 packages | 995 before, 996 after |
 | V12 | The script check alone cannot see causes 2 and 9 | scan of their scripts; prototype on 9 before the refusal | confirmed |
