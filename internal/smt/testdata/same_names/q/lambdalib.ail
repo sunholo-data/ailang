@@ -1,0 +1,5 @@
+module q/lambdalib
+import std/list (any)
+export pure func anyBig(xs: [int], lim: int) -> bool
+  ensures { result == any(\x. x > lim, xs) }
+{ match xs { [] => false, [y, ...rest] => if y > lim then true else anyBig(rest, lim) } }
