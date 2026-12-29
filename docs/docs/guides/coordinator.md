@@ -168,31 +168,17 @@ A run that stops on a cap ends **escalated** with `cap_reached`, not failed. A w
 
 ## Cloud Mode (Cloud Run + Pub/Sub + Firestore)
 
-With `COORDINATOR_MODE` unset or set to `local`, tasks run in local worktrees even when `AILANG_STORAGE=gcp` puts state in Firestore.
+Choose where tasks run with `COORDINATOR_MODE` and where state lives with [`AILANG_STORAGE`](../reference/env-vars.md#storage-plane).
 
-For Cloud Run Jobs, set `COORDINATOR_MODE=cloud` and `AILANG_STORAGE=gcp`. Both the messaging and coordinator stores must use Firestore. If startup reports a storage conflict, check for `AILANG_STORAGE_MESSAGING=local` or `AILANG_STORAGE_COORDINATOR=local` in the daemon’s environment.
+| Where tasks run | `COORDINATOR_MODE` | `AILANG_STORAGE` | How tasks arrive |
+|---|---|---|---|
+| Local worktrees with SQLite | `local` (default) | `local` (default) | The daemon polls local inboxes. |
+| Local worktrees with Firestore | `local` | `gcp` | The daemon polls shared inboxes, even behind NAT. |
+| [Cloud Run Jobs](../reference/env-vars.md#cloud-run-job-execute-job) | `cloud` | `gcp` | Pub/Sub pushes notifications to `/pubsub/push`. The coordinator fetches each message from Firestore and dispatches the registered agent. |
 
-Deployment settings include `AILANG_CLOUD_PROJECT`, `AILANG_CLOUD_REGION`, `AILANG_TOPIC_PREFIX`, `AILANG_WORKSPACE` and `GITHUB_WEBHOOK_SECRET`.
+Run `ailang storage status` in the daemon’s environment to check the effective stores. Cloud mode refuses to start if `AILANG_STORAGE_MESSAGING=local` or `AILANG_STORAGE_COORDINATOR=local` overrides `gcp`.
 
-```mermaid
-flowchart TB
-    subgraph CR["Cloud Run Coordinator (scale-to-zero)"]
-        Health["GET /health, /status"]
-        Push["POST /pubsub/push & /pubsub/completions"]
-        Hook["POST /github/webhook\n(HMAC-SHA256)"]
-        Disp["CloudRunJobDispatcher\n(Dispatch -> {prefix}-agent-executor)"]
-        Push --> Disp
-        Hook --> Disp
-    end
-    Disp --> Job["Cloud Run Job\n(ailang coordinator execute-job)"]
-    Job -->|"completion"| PubSub["Pub/Sub & Firestore"]
-    PubSub --> Push
-```
-
-| Feature | Local execution | Cloud execution |
-|---|---|---|
-| Task trigger & GitHub | 30s/60s/5m polling (`ailang messages import-github`) | Pub/Sub push (`/pubsub/push`) + webhook (`/github/webhook`) |
-| Execution & logs | Local worktrees and log files | [Cloud Run Jobs](../reference/env-vars.md#cloud-run-job-execute-job) send stderr to Cloud Logging |
+For GitHub issues, configure [local polling](./coordinator-setup.md#import-github-issues-optional) or send signed webhooks to `/github/webhook` in cloud mode. See [cloud identity](../reference/env-vars.md#cloud-identity) and [daemon settings](../reference/env-vars.md#coordinator-daemon) for deployment variables.
 
 With `AILANG_DIRECTIVE_SOURCE=firestore`, the job reads its instructions from `task_directives/<AILANG_TASK_ID>`. A missing document fails the task. The job reads `AILANG_DIRECTIVE` only when the source is unset.
 

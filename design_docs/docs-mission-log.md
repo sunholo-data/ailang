@@ -2213,3 +2213,18 @@ Long docs-sync passed. Temporary file creation failed during example verificatio
 could not load @babel/core on both runs. The Docusaurus server compiled, but
 the sandbox denied the client access to the host checkout’s docs/package.json.
 World exposes checkpoints only in this profile.
+
+## 48 — 2026-12-29 — docs-16 coordinator execution modes (World, partial verification)
+
+Replaced the duplicate cloud diagram and ambiguous polling intervals with
+a table showing where tasks run and how they arrive. Checked the Firestore
+requirements against internal/config/storage.go and push delivery against
+docs/internal/message-plane-topology.md. All headings remain and the setup
+and environment links resolve. The guide lost 14 lines. Navigation stayed
+at six navbar items, 16 offline sidebar categories, 151 entries and depth three.
+
+Long docs-sync passed. The sandbox denied mktemp during example verification
+(39 failed, nine skipped). Nine benchmark tests passed and two render suites
+could not load @babel/core. The Docusaurus server compiled, but the sandbox
+blocked the client from reading the host checkout’s docs/package.json.
+World exposes checkpoints only in this profile.
