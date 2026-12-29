@@ -411,6 +411,8 @@ gcloud builds list --project=ailang-multivac-deploy --region=europe-west3 --limi
 ```
 
 Let a running `ailang-core-release` build finish first: two at once would both deploy test.
+Check that the `ailang-ops-dev` build of the commit you will tag **succeeded**; it builds the same images,
+and GitHub CI does not. (v1.9.0: it had failed on a Docker Hub timeout, noticed only after tagging.)
 
 **3. Tag `ailang-ops`** on the merged commit, once its CI is green. Use the AILANG version if it is
 free there, otherwise the next free `vX.Y.Z`; the two need not match.
@@ -440,6 +442,10 @@ YES=1 scripts/release.sh promote core vA.B.C           # SUCCEEDED and all 19 :v
 **`YES=1` is required whenever you are not typing at a terminal** (an agent session, CI); without it
 the promote refuses. `--dry-run` skips that prompt, so a passing dry run does not prove the real
 command went ahead. Both commands only start a Cloud Build: wait for the build itself.
+
+**Executor pin.** Promote rolls `ailang-executor-mcp-oauth` to the new image, but Terraform pins it by
+version (`executor_mcp_image_tag` in ailang-multivac `terraform/environments/prod/terraform.tfvars`).
+Until that is updated, the next prod config apply puts the older image back.
 
 **Acceptance check** — prints the AILANG version, not the `ailang-ops` one:
 ```bash
