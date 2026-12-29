@@ -1,0 +1,38 @@
+module q/main
+import q/good (clamp0 as g, viaGood)
+import q/bad (clamp0, viaBad, hid, recu as r0)
+import q/rec2 (recu as r5)
+
+export pure func trueGood(x: int) -> int
+  ensures { result >= 0 }
+{ g(x) }
+
+export pure func falseBad(x: int) -> int
+  ensures { result >= 0 }
+{ clamp0(x) }
+
+export pure func trueVia(x: int) -> int
+  ensures { result >= 0 }
+{ viaGood(x) }
+
+export pure func falseVia(x: int) -> int
+  ensures { result >= 0 }
+{ viaBad(x) }
+
+export pure func falseHid(x: int) -> int
+  ensures { result >= 0 }
+{ hid(x) }
+
+export pure func falseInContract(x: int) -> int
+  ensures { result == clamp0(x) }
+{ g(x) }
+
+export pure func falseRec(n: int) -> int
+  requires { n >= 0 && n <= 1 }
+  ensures { result == 0 }
+{ r5(n) }
+
+export pure func trueRec(n: int) -> int
+  requires { n >= 0 && n <= 1 }
+  ensures { result == 0 }
+{ r0(n) }

@@ -243,6 +243,11 @@ func CountObligations(coreProg *core.Program) int {
 func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]VerifyModule, opts VerifyOptions) *VerifyReport {
 	report := &VerifyReport{Evidence: verification.EncodedEvidenceFor(opts.IntModel)}
 	defer func() { activeRecordNameConflicts = nil }()
+	qualified, modules, problem := qualifyModules(coreProg, surfaceAST, modules)
+	if problem != "" {
+		return refuseAll(report, coreProg, problem)
+	}
+	coreProg = qualified
 	env := newVerifyEnv(coreProg, surfaceAST, modules, opts)
 	solverCfg := SolverConfig{Timeout: opts.Timeout}
 	importedPrograms := env.imported
@@ -402,6 +407,17 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 // the counters partition Results (INV-1). An unrecognised status is a
 // programming error in this file — it panics rather than silently dropping out
 // of every counter (TestSolveOutcomeExhaustive pins the mapping).
+// refuseAll skips every contract, because the names the encoder would rely on
+// failed their check (checkQualified).
+func refuseAll(report *VerifyReport, prog *core.Program, problem string) *VerifyReport {
+	for _, name := range slices.Sorted(maps.Keys(prog.Meta)) {
+		if meta := prog.Meta[name]; meta != nil && len(meta.Contracts) > 0 && meta.VariantOf == "" {
+			report.tally(VerifyResult{Function: name, Status: "skipped", Reason: problem, ReasonCode: verification.VerifierError})
+		}
+	}
+	return report
+}
+
 func (r *VerifyReport) tally(vr VerifyResult) {
 	switch vr.Status {
 	case "verified":

@@ -1,0 +1,6 @@
+module q/capture_root
+import q/capturelib (read as other)
+export pure func read(limit: int) -> int
+  requires { limit == 1 }
+  ensures { result == limit }
+{ other(0) }

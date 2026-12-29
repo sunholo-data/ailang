@@ -1,6 +1,6 @@
 # M-VERIFY-QUALIFIED-NAMES: the prover identifies functions by module and name
 
-**Status**: Planned. Waiting for Mark's decisions (Design Freeze); nothing here is implemented.
+**Status**: Stage 1, Stage 1b and the two soundness fixes they led to are on `dev`. The last review round found a false proof, which is fixed; the fixed version has not been reviewed again. Mark approved merging it on 2026-12-29.
 **Target**: the next minor release after v1.8.0
 **Priority**: P1
 **Estimated**: about 420 lines of code and 450 of tests, one agent session per stage, most of it test runs (`go test ./internal/smt` takes 2 to 3 minutes)
@@ -47,7 +47,7 @@ A throwaway prototype of the design below (not in the repository) was run on the
 | inconclusive, that is, now attempted | 51 |
 | counterexample | 1 |
 | still skipped, for a different reason | 299 |
-| still skipped because of a name (Stage 2) | 30 |
+| still skipped because of a name (rule 4) | 30 |
 | Z3 error, where they were skipped (Stage 1b) | 23 |
 | no result (time cap) | 9 |
 
@@ -112,11 +112,11 @@ wrong function.
 
 ### Design Freeze
 
-- [ ] **D1.** Recommended: do Stages 1 and 2, because the result should not depend on unrelated imports, and
+- [x] **D1.** Do it, because the result should not depend on unrelated imports, and
       treat generic callee signatures as the next design, since that is where most of the proofs are.
-- [ ] **D2.** Recommended: rename before encoding.
-- [ ] **D3.** Recommended: both guards, mandatory. Neither is enough alone (see below).
-- [ ] **D5.** Recommended: Stage 1 does not ship without Stage 1b. Alone it turns 23 skips into Z3 errors.
+- [x] **D2.** Rename before encoding.
+- [x] **D3.** Both guards, mandatory. Neither is enough alone (see below).
+- [x] **D5.** Stage 1 does not ship without Stage 1b. Alone it turns 23 skips into Z3 errors.
 
 ## Solution Design
 
@@ -140,25 +140,27 @@ For an imported module `m` and a name `n` that `m` and another loaded module bot
    one-to-one, since source identifiers cannot contain `/` or `.`, so it cannot capture a variable or
    change what the program means.
 2. In every module, a global reference to (`m`, `n`) becomes (`m`, `m.n`).
-3. Not renamed: record field names, constructors, types, and `result`.
-4. Not renamed: references the encoder recognises by (module, name), which are the ones
+3. Never renamed: record field names, constructors, types, and `result`.
+4. Not renamed: a global **reference** the encoder recognises by (module, name), which are the ones
    `ResolveStdlibToBuiltin` maps, the `std/list` higher-order functions in `knownHOFStdlib`, and the names in
-   `ListBuiltinSpecial`. The other `std/list` and `std/string` checks look at the module only, which never changes.
+   `ListBuiltinSpecial`. These are never looked up as a body. The **definition** of such a function is renamed
+   like any other. So `length` called inside `std/string` becomes `std/string.length` and finds the right body.
+5. A module whose path cannot begin an SMT symbol keeps its names. Its collisions stay refused by guard 2.
 
 Node numbers stay the same, so the checked types, which are keyed by node number, still apply. The
 pipeline's own programs are not modified: the runtime replay and `--exercise` use them.
 
 ### Guards against a false proof
 
-**1. The renaming is checked after it runs** (new). A separate function, sharing no code with the pass,
+**1. The renaming is checked after it runs** (new). A separate function, sharing only the tables of rule 4 with the pass,
 walks the original and the renamed program side by side and requires that:
 
 - they have the same shape and node numbers, and differ only in names;
 - a name that changed is exactly `m.n`, where `n` is the name at the same place in the original, and `m` is
   the module of the definition, or for a global reference the module that the original reference names;
-- in module `m`, no occurrence of a colliding `n` was left unrenamed, except by rules 3 and 4;
-- a local name became a global library reference only under the Stage 2 condition, which this check works out
-  again from the original program.
+- in module `m`, no occurrence of a colliding `n` was left unrenamed, except by rules 3 to 5.
+
+It compares by reflection, so a field or node kind that the pass forgot is still compared.
 
 The surface declarations are checked in the same way. If any condition fails, nothing in that file is proved:
 every contract is refused with a reason giving the module and name. Both entry points run it.
@@ -170,9 +172,22 @@ Guard 2 alone is not enough. It compares modules, so a rename that turned a call
 `a/bad.safe0` would pass it and could prove something false. Guard 1 catches that. Guard 2 still matters,
 because it covers the lookup, which guard 1 does not see.
 
+**Self-references** are a third lookup by name, and guard 2 does not cover library operations. Recursion
+detection (`containsRef`), unrolling (`ReplaceSelfCalls`) and induction (`isSelf`) compared only the name. So a
+function `absInt` that calls `std/math.absInt` was unrolled as if it called itself, and v1.8.0 proves
+`ensures { result == 7 }` for one that returns 0. No collision is needed; round 3 found it. All three now ask
+`refersToFunction`, which excludes builtins, constructors and natively encoded library functions. For any other
+module, guard 2 already refuses a reference that has the function's name but is not the function.
+
+**The caller's scope** must not reach a helper. A helper's body and contract used to be encoded with the caller's
+local names still in scope. A constant `limit` read in the helper's contract then meant the caller's parameter
+`limit`. v1.8.0 proves false contracts this way for recursive helpers, and Stage 1b had widened it to every
+helper that reads a constant; round 4 found it. A helper's body now sees only its own parameters, and its
+contract clauses, whose parameters are already substituted, see no local name (`inModuleScope`).
+
 **Module constants** are outside both guards. A top-level `let` counts as a definition here, so a colliding
 constant is renamed like a function. But the encoder never declares a module's constants, in the checked
-module or an imported one, so a helper that reads one ends in a Z3 error, never in a proof. If they are ever
+module or an imported one, so a function that reads one is skipped, or used through its contract (Stage 1b). If they are ever
 declared, it must be under the qualified name: with `let limit = 10` in the helper's module and `let limit = 1`
 in the caller's, a bare name would prove the false contract `ensures { result == limit }`.
 
@@ -197,45 +212,36 @@ nothing behind it. Renaming first reaches the same result with one new pass and 
 ### Implementation Plan
 
 **Stage 1: unique names**
-- [ ] The pass, applied in `Verify` and `SatisfyingInputs`, written as explicit cases over Core nodes. An
+- [x] The pass, applied in `Verify` and `SatisfyingInputs`, written as explicit cases over Core nodes. An
       unknown node kind is an error, so a new kind cannot be missed silently.
-- [ ] The adversarial fixtures below, written first.
+- [x] The adversarial fixtures below.
 
-**Stage 1b: imported constants** (ships with Stage 1)
-The 23 new Z3 errors are three existing encoder bugs that the skip was hiding. All three occur in v1.8.0
-without any name collision (V10 to V12), so renaming does not cause them. They end as errors, not proofs.
-- [ ] Constants (17): a function that reads a module constant, directly or through a helper, is
-      skipped with a reason naming the constant. The check walks the same calls as `firstMisresolvedCallee`
-      and looks for a variable that is not bound locally and names a top-level non-function.
-- [ ] `compaction` (1): the test for `None` is written `(_ is None)`, which is ambiguous when two `Option`
-      types are in scope. Write it with its full signature, as other testers already are.
-- [ ] Empty lists (5, in `terminal_ui` and in code using `SqlParam`): an empty list inside a helper's contract
-      is given the sort `(Seq Int)` where the helper returns `[string]`. V12 covers `terminal_ui`; the other two show
-      the same mismatch and are assumed to have the same cause. Take the element sort from the value compared.
+**Stage 1b: the Z3 errors** (done, 2026-12-29)
+The new Z3 errors were existing encoder bugs that the skip was hiding (V10 to V12, V19).
+- [x] A helper's `requires` and `ensures` were encoded with the **caller's** node types. Node numbers are only
+      unique within a module, so `xs != []` over `[string]` was given the element type `Int`. Contracts are now
+      encoded with the types of the module that declares them.
+- [x] A function that reads a module constant is skipped with the constant named. The check is where the encoder
+      meets an unbound name, not a walk over calls, so a helper that reads one is still used through its contract.
+- [x] `(_ is None)` is ambiguous when two `Option` types are in scope. The test is now a `match`, which takes the
+      type from the value.
 
-**Stage 2: library functions calling each other**
-- [ ] Inside `std/string` or `std/list`, a call to a function the encoder maps natively (`length`, `nth`) is
-      treated as that native operation, as it already is from outside. This is the remaining 30. The pass
-      turns the local name into the global reference (`std/string`, `length`), which `ResolveStdlibToBuiltin`
-      already maps.
-- [ ] **Only when no parameter, let or pattern anywhere in that module binds the same name.** Otherwise a local
-      variable called `length` would become the library function, which could prove something false. If one does,
-      the call stays as it is and the contract is still refused. Neither module binds `length` or `nth` locally
-      today (V17). The pass and guard 1 each establish this for themselves from the original program.
+**Stage 2: library functions calling each other** (no longer needed)
+Earlier drafts turned such a call into the native operation. Both reviewers showed that this could turn a local
+variable into a library function. Rule 4 now gives the same result with the ordinary renaming.
 
 ### Files to Modify/Create
 
 **New files:**
-- `internal/smt/qualify.go` (~200 LOC) - the renaming pass, for Core and surface declarations, and the Stage 2 rewrite
-- `internal/smt/qualify_check.go` (~120 LOC) - guard 1, sharing no code with the pass
+- `internal/smt/qualify.go` (~200 LOC) - the renaming pass, for Core and surface declarations
+- `internal/smt/qualify_check.go` (~120 LOC) - guard 1
 - `internal/smt/qualify_test.go` (~300 LOC) - its unit tests and the soundness fixtures
 
 **Modified files:**
 - `internal/smt/verify.go` (+5 LOC) - apply the pass
 - `internal/smt/exercise_inputs.go` (+5 LOC) - apply it before generating inputs
-- `internal/smt/callee_gates.go` (+40 LOC) - skip, by name, a function that reads an undeclared constant
-- `internal/smt/codegen_option_access.go` (+15 LOC) - full signature for the `Some` and `None` tests (lines 64 and 66)
-- `internal/smt/codegen_seq_hint.go` (+20 LOC) - element sort of an empty list in a helper's contract
+- `internal/smt/parametric_context.go` (+60 LOC) - types per contract, module constants (Stage 1b, done)
+- `internal/smt/codegen_option_access.go`, `codegen_control.go` (+10 LOC) - `Some` and `None` tests (Stage 1b, done)
 - `internal/smt/callee_identity.go` (+5 LOC) - comments only; the check does not change
 - `internal/smt/callee_identity_test.go` (+10 LOC) - see Conflict Surface
 
@@ -254,6 +260,7 @@ No parser, type checker or runtime change. Within the verifier:
 |---|---|---|
 | A function's name as its SMT symbol | `$req_`, `$ob_`, `$facts_`, `$spec_` prefixes and unrolled `name_N` symbols | reuse; `/` and `.` are legal in SMT-LIB simple symbols |
 | (module, name) of library functions | `ResolveStdlibToBuiltin`, `matchHOFCall`, the `std/string` and `std/list` checks in `encodable.go` | rule 4 keeps these names |
+| A reference with the contracted function's own name | recursion detection, unrolling, induction | only a reference that can mean the function counts (`refersToFunction`) |
 | `result` | contract encoding compares names with `"result"` | never renamed |
 | Numeric variants (`f$numF`, `Meta.VariantOf`) | point at another name in the same module | rename `VariantOf` with its target |
 | Verification result cache | planned in `v1_1_0/m-verify-result-cache-proof-replay.md`, not shipped (V13) | nothing to change; its key must cover this pass when it is built |
@@ -294,7 +301,7 @@ export pure func viaBad(x: int) -> int
 - [ ] A broken rename is refused, not proved: TST-VQN-07
 - [ ] Zero name-collision skips over the published packages, and no lost proof: TST-VQN-09
 - [ ] No new Z3 errors: TST-VQN-08, TST-VQN-09, TST-VQN-12
-- [ ] Library functions calling each other: TST-VQN-11, TST-VQN-13
+- [ ] Names shared with natively encoded library functions: TST-VQN-11
 - [ ] Every newly proved contract that can be exercised is, with none contradicted: TST-VQN-10
 - [ ] All tests passing, `docs/LIMITATIONS.md` and the verify guide updated, #3017 closed
 
@@ -311,12 +318,13 @@ export pure func viaBad(x: int) -> int
 | TST-VQN-07 | unit | Given a renamed program with one reference changed to (a) another module, (b) another function of the same module, or (c) left bare, or one binder left bare, when verified, then every contract is refused with the module and name |
 | TST-VQN-08 | unit | Given each kind of Core binder holding a colliding name, when renamed, then the program still means the same |
 | TST-VQN-09 | measurement | Given the published packages, when verified before and after on identical copies, then no proof is lost and no Z3 error is new |
-| TST-VQN-11 | integration | Given a function in `std/string` that calls `length`, with another `length` loaded, when a contract reaches it, then it uses the native operation and is not refused (Stage 2) |
-| TST-VQN-13 | unit | Given a library module where a parameter, a let or a pattern binds `length`, when a contract reaches a call to it, then the call is not turned into the library function; and given a program where it was, guard 1 refuses it |
+| TST-VQN-11 | integration | Given a user's `length` or `trim` next to the library's, when both are called under contracts, then each contract gets its own function's answer |
+| TST-VQN-14 | integration | Given a function that calls a library operation of its own name, when its contract is false, then it is refuted, without relying on `--exercise` |
+| TST-VQN-15 | integration | Given a helper's contract that reads a constant, and a caller whose parameter or `let` has that name, when verified, then the verdicts are the same as with the parameter renamed, and no false contract is proved |
 | TST-VQN-12 | integration | Given the three minimal cases of V10 to V12, when verified, then none ends in a Z3 error |
 | TST-VQN-10 | measurement | Given the newly proved contracts, when run with `--exercise`, then none is contradicted |
 
-The prototype gave the right answer for TST-VQN-01 to 05. For TST-VQN-06 it gives an error and no proof, as
+The prototype gave the right answer for TST-VQN-01 to 05. For TST-VQN-06 it gives no proof, as
 v1.8.0 does. For TST-VQN-10, 28 of the 36 newly proved contracts ran on 13 to 100 real inputs each with none
 contradicted; the other 8 take a type with no input generator.
 
@@ -334,7 +342,7 @@ contradicted; the other 8 take a type with no input generator.
 
 ## Timeline
 
-Stages 1 and 1b together, then Stage 2, each with its own soundness review before it lands.
+Stage 1b first, because it fixes bugs that exist without this design. Then Stage 1.
 
 ## Risks & Mitigations
 
@@ -364,22 +372,36 @@ Stages 1 and 1b together, then Stage 2, each with its own soundness review befor
 | V13 | No verification result cache exists yet | searched `cmd` and `internal` for the cache; its design is marked Planned | confirmed |
 | V14 | `VariantOf` is read only to skip counting a variant twice | `verify.go:231,253`, `verify_caller_requires.go:59` | confirmed |
 | V15 | SMT symbols keep `/`, `.` and `-` | read every string replacement in `internal/smt`: they rewrite sort names, never function names; ran Z3 on a function named `pkg/a-b/c.d` | confirmed: accepted |
-| V16 | Published module paths contain only letters, digits, `_` and `/` | listed the 145 package names | confirmed; a path with other characters must be refused by the pass |
-| V17 | `std/string` and `std/list` do not bind `length` or `nth` locally | searched both files for parameters and lets with those names | confirmed by search; the code must check it on the Core program |
+| V16 | Published module paths contain only letters, digits, `_` and `/` | listed the 145 package names | confirmed; a module with any other path keeps its names, and guard 2 refuses its collisions (rule 5, tested) |
+| V17 | A natively encoded name is never looked up as a body | `checkCallHead`, `matchHOFCall` and the `std/list` and `std/string` cases of `encodable.go` all handle or refuse the (module, name) reference first | confirmed |
+| V17a | Every comparison of `Ref.Name` with a function's name | searched `internal/smt` for `Ref.Name`: `containsRef`, `ReplaceSelfCalls` and `isSelf` were wrong and are fixed; `collectCalleeCalls` and the callee resolver test the native table as well; contract substitution replaced a library reference that had a parameter's name and is fixed | confirmed; v1.8.0 false proof reproduced, now a counterexample |
+| V17b | What is in scope while a helper is encoded | read every use of `activeParamRenames`; `withArgRenames` and `encodeContractExprWithSubs` kept the caller's names and are fixed; induction refuses when its parameter is not in scope | confirmed; reproduced on v1.8.0 and on Stage 1b, now counterexamples |
 | V18 | Readers of `VerifyModule.File` | searched `internal/smt`: `newVerifyEnv` (functions) and the type extraction in `record_names.go` (types only) | confirmed |
-| V19 | The empty-list errors in code using `SqlParam` have the same cause as V12 | not checked | **open**: same message, cause assumed |
-| V20 | Fixing the empty-list sort belongs in `codegen_seq_hint.go` | not checked | **open** |
+| V19 | The empty-list errors in code using `SqlParam` have the same cause as V12 | fixed the contract types, then verified `sqlite_worker` | confirmed: `buildInsertScript` and `buildUpdateScript` no longer end in an error |
+| V20 | Implementation on the same packages | `dev` with Stage 1b against `dev` with Stage 1b and Stage 1; 120 result files | name collisions 449 to 0; 44 more proved, 8 of 42 results lost to the time cap were skips before and are inconclusive now; no proof lost, no new Z3 error |
+| V21 | The new proofs agree with the runtime | `--exercise` on all 44 | 34 ran on 13 to 100 inputs each, none contradicted; 10 have no input generator |
+| V22 | Scripts do not change where names are unique | `verify --verbose` on the 38 files of `examples/runnable/contracts`, before and after | identical |
+| V23 | Guard 1 refuses corrupted renames | 16 corruptions in `TestCheckQualifiedRefusesAWrongRename` | all refused; the correct renaming is accepted |
+| V24 | Every verification entry point runs the pass | searched `cmd`, `internal` and `pkg` for exported `smt` functions taking a program: `Verify`, `SatisfyingInputs`, `CountObligations`, `IsUserDefinedCall`, `CollectCalleeNames`, `FindFunctionBody` | only the first two reach the solver, and both run it |
 
-**Quorum:** required, trigger 1 (freeze items). **Blocked in both rounds**, 2026-12-29, by the two reviewers that
+**Quorum:** required, trigger 1 (freeze items). Blocked in rounds 1 and 2, 2026-12-29, by the two reviewers that
 could be reached (`gpt-6.3-astra`, `gemini-4-neon`); the GLM and Kimi seats were unavailable. Every objection was
 accepted. Round 1: the module check alone would miss a wrong function in the right module, which led to guard
-1, and the unexplained Z3 errors had to be traced (V10 to V12). Round 2: both reviewers found that Stage 2 could turn a
-local variable into a library function, which led to its condition and TST-VQN-13. The text after round 2 has
-not been reviewed again, because the process allows one re-review. V19 and V20 are open. Mark decides
-whether to accept it as it stands.
+1. Round 2: the Stage 2 rewrite could turn a local variable into a library function, so it was removed, and the
+open root causes were traced and fixed. After that redesign, round 3: `gpt-6.3-astra` rejected it with a reproduced
+false proof (Self-references, above), which v1.8.0 also has; its fix was adopted and extended. `gemini-4-neon` failed
+to connect. Round 4: `gpt-6.3-astra` rejected it with a second reproduced false proof (The caller's scope, above), also in
+v1.8.0; its fix was adopted. `gemini-4-neon` timed out. The process allows no further round, and Mark approved merging Stage 1 on 2026-12-29 without another. Both false
+proofs were older than this design. After the fixes, all 1,037 contracts proved in the packages were run with
+`--exercise`: 822 ran on real inputs and none was contradicted; 215 have no input generator.
 
 ## Related Documents
 
+- [m-verify-coverage-tail](v0_64_0/m-verify-coverage-tail.md), T1: the earlier plan for the same lookup, combined with
+  instances of generic callees. It was found after rounds 1 and 2. This design does the identity half of T1; the
+  generic half stays open there. T1's rules are kept: a script does not change where every name is unique, and
+  symbol format (D-T2) and the old gate (D-T3) are agent decisions. T1 would delete the gate; here it stays as
+  guard 2. T1's `module::name` notation is not used, because `:` is not legal in an SMT-LIB simple symbol.
 - [m-smt-well-sorted-preflight](m-smt-well-sorted-preflight.md): checks SMT before Z3 sees it. Related, but it does not cover names.
 - [m-verify-result-cache-proof-replay](v1_1_0/m-verify-result-cache-proof-replay.md): a proof cache must include this pass's version in its key.
 

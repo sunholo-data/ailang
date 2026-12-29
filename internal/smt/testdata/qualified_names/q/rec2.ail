@@ -1,0 +1,3 @@
+module q/rec2
+export pure func recu(n: int) -> int = if n <= 0 then 5 else recu(n - 1)
+export pure func req(x: int) -> int requires { x > 0 } ensures { result > 0 } { x }

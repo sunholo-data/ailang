@@ -1,0 +1,5 @@
+module q/bad
+export pure func clamp0(x: int) -> int = x
+export pure func viaBad(x: int) -> int = clamp0(x)
+export pure func hid(clamp0: int) -> int = clamp0
+export pure func recu(n: int) -> int = if n <= 0 then 0 else recu(n - 1)

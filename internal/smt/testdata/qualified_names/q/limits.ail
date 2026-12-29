@@ -1,0 +1,3 @@
+module q/limits
+let limit = 10
+export pure func getLimit(x: int) -> int = limit

@@ -41,13 +41,14 @@ func TestCalleeIdentityNeverBindsAnotherModulesFunction(t *testing.T) {
 		// a/bad.clamp0 = x - 1: the contract is false, and the bare lookup
 		// (sorted: a/bad before a/good) binds the right body.
 		{"two_imports", "usesBad", "counterexample", ""},
-		// The bare lookup would bind a/bad.clamp0 for a call to a/good.clamp0.
-		{"two_imports", "usesGood", "skipped", "a/good.clamp0"},
+		// The bare lookup would bind a/bad.clamp0 for a call to a/good.clamp0;
+		// with qualified names (qualify.go) each call has its own function.
+		{"two_imports", "usesGood", "verified", ""},
 		// The checked module's own clamp0 is the one called: no ambiguity.
 		{"local_shadow", "usesLocal", "verified", ""},
 		// The bare lookup would bind the LOCAL clamp0 (correct, x >= 0) for a call
-		// to a/bad.clamp0 (x - 1): the old false VERIFIED.
-		{"local_shadow", "usesImported", "skipped", "a/bad.clamp0"},
+		// to a/bad.clamp0 (x - 1): the old false VERIFIED. The contract is false.
+		{"local_shadow", "usesImported", "counterexample", ""},
 		// A parameter named like a top-level function is not a call.
 		{"param_shadow", "pick", "verified", ""},
 	}
