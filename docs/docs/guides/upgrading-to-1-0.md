@@ -105,7 +105,7 @@ export pure func nextLight(l: Light) -> Light =
   - Type variables are resolved by lexical scope rather than identifier case (`#2211`), signature type variables are rigid (`TC_RIGID_001`, `#2273`), and function-literal parameter/return annotations are enforced (`#2238`).
   - Named `test` bodies and `requires`/`ensures` contracts are type-checked (`#2232`, `#2248`).
   - Typeclass constraints (`Num`, `Eq`, `Ord`, `Show`) cross module boundaries (`TC_CONSTRAINT_001`, `#2290`), and pathological type expansions are bounded (`TC_TYPE_SIZE_001`, `TC_TYPE_WORK_001`).
-  - `extern func` declarations are rejected (`EXT004`, `#2390`), and the Go emitter (`ailang compile --emit-go`) was removed (`#2389`) so `1.x` ships two aligned engines: the reference evaluator and `--bytecode` VM.
+  - `extern func` declarations are rejected (`EXT004`, `#2390`), and the Go emitter (`ailang compile --emit-go`) was removed (`#2389`) so `1.x` ships two aligned engines: the bytecode VM (the default since `v1.6.0`) and the reference evaluator.
 - **Diagnostic:** `TC_RIGID_001`, `TC_CONSTRAINT_001`, `TC_TYPE_SIZE_001`, `TC_TYPE_WORK_001`, `EXT004`, or `ailang compile` exit 1 pointing to `ailang run` / `ailang run --bytecode`.
 - **Mechanical fix:** Fix ill-typed contracts/tests, add missing `deriving (Eq)` for `==` in contracts, introduce nominal `type` wrappers for huge structural types, and migrate `compile --emit-go` callers to `ailang run` / `--bytecode` (or JSON over stdin/stdout via the [Go interop guide](/docs/guides/go-interop)).
 - **Since:** `v0.60.4`–`v0.60.6`.

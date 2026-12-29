@@ -14,6 +14,68 @@ For completed features, see [Design Documents](/docs/design-docs).
 v1.0.0 is gated on a promise, not on the features below: the [Stability Promise](/docs/reference/stability) ratified against today's surface, zero open `priority:P0` issues, packages and the cloud executor MCP tools written into that promise, and the simplification metrics published in the release notes. Benchmark pass rates and cost-per-verified-success are published at release, not gated. There is no date; the authoritative gate list is the [v1 mission charter](https://github.com/sunholo-data/ailang/blob/dev/design_docs/v1-mission.md) ("The v1.0 bar — v3"). Most of the language and platform work that was once filed under v1.0 now sits under v1.1.
 
 
+## Planned for v1.8.1
+
+- [M-KERNEL-MATH-IN-MODULE: sin, cos and exp without leaving the module](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_8_1/m-kernel-math-in-module.md)
+
+## Planned for v1.8.0
+
+- [M-CORE3-BYTES-COMPRESSION: `std/bytes` Binary Readers/Writers & `bytes`-Native Compression](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_8_0/m-core3-bytes-compression.md)
+- [M-CORE4: `std/fs` Metadata, Temp Files, Globs & Streaming Folds](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_8_0/m-core4-fs-metadata-streaming.md)
+- [M-CORE5-DATETIME-TZ-JSON-STRICT: `std/datetime` IANA Timezones & strftime/strptime, and `std/json` Strict Decode](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_8_0/m-core5-datetime-tz-json-strict.md)
+- [M-CORE6-CRYPTO-AEAD-SIGN-KDF: `std/crypto` AEAD/Signing/KDF & `std/rand.randomBytes`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_8_0/m-core6-crypto-aead-sign-kdf.md)
+- [M-PKG-NAMESPACE-MIGRATION: Multi-Namespace Package Governance, Deprecation (`moved_to`), and Consumer Migration](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_8_0/m-pkg-namespace-migration.md)
+- [M-REGISTRY-LICENCE-PROVENANCE: licences, sources and withdrawal in the package registry](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_8_0/m-registry-licence-provenance.md)
+- [M-REGISTRY-PERF-QUALITY-GATES: Static Bytecode/Kernel Performance Checks (`PUB040`–`PUB042`) & Attested `_bench.ail`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_8_0/m-registry-perf-quality-gates.md)
+
+## Planned for v1.7.0
+
+- [M-AI-PACKAGE-BACKED-PROVIDERS: Pure AILANG Wire Codecs over a Host-Keyed, Metered `! {AI}` Transport Seam](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-ai-package-backed-providers.md)
+- [M-CORE2-ARRAY-OPS-BLAS: `std/array` Bulk Ops, Int Encoders, BLAS-2/3 & WASM Float Kernels](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-core2-array-ops-blas.md)
+- [M-ECOSYSTEM-NUMERIC-PACKAGES: Modular Top-100 Python/R Package Ecosystem & Core Enablers](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-ecosystem-numeric-packages.md)
+- [Sprint Plan: M-FINETUNE-QWEN4-ONDEVICE-GRPO](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-finetune-qwen4-ondevice-grpo-sprint-plan.md)
+- [M-FINETUNE-QWEN4-ONDEVICE-GRPO: Zero-Cost On-Device Verifiable RL (`GRPO`) for `Qwen4-35B-A3B` on Apple Silicon MLX](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-finetune-qwen4-ondevice-grpo.md)
+- [M-KERNEL-CEILING: what each missing feature of compiled code could gain](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-kernel-ceiling.md)
+- [M-KERNEL-LIST-MEMORY: lists in lists, `[]` and `::` in compiled code](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-kernel-list-memory.md)
+- [M-NUMERIC-WORKLOADS: find out what fast number code would make possible](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-numeric-workloads.md)
+- [M-REGISTRY-QUALITY-GATES-V2: `PUB029`–`PUB032` and `[metadata] inspired_by`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-registry-quality-gates-v2.md)
+- [M-STARTUP-TIME: from `ailang run` to the program's first instruction](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-startup-time.md)
+- [M-VERIFY-RUNTIME-AGREEMENT: check what `ailang verify` proves against what the VM does](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-verify-runtime-agreement.md)
+- [M-VM-FAST-MAPS: maps and sets near the speed of Python's dict](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-vm-fast-maps.md)
+- [M-VM-SINGLE-ENGINE: one engine for users, the evaluator for tests](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-vm-single-engine.md)
+
+## Planned for v1.6.0
+
+- [M-SERVEAPI-ENTRY-SURFACE: serve-api exposes what the operator named](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_6_0/m-serveapi-entry-surface.md)
+- [M-WASM-NUMERIC-KERNELS: compile numeric functions to WebAssembly](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_6_0/m-wasm-numeric-kernels.md)
+
+## Planned for v1.5.1
+
+- [IMP010 Typed, Ranked Import Suggestions (Prefix-of-Export First)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_5_1/m-imp010-typed-suggestions.md)
+- [M-VER002-PACKAGE-FLOOR-SCOPE: The stdlib-floor diagnostic computes and fixes the floor at package scope](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_5_1/m-ver002-package-floor-scope.md)
+
+## Planned for v1.4.1
+
+- [M-LIFE-WORKLOAD: Game of Life as a VM performance instrument, package and demo](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_4_1/m-life-workload.md)
+- [M-MAP-FROM-LIST-WITH: build a map and combine duplicate keys in one pass](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_4_1/m-map-from-list-with.md)
+
+## Planned for v1.4.0
+
+- [M-PLATFORM-SPLIT M5: Nested `internal/ops/go.mod` — Deferral Rationale & Execution Runbook](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_4_0/m-platform-split-m5-nested-module.md)
+- [Sprint Plan: `M-PLATFORM-SPLIT-S1` (M0 + M1 + M2)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_4_0/m-platform-split-s1-sprint-plan.md)
+- [M-TERMINAL-PTY-SIGINT-FLAKE — adjudicate the intermittent double-SIGINT PTY reds and pin the native-interrupt contract with a deterministic regression check](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_4_0/m-terminal-pty-sigint-flake.md)
+
+## Planned for v1.2.0
+
+- [M-AI-PROVIDER-SURFACE-V1-2: Unified additive `std/ai` and `std/embedding` surface for per-call step options, reasoning tokens, multi-provider routing, and Result-returning image/Ollama-embed calls](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_2_0/m-ai-provider-surface-v1-2.md)
+- [M-BINARY-INTEGER-READERS: packed and strided fixed-width integer binary readers in std/bytes and std/array](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_2_0/m-binary-integer-readers.md)
+- [Unified `--package-dir` Flag Across `run`, `check`, `test`, and `verify`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_2_0/m-cli-unified-package-flag.md)
+- [M-COORDINATOR-CHAINS-V1-2: Chains PR linkage, title & attended-session capture; per-dispatch `allowed_models`; blob task attachments & image-returning `ailang_read`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_2_0/m-coordinator-chains-v1-2.md)
+- [Read-Only Filesystem Capability Mode (`FS[mode=read]`)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_2_0/m-fs-readonly-mode.md)
+- [IFC Phase 2: Opt-In Egress Policy & DX Follow-Ups](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_2_0/m-ifc-phase2-egress-dx.md)
+- [M-MAP-SET-KEY-CONSTRAINT: Compile-Time Key Validity for `std/map`, `std/set`, and `std/list.groupBy`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_2_0/m-map-set-key-constraint.md)
+- [M-STD-JSONSCHEMA: Pure `std/jsonschema` Validator for JSON Schema Draft 2020-12](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_2_0/m-std-jsonschema.md)
+
 ## Planned for v1.1.0
 
 - [Global Collaboration Hub - Cross-Computer Agent Collaboration](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/global-collaboration-hub.md)
@@ -21,15 +83,22 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-AGENT: std/agent Module for AI Agent Orchestration](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-agent-orchestration.md)
 - [M-AGENT-SAFE-RUNNER: Turnkey Sandboxed Execution for AI-Authored AILANG Programs](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-agent-safe-runner.md)
 - [m agent step cancellation](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-agent-step-cancellation.md)
+- [M-AI-ANTHROPIC-AGENT-CACHE-BREAKPOINTS: Implement `last_user` and `tool_result` Breakpoints (Phase 2)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-ai-anthropic-agent-cache-breakpoints.md)
+- [M-AI-BATCH-EMBED-AND-STUB-FIXTURES: `std/ai.embedBatch` (True Batch Wire) & Stub Fixture `finish_reason`/Tokens](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-ai-batch-embed-and-stub-fixtures.md)
 - [M-AI-EFFECT-MODES-FOLLOWUPS: Close the Loose Ends from v0.15.0 AI Modes](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-ai-effect-modes-followups.md)
+- [M-AI-REASONING-EFFORT-LEVELS: `xhigh`/`max` Effort, Ollama Think Levels, CLI/`std/ai` Control & DeepSeek V4.1 Flash](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-ai-reasoning-effort-levels.md)
 - [M-CALL-SUGAR: Optional Parenthesized Call Syntax](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-call-sugar-optional.md)
+- [M-CHECK-MULTI-FILE: `ailang check` checks every path given (and stops silently dropping inputs)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-check-multi-file.md)
+- [M-CLI-ARGS-JSON-AND-CRYPTO-HMAC-BYTES: `Json` Entry Decoding for `--args-json` and Byte-Oriented HMAC-SHA256 in `std/crypto`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-cli-args-json-and-crypto-hmac-bytes.md)
 - [M-COHORT-MANIFEST-BUILD-PROVENANCE: Build identity for release evidence, cache identity, and eval banking](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-cohort-manifest-build-provenance.md)
 - [M-CONTRACT-VERIFICATION-COVERAGE: Split `verify_skipped` into `skipped` vs `not_applicable`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-contract-verification-coverage.md)
+- [M-CONTRACT-WEAKENING-GUARD: mechanically detect contract weakening in agent-authored AILANG changes](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-contract-weakening-guard.md)
 - [M-COUNTING-HOUSE-DISCIPLINE: one ledger of intents, tiers, write intents and harm costs for the fleet](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-counting-house-discipline.md)
 - [M-COUNTING-HOUSE-MODEL-PROMOTION: per-intent model promotion, and the shadow v2 it needs](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-counting-house-model-promotion.md)
 - [M-CSP-SESSION-TYPES: CSP Concurrency with Session Types](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-csp-session-types.md)
 - [M-D4: Design-Doc-Driven Development (D4)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-d4-design-doc-driven-development.md)
 - [M-DIALECT-KEYWORD-DIAGNOSTICS: Diagnose the Observed `case` Trap](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-dialect-keyword-diagnostics.md)
+- [M-E3-TEST-TIME-EFFECT-SUBSTITUTES: Host-Level FS/Clock/Net Stand-Ins and FS Fault Injection](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-e3-test-time-effect-substitutes.md)
 - [M-EFFECT-CLOCK-NET-FS-MODES: Port Clock, Net, FS to Parameterised Modes](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-effect-clock-net-fs-modes.md)
 - [M-EFFECT-HANDLERS: User-Definable Effect Handlers](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-effect-handlers.md)
 - [M-EFFECT-REFINEMENT: Parameterised Effects and Unified Replay Contracts](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-effect-refinement.md)
@@ -44,8 +113,12 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-EVAL-TRUST-SIGNALS: External Trust Signals for AILANG Eval Results](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-eval-trust-signals.md)
 - [M-EXPLICIT-STATE: Make implicit state machines visible](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-explicit-state-machines.md)
 - [Fine-Tune Round 7: Mode-Consistent Language SFT & Same-Family Context Distillation for AILANG 12B](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-finetune-round7-ailang-12b.md)
+- [Sprint Plan: M-FINETUNE-ROUND9-PKG-SWARM (`AILANG 12B v1.2.0` Package Swarm Worker)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-finetune-round9-pkg-swarm-worker-sprint-plan.md)
+- [M-FINETUNE-ROUND9-PKG-SWARM: Teaching AILANG 12B In-Place Multi-Package Swarm Work (`v1.2.0`)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-finetune-round9-pkg-swarm-worker.md)
 - [M-FORALL-PROPERTIES: Direct-Core Evaluation for `properties [forall(...) => ...]` Blocks](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-forall-properties-direct-core-eval.md)
 - [M-GAME-ENGINE-EFFECTS: the game engine as typed effects — Stapledon's Voyage revived as v1.1's flagship](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-game-engine-effects.md)
+- [M-IFC-APPLIED-EGRESS-IMPLICIT-FLOW: the 2026-12-15 IFC rulings as four independent phases](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-ifc-applied-egress-implicit-flow.md)
+- [Per-request HTTP timeout (std/net) and SSE response head (std/stream)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-net-request-timeout-sse-response.md)
 - [M-ORACLE-ADEQUACY: Convergence Oracles and Evidence Bundles for the Eval Harness](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-oracle-adequacy.md)
 - [M-PERF4: Bytecode Interpreter (Stretch Goal)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-perf4-bytecode-interpreter.md)
 - [Persistent Semantic Store: SharedMem/SharedIndex SQLite Backends + std/ai.embed](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-persistent-semantic-store.md)
@@ -57,15 +130,37 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-QUASI: Typed Quasiquotes (String Templates)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-quasi-typed-quasiquotes.md)
 - [Type-Anchored Defaultable Record Fields](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-record-defaultable-fields.md)
 - [M-REFLECT: Structural Reflection & User-Defined Type Classes](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-reflect-structural-reflection.md)
+- [M-REGISTRY-ASYNC-PUBLISH: Asynchronous Registry Publish & Single-Pass Validation](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-registry-async-publish.md)
 - [M-SERVE-API-LIVE-TOOL-REGISTRY: Live Tool Registry for Agentic Sessions](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-serve-api-live-tool-registry.md)
+- [SonarCloud New-Code Security Gate Regression — go:S5542 at crypto_rsa.go:238](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-sonar-s5542-new-code-security-gate.md)
+- [M-STD-PROCESS-EXEC-WITH: Per-Call `std/process.execWith` and Sandbox-Safe Embedder Config](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-std-process-exec-with.md)
+- [M-STD-STREAM-PROCESS-LIFECYCLE: Process Exit Events, Low-Latency Output, and Configurable `selectEvents` Limits](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-std-stream-process-lifecycle.md)
+- [M-SYMBIOSIS-AI-CONTRACT-LINTER-COST-AUDIT: Cloud Run GPU vs. Mac Studio Executor Cost & Latency Audit](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-ai-contract-linter-cost-audit.md)
+- [M-SYMBIOSIS-ERROR-RECOVERY-RATE: Per-Error-Code Recovery Measurement (Clause 3)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-error-recovery-rate.md)
+- [M-SYMBIOSIS-WORLD-EPISODE-DATA-SOURCE: World Episodes as a Governed Labelled Data Source (Clauses 2 & 3)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-world-episode-data-source.md)
 - [M-TRACE-FEEDBACK: Execution-Trace Feedback Loop for Harness Diagnostics](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-trace-feedback.md)
+- [M-VERIFY-RESULT-CACHE: per-function Z3 verify cache and package proof replay](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-verify-result-cache-proof-replay.md)
+- [M-WINDOWS-EXEC-BIT-ASSERTION: Root-Cause Fix for the dev `test-windows` Red](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-windows-exec-bit-assertion.md)
+- [M-WINDOWS-FIRST-CHUNK-LATENCY-FLAKE: Deterministic First-Chunk Delivery Test for Process Sources](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-windows-first-chunk-latency-flake.md)
 - [M-ZERO-LANGUAGE-LEARNINGS: Borrowed Ideas from Vercel Labs' Zero](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-zero-language-learnings.md)
 - [std/ai.callMediaResult — Image parts degrade to legacy vision input on vision-capable non-Gemini models (Ollama first)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/ollama-callmediaresult-image-gate.md)
+- [Size and boundary gate coverage (#584)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/size-and-boundary-gate-coverage.md)
+- [Sprint Plan — Tessera gate methodology](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/sprint-plan-eval-external-benchmark-tessera.md)
 - [Sprint Plan: M-FINETUNE-ROUND7 — Mode-Consistent AILANG 12B Training Pipeline](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/sprint-plan-finetune-round7-ailang-12b.md)
 - [Sprint Plan: M-COUNTING-HOUSE-DISCIPLINE](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/sprint-plan-m-counting-house-discipline.md)
 - [Sprint Plan: M-EXPLICIT-STATE — make implicit state machines visible](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/sprint-plan-m-explicit-state-machines.md)
 - [Sprint plan for single-shot vision input on Ollama](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/sprint-plan-ollama-callmediaresult-image-gate.md)
 - [Sprint plan for M-PERSISTENT-SEMANTIC-STORE](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/sprint-plan-persistent-semantic-store.md)
+
+## Planned for v1.0.2
+
+- [M-INVARIANT-KEYWORD-UN-ADVERTISE: stop teaching `invariant`, delete its dead contract kinds, say why at the parse site (#2298)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_2/m-invariant-keyword-un-advertise.md)
+
+## Planned for v1.0.1
+
+- [M-FLEET-MISSION-GOCACHE-BOUND](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_1/m-fleet-mission-gocache-bound.md)
+- [M-LAW-AUDIT-CHECKER: An Auto Contract-Law Checker over a Parsed Document Corpus (AILANG Z3 + deontic feasibility)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_1/m-law-audit-deontic-checker.md)
+- [M-TERMINAL-INTERRUPT-FS-VM-NATIVE — deliver Ctrl-C as an `Interrupted` event, and run `std/fs` natively on the bytecode VM](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_1/m-terminal-interrupt-fs-vm-native.md)
 
 ## Planned for v1.0.0
 
@@ -140,7 +235,6 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-IFC-DATA-CALLABLE-PRUNE: values of function-free types carry no callable](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_2/m-ifc-data-callable-prune.md)
 - [Sprint Plan: M-MCP-OAUTH-CLIENT-MODELS](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_2/m-mcp-oauth-client-models-sprint-plan.md)
 - [M-MCP-OAUTH-CLIENT-MODELS: the OAuth client models and serve-api identity that open the Google integration paths](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_2/m-mcp-oauth-client-models.md)
-- [OpenAI-Step Refusal / content_filter Classification (issue #2123)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_2/m-openai-step-refusal-content-filter.md)
 
 ## Planned for v0.57.1
 
@@ -149,14 +243,9 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-DX-EFFECTFUL-CALLBACK-DIAGNOSTIC: effectful lambda passed to `std/list` `map` — diagnostic blames the import, not the effect](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-dx-effectful-callback-diagnostic.md)
 - [Deterministic Interface Digests for Exported Type Schemes (#2076)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-iface-digest-alpha-normalization.md)
 - [M-IFC-RECURSIVE-LAMBDA-FOLD: finite summaries for lambdas that reach themselves through recursion](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-ifc-recursive-lambda-fold.md)
-- [M-PROPERTY-OUT-OF-CONTRACT-VACUITY: honest discard counters and a non-green rule for properties that never ran an in-contract case](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-property-out-of-contract-vacuity.md)
 - [Sprint Plan: M-STD-JSONSCHEMA](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-std-jsonschema-sprint-plan.md)
 - [M-STD-JSONSCHEMA: validate a Json against a JSON Schema (Draft 2020-12) in the stdlib](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-std-jsonschema.md)
 - [Unbound Type Names in Annotations Must Be Compile Errors (m-unbound-type-names)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-unbound-type-names.md)
-
-## Planned for v0.56.2
-
-- [M-PROCESS-EXEC-PARENT-LIFETIME: host shutdown reaches the synchronous `Process.exec` child](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_56_2/m-process-exec-parent-lifetime.md)
 
 ## Planned for v0.56.1
 
@@ -378,6 +467,11 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [m pure prng](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_29_0/m-pure-prng.md)
 - [m stdlib html streaming](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_29_0/m-stdlib-html-streaming.md)
 
+## Planned for issue-sweep
+
+- [Issue sweep 2026-12-15-sweep-09](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/issue-sweep/2026-12-15-sweep-09.md)
+- [Issue sweep 2026-12-15: all 158 open issues verified against origin/dev](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/issue-sweep/2026-12-15.md)
+
 ## Planned for docparse-billing
 
 - [DX Improvements Discovered During Billing Package Creation](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/docparse-billing/dx-improvements-from-billing-packages.md)
@@ -391,12 +485,22 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [Cancellable provider context for the AI effect: one enabler for #231 (abort a step) and #578 (AIHandler v2)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ai-cancellable-provider-context.md)
 - [std/ai single-shot calls carry no HTTP deadline; named-test round-trip breaks on integral float literals (and brace-bearing strings, via the stripper)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ai-deadline-and-named-test-roundtrip.md)
 - [Google Search grounding for std/ai Gemini calls](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ai-gemini-google-search-grounding.md)
+- [Gemini 4 thought_signature stripped on re-sent tool_calls via the OpenAI-compatible path (HTTP 400)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ai-gemini4-thought-signature-openai-compat.md)
+- [std/ai step calls send the `openrouter:` prefix to OpenRouter as part of the model name](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ai-openrouter-prefix-in-step-model.md)
+- [Reasoning-effort capability gate has no operator opt-in for unverified models (DeepSeek V4.1 Flash, Helium via proxy)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ai-reasoning-effort-unverified-model-opt-in.md)
+- [Stream tool-call arguments: `ToolCallDelta` variant in `std/ai` (stream rules need per-fragment visibility)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ai-stream-toolcall-delta.md)
+- [std/ai transport failures lose their cause — every DNS/TLS/proxy error surfaces as `<provider> error: request failed` and classifies CodeInternal](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ai-transport-error-cause-masked.md)
+- [AILANG 12B v1.0.0 laptop test: published chat-template thinking default & model-card RAM/quickstart claims wrong on 24 GB Macs](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ailang-12b-laptop-model-card-chat-template.md)
 - [ailang check on a package file alone fails MOD010; path-dep syntax "undocumented"](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ailang-check-package-context.md)
 - [`ailang docs` cannot show a registry package module's exports/signatures (composability gap)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ailang-docs-package-module-signatures.md)
 - [`ailang run -ai claude-opus-5` can never use the Claude OAuth credential the factory already knows how to read](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ailang-run-claude-oauth-credential-ignored.md)
+- [std/ai: implement Anthropic `last_user` / `tool_result` cache breakpoints (agent loops cache only the system prompt)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/anthropic-last-user-tool-result-cache-breakpoints.md)
+- [Anthropic Step paths report cache-EXCLUSIVE input_tokens — breaks cross-provider pricing contract](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/anthropic-step-input-tokens-exclude-cache.md)
+- [Bytecode bridge: a record-typed result from an evaluator-only function pulls its whole caller chain off the VM, and the warning is hundreds of characters](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/bytecode-bridge-record-result-fallback.md)
 - [E_CAPS_MISSING pre-flight refuses explicit narrow --caps grants (multi-mode entries)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/caps-preflight-explicit-grant.md)
 - [Cascade routing: unpopulated cascade directive (task-dc0edc0a)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/cascade-directive-unpopulated.md)
 - [Chains: no PR linkage, no PR-driven status, no title; attended sessions never become chains; interspersed --remote silently dropped](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/chains-pr-linkage-status-title-attended-sessions.md)
+- [`ailang bundle` — package an AILANG program as one self-contained executable](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/cli-bundle-single-executable.md)
 - [CLI: flags after the positional argument are silently dropped, across most `flag.NewFlagSet` subcommands (#534, #1383)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/cli-flags-after-positional-systemic.md)
 - [Compile cache not invalidated when a PATH dependency's interface changes](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/compile-cache-path-dep-invalidation.md)
 - [Coordinator pushes/reports the wrong ref: completion names files on an empty `coordinator/task-*` branch while the work sits on the agent's own `design-doc/*` branch](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/coordinator-completion-wrong-ref.md)
@@ -414,7 +518,9 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [Correction to dogfood logreg report — std/embedding already has dot/scale/add_vectors; the narrow ask (native ops) is already shipped](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/dogfood-logreg-correction-embedding-native.md)
 - [Duplicate top-level func definitions in one module silently overwrite (MOD007 gap)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/duplicate-func-binding-silent.md)
 - [Effect checker resolves let-bound lambda to top-level function of same name](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/effect-checker-let-shadowing.md)
+- [Effectful callback to std/list `map` silently accepted when the callee is in a mutually recursive group](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/effect-checker-mutual-recursion-callback-leak.md)
 - [Effectful callback passed to std/list `map`: error blames the import collision, not the effect](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/effectful-callback-misread-as-name-collision.md)
+- [internal/embed: compileModule resolves sibling canonical imports against cwd instead of Engine.basePath](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/embed-compile-module-ignores-basepath.md)
 - [Agent-mode evals bank "never wrote the solution file" as runtime_error](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/eval-agent-no-solution-written.md)
 - [Six language/stdlib gaps found writing `examples/runnable/stdlib/` (reporter commit f06cb6e84)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/examples-stdlib-gaps-batch.md)
 - [Feedback gate classifier → sunholo/decisions (shadow first, then switch)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/feedback-gate-sunholo-decisions-shadow.md)
@@ -423,15 +529,22 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [Type checker rejects a valid program depending on unrelated code in the file (fresh α-name collision across the imported-scheme boundary)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/fresh-tyvar-collision-imported-scheme-unify.md)
 - [GOOGLE_CLOUD_PROJECT alone switches on Cloud Trace export for every ailang command](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/gcp-project-ambient-trace-export.md)
 - [Gemini Vertex client cannot enforce region: global host accepts any location segment](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/gemini-vertex-regional-host.md)
+- [cmd/ailang: `ailang iface --compact` silently omits exported `requires`/`ensures` contracts](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/iface-compact-omits-contracts.md)
 - [IFC: labelled field of a declared record type loses its label at field access (#1523, dup #1527)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ifc-declared-record-field-label-loss.md)
 - [IFC Label Refinements Lost Across Module Boundaries (Daneel, v0.36.0)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ifc-labels-lost-across-module-boundary.md)
+- [IFC summary-size limit still trips on function values held in record state (ohmyailang ui.ail)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ifc-summary-size-function-value-in-record-state.md)
+- [IFC summary-size limit trips on ordinary mutual recursion (eval/callFn), not just runaway chains](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ifc-summary-size-mutual-recursion.md)
+- [IMP010 word-overlap hint misleads: module-name echo bias + asymmetric prefix match](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/imp010-word-overlap-module-bias.md)
 - [Imported-type property generator skips (std/json Json) misclassified as vacuous](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/imported-type-generator-skips-json.md)
 - [`ailang test` recompiles the whole module twice per inline test case — #1328's 24x slowdown is 82 full compiles of session.ail](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/inline-test-per-case-recompile-1328.md)
 - [Integer division by zero is a raw Go panic, not a structured error (#1449, dup #1528)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/int-div-zero-go-panic.md)
 - [Issue #1137 severity correction — process-allowlist downgrade to improvement](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/issue-1137-severity-correction-subcmd-allowlist.md)
 - [`std/json.getInt` silently truncates non-integral JSON numbers](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/json-getint-silent-float-truncation.md)
+- [std/json.getObject returns Some(JNull) on a JSON null key — inconsistent with the other getters](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/json-getobject-null-some.md)
+- [List pattern on `string` produces no "strings are not lists" hint](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/list-pattern-on-string-hint.md)
 - [Local dependency override (Go-style `replace`) for development vs registry resolution](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/local-dep-replace-override.md)
-- [M-PROCESS-RESULT-SEMANTICS: explicit start / completion / truncation semantics for `std/process.exec`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/m-process-result-semantics.md)
+- [`ailang lock` no-ops on zero-dep packages — stale lock header keeps VER001 firing](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/lock-zero-deps-stale-header-ver001.md)
+- [Constructor patterns for Option/Result against a plain scrutinee type give a bare "cannot unify" instead of the M-MATCH-ADT-XCHECK-style hint](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/match-ctor-pattern-plain-scrutinee-hint.md)
 - [Five friction points + serve-api CORS gap from sunholo/mcp_files 0.1.0 (M-MCP-FILE-HANDOFF F2)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/mcp-files-0.1.0-friction-batch.md)
 - [`messages send` silently stores unknown flags as the message body](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/messages-send-unknown-flags-stored-as-body.md)
 - [Named-test bodies fail float comparisons — missing Fractional dictionary in lowered path](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/named-test-float-dict-resolution.md)
@@ -439,10 +552,15 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [Nightly-eval holds the rig lock all night — widen the yield ask from os-rotation-filler to nightly-eval](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/nightly-eval-rig-lock-yield.md)
 - [std/ai.callMediaResult refuses Image parts on Ollama while std/ai.step accepts them](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ollama-callmediaresult-image-gate.md)
 - [Ollama per-call deadline ignores the model's declared generation_timeout; standard-mode lane banks the resulting 300s kill as api_error](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ollama-v1-default-timeout-vs-generation-timeout.md)
+- [OpenAI Step with tools fails on gpt-6-luna (Chat Completions + default reasoning_effort conflict) — duplicate of std-ai-tool-steps-openai-responses-api, plus two small new asks](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/openai-step-tools-gpt6-luna-chat-conflict.md)
+- [Misleading PAR017 cascade on postfix subscript `r[0]` inside `{ }` block: add PAR_POSTFIX_INDEX hint](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/par017-postfix-index-misleading.md)
+- [Parse errors need a source excerpt and a targeted hint for `,`/`=>` after an early `}`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/parser-error-source-excerpt-and-comma-farrow-hints.md)
 - [pi eval runs: rejected runs bank no session, no real duration, and no importer](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pi-eval-session-banking-and-duration-loss.md)
 - [pi local (ollama-rig) lanes run with no output cap on the wire](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pi-local-lane-output-cap-unenforced.md)
 - [`ailang install` ignores the package's `ailang = ">=X"` floor — shims install and then every run fails with IMP010](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pkg-install-ignores-ailang-floor.md)
 - [`pkg quality` hides smoke output; smoke staging silently drops non-`assets/` data files](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pkg-quality-smoke-output-and-staging.md)
+- [PLE-Bench 5-vs-5 A/B (deepseek-v4.1-flash, bf9a2f4): three AILANG-side gaps — superlinear `check` latency, missing numerical stdlib, no hybrid Python-compute/AILANG-verify workflow](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ple-bench-ab-check-latency-numerical-stdlib-hybrid-verify.md)
+- [ple-harness episode report: std/process `execWith` (env/cwd/timeoutMs) + embed config stat on pure IO/FS runs](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ple-harness-execwith-and-embed-config-stat.md)
 - [Per-subcommand process allowlist requested (git push --force leak in Daneel's audit trail)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/process-subcmd-allowlist-already-shipped.md)
 - [PUB012 reads inline-tested packages as testless — interim: distinguish "not discoverable" from "absent"](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pub012-inline-tests-false-absence.md)
 - [`pure func` is not checked against its declared effect row, and iface purity is a hard-coded `true` (#1443)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pure-keyword-vs-declared-row-and-iface-purity.md)
@@ -451,6 +569,7 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [Rig: ssa_constant_fold splits harnesses on the same local model (pi 7/7, opencode 1/8)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/rig-ssa-constant-fold-harness-split.md)
 - [Rig: ssa_constant_fold opencode rows fail with "exports no functions, no entrypoint 'main'" (2×)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/rig-ssa-constant-fold-no-entrypoint-main.md)
 - [@route response headers cannot express hyphenated header names (X-Frame-Options etc.)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/route-headers-hyphenated-names.md)
+- [RT_REC_003 hint misleads models into inventing @tail-recursive on infinite non-shrinking recursion](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/rt-rec-003-infinite-recursion-hint.md)
 - [`run --policy`: a confined program can forge the supervisor's `policy-result:` line (#1548)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/run-policy-result-line-forgeable.md)
 - [Policy-supervised worker survives successful parent cancellation](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/run-policy-worker-survives-cancellation.md)
 - [serve-api Net reaches localhost + cloud metadata on every call, redirect hops included (#1522)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/serve-api-net-ssrf-surface-1522.md)
@@ -461,15 +580,30 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [`show` from string interpolation inside requires/ensures clauses is not encoded — ShowNormalizer misses contract exprs](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/show-in-ensures-clause-unencodable.md)
 - [check-file-sizes and check-boundaries are blind outside internal/ and cmd/](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/size-and-boundary-gates-scope.md)
 - [SMT-encode pure _dt_* datetime builtins (addDays/startOfDay/weekday) for verify](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/smt-encode-dt-builtins.md)
+- [std/stream ssePost cannot be cancelled before response headers arrive](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/sse-post-cancel-until-response-headers.md)
+- [std/ai tool steps fail on OpenAI GPT-6/5.6 Luna models — Step/StreamStep are Chat-only, and provider APIs as AILANG packages](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/std-ai-tool-steps-openai-responses-api.md)
 - [std/jsonschema — validate a Json against a JSON Schema (Draft 2020-12)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/std-jsonschema-validator.md)
+- [std/regex: RegexMatch.groups[0] is the whole match — already documented](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/std-regex-groups-zero-is-whole-match.md)
+- [std/zip: pure in-memory entry read (`listEntriesBytes(data)`, `readEntryBytesFrom(data, entry)`)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/std-zip-in-memory-read.md)
 - [std/json number-accessor naming, and the unwritten Result-vs-Option rule](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/stdlib-number-naming-and-result-option-convention.md)
 - [`ailang storage status` ignores AILANG_MESSAGES_PROJECT and names the wrong project for the messaging store](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/storage-status-ignores-messages-project.md)
 - [Effect checker charges a stored (never-called) lambda's effects to the enclosing function](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/stored-lambda-effects-charge-enclosing-fn.md)
+- [Stream event loops cannot run under --strict-bytecode](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/stream-event-loop-strict-bytecode.md)
+- [std/stream process sources: no exit event/code, chunk-held output, fixed 60s/5min limits with no run flag](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/stream-process-exit-event-late-output-and-timeout-flags.md)
+- [std/stream: folding selectEvents variant — handlers cannot carry state between events](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/stream-select-events-fold-stateful-handler.md)
+- [Three std/stream gaps for a single-process terminal agent: terminal-as-StreamSource, timeout double-report, process stderr/cwd/env](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/stream-terminal-source-timeout-error-and-process-stderr-options.md)
+- [`std/string.substring` by index is quadratic over a scan (v1.6.3 and v1.8.0)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/substring-quadratic-scan.md)
 - [Task input attachments + image-returning read so a plane agent can see images](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/task-input-attachments-and-image-read.md)
+- [Terminal decoder wedges session on first unsupported byte/sequence](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/terminal-decoder-unsupported-byte-wedge.md)
 - [`ailang test` evaluates through a hand-built evaluator env that diverges from `ailang run` — mis-wired closures across module paths](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/test-executor-module-env-miswiring.md)
+- [`ailang test` resolves imports differently from `ailang check` — inline rows can't name imported functions, named-test batch can't load sibling modules](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/test-harness-import-resolution-divergence.md)
+- [fst/snd on tuples give a bare "undefined variable" with no AILANG idiom hint](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/tuple-fst-snd-undefined-variable-hint.md)
+- [Type-check step cost: fully-annotated recursive cycles are checked as a group (~40k steps), and string interpolation is expensive per use](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/typecheck-annotated-rec-cycle-and-interpolation-cost.md)
 - [An undeclared type name in a signature becomes an opaque `TCon` and checks clean (#1485)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/unknown-type-name-in-signature.md)
 - [v0.47.0 follow-ups: `show()` silently truncates into "valid-looking" output; float-vector ingest past the JSON boundary; `ailang docs` skips the stdlib version warning; darwin release binary SIGKILLs after copy](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/v047-numerics-followups-show-ingest-docs-macos.md)
+- [ailang verify resolves SMT callees by bare name — std/string.length vs std/bytes.length collision](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/verify-bare-name-callee-collision.md)
 - [verify: VERIFIED not refutable when ensures calls a user function (asymmetric SMT gating)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/verify-ensures-verified-without-encodable-refutation.md)
+- [verify: Z3 returns an invalid model on `sat` and AILANG reports VIOLATION on a contract that holds](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/verify-invalid-model-false-violation.md)
 - [`verify` / `ai-check` have a per-function Z3 bound but no total-run budget (#513)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/verify-total-run-budget.md)
 - [WASM type-check budget is still wall-clock by default — the deterministic step ceiling (#662 ask 2) has no design doc](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/wasm-typecheck-step-ceiling-662.md)
 - [std/yaml decode loses mapping key order; reserved words with/recv; no yaml encode](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/yaml-decode-loses-mapping-key-order.md)
@@ -489,4 +623,4 @@ For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/v
 
 ---
 
-*Generated at build time. 318 planned features across 48 upcoming versions.*
+*Generated at build time. 422 planned features across 58 upcoming versions.*
