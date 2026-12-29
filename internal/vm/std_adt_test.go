@@ -54,7 +54,8 @@ func TestStdConstructorPositions(t *testing.T) {
 		{"std/stream", "StreamSource", "StreamSource", 0, true},
 		{"std/stream", "StreamConn", "StreamConn", 0, true},
 		{"std/terminal", "TerminalKey", "Delete", 13, false},
-		{"std/terminal", "TerminalEvent", "Idle", 4, false},
+		{"std/terminal", "TerminalEvent", "Reply", 2, false},
+		{"std/terminal", "TerminalEvent", "Idle", 5, false},
 		{"std/terminal", "TerminalError", "CleanupFailure", 7, false},
 		{"std/process", "WorkerCancelError", "WorkerCancelFailed", 3, false},
 	} {

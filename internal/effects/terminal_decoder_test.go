@@ -40,7 +40,7 @@ func TestTerminalDecoderSplitAndEscape(t *testing.T) {
 }
 
 func TestTerminalDecoderRejectsUnsafeAndPartialEOF(t *testing.T) {
-	for _, input := range [][]byte{{0xff}, {27, '[', '?', '9', '9', 'h'}, {0xe2}, {27, '['}} {
+	for _, input := range [][]byte{{0xff}, {27, 'O', 'P'}, {27, '[', '1', 0x01}, {0xe2}, {27, '['}} {
 		d := &terminalDecoder{}
 		err := d.feed(input, time.Now())
 		if err == nil {
@@ -94,17 +94,17 @@ func TestTerminalDecoderGoesOnAfterAnUnsupportedKey(t *testing.T) {
 		"Alt-Enter":         {"\x1b\r", []string{bad}},
 		"Alt-é":             {"\x1bé", []string{bad}},
 		"Alt-Up":            {"\x1b\x1b[A", []string{bad, "Key(Up)"}},
-		"Shift-Enter":       {"\x1b[13;2u", []string{bad}},
-		"Shift-Tab":         {"\x1b[Z", []string{bad}},
-		"Ctrl-Left":         {"\x1b[1;5D", []string{bad}},
+		"Shift-Enter":       {"\x1b[13;2u", []string{"Reply([13;2u)"}},
+		"Shift-Tab":         {"\x1b[Z", []string{"Reply([Z)"}},
+		"Ctrl-Left":         {"\x1b[1;5D", []string{"Reply([1;5D)"}},
 		"F1":                {"\x1bOP", []string{bad}},
-		"bracketed paste":   {"\x1b[200~hi\x1b[201~", append(append([]string{bad}, text("hi")...), bad)},
+		"bracketed paste":   {"\x1b[200~hi\x1b[201~", append(append([]string{"Reply([200~)"}, text("hi")...), "Reply([201~)")},
 		"C1 control":        {"\u0085", []string{bad}},
 		"invalid UTF-8":     {"\xff", []string{bad}},
 		"broken by a key":   {"\x1b[1\x1b[A", []string{bad, "Key(Up)"}},
 		"broken by Enter":   {"\x1b[1\r", []string{bad, "Key(Enter)"}},
 		"oversized":         {"\x1b[" + strings.Repeat("1;", 60) + "m", []string{bad}},
-		"two bad in a row":  {"\x01\x1b[Z", []string{bad, bad}},
+		"two bad in a row":  {"\x01\x1bOP", []string{bad, bad}},
 		"Ctrl-C after some": {"\x01\x03", []string{bad, "Interrupted"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -181,7 +181,9 @@ func TestTerminalStringReplies(t *testing.T) {
 		for _, end := range []string{"\x07", "\x1b\\"} {
 			var d terminalDecoder
 			now := time.Now()
-			for _, chunk := range []string{prefix, strings.Repeat("a", 3000), strings.Repeat("b", 3000) + end[:len(end)-1]} {
+			partA := strings.Repeat("a", 3000)
+			partB := strings.Repeat("b", 3000)
+			for _, chunk := range []string{prefix, partA, partB + end[:len(end)-1]} {
 				if err := d.feed([]byte(chunk), now); err != nil {
 					t.Fatal(err)
 				}
@@ -193,13 +195,152 @@ func TestTerminalStringReplies(t *testing.T) {
 			if err := d.feed([]byte(end[len(end)-1:]+"x"), now); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := d.next(now, false); err == nil {
-				t.Fatal("expected one unsupported reply error")
+			want := "Reply(" + prefix[1:] + partA + partB + ")"
+			if ev, err := d.next(now, false); err != nil || ev == nil || ev.String() != want {
+				t.Fatalf("reply %q/%q: got (%v, %v), want %q", prefix, end, ev, err, want)
 			}
 			if ev, err := d.next(now, false); err != nil || ev == nil || ev.String() != "Key(Text(x))" {
 				t.Fatalf("following key: %v %v", ev, err)
 			}
 		}
+	}
+}
+
+func TestTerminalTernSurfaceProtocolAPC(t *testing.T) {
+	var d terminalDecoder
+	now := time.Now()
+	apc := "\x1b_tsp;e;{\"ev\":\"action\",\"act\":\"key\",\"value\":\"c\"}\x1b\\z"
+	if err := d.feed([]byte(apc), now); err != nil {
+		t.Fatal(err)
+	}
+	want := `Reply(_tsp;e;{"ev":"action","act":"key","value":"c"})`
+	if ev, err := d.next(now, false); err != nil || ev == nil || ev.String() != want {
+		t.Fatalf("APC reply: got (%v, %v), want %q", ev, err, want)
+	}
+	if ev, err := d.next(now, false); err != nil || ev == nil || ev.String() != "Key(Text(z))" {
+		t.Fatalf("following keystroke: got (%v, %v)", ev, err)
+	}
+}
+
+func TestTerminalStringReplyLargeAndExactLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		payloadLen int // bytes after introducer; total = 1 + payloadLen
+		terminator string
+	}{
+		{"100KiB_ST", 100 * 1024, "\x1b\\"},
+		{"exact_limit_ST", terminalReplyLimit - 1, "\x1b\\"},
+		{"exact_limit_BEL", terminalReplyLimit - 1, "\x07"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var d terminalDecoder
+			now := time.Now()
+			body := strings.Repeat("q", tc.payloadLen)
+			stream := "\x1b_" + body + tc.terminator + "k"
+			var got []string
+			for offset := 0; offset < len(stream); offset += 256 {
+				end := min(offset+256, len(stream))
+				if err := d.feed([]byte(stream[offset:end]), now); err != nil {
+					t.Fatal(err)
+				}
+				for {
+					ev, err := d.next(now, false)
+					if err != nil {
+						t.Fatalf("unexpected error at offset %d: %v", offset, err)
+					}
+					if ev == nil {
+						break
+					}
+					got = append(got, ev.String())
+				}
+				now = now.Add(50 * time.Millisecond)
+			}
+			want := "Reply(_" + body + ")"
+			if len(got) != 2 || got[0] != want || got[1] != "Key(Text(k))" {
+				t.Fatalf("got %d events (first len=%d, second=%v), want reply len=%d then Key(Text(k))",
+					len(got), len(got[0]), got[len(got)-1], len(want))
+			}
+		})
+	}
+}
+
+func TestTerminalStringReplyOverLimitDrainsAndPreservesNextKey(t *testing.T) {
+	for _, term := range []string{"\x07", "\x1b\\"} {
+		var d terminalDecoder
+		now := time.Now()
+		// 1-byte introducer + terminalReplyLimit bytes = terminalReplyLimit + 1 (over limit by 1)
+		stream := "\x1b_" + strings.Repeat("x", terminalReplyLimit) + term + "n"
+		var errs []error
+		var events []string
+		for offset := 0; offset < len(stream); offset += 256 {
+			end := min(offset+256, len(stream))
+			if err := d.feed([]byte(stream[offset:end]), now); err != nil {
+				t.Fatal(err)
+			}
+			for {
+				ev, err := d.next(now, false)
+				if err != nil {
+					errs = append(errs, err)
+					continue
+				}
+				if ev == nil {
+					break
+				}
+				events = append(events, ev.String())
+			}
+			now = now.Add(50 * time.Millisecond)
+		}
+		if len(errs) != 1 || !strings.Contains(errs[0].Error(), "terminal reply too long") {
+			t.Fatalf("term %q: expected one 'terminal reply too long' error, got %v", term, errs)
+		}
+		if !slices.Equal(events, []string{"Key(Text(n))"}) {
+			t.Fatalf("term %q: expected following key Key(Text(n)), got %v", term, events)
+		}
+	}
+}
+
+func TestTerminalUnknownCSIReplies(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"DA1", "\x1b[?62;52;c", "Reply([?62;52;c)"},
+		{"focus_in", "\x1b[I", "Reply([I)"},
+		{"focus_out", "\x1b[O", "Reply([O)"},
+		{"CPR", "\x1b[10;20R", "Reply([10;20R)"},
+		{"OSC_BEL", "\x1b]10;rgb:ffff/ffff/ffff\x07", "Reply(]10;rgb:ffff/ffff/ffff)"},
+		{"recognized_Up", "\x1b[A", "Key(Up)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var d terminalDecoder
+			now := time.Now()
+			if err := d.feed([]byte(tc.input+"a"), now); err != nil {
+				t.Fatal(err)
+			}
+			if ev, err := d.next(now, false); err != nil || ev == nil || ev.String() != tc.want {
+				t.Fatalf("got (%v, %v), want %q", ev, err, tc.want)
+			}
+			if ev, err := d.next(now, false); err != nil || ev == nil || ev.String() != "Key(Text(a))" {
+				t.Fatalf("following key: got (%v, %v)", ev, err)
+			}
+		})
+	}
+}
+
+func TestTerminalStringNotTruncatedByEscapeDelay(t *testing.T) {
+	var d terminalDecoder
+	now := time.Now()
+	if err := d.feed([]byte("\x1b_"), now); err != nil {
+		t.Fatal(err)
+	}
+	// Even if a second feed arrives past the 30ms escape ambiguity deadline
+	// before next() was called, an APC/DCS/OSC sequence must not be truncated.
+	if err := d.feed([]byte("payload\x1b\\"), now.Add(100*time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if ev, err := d.next(now.Add(100*time.Millisecond), false); err != nil || ev == nil || ev.String() != "Reply(_payload)" {
+		t.Fatalf("got (%v, %v), want Reply(_payload)", ev, err)
 	}
 }
 
@@ -209,8 +350,8 @@ func TestTerminalStringEOF(t *testing.T) {
 	if err := d.feed([]byte("\x1b_unfinished"), now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.next(now, true); err == nil {
-		t.Fatal("expected incomplete reply error")
+	if _, err := d.next(now, true); err == nil || !strings.Contains(err.Error(), "incomplete terminal string at EOF") {
+		t.Fatalf("expected incomplete reply error, got %v", err)
 	}
 	if ev, err := d.next(now, true); ev != nil || err != nil {
 		t.Fatalf("after EOF: %v %v", ev, err)
