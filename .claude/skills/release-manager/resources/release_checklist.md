@@ -40,7 +40,7 @@
 - [ ] `promote core <ailang-ops version>` build SUCCESS
 - [ ] `mcp.ailang.sunholo.com` reports AILANG `X.X.X`
 - [ ] `executor_mcp_image_tag` set to the `ailang-ops` version on ailang-multivac `prod` (and `dev`), config build
-      SUCCESS (SKILL.md §7.8)
+      SUCCESS (`cloud-release.md`, "Executor pin")
 
 ## If CI Fails
 
