@@ -93,13 +93,13 @@ func encodeLetRenamed(expr core.CoreExpr, name, symbol string) (string, error) {
 	return EncodeExpr(expr)
 }
 
-// inModuleScope encodes a callee's contract clause, whose parameters are already
-// substituted, with no local name in scope. Under the caller's names a module
-// constant `limit` in the clause meant the caller's parameter `limit`, and the
-// clause then "proved" something about the wrong value.
-func inModuleScope(encode func() (string, error)) (string, error) {
+// inModuleScope encodes a callee's contract clause with only the callee's own
+// parameters (and `result`) in scope, bound to names. Under the caller's names a
+// module constant `limit` in the clause meant the caller's parameter `limit`, and
+// the clause then "proved" something about the wrong value.
+func inModuleScope(names map[string]string, encode func() (string, error)) (string, error) {
 	previous := activeParamRenames
-	activeParamRenames = map[string]string{}
+	activeParamRenames = names
 	defer func() { activeParamRenames = previous }()
 	return encode()
 }

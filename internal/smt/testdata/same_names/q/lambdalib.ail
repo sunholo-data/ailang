@@ -3,3 +3,9 @@ import std/list (any)
 export pure func anyBig(xs: [int], lim: int) -> bool
   ensures { result == any(\x. x > lim, xs) }
 { match xs { [] => false, [y, ...rest] => if y > lim then true else anyBig(rest, lim) } }
+
+-- nine is a function without arguments and also a parameter below.
+export pure func nine() -> int { 9 }
+export pure func anyNine(xs: [int], nine: int) -> bool
+  ensures { result == any(\x. x > nine, xs) }
+{ match xs { [] => false, [y, ...rest] => if y > nine then true else anyNine(rest, nine) } }

@@ -36,6 +36,9 @@ func EncodeExpr(expr core.CoreExpr) (string, error) {
 			return "", err
 		}
 		if activeADTContext != nil {
+			if err := unboundNameError(e.Name); err != nil {
+				return "", err
+			}
 			return constructorSymbol(e, e.Name)
 		}
 		return e.Name, nil

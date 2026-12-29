@@ -223,10 +223,19 @@ func encodeContractExprWithSubs(expr core.CoreExpr, paramSubs map[string]string,
 		bindings = append(bindings, fmt.Sprintf("(%s %s)", resultAlias, resultConst))
 	}
 	substituted := substituteContractExpr(expr, aliases, resultAlias)
+	// The substitution does not enter a lambda. There the scope gives a parameter
+	// its value: left bare, `nine` meant the function `nine()` if there was one.
+	scope := make(map[string]string, len(aliases)+1)
+	if resultConst != "" {
+		scope["result"] = resultAlias
+	}
+	for name, alias := range aliases {
+		scope[name] = alias
+	}
 	// A callee's contract is its template, not the caller's body: no obligations.
 	value, facts, err := captureCallFacts(func() (string, error) {
 		return withoutObligations(func() (string, error) {
-			return inModuleScope(func() (string, error) { return EncodeExpr(substituted) })
+			return inModuleScope(scope, func() (string, error) { return EncodeExpr(substituted) })
 		})
 	})
 	if err != nil {

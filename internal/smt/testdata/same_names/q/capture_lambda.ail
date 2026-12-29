@@ -1,8 +1,20 @@
 module q/capture_lambda
-import q/lambdalib (anyBig)
+import q/lambdalib (anyBig, anyNine, nine)
 -- anyBig([5], 0) is true. With the caller's lim = 9 in place of the helper's it
 -- "was" false, and v1.8.0 proved this.
 export pure func f(x: int, lim: int) -> bool
   requires { x == 0 && lim == 9 }
   ensures { result == false }
 { anyBig([5], x) }
+
+-- anyNine([5], 0) is true. With the function's 9 for the parameter it "was"
+-- false, and v1.8.1 proved this.
+export pure func g(x: int) -> bool
+  requires { x == 0 }
+  ensures { result == false }
+{ if nine() == 9 then anyNine([5], x) else true }
+
+export pure func gRight(x: int) -> bool
+  requires { x == 0 }
+  ensures { result == true }
+{ if nine() == 9 then anyNine([5], x) else true }

@@ -50,9 +50,7 @@ func encodeForall(f *core.Forall) (string, error) {
 	}
 	restore := withoutParameterRenames([]string{f.Var})
 	defer restore()
-	if binder != f.Var {
-		activeParamRenames[f.Var] = binder
-	}
+	activeParamRenames[f.Var] = binder
 	body, facts, err := captureCallFacts(func() (string, error) { return EncodeExpr(f.Body) })
 	if err != nil {
 		return "", fmt.Errorf("forall body: %w", err)

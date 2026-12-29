@@ -31,10 +31,10 @@ func TestCallersNamesDoNotReachAHelper(t *testing.T) {
 	}
 }
 
-// The same for the helper's own parameter inside a lambda in its contract.
-func TestCallersNamesDoNotReachALambdaInAContract(t *testing.T) {
-	got := verifyFixtureFile(t, "same_names", "q/capture_lambda.ail")
-	if s := got["f"].Status; s == "" || s == "verified" {
-		t.Errorf("f: got %q for a contract that is false", s)
-	}
+// The same for the helper's own parameter inside a lambda in its contract. It must
+// be neither the caller's variable nor a function without arguments of that name.
+func TestAParameterInAContractsLambdaIsTheHelpersOwn(t *testing.T) {
+	requireStatuses(t, verifyFixtureFile(t, "same_names", "q/capture_lambda.ail"), map[string]string{
+		"f": "counterexample", "g": "counterexample", "gRight": "verified",
+	})
 }

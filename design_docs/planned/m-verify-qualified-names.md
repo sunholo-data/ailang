@@ -183,7 +183,13 @@ module, guard 2 already refuses a reference that has the function's name but is 
 local names still in scope. A constant `limit` read in the helper's contract then meant the caller's parameter
 `limit`. v1.8.0 proves false contracts this way for recursive helpers, and Stage 1b had widened it to every
 helper that reads a constant; round 4 found it. A helper's body now sees only its own parameters, and its
-contract clauses, whose parameters are already substituted, see no local name (`inModuleScope`).
+contract clauses see only the helper's parameters and `result` (`inModuleScope`).
+
+**Names that nothing binds** must not reach Z3. The substitution of a contract's parameters does not enter a
+lambda, so in `any(\x. x > nine, xs)` a parameter `nine` was left as a bare name. If a function without
+arguments `nine()` was declared, Z3 took its value, and v1.8.1 proves a false contract this way. It was found by
+the author's own search before round 5. The parameter is now in scope there, and a local name that is neither
+bound nor a constructor is refused by name (`unboundNameError`), so a binder an encoder forgets becomes a skip.
 
 **Module constants** are outside both guards. A top-level `let` counts as a definition here, so a colliding
 constant is renamed like a function. But the encoder never declares a module's constants, in the checked
@@ -247,10 +253,10 @@ variable into a library function. Rule 4 now gives the same result with the ordi
 
 ### Pipeline Pass Coverage
 
-- [ ] `prog.Decls`
-- [ ] `prog.Meta[*].Contracts[*].Expr`, the `Meta` keys, and `VariantOf`
-- [ ] `VerifyModule.File` function declarations and parameter names
-- [ ] `TestContractExpressionsFullyLowered` still passes
+- [x] `prog.Decls`
+- [x] `prog.Meta[*].Contracts[*].Expr`, the `Meta` keys, and `VariantOf`
+- [x] `VerifyModule.File` function declarations and parameter names
+- [x] `TestContractExpressionsFullyLowered` still passes
 
 ## Conflict Surface
 
@@ -297,12 +303,12 @@ export pure func viaBad(x: int) -> int
 
 ## Success Criteria
 
-- [ ] No false proof in any adversarial fixture: TST-VQN-01 to TST-VQN-06
-- [ ] A broken rename is refused, not proved: TST-VQN-07
-- [ ] Zero name-collision skips over the published packages, and no lost proof: TST-VQN-09
-- [ ] No new Z3 errors: TST-VQN-08, TST-VQN-09, TST-VQN-12
-- [ ] Names shared with natively encoded library functions: TST-VQN-11
-- [ ] Every newly proved contract that can be exercised is, with none contradicted: TST-VQN-10
+- [x] No false proof in any adversarial fixture: TST-VQN-01 to TST-VQN-06, TST-VQN-14 to TST-VQN-16
+- [x] A broken rename is refused, not proved: TST-VQN-07
+- [x] Zero name-collision skips over the published packages, and no lost proof: TST-VQN-09
+- [x] No new Z3 errors: TST-VQN-08, TST-VQN-09, TST-VQN-12
+- [x] Names shared with natively encoded library functions: TST-VQN-11
+- [x] Every newly proved contract that can be exercised is, with none contradicted: TST-VQN-10
 - [ ] All tests passing, `docs/LIMITATIONS.md` and the verify guide updated, #3017 closed
 
 ## Testing Strategy
@@ -321,6 +327,7 @@ export pure func viaBad(x: int) -> int
 | TST-VQN-11 | integration | Given a user's `length` or `trim` next to the library's, when both are called under contracts, then each contract gets its own function's answer |
 | TST-VQN-14 | integration | Given a function that calls a library operation of its own name, when its contract is false, then it is refuted, without relying on `--exercise` |
 | TST-VQN-15 | integration | Given a helper's contract that reads a constant, and a caller whose parameter or `let` has that name, when verified, then the verdicts are the same as with the parameter renamed, and no false contract is proved |
+| TST-VQN-16 | integration | Given a helper's parameter used inside a lambda in its contract, and a function without arguments or a caller's variable of that name, when verified, then the parameter's own value is used |
 | TST-VQN-12 | integration | Given the three minimal cases of V10 to V12, when verified, then none ends in a Z3 error |
 | TST-VQN-10 | measurement | Given the newly proved contracts, when run with `--exercise`, then none is contradicted |
 
@@ -383,6 +390,8 @@ Stage 1b first, because it fixes bugs that exist without this design. Then Stage
 | V22 | Scripts do not change where names are unique | `verify --verbose` on the 38 files of `examples/runnable/contracts`, before and after | identical |
 | V23 | Guard 1 refuses corrupted renames | 16 corruptions in `TestCheckQualifiedRefusesAWrongRename` | all refused; the correct renaming is accepted |
 | V24 | Every verification entry point runs the pass | searched `cmd`, `internal` and `pkg` for exported `smt` functions taking a program: `Verify`, `SatisfyingInputs`, `CountObligations`, `IsUserDefinedCall`, `CollectCalleeNames`, `FindFunctionBody` | only the first two reach the solver, and both run it |
+| V25 | No other false proof of this kind | wrote false contracts for every place two things can share a name: 33 programs with one helper module, 28 pairs of a true and a false claim over two modules that define the same functions, constants, helpers and types differently, and 8 with a function without arguments | one more false proof (Names that nothing binds), fixed; no other false claim proved and no true claim refuted |
+| V26 | Refusing unbound names costs no proof | the packages before and after | no proof lost, 2 more proved, 3 skips now inconclusive, Z3 errors unchanged at 10 |
 
 **Quorum:** required, trigger 1 (freeze items). Blocked in rounds 1 and 2, 2026-12-29, by the two reviewers that
 could be reached (`gpt-6.3-astra`, `gemini-4-neon`); the GLM and Kimi seats were unavailable. Every objection was

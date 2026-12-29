@@ -104,6 +104,24 @@ func moduleConstantError(name string) error {
 	return fmt.Errorf("%w: module constant %q", ErrUnsupportedConstruct, name)
 }
 
+// unboundNameError refuses a local name that nothing in scope binds and that is not
+// a constructor. Passed to Z3 as it stands, it could mean an unrelated function
+// without arguments that has the same name. `result` is the function's own result.
+func unboundNameError(name string) error {
+	c := activeADTContext
+	if c == nil || name == "result" {
+		return nil
+	}
+	for _, variants := range c.adts {
+		for _, v := range variants {
+			if v.Name == name {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("%w: name %q is not bound here", ErrUnsupportedConstruct, name)
+}
+
 func constructorSymbol(expr core.CoreExpr, name string) (string, error) {
 	c := activeADTContext
 	if c == nil {
