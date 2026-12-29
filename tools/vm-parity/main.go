@@ -91,10 +91,13 @@ func main() {
 	bin := flag.String("bin", "bin/ailang", "ailang binary to test")
 	write := flag.Bool("write", false, "rewrite "+exceptionsFile+" and "+resultsFile+" from this run")
 	parallel := flag.Int("parallel", min(max(6, runtime.NumCPU()), 12), "runs at once")
-	timeout := flag.Duration("timeout", 60*time.Second, "limit for one run")
+	timeout := flag.Duration("timeout", 0, "limit for one run (default 1m, or 3m with --tests)")
 	only := flag.String("only", "", "only programs whose path contains this text")
 	tests := flag.Bool("tests", false, "compare the reports of ailang test on every file with tests instead")
 	flag.Parse()
+	if *timeout == 0 {
+		*timeout = defaultTimeout(*tests)
+	}
 	run := func() error { return gate(*bin, *only, *parallel, *timeout, *write) }
 	if *tests {
 		run = func() error { return gateTests(*bin, *only, *parallel, *timeout) }
@@ -103,6 +106,16 @@ func main() {
 		fmt.Fprintln(os.Stderr, "vm-parity:", err)
 		os.Exit(1)
 	}
+}
+
+// defaultTimeout only has to end a run that hangs. With --tests one run is a whole
+// file of properties: hof_types.ail takes 16 s on the evaluator on a Mac and went
+// over a minute on busy CI runners.
+func defaultTimeout(tests bool) time.Duration {
+	if tests {
+		return 3 * time.Minute
+	}
+	return time.Minute
 }
 
 func gate(bin, only string, parallel int, timeout time.Duration, write bool) error {

@@ -44,7 +44,7 @@ ls changelogs/ | grep current  # Currently: v0.32-current.md
 # 2. Push the release commit to dev and wait for CI
 # 3. Tag ailang: publishes the CLI binaries, nothing in the cloud
 # 4. Bump the pin in ailang-ops and tag THAT repo: deploys TEST and the live registry validator
-# 5. Promote the ailang-ops version to prod
+# 5. Promote the ailang-ops version to prod, then update the executor pin
 # 6. Verify, close issues, broadcast
 ```
 
@@ -446,15 +446,37 @@ YES=1 scripts/release.sh promote core vA.B.C           # SUCCEEDED and all 19 :v
 the promote refuses. `--dry-run` skips that prompt, so a passing dry run does not prove the real
 command went ahead. Both commands only start a Cloud Build: wait for the build itself.
 
-**Executor pin.** Promote rolls `ailang-executor-mcp-oauth` to the new image, but Terraform pins it by
-version (`executor_mcp_image_tag` in ailang-multivac `terraform/environments/prod/terraform.tfvars`).
-Until that is updated, the next prod config apply puts the older image back.
-
 **Acceptance check** — prints the AILANG version, not the `ailang-ops` one:
 ```bash
 curl -s -X POST -H "Content-Type: application/json" -d '{}' \
   https://mcp.ailang.sunholo.com/api/mcp/ailang_versions | python3 -c \
   "import sys,json; print('latest:', json.load(sys.stdin)['result']['latest'])"
+```
+
+### 7.8. Update the executor pin (REQUIRED after every promote)
+
+Promote rolls `ailang-executor-mcp-oauth` to the new image, but Terraform pins it by version. Until the
+pin is updated, the next prod config apply **puts the older image back**, with its bugs. In
+ailang-multivac, set `executor_mcp_image_tag` in `terraform/environments/prod/terraform.tfvars` to the
+**`ailang-ops`** version you promoted (`vA.B.C`).
+
+Branch from `origin/prod`, never from `dev`: `dev` carries commits that are not released to prod.
+
+```bash
+git fetch origin && git worktree add --detach <dir> origin/prod && cd <dir>
+# edit the one line, then check that `git diff` shows only that line
+git commit -am "prod: pin executor-mcp to vA.B.C, the running image"
+git push origin HEAD:refs/heads/prod-executor-vA.B.C
+gh pr create --base prod --head prod-executor-vA.B.C --fill
+```
+
+Merging the PR **applies Terraform to prod** (`ailang-multivac-config-prod`), so include this step when
+you ask for approval to release. Make the same one-line commit on `dev`. Then check the build: its plan
+must say `0 to add, 1 to change, 0 to destroy`, and the service must run the pinned tag, not `:latest`:
+
+```bash
+gcloud run services describe ailang-executor-mcp-oauth --project=ailang-multivac \
+  --region=europe-west1 --format='value(spec.template.spec.containers[0].image)'
 ```
 
 ### 8. Collect and Close Related Issues
@@ -526,6 +548,7 @@ Show user:
 - ✓ Release URL: https://github.com/sunholo-data/ailang/releases/tag/vX.X.X
 - ✓ CI workflow status
 - ✓ `ailang-ops` version tagged, and the AILANG version prod now serves (or: cloud step not done)
+- ✓ Executor pin in ailang-multivac updated and applied (§7.8)
 - ✓ Related GitHub issues closed (if any)
 - ✓ Release notification broadcast to projects
 - **Next step**: Run `post-release` skill to update benchmarks and dashboard

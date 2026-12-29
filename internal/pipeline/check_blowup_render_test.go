@@ -65,7 +65,7 @@ func TestCheckBlowup_SmallTypeDiagnosticsUnchanged(t *testing.T) {
 // different arguments at every level stops the IFC bound walk at the same
 // budget.
 func TestCheckBlowup_ExponentialArgumentsHitTheBudget(t *testing.T) {
-	testutil.SkipUnderRace(t, "asserts the check finishes within 20s")
+	testutil.SkipUnderRace(t, "asserts the check finishes within 90s")
 	chain := func(x, body, base, params string, n int) string {
 		var b strings.Builder
 		fmt.Fprintf(&b, "type %s0%s = %s\n", x, params, base)
@@ -80,12 +80,12 @@ func TestCheckBlowup_ExponentialArgumentsHitTheBudget(t *testing.T) {
 	main := "export func main() -> () ! {IO} = println(\"x\")\n"
 	ufun := "module m\n" + chain("P", "(X[a]) -> X[a]", "a", "[a]", 24) + chain("Q", "(X[a]) -> X[a]", "a", "[a]", 24) +
 		"pure func g(u: int) -> P24[int] = unreachable(\"x\")\npure func f(u: int) -> Q24[int] = g(u)\n" + main
-	err := checkBounded(t, ufun, blowupLimit, workAlloc)
+	err := checkBounded(t, ufun, workLimit, workAlloc)
 	if err == nil || !strings.Contains(err.Error(), "TC_TYPE_WORK_001") || !strings.Contains(err.Error(), "too much unification work for its size") {
 		t.Fatalf("twin function chains: want TC_TYPE_WORK_001, got %v", err)
 	}
 	ucap := "module m\n" + chain("P", "(X[(a, b), b], X[a, (b, a)])", "(a, b)", "[a, b]", 20) + "pure func f(x: P20[int, string]) -> int = 0\n" + main
-	err = checkBounded(t, ucap, blowupLimit, workAlloc)
+	err = checkBounded(t, ucap, workLimit, workAlloc)
 	if err == nil || !strings.Contains(err.Error(), "parameter type work") {
 		t.Fatalf("distinct arguments at every level: want the IFC work limit, got %v", err)
 	}

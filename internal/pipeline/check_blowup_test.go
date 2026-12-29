@@ -142,6 +142,11 @@ func checkBoundedHeap(t *testing.T, src string, limit time.Duration, allocBudget
 const (
 	blowupLimit = 20 * time.Second // ~0.2 s after the fix; minutes or more before it
 	blowupAlloc = 256 << 20
+
+	// workLimit is for checks that run until the unification work budget stops
+	// them: about 3 s on a Mac, up to 14 s and once over 20 s on Windows CI. It
+	// only catches a hang; the diagnostic and the allocation bound are the test.
+	workLimit = 90 * time.Second
 )
 
 // #2308: depth 24 (~4.5x per two levels from 2.9 s at depth 14 on dev: ~30 min).
