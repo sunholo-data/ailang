@@ -361,7 +361,7 @@ func (u *Unifier) newtypeRecordMismatch(t1, t2 Type) error {
 	if !ok {
 		return nil
 	}
-	ctors := collectAndSortCtors(c.Name, u.constructorTypes)
+	ctors := collectAndSortCtors(c.Module, c.Name, u.constructorTypes, u.ctorADTModule)
 	ctor := c.Name
 	if len(ctors) == 1 {
 		ctor = ctors[0]

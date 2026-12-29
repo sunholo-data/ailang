@@ -82,7 +82,7 @@ func (tc *CoreTypeChecker) inferRecordAccess(ctx *InferenceContext, acc *core.Re
 		// tagged union at this exact point (direct constructor app like
 		// `Yes(...).field` or explicit annotation), reject with the
 		// prescriptive error.
-		if isTaggedUnion(recvType, tc.constructorTypes) {
+		if isTaggedUnion(recvType, tc.constructorTypes, tc.ctorADTModule) {
 			return nil, ctx.env, tc.makeRecordAccessOnTaggedUnionError(acc, recvType)
 		}
 		// Deferred gate: most receivers are still TVars at this point

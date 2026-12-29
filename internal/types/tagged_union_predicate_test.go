@@ -40,7 +40,7 @@ func TestIsTaggedUnion_RejectsResult(t *testing.T) {
 		Constructor: &TCon{Name: "Result"},
 		Args:        []Type{&TCon{Name: "int"}, &TCon{Name: "string"}},
 	}
-	if !isTaggedUnion(resultIntString, resultRegistry) {
+	if !isTaggedUnion(resultIntString, resultRegistry, nil) {
 		t.Errorf("isTaggedUnion(Result[Int, String]) = false; want true")
 	}
 }
@@ -51,14 +51,14 @@ func TestIsTaggedUnion_RejectsOption(t *testing.T) {
 		Constructor: &TCon{Name: "Option"},
 		Args:        []Type{&TCon{Name: "int"}},
 	}
-	if !isTaggedUnion(optionRecord, optionRegistry) {
+	if !isTaggedUnion(optionRecord, optionRegistry, nil) {
 		t.Errorf("isTaggedUnion(Option[Int]) = false; want true")
 	}
 }
 
 func TestIsTaggedUnion_RejectsMultiVariantUserADT(t *testing.T) {
 	dir := &TCon{Name: "Direction"}
-	if !isTaggedUnion(dir, multiCtorRegistry) {
+	if !isTaggedUnion(dir, multiCtorRegistry, nil) {
 		t.Errorf("isTaggedUnion(Direction) = false; want true")
 	}
 }
@@ -67,7 +67,7 @@ func TestIsTaggedUnion_AllowsSingleConstructorADT(t *testing.T) {
 	// `type Wrap = Wrap({x:int})` — single-ctor ADTs are commonly used as
 	// struct emulation. They MUST continue to permit .field access.
 	wrap := &TCon{Name: "Wrap"}
-	if isTaggedUnion(wrap, singleCtorRegistry) {
+	if isTaggedUnion(wrap, singleCtorRegistry, nil) {
 		t.Errorf("isTaggedUnion(Wrap) = true; want false (single-ctor ADTs are not tagged unions)")
 	}
 }
@@ -76,7 +76,7 @@ func TestIsTaggedUnion_AllowsPlainRecord(t *testing.T) {
 	rec := &TRecord{
 		Row: &Row{Labels: map[string]Type{"a": &TCon{Name: "int"}}},
 	}
-	if isTaggedUnion(rec, resultRegistry) {
+	if isTaggedUnion(rec, resultRegistry, nil) {
 		t.Errorf("isTaggedUnion(Record{a:int}) = true; want false")
 	}
 }
@@ -84,7 +84,7 @@ func TestIsTaggedUnion_AllowsPlainRecord(t *testing.T) {
 func TestIsTaggedUnion_AllowsPrimitives(t *testing.T) {
 	for _, name := range []string{"int", "float", "string", "bool", "unit"} {
 		prim := &TCon{Name: name}
-		if isTaggedUnion(prim, resultRegistry) {
+		if isTaggedUnion(prim, resultRegistry, nil) {
 			t.Errorf("isTaggedUnion(%s) = true; want false (primitive)", name)
 		}
 	}
@@ -94,11 +94,11 @@ func TestIsTaggedUnion_AllowsTypeVar(t *testing.T) {
 	// TVar should not be flagged — by definition we don't yet know what it'll
 	// resolve to; the gate fires AFTER substitution.
 	tvar := &TVar{Name: "alpha"}
-	if isTaggedUnion(tvar, resultRegistry) {
+	if isTaggedUnion(tvar, resultRegistry, nil) {
 		t.Errorf("isTaggedUnion(TVar alpha) = true; want false")
 	}
 	tvar2 := &TVar2{Name: "beta", Kind: KStar{}}
-	if isTaggedUnion(tvar2, resultRegistry) {
+	if isTaggedUnion(tvar2, resultRegistry, nil) {
 		t.Errorf("isTaggedUnion(TVar2 beta) = true; want false")
 	}
 }
@@ -111,7 +111,7 @@ func TestIsTaggedUnion_AllowsList(t *testing.T) {
 		Constructor: &TCon{Name: "list"},
 		Args:        []Type{&TCon{Name: "int"}},
 	}
-	if isTaggedUnion(list, resultRegistry) {
+	if isTaggedUnion(list, resultRegistry, nil) {
 		t.Errorf("isTaggedUnion(list[int]) = true; want false")
 	}
 }
@@ -123,7 +123,7 @@ func TestIsTaggedUnion_NilRegistryShortCircuits(t *testing.T) {
 		Constructor: &TCon{Name: "Result"},
 		Args:        []Type{&TCon{Name: "int"}, &TCon{Name: "string"}},
 	}
-	if isTaggedUnion(resultIntString, nil) {
+	if isTaggedUnion(resultIntString, nil, nil) {
 		t.Errorf("isTaggedUnion(Result, nil) = true; want false (nil registry should short-circuit)")
 	}
 }
@@ -132,7 +132,7 @@ func TestIsTaggedUnion_UnregisteredNameReturnsFalse(t *testing.T) {
 	// Type that's neither a primitive nor a registered ADT (e.g. a user
 	// type that wasn't elaborated). Gate must not fire.
 	unknown := &TCon{Name: "MysteryType"}
-	if isTaggedUnion(unknown, resultRegistry) {
+	if isTaggedUnion(unknown, resultRegistry, nil) {
 		t.Errorf("isTaggedUnion(MysteryType) = true; want false (unregistered name)")
 	}
 }

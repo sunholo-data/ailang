@@ -31,6 +31,14 @@ type nominalCase struct {
 func nominalCases() []nominalCase {
 	return []nominalCase{
 		{
+			name: "local record shares a name with a dependency union (#3123)",
+			files: map[string]string{
+				"me/p/a.ail": "module me/p/a\nexport type State = On | Off\nexport type Step = { s: State }\nexport pure func one() -> int = 1\n",
+				"me/p/b.ail": "module me/p/b\nimport me/p/a (one)\ntype State = { n: int }\npure func f(s: State) -> int = s.n + one()\n",
+			},
+			entry: "me/p/b.ail", prime: "me/p/b.ail",
+		},
+		{
 			name: "a: same-named ADTs from two modules",
 			files: map[string]string{
 				"q/a.ail": nomQA, "q/b.ail": nomQB,

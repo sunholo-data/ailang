@@ -48,7 +48,7 @@ const (
 // map used by lookupADTConstructors). Pass nil to short-circuit to false
 // (treats every type as non-tagged-union — used in code paths that don't
 // have a typechecker context).
-func isTaggedUnion(t Type, constructorTypes map[string]string) bool {
+func isTaggedUnion(t Type, constructorTypes, modules map[string]string) bool {
 	if t == nil || constructorTypes == nil {
 		return false
 	}
@@ -63,9 +63,10 @@ func isTaggedUnion(t Type, constructorTypes map[string]string) bool {
 	if adtName == "list" {
 		return false
 	}
+	module := unionModule(t)
 	count := 0
-	for _, adt := range constructorTypes {
-		if adt == adtName {
+	for ctor, adt := range constructorTypes {
+		if adt == adtName && modules[ctor] == module {
 			count++
 			if count > 1 {
 				return true
@@ -92,10 +93,10 @@ func buildTufaTemplate(ctors []string, field, adtName string) string {
 // collectAndSortCtors returns the constructor names of `adtName`, sorted
 // alphabetically for stable error messages (map iteration is non-
 // deterministic).
-func collectAndSortCtors(adtName string, registry map[string]string) []string {
+func collectAndSortCtors(module, adtName string, registry, modules map[string]string) []string {
 	var out []string
 	for ctor, adt := range registry {
-		if adt == adtName {
+		if adt == adtName && modules[ctor] == module {
 			out = append(out, ctor)
 		}
 	}
@@ -139,7 +140,7 @@ func (tc *CoreTypeChecker) VerifyTaggedUnionFieldAccesses() error {
 		if !ok || recvType == nil {
 			continue
 		}
-		if isTaggedUnion(recvType, tc.constructorTypes) {
+		if isTaggedUnion(recvType, tc.constructorTypes, tc.ctorADTModule) {
 			return tc.makeDeferredRecordAccessError(d, recvType)
 		}
 	}
@@ -154,7 +155,7 @@ func (tc *CoreTypeChecker) makeDeferredRecordAccessError(d deferredFieldAccess, 
 	if adtName == "" {
 		adtName = displayType(recvType)
 	}
-	ctors := collectAndSortCtors(adtName, tc.constructorTypes)
+	ctors := collectAndSortCtors(unionModule(recvType), adtName, tc.constructorTypes, tc.ctorADTModule)
 	return &TypeCheckError{
 		Kind:     RecordAccessOnTaggedUnionError,
 		Path:     []string{fmt.Sprintf("field access `.%s`", d.field)},
@@ -173,7 +174,7 @@ func (tc *CoreTypeChecker) makeDeferredRecordAccessError(d deferredFieldAccess, 
 // Lives outside CoreTypeChecker because the TCon-vs-TRecordOpen
 // mismatch is detected at unification time, well after inferRecordAccess
 // has emitted the constraint and added a fresh TVar for the receiver.
-func makeUnificationTaggedUnionError(taggedUnion Type, openRec *TRecordOpen, ctors map[string]string) error {
+func makeUnificationTaggedUnionError(taggedUnion Type, openRec *TRecordOpen, ctors, modules map[string]string) error {
 	adtName := extractADTName(taggedUnion)
 	if adtName == "" {
 		adtName = displayType(taggedUnion)
@@ -190,7 +191,7 @@ func makeUnificationTaggedUnionError(taggedUnion Type, openRec *TRecordOpen, cto
 		triedField = "_field_"
 	}
 
-	ctorNames := collectAndSortCtors(adtName, ctors)
+	ctorNames := collectAndSortCtors(unionModule(taggedUnion), adtName, ctors, modules)
 	return fmt.Errorf("%s [record_access_on_tagged_union]",
 		buildTufaMessage(triedField, taggedUnion, ctorNames, adtName))
 }
@@ -203,11 +204,25 @@ func (tc *CoreTypeChecker) makeRecordAccessOnTaggedUnionError(acc *core.RecordAc
 	if adtName == "" {
 		adtName = displayType(recvType)
 	}
-	ctors := collectAndSortCtors(adtName, tc.constructorTypes)
+	ctors := collectAndSortCtors(unionModule(recvType), adtName, tc.constructorTypes, tc.ctorADTModule)
 	return &TypeCheckError{
 		Kind:     RecordAccessOnTaggedUnionError,
 		Path:     []string{fmt.Sprintf("field access `.%s`", acc.Field)},
 		Position: acc.Span().String(),
 		Message:  buildTufaMessage(acc.Field, recvType, ctors, adtName),
+	}
+}
+
+// unionModule identifies the defining module even for applied types.
+func unionModule(t Type) string {
+	for {
+		switch head := t.(type) {
+		case *TCon:
+			return head.Module
+		case *TApp:
+			t = head.Constructor
+		default:
+			return ""
+		}
 	}
 }
