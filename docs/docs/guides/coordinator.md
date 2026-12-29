@@ -12,24 +12,21 @@ The AILANG Coordinator is an always-on daemon that watches message inboxes, rout
 
 Follow [Coordinator Setup](./coordinator-setup.md) to register an agent and [send a test task](./coordinator-setup.md#start-and-verify) to its configured inbox.
 
-To start both the dashboard API and the coordinator, [verify the CLI prerequisites](./coordinator-setup.md#configure-the-agent) and run `make services-start` from an AILANG checkout.
+To run the dashboard API and coordinator together, [check the CLI prerequisites](./coordinator-setup.md#configure-the-agent) first. Both services require `ailang-ops`. From an AILANG checkout with curl and jq installed, run
+
+```bash
+mkdir -p ~/.ailang/logs
+make services-start
+make services-status
+```
+
+The start target reinstalls the language CLI. Check both the dashboard health and coordinator status in the last command’s output. The startup banner can appear even if the dashboard failed.
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    subgraph Daemon["Coordinator Daemon"]
-        Registry["Agent Registry\n(design-doc / planner / executor)"] --> Watcher["Inbox Watcher"]
-        Messages[("Messages\n(SQLite / Firestore)")] --> Watcher
-        Watcher --> Analyzer["Analyzer\n(classify + SimHash dedupe)"]
-        Analyzer --> Executor["Task Executor\n(Claude / Codex / Pi / Motoko / Script)"]
-        Executor --> Worktree["Worktree Manager"]
-        Worktree --> Approval["Approval Checkpoint\n(pending -> review -> merge/reject)"]
-        Approval --> Broadcaster["Event Broadcaster\n(HTTP POST / Pub/Sub)"]
-    end
+The coordinator matches each inbox to a registered agent, classifies the request and checks for duplicates. Local tasks run in isolated Git worktrees. [Cloud tasks](#cloud-mode-cloud-run--pubsub--firestore) run in Cloud Run Jobs.
 
-    Broadcaster --> Hub["Dashboard API (:1957)\n(/api/coordinator/events -> /ws)"]
-```
+The dashboard API on port 1957 receives events over HTTP (`/api/coordinator/events`) or Pub/Sub and streams them to [WebSocket clients](./cloud-messaging-integration.md#live-build-progress-via-websocket-dashboard). See [Workflow Pipelines & Approvals](#workflow-pipelines--approvals) for review and merge steps.
 
 ## Agent Configuration (`~/.ailang/config.yaml`)
 
@@ -198,8 +195,9 @@ Export `OTLP_GOOGLE_CLOUD_PROJECT=your-project-id` before starting to emit Cloud
 
 | Issue | Check / Fix |
 |---|---|
-| Daemon won't start | `ailang coordinator status`; remove stale `~/.ailang/state/coordinator.pid` |
-| Tasks not executing | `ailang messages list --unread`, `tail -100 ~/.ailang/logs/coordinator.log`, check `provider` binary |
+| Local dashboard unavailable | Check `~/.ailang/logs/server.log` and `http://127.0.0.1:1957/health`. |
+| Local coordinator stopped | Run `ailang coordinator status`. If stopped, run `ailang coordinator start` directly to see errors that `make services-start` discards. |
+| Tasks not executing | [Check the inbox and agent configuration](./coordinator-setup.md#troubleshooting) and verify that the provider executable is on the daemon’s `PATH`. |
 | Merge conflict on approve | Resolve directly inside `~/.ailang/state/worktrees/coordinator/<task-id>/` and commit |
 
 ## See Also
