@@ -9,6 +9,23 @@
       },
       "models": [
         {
+          "id": "qwen4:35b-a3b-dflash2-nvfp4",
+          "maxTokens": 32000,
+          "contextWindow": 131072,
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": null,
+            "medium": null,
+            "high": null,
+            "xhigh": null
+          },
+          "compat": {
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
           "id": "gemma4:26b"
         },
         {
