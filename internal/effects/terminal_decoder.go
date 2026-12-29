@@ -12,6 +12,7 @@ const terminalControlLimit = 64
 const terminalReplyLimit = 262144
 
 type terminalDecoder struct {
+	paste          *terminalPaste
 	discardControl bool
 	inString       bool
 	stringEscape   bool
@@ -100,6 +101,9 @@ func (d *terminalDecoder) consume(n int, now time.Time) {
 	}
 }
 func (d *terminalDecoder) next(now time.Time, eof bool) (eval.Value, error) {
+	if d.paste != nil {
+		return d.readPaste(now, eof)
+	}
 	if d.discardControl {
 		d.skipControlTail(0, now, eof)
 	}
@@ -209,6 +213,12 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 	if !ok {
 		if d.pending[1] == '[' {
 			payload := string(d.pending[1:end])
+			if payload == "[200~" {
+				d.paste = &terminalPaste{}
+				d.consume(end, now)
+				d.escapeAt = time.Time{}
+				return d.readPaste(now, eof)
+			}
 			d.consume(end, now)
 			return terminalReply(payload), nil
 		}

@@ -98,7 +98,7 @@ func TestTerminalDecoderGoesOnAfterAnUnsupportedKey(t *testing.T) {
 		"Shift-Tab":         {"\x1b[Z", []string{"Reply([Z)"}},
 		"Ctrl-Left":         {"\x1b[1;5D", []string{"Reply([1;5D)"}},
 		"F1":                {"\x1bOP", []string{bad}},
-		"bracketed paste":   {"\x1b[200~hi\x1b[201~", append(append([]string{"Reply([200~)"}, text("hi")...), "Reply([201~)")},
+		"bracketed paste":   {"\x1b[200~hi\nthere\x1b[201~", []string{"Key(Text(hi\nthere))"}},
 		"C1 control":        {"\u0085", []string{bad}},
 		"invalid UTF-8":     {"\xff", []string{bad}},
 		"broken by a key":   {"\x1b[1\x1b[A", []string{bad, "Key(Up)"}},
@@ -378,6 +378,64 @@ func TestTerminalOversizedControlSplitAcrossReads(t *testing.T) {
 			}
 		} else if err != nil || ev == nil || ev.String() != "Key(Text(a))" {
 			t.Fatalf("following key: %v %v", ev, err)
+		}
+	}
+}
+
+func TestTerminalPasteAcrossReads(t *testing.T) {
+	now := time.Now()
+	d := &terminalDecoder{}
+	for _, part := range []string{"\x1b[200~", "a\n", "€\x1b[20"} {
+		if err := d.feed([]byte(part), now); err != nil {
+			t.Fatal(err)
+		}
+		if ev, err := d.next(now, false); ev != nil || err != nil {
+			t.Fatalf("partial paste: %v %v", ev, err)
+		}
+		now = now.Add(time.Second)
+	}
+	if err := d.feed([]byte("1~x"), now); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Key(Text(a\n€))", "Key(Text(x))"} {
+		ev, err := d.next(now, false)
+		if err != nil || ev == nil || ev.String() != want {
+			t.Fatalf("got %v %v, want %s", ev, err, want)
+		}
+	}
+}
+
+func TestTerminalPasteFailureRecovery(t *testing.T) {
+	now := time.Now()
+	for _, input := range []string{"\xff", "unfinished", "oversized"} {
+		d := &terminalDecoder{}
+		if err := d.feed([]byte("\x1b[200~"), now); err != nil {
+			t.Fatal(err)
+		}
+		if input == "oversized" {
+			for i := 0; i < terminalReplyLimit/1024; i++ {
+				if ev, err := d.next(now, false); err != nil || ev != nil {
+					t.Fatalf("early result %v %v", ev, err)
+				}
+				if err := d.feed(make([]byte, 1024), now); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		eof := input == "unfinished"
+		if !eof {
+			input += pasteEnd + "x"
+		}
+		if err := d.feed([]byte(input), now); err != nil {
+			t.Fatal(err)
+		}
+		if ev, err := d.next(now, eof); ev != nil || err == nil {
+			t.Fatalf("expected paste error, got %v %v", ev, err)
+		}
+		if !eof {
+			if ev, err := d.next(now, false); err != nil || ev == nil || ev.String() != "Key(Text(x))" {
+				t.Fatalf("lost next key: %v %v", ev, err)
+			}
 		}
 	}
 }
