@@ -128,7 +128,12 @@ func invokedTargets(t *testing.T) map[string][]string {
 // unwired), which is loud rather than silent. If either is ever added, widen the
 // enumerator -- do not answer the red with an exemption-map entry.
 func gateTarget(target string) bool {
-	return strings.HasPrefix(target, "check-") || strings.HasPrefix(target, "test-check-")
+	switch target {
+	case "fmt-check", "shellcheck-autopush", "test-fmt-check", "test-shellcheck-autopush":
+		return true
+	default:
+		return strings.HasPrefix(target, "check-") || strings.HasPrefix(target, "test-check-")
+	}
 }
 
 func verifyTarget(target string) bool {
