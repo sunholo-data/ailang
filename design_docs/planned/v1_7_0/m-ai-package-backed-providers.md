@@ -1,7 +1,7 @@
 # M-AI-PACKAGE-BACKED-PROVIDERS: Pure AILANG Wire Codecs over a Host-Keyed, Metered `! {AI}` Transport Seam
 
-**Status**: Planned
-**Target**: v1.8.0 (moved from v1.7.0, released 2026-12-28 without it)
+**Status**: Partially Implemented — M1, M2, and M4 core shipped in `v1.7.0` (included in `v1.8.0`); M3 (external `ailang-packages`) and runtime package-codec dispatch remaining
+**Target**: v1.7.0 (shipped M1/M2 #3009, M4 #3011); M3/follow-up pending in `sunholo-data/ailang-packages` & future release
 **Priority**: P1 (High — unblocks GPT-6 Luna `/v1/responses` tool steps, eliminates Go-core release bottlenecks for vendor API shifts, and preserves World secret confinement + telemetry)
 **Estimated**: 10–14 days across 4 milestones (M1: 2–3 d; M2: 3–4 d; M3: 2–3 d; M4: 3–4 d)
 **Dependencies**: Composes with (does not block) `M-AI-REASONING-EFFORT-OPT-IN` (`v1.6.4` pre-Dec-29 operator opt-in); builds on `M-AI-PROVIDER-CONFIG` (`v0.15.0`), `M-AI-PROVIDER-SURFACE-V1-2` (shipped in `std/ai.ail`), `M-STD-STREAM-PROCESS-LIFECYCLE` (`v1.1.0`), and `--ai-host` / `--ai-route` / `--ai-stub-fixtures` infrastructure.
@@ -69,11 +69,11 @@ Every new LLM vendor API shift currently stalls behind a Go core release because
 
 Before implementation begins, lock these items:
 
-- [ ] Relative-path confinement rule: `postJson` / `postSseFold` reject absolute URLs, scheme prefixes, `//`, userinfo, `?`/`#` injection outside allowed query, and `..` path traversal with `Err(AIError{code: "SchemaValidation", retryable: false})`.
-- [ ] Header allowlist rule: host always owns and overwrites `Authorization`, `x-api-key`, `x-goog-api-key`, `Host`, `Content-Length`, and proxy/hop-by-hop headers; guest `headers` may pass only non-secret vendor protocol headers (e.g. `anthropic-version`, `anthropic-beta`, `OpenAI-Beta`, `HTTP-Referer`, `X-Title`).
-- [ ] Fixture replay key format for raw transport (`fixtureKindHttp = "http"` and `fixtureKindSse = "sse"` in `internal/effects/ai_stub_fixtures.go`).
-- [ ] `--ai-host` protocol extension (additive `op: "post_json"` / `"post_sse"` keeping `AIHostProtocolVersion = 1` or bumping to `2` with explicit version check).
-- [ ] `[[ai_provider]]` schema field for package-backed adapters (`request_shape = "package"` vs `codec_package` / `codec_module` on schema v2).
+- [x] Relative-path confinement rule: `postJson` / `postSseFold` reject absolute URLs, scheme prefixes, `//`, userinfo, `#` fragments, backslashes, CR/LF, and `..` path traversal with `Err(AIError{code: "SchemaValidation", retryable: false})` (shipped in #3009).
+- [x] Header allowlist rule: host always owns and overwrites `Authorization`, `x-api-key`, `x-goog-api-key`, `Host`, `Content-Length`, and proxy/hop-by-hop headers; guest `headers` may pass only non-secret vendor protocol headers (e.g. `anthropic-version`, `anthropic-beta`, `OpenAI-Beta`, `HTTP-Referer`, `X-Title`) (shipped in #3009).
+- [x] Fixture replay key format for raw transport (`fixtureKindHttp = "http"` and `fixtureKindSse = "sse"` in `internal/effects/ai_stub_fixtures.go`, shipped in #3009).
+- [x] `--ai-host` protocol extension (additive `op: "post_json"` / `"post_sse"`, shipped in #3009).
+- [x] `[[ai_provider]]` schema field for package-backed adapters (`request_shape = "package"`, `allowed_paths`, `codec_package`, `codec_module` on schema v2, shipped in #3011).
 
 ---
 
@@ -235,28 +235,29 @@ export func reportUsage(usage: AIUsageSummary) -> () ! {AI} =
 
 ## Phased Milestones (`v1.7.0`)
 
-### M1 — `std/stream` Pure-Accumulator Fold (2–3 days)
-- [ ] Add `selectEventsFold` to `std/stream.ail`, `internal/builtins/stream_mux.go`, `internal/effects/stream_mux.go`, and effect-row registration verification in `internal/iface/builder.go`.
-- [ ] Add unit & integration tests: pure accumulator, effectful `! {IO}` callback propagation, early stop (`HandlerStopped`), `IdleTimedOut`, and `HandlerError` returning last committed accumulator.
+### M1 — `std/stream` Pure-Accumulator Fold (shipped in `v1.7.0`, #3009)
+- [x] Add `selectEventsFold` to `std/stream.ail`, `internal/builtins/stream_mux.go`, `internal/effects/stream_mux.go`, and bytecode VM (`__stream_select_events_fold`, full evaluator + VM parity).
+- [x] Add unit & integration tests: pure accumulator, effectful `! {IO}` callback propagation, early stop (`HandlerStopped`), `IdleTimedOut`, and `HandlerError` returning last committed accumulator (`internal/effects/stream_mux_fold_test.go`, `internal/runner/m12_transport_engines_test.go`).
 - [ ] Update `sunholo/openai_responses`, `sunholo/anthropic_messages`, and `sunholo/ollama_stream` (external repo) to verify `SharedMem` is no longer needed on direct-stream paths.
 
-### M2 — Host-Keyed, Metered `! {AI}` Transport Seam (3–4 days)
-- [ ] Create `std/ai/transport.ail` (`AIHttpHeader`, `AIHttpReply`, `SseFrame`, `FoldStep`, `AIUsageSummary`, `postJson`, `postSseFold`, `reportUsage`).
-- [ ] Implement `AITransportHandler` / `HostAITransportHandler` interface in `internal/effects/ai_transport.go`, `internal/effects/ai_host.go`, and builtins in `internal/builtins/ai_transport.go`.
-- [ ] Enforce relative-path confinement, header allowlist/denylist, redirect same-origin check, 1-unit `RequireCapWithBudget("AI", "")` charging, and OTLP span enrichment via `reportUsage`.
-- [ ] Add `fixtureKindHttp` and `fixtureKindSse` deterministic replay to `internal/effects/ai_stub_fixtures.go`.
-- [ ] Tests covering SSRF/path-traversal rejection, auth-header overwrite/stripping, budget exhaustion (`@limit`), fixture replay hit/miss (fail-loud), and effect-row propagation (`! {AI}` pure vs `! {AI, IO}` callback).
+### M2 — Host-Keyed, Metered `! {AI}` Transport Seam (shipped in `v1.7.0`, #3009)
+- [x] Create `std/ai/transport.ail` (`AIHttpHeader`, `AIHttpReply`, `SseFrame`, `FoldStep`, `AIUsageSummary`, `postJson`, `postSseFold`, `reportUsage`).
+- [x] Implement `AITransportHandler` / `HostAITransportHandler` interface in `internal/effects/ai_transport.go`, `internal/effects/ai_host.go`, and builtins in `internal/builtins/ai_transport.go` (plus bytecode VM parity and `SkipBudget` for `reportUsage`).
+- [x] Enforce relative-path confinement, header allowlist/denylist, redirect same-origin check, 1-unit `RequireCapWithBudget("AI", "")` charging, and OTLP span enrichment via `reportUsage`.
+- [x] Add `fixtureKindHttp` and `fixtureKindSse` deterministic replay to `internal/effects/ai_stub_fixtures.go`.
+- [x] Tests covering SSRF/path-traversal rejection, auth-header overwrite/stripping, budget exhaustion (`@limit`), fixture replay hit/miss (fail-loud), and effect-row propagation (`! {AI}` pure vs `! {AI, IO}` callback).
 
-### M3 — `sunholo/openai_chat` & Transport-Backed Provider Packages (2–3 days)
+### M3 — `sunholo/openai_chat` & Transport-Backed Provider Packages (external repo, remaining)
 - [ ] Author `sunholo/openai_chat` (`wire.ail` + `client.ail`) covering OpenAI Chat Completions, OpenRouter (`provider` routing + `reasoning`), DeepSeek (`reasoning_content`, `reasoning_effort`), and Ollama `/v1` (`reasoning`, Hermes `<tool_call>` recovery).
 - [ ] Upgrade `sunholo/openai_responses`, `sunholo/anthropic_messages`, and `sunholo/ollama_stream` to accept `! {AI}` (`std/ai/transport`) with zero `Env`, `Stream`, or `SharedMem` caps in confined World episodes.
 - [ ] Add golden wire-equivalence fixtures verified against both AILANG `wire.ail` and Go `pkg/ai/*` parsers (including encrypted reasoning items and disjoint `output_tokens` / `reasoning_tokens`).
 
-### M4 — GPT-6 Responses Tool Steps & Package-Backed `[[ai_provider]]` (3–4 days)
-- [ ] Fix `detectAPIType` (`pkg/ai/openai/client.go:179`) to parse `gptGenerationRe` (`gen >= 5`).
-- [ ] Add `/v1/responses` `Step` / `StreamStep` support in `pkg/ai/openai/` with reasoning-item carry-over (`include: ["reasoning.encrypted_content"]`, `store: false`) and fix `pkg/ai/chatgpt/client.go:297` disjoint `OutputTokens` accounting.
-- [ ] Extend `internal/pkg/ai_provider.go` (schema v2) and `pkg/ai/configdriven/` to accept `request_shape = "package"` delegating wire encoding/decoding to registered AILANG packages over the route's `! {AI}` transport.
-- [ ] Run cross-harness smoke on `gpt-6-luna` tool loops, `anthropic` messages, and `openai_chat` (DeepSeek/OpenRouter) + update `docs/docs/guides/custom-ai-providers.md`.
+### M4 — GPT-6 Responses Tool Steps & Package-Backed `[[ai_provider]]` (core shipped in `v1.7.0`, #3011)
+- [x] Fix `detectAPIType` (`pkg/ai/openai/client.go:179`) to parse `gptGenerationRe` (`gen >= 5`).
+- [x] Add `/v1/responses` `Step` / `StreamStep` support in `pkg/ai/openai/` with reasoning-item carry-over (`include: ["reasoning.encrypted_content"]`, `store: false`), pin Ollama `/v1` to `APIChatCompletions`, and fix `pkg/ai/chatgpt/client.go:297` disjoint `OutputTokens` accounting.
+- [x] Extend `internal/pkg/ai_provider.go` (schema v2: `AIProviderSchemaV2 = 2`, `request_shape = "package"`, `allowed_paths`, `codec_package`, `codec_module`) and `pkg/ai/configdriven/transport.go` (`TransportTarget` propagating `allowed_paths` + `AuthHeaders`, failing explicitly when `request_shape = "package"` lacks a runtime codec adapter).
+- [x] Update `docs/docs/guides/custom-ai-providers.md` with Schema v2 documentation.
+- [ ] Wire runtime codec execution for `request_shape = "package"` in `pkg/ai/configdriven/` and run live cross-harness smoke once M3 packages ship.
 
 ---
 
