@@ -450,6 +450,7 @@ func (tc *CoreTypeChecker) inferWithConstraints(expr core.CoreExpr, env *TypeEnv
 	// gate (legacy generic error message).
 	if !tc.allowUnsafeFieldAccess {
 		unifier.SetConstructorTypes(tc.constructorTypes)
+		unifier.ctorADTModule = tc.ctorADTModule
 	}
 	unifier.SetADTTypeParams(tc.adtTypeParams)
 

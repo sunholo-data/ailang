@@ -235,3 +235,19 @@ export pure func main() -> string {
 		t.Fatalf("an unexpanded captured alias must not error: %v", err)
 	}
 }
+
+func TestLocalRecordShadowsDependencyUnion(t *testing.T) {
+	files := map[string]string{
+		"a.ail": `module a
+export type State = On | Off
+export type Step = { s: State }
+export pure func one() -> int = 1`,
+		"main.ail": `module main
+import a (one)
+type State = { n: int }
+pure func f(s: State) -> int = s.n + one()`,
+	}
+	if err := checkModules(t, files); err != nil {
+		t.Fatal(err)
+	}
+}
