@@ -1,11 +1,11 @@
 package smt
 
 import (
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"strings"
 )
 
-var pluralSortPattern = regexp.MustCompile(`\(([A-Za-z_][A-Za-z_0-9]*)\s+[0-9]+\)`)
+var pluralSortPattern = strutil.NewLazyRegexp(`\(([A-Za-z_][A-Za-z_0-9]*)\s+[0-9]+\)`)
 
 func pluralDatatypeSortNames(decl string) []string {
 	if !strings.HasPrefix(decl, "(declare-datatypes (") {
@@ -15,7 +15,7 @@ func pluralDatatypeSortNames(decl string) []string {
 	if headerEnd < 0 {
 		return nil
 	}
-	matches := pluralSortPattern.FindAllStringSubmatch(decl[:headerEnd+2], -1)
+	matches := pluralSortPattern.Get().FindAllStringSubmatch(decl[:headerEnd+2], -1)
 	names := make([]string, 0, len(matches))
 	for _, match := range matches {
 		names = append(names, match[1])

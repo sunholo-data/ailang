@@ -319,6 +319,12 @@ these files as a read-only layer, asked after the user's cache. They match only 
 key. They never match in a build with local changes, because its key holds a fingerprint of the binary. The 26 `std` modules used here
 take 1.8 MB, or 0.15 MB with gzip. All of `std` would add under 1% to the 68 MB binary.
 
+**Done from Phase 4 (2026-12-29).** The cost of `internal/effects` was not its registry. It was regular expressions in package
+variables, seven of them in `process_confined.go`. All patterns that `cmd/ailang` links are now compiled on first use
+(`strutil.LazyRegexp`; `TestNoRegexpIsCompiledAtStartUp` keeps it so). Allocation in package init went from 4.3 to 2.4 MB. CPU for hello
+world went from 21.4 to 17.8 ms (median of 377 runs each, in turn; Python 21.3). `ailang_parse` still needs about 700 ms of CPU, 590 ms by
+the clock, on `cb8332b97`. Loading its modules in parallel was considered and not built, because Phase 3 removes that work.
+
 ### Parked: Phases 2b, 3 and 4
 
 They wait for a decision based on the [Phase 1 results](#phase-1-results), which were not known when they were parked. The

@@ -2,9 +2,9 @@ package pkg
 
 import (
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 )
 
@@ -54,7 +54,7 @@ func ValidateReleaseKind(kind string) error {
 
 // changelogHeading matches `## 0.8.2`, `## [0.8.2]`, `## v0.8.2 — 2026-09-17`,
 // `## [v0.8.2] - 2026-09-17`. The version token is group 1.
-var changelogHeading = regexp.MustCompile(`^##\s*\[?v?(\d+\.\d+\.\d+[^\]\s]*)\]?`)
+var changelogHeading = strutil.NewLazyRegexp(`^##\s*\[?v?(\d+\.\d+\.\d+[^\]\s]*)\]?`)
 
 // ChangelogSection returns the body of the `## <version>` section of
 // dir/CHANGELOG.md (trimmed, capped at ChangelogNotesLimit) and whether a
@@ -75,7 +75,7 @@ func ChangelogSectionFrom(content, version string) (string, bool) {
 	var body []string
 	inSection := false
 	for _, line := range lines {
-		if m := changelogHeading.FindStringSubmatch(line); m != nil {
+		if m := changelogHeading.Get().FindStringSubmatch(line); m != nil {
 			if inSection {
 				break
 			}
@@ -114,7 +114,7 @@ func gatesHardFrom(ailangVersion, hardFrom string) bool {
 	if hardFrom == "" {
 		return false
 	}
-	m := semverToken.FindStringSubmatch(ailangVersion)
+	m := semverToken.Get().FindStringSubmatch(ailangVersion)
 	if m == nil {
 		return false
 	}
@@ -128,7 +128,7 @@ func gatesHardFrom(ailangVersion, hardFrom string) bool {
 // semverToken finds the first x.y.z in a version string such as
 // "v0.40.0-3-gabc-dirty" or the multi-line `ailang --version` banner
 // "AILANG v0.39.4-11-g1f78cd2bc\nCommit: …".
-var semverToken = regexp.MustCompile(`v?(\d+\.\d+\.\d+)`)
+var semverToken = strutil.NewLazyRegexp(`v?(\d+\.\d+\.\d+)`)
 
 // compareSemver compares dotted numeric versions; -1, 0, +1.
 func compareSemver(a, b string) (int, error) {

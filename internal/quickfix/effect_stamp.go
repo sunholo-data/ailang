@@ -2,20 +2,20 @@ package quickfix
 
 import (
 	"fmt"
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"sort"
 	"strings"
 )
 
 var (
-	effectFailFuncRe = regexp.MustCompile(`Effect checking failed for function '([A-Za-z_][A-Za-z0-9_]*)'`)
-	effectSuggestRe  = regexp.MustCompile(`Suggested fix:\s+func\s+[A-Za-z_][A-Za-z0-9_]*\(\.\.\.\)\s+->\s+T\s+!\s*\{([^}]*)\}`)
+	effectFailFuncRe = strutil.NewLazyRegexp(`Effect checking failed for function '([A-Za-z_][A-Za-z0-9_]*)'`)
+	effectSuggestRe  = strutil.NewLazyRegexp(`Suggested fix:\s+func\s+[A-Za-z_][A-Za-z0-9_]*\(\.\.\.\)\s+->\s+T\s+!\s*\{([^}]*)\}`)
 )
 
 // ExtractEffectFailureFunc returns the function name from a validate_effects
 // diagnostic message, or "" if the message is not an effect-checking failure.
 func ExtractEffectFailureFunc(msg string) string {
-	m := effectFailFuncRe.FindStringSubmatch(msg)
+	m := effectFailFuncRe.Get().FindStringSubmatch(msg)
 	if m == nil {
 		return ""
 	}
@@ -50,7 +50,7 @@ func computeEffectStampEdits(file, src, msg string) []TextEdit {
 	if funcName == "" {
 		return nil
 	}
-	sm := effectSuggestRe.FindStringSubmatch(msg)
+	sm := effectSuggestRe.Get().FindStringSubmatch(msg)
 	if sm == nil {
 		return nil
 	}

@@ -2,7 +2,7 @@ package types
 
 import (
 	"fmt"
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"sort"
 	"strings"
 
@@ -16,16 +16,16 @@ import (
 // paste.
 
 var (
-	rigidLocRE = regexp.MustCompile(`([^\s:()]+\.ail):(\d+):(\d+)`)
+	rigidLocRE = strutil.NewLazyRegexp(`([^\s:()]+\.ail):(\d+):(\d+)`)
 	// An ANF temporary is not a name the author wrote: "function application
 	// of $tmp1" is just "function application".
-	rigidTmpCalleeRE = regexp.MustCompile(` of \$[A-Za-z0-9_]+`)
+	rigidTmpCalleeRE = strutil.NewLazyRegexp(` of \$[A-Za-z0-9_]+`)
 )
 
 // rigidWhere renders a constraint path as " (what)" and its position.
 func rigidWhere(path []string) (string, ast.Pos, bool) {
 	joined := strings.Join(path, " ")
-	m := rigidLocRE.FindStringSubmatchIndex(joined)
+	m := rigidLocRE.Get().FindStringSubmatchIndex(joined)
 	if m == nil {
 		return "", ast.Pos{}, false
 	}
@@ -34,7 +34,7 @@ func rigidWhere(path []string) (string, ast.Pos, bool) {
 	fmt.Sscanf(joined[m[4]:m[5]], "%d", &pos.Line)
 	fmt.Sscanf(joined[m[6]:m[7]], "%d", &pos.Column)
 	what := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(joined[:m[0]]), "at"))
-	what = rigidTmpCalleeRE.ReplaceAllString(what, "")
+	what = rigidTmpCalleeRE.Get().ReplaceAllString(what, "")
 	if what == "" {
 		return "", pos, true
 	}

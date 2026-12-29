@@ -1,10 +1,12 @@
 package microrag
 
-import "regexp"
+import (
+	"github.com/sunholo-data/ailang/internal/strutil"
+)
 
 // versionTag matches the `[version:vX.Y.Z]` marker tools/index_ailang_syntax.sh
 // writes into every ailang-syntax chunk (the prompt version it was cut from).
-var versionTag = regexp.MustCompile(`\[version:([^\]\s]+)\]`)
+var versionTag = strutil.NewLazyRegexp(`\[version:([^\]\s]+)\]`)
 
 // currentHits drops hits cut from a teaching prompt that is no longer the
 // active one. The index is rebuilt by hand (tools/index_ailang_syntax.sh
@@ -19,7 +21,7 @@ func (e *Engine) currentHits(hits []SearchHit) []SearchHit {
 	}
 	kept := make([]SearchHit, 0, len(hits))
 	for _, h := range hits {
-		if m := versionTag.FindStringSubmatch(h.Content); m != nil && m[1] != e.ActiveVersion {
+		if m := versionTag.Get().FindStringSubmatch(h.Content); m != nil && m[1] != e.ActiveVersion {
 			continue
 		}
 		kept = append(kept, h)

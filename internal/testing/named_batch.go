@@ -21,9 +21,9 @@ package testing
 
 import (
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -297,8 +297,8 @@ var (
 	// A position in the private temp file a batch is compiled in. The dir is
 	// random per compile, so today's messages already differ run to run.
 	// Either separator: Windows reports C:\...\ailang-namedtest-N\file.ail.
-	batchTempPos = regexp.MustCompile(`[/\\]?[^\s(]*ailang-namedtest-\d+[/\\][^\s:/\\]+\.ail:(\d+)(:\d+)?`)
-	batchTempDir = regexp.MustCompile(`[/\\]?[^\s(]*ailang-namedtest-\d+[/\\]`)
+	batchTempPos = strutil.NewLazyRegexp(`[/\\]?[^\s(]*ailang-namedtest-\d+[/\\][^\s:/\\]+\.ail:(\d+)(:\d+)?`)
+	batchTempDir = strutil.NewLazyRegexp(`[/\\]?[^\s(]*ailang-namedtest-\d+[/\\]`)
 )
 
 // mapPositions rewrites temp-file positions in an error to the user's file (D5):
@@ -306,8 +306,8 @@ var (
 // the entry becomes the test's own line. The message then names a file the user can
 // open, and is the same on every run.
 func (e *Executor) mapPositions(msg string, ent namedEntry, lineMap []int) string {
-	msg = batchTempPos.ReplaceAllStringFunc(msg, func(m string) string {
-		sub := batchTempPos.FindStringSubmatch(m)
+	msg = batchTempPos.Get().ReplaceAllStringFunc(msg, func(m string) string {
+		sub := batchTempPos.Get().FindStringSubmatch(m)
 		line, _ := strconv.Atoi(sub[1])
 		switch {
 		case line >= 1 && line <= len(lineMap):
@@ -317,7 +317,7 @@ func (e *Executor) mapPositions(msg string, ent namedEntry, lineMap []int) strin
 		}
 		return m
 	})
-	msg = batchTempDir.ReplaceAllLiteralString(msg, filepath.Dir(e.modulePath)+string(filepath.Separator))
+	msg = batchTempDir.Get().ReplaceAllLiteralString(msg, filepath.Dir(e.modulePath)+string(filepath.Separator))
 	// The effect checker reports a function heading without a source span.
 	// Retained invalid helpers must still identify their original declaration.
 	if e.sourceFile != nil {

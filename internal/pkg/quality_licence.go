@@ -2,7 +2,6 @@ package pkg
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/strutil"
@@ -119,7 +118,7 @@ var licencePhrases = map[string]string{
 	"CC0-1.0":      "cc0 1.0 universal",
 }
 
-var noticeHeading = regexp.MustCompile(`(?im)^#+ .*\bnotices?\b.*$`)
+var noticeHeading = strutil.NewLazyRegexp(`(?im)^#+ .*\bnotices?\b.*$`)
 
 // hasNotice looks for the source's name and its licence text in the notice files,
 // and in AGENT.md from a heading about notices onwards: AGENT.md is published,
@@ -131,7 +130,7 @@ func (in *LicenceInputs) hasNotice(s AttributionSource) bool {
 			texts[f.Path] = f.text
 		}
 	}
-	if at := noticeHeading.FindStringIndex(in.agentDoc); at != nil {
+	if at := noticeHeading.Get().FindStringIndex(in.agentDoc); at != nil {
 		texts["AGENT.md"] = in.agentDoc[at[0]:]
 	}
 	var all strings.Builder
@@ -255,7 +254,7 @@ func (in *LicenceInputs) undeclaredMentions(m *PackageManifest) []string {
 	}
 	own := ""
 	if url, _ := m.Metadata["repository"].(string); url != "" {
-		if match := codeLink.FindStringSubmatch(url); match != nil {
+		if match := codeLink.Get().FindStringSubmatch(url); match != nil {
 			own = strings.ToLower(match[1] + "/" + match[2] + "/")
 		}
 	}
@@ -267,7 +266,7 @@ func (in *LicenceInputs) undeclaredMentions(m *PackageManifest) []string {
 				continue
 			}
 			text = mention.repository[strings.Index(mention.repository, "/"):]
-		} else if at := takenFrom.FindStringIndex(text); at != nil {
+		} else if at := takenFrom.Get().FindStringIndex(text); at != nil {
 			text = text[at[0]:]
 		}
 		found := false

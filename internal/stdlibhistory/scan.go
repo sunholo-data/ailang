@@ -3,7 +3,7 @@ package stdlibhistory
 import (
 	"bufio"
 	"bytes"
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"strings"
 )
 
@@ -16,12 +16,12 @@ type ScannedExport struct {
 }
 
 var (
-	moduleRe     = regexp.MustCompile(`^module\s+(std/\w+(?:/\w+)*)`)
-	pureFuncRe   = regexp.MustCompile(`^export\s+pure\s+func\s+(\w+)`)
-	funcRe       = regexp.MustCompile(`^export\s+func\s+(\w+)`)
-	typeRe       = regexp.MustCompile(`^export\s+type\s+([A-Z]\w*)`)
-	deprecatedRe = regexp.MustCompile(`^@deprecated\(\s*"([^"]+)"`)
-	ctorIdentRe  = regexp.MustCompile(`^([A-Z]\w*)`)
+	moduleRe     = strutil.NewLazyRegexp(`^module\s+(std/\w+(?:/\w+)*)`)
+	pureFuncRe   = strutil.NewLazyRegexp(`^export\s+pure\s+func\s+(\w+)`)
+	funcRe       = strutil.NewLazyRegexp(`^export\s+func\s+(\w+)`)
+	typeRe       = strutil.NewLazyRegexp(`^export\s+type\s+([A-Z]\w*)`)
+	deprecatedRe = strutil.NewLazyRegexp(`^@deprecated\(\s*"([^"]+)"`)
+	ctorIdentRe  = strutil.NewLazyRegexp(`^([A-Z]\w*)`)
 )
 
 // ScanSource extracts the module path and all exported functions, types, and
@@ -56,7 +56,7 @@ func ScanSource(data []byte) (string, []ScannedExport) {
 	for i := 0; i < len(lines); i++ {
 		trimmed := strings.TrimSpace(lines[i])
 		if module == "" {
-			if m := moduleRe.FindStringSubmatch(trimmed); m != nil {
+			if m := moduleRe.Get().FindStringSubmatch(trimmed); m != nil {
 				module = m[1]
 			}
 			continue
@@ -64,7 +64,7 @@ func ScanSource(data []byte) (string, []ScannedExport) {
 		if trimmed == "" || strings.HasPrefix(trimmed, "--") {
 			continue
 		}
-		if m := deprecatedRe.FindStringSubmatch(trimmed); m != nil {
+		if m := deprecatedRe.Get().FindStringSubmatch(trimmed); m != nil {
 			pendingDep = m[1]
 			continue
 		}
@@ -72,17 +72,17 @@ func ScanSource(data []byte) (string, []ScannedExport) {
 			// Other annotations like @experimental, @verify, etc. do not clear @deprecated.
 			continue
 		}
-		if m := pureFuncRe.FindStringSubmatch(trimmed); m != nil {
+		if m := pureFuncRe.Get().FindStringSubmatch(trimmed); m != nil {
 			add(m[1], "pure", pendingDep)
 			pendingDep = ""
 			continue
 		}
-		if m := funcRe.FindStringSubmatch(trimmed); m != nil {
+		if m := funcRe.Get().FindStringSubmatch(trimmed); m != nil {
 			add(m[1], "func", pendingDep)
 			pendingDep = ""
 			continue
 		}
-		if m := typeRe.FindStringSubmatch(trimmed); m != nil {
+		if m := typeRe.Get().FindStringSubmatch(trimmed); m != nil {
 			typeName := m[1]
 			add(typeName, "type", pendingDep)
 			pendingDep = ""
@@ -153,7 +153,7 @@ func extractTypeCtors(lines []string, startIdx int) []string {
 		if arm == "" {
 			continue
 		}
-		m := ctorIdentRe.FindStringSubmatch(arm)
+		m := ctorIdentRe.Get().FindStringSubmatch(arm)
 		if m == nil {
 			continue
 		}

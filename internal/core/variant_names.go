@@ -1,12 +1,14 @@
 package core
 
-import "regexp"
+import (
+	"github.com/sunholo-data/ailang/internal/strutil"
+)
 
 // compiledNameSuffix matches the suffixes compilation adds to a binding's
 // name: a numeric variant's (#2378, types.NumVariantName: `inc$numF`,
 // `qi$numFI`) and the local uniquifier's (gen/lower uniquify: `h$s2`), also
 // inside a derived name (`f$numF$lambda3`).
-var compiledNameSuffix = regexp.MustCompile(`\$(num[IF]+|s[0-9]+)`)
+var compiledNameSuffix = strutil.NewLazyRegexp(`\$(num[IF]+|s[0-9]+)`)
 
 // CalleeName names the function a call calls, as the call writes it, for the
 // function events of a deep trace. Both engines take it from here.
@@ -26,5 +28,5 @@ func CalleeName(callee CoreExpr) string {
 // local (`h$s2`) as the local (`h`). A message or trace that names a compiled
 // function to a user goes through it.
 func DisplayFuncName(name string) string {
-	return compiledNameSuffix.ReplaceAllString(name, "")
+	return compiledNameSuffix.Get().ReplaceAllString(name, "")
 }

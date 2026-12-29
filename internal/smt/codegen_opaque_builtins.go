@@ -82,7 +82,7 @@ func opaqueBuiltinSorts(name string) []string {
 	}
 	var out []string
 	for _, s := range append(append([]string(nil), b.params...), b.result) {
-		for _, ref := range sortRefPattern.FindAllString(s, -1) {
+		for _, ref := range sortRefPattern.Get().FindAllString(s, -1) {
 			if !primitiveSorts[ref] {
 				out = append(out, ref)
 			}
@@ -101,7 +101,7 @@ func placeUninterpretedDeclarations(declared map[string]bool) (front, afterTypes
 		decl := activeUninterpreted[s]
 		var missing []string
 		needsType := false
-		for _, ref := range sortRefPattern.FindAllString(strings.ReplaceAll(strings.TrimPrefix(decl, "(declare-fun "+s), bv64Sort, ""), -1) {
+		for _, ref := range sortRefPattern.Get().FindAllString(strings.ReplaceAll(strings.TrimPrefix(decl, "(declare-fun "+s), bv64Sort, ""), -1) {
 			if primitiveSorts[ref] {
 				continue
 			}

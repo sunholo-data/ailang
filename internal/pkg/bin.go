@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -28,12 +29,12 @@ const ShimHeaderPrefix = "# ailang-bin: "
 
 // binNameRe is what a bin name may look like: it becomes a file on PATH, so
 // it is restricted to what every shell and filesystem accepts unquoted.
-var binNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+var binNameRe = strutil.NewLazyRegexp(`^[a-z0-9][a-z0-9._-]*$`)
 
 // ValidateBinName rejects names that could not be a portable command name.
 func ValidateBinName(name string) error {
-	if !binNameRe.MatchString(name) {
-		return fmt.Errorf("[bin].%s: bin names must match %s (lowercase, digits, '.', '_', '-'; no leading dot or dash)", name, binNameRe.String())
+	if !binNameRe.Get().MatchString(name) {
+		return fmt.Errorf("[bin].%s: bin names must match %s (lowercase, digits, '.', '_', '-'; no leading dot or dash)", name, binNameRe.Get().String())
 	}
 	if name == "." || name == ".." || name == "ailang" {
 		return fmt.Errorf("[bin].%s: reserved name", name)

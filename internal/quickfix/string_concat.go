@@ -1,13 +1,13 @@
 package quickfix
 
 import (
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"strconv"
 	"strings"
 )
 
 var (
-	strConcatLocRe = regexp.MustCompile(`\+\+ operator at ((?:[A-Za-z]:)?[^\s:]+):(\d+):(\d+):`)
+	strConcatLocRe = strutil.NewLazyRegexp(`\+\+ operator at ((?:[A-Za-z]:)?[^\s:]+):(\d+):(\d+):`)
 )
 
 // computeStringConcatEdits rewrites `s1 ++ s2` (and chained `a ++ b ++ c`) on
@@ -20,7 +20,7 @@ func computeStringConcatEdits(file, src string, diag Diagnostic) []TextEdit {
 	}
 
 	line, col := diag.Line, diag.Column
-	if m := strConcatLocRe.FindStringSubmatch(diag.Message); m != nil {
+	if m := strConcatLocRe.Get().FindStringSubmatch(diag.Message); m != nil {
 		if l, err := strconv.Atoi(m[2]); err == nil && l > 0 {
 			line = l
 		}

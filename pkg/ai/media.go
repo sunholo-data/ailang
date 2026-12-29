@@ -5,8 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -153,9 +153,9 @@ func ClassifyMediaMIME(mime string) MediaClass {
 }
 
 var (
-	a1RangePattern  = regexp.MustCompile(`^[A-Za-z]{1,3}[1-9][0-9]*(:[A-Za-z]{1,3}[1-9][0-9]*)?$`)
-	isoDurPattern   = regexp.MustCompile(`^PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$`)
-	plainSecPattern = regexp.MustCompile(`^(\d+(?:\.\d+)?)s?$`)
+	a1RangePattern  = strutil.NewLazyRegexp(`^[A-Za-z]{1,3}[1-9][0-9]*(:[A-Za-z]{1,3}[1-9][0-9]*)?$`)
+	isoDurPattern   = strutil.NewLazyRegexp(`^PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$`)
+	plainSecPattern = strutil.NewLazyRegexp(`^(\d+(?:\.\d+)?)s?$`)
 )
 
 // NormalizeOffsetDuration validates an audio/video offset ("PT90S", "PT1M30S",
@@ -165,7 +165,7 @@ func NormalizeOffsetDuration(raw string) (string, float64, error) {
 	if s == "" {
 		return "", 0, fmt.Errorf("empty duration")
 	}
-	if m := isoDurPattern.FindStringSubmatch(s); m != nil && (m[1] != "" || m[2] != "" || m[3] != "") {
+	if m := isoDurPattern.Get().FindStringSubmatch(s); m != nil && (m[1] != "" || m[2] != "" || m[3] != "") {
 		var total float64
 		if m[1] != "" {
 			v, _ := strconv.ParseFloat(m[1], 64)
@@ -181,7 +181,7 @@ func NormalizeOffsetDuration(raw string) (string, float64, error) {
 		}
 		return formatProtoSeconds(total), total, nil
 	}
-	if m := plainSecPattern.FindStringSubmatch(s); m != nil {
+	if m := plainSecPattern.Get().FindStringSubmatch(s); m != nil {
 		v, err := strconv.ParseFloat(m[1], 64)
 		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
 			return "", 0, fmt.Errorf("invalid seconds duration %q", raw)
@@ -354,7 +354,7 @@ func parseSpreadsheetOptions(raw map[string]json.RawMessage, label string) (*Med
 					fmt.Sprintf("%s: visible_cells must be a string: %v", label, err), false)
 			}
 			cells = strings.TrimSpace(cells)
-			if !a1RangePattern.MatchString(cells) {
+			if !a1RangePattern.Get().MatchString(cells) {
 				return nil, NewAIError(CodeSchemaValidation,
 					fmt.Sprintf("%s: invalid visible_cells A1 range %q (expected e.g. \"A1:G42\")", label, cells), false)
 			}

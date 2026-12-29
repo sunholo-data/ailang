@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"os/exec"
-	"regexp"
 	"strings"
 	"time"
 
@@ -54,7 +53,7 @@ func vertexAIBaseURLVersion(location, version string) (string, error) {
 	case "eu", "us":
 		return "https://aiplatform." + location + ".rep.googleapis.com/" + version, nil
 	}
-	if !vertexLocationPattern.MatchString(location) {
+	if !vertexLocationPattern.Get().MatchString(location) {
 		return "", ai.NewProviderError("gemini", 0,
 			fmt.Sprintf("invalid Vertex AI location %q (want global, eu, us or a region such as europe-west4)", location), nil)
 	}
@@ -62,7 +61,7 @@ func vertexAIBaseURLVersion(location, version string) (string, error) {
 }
 
 // vertexLocationPattern: a Google Cloud region name (europe-west4, us-central1).
-var vertexLocationPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*[0-9]+$`)
+var vertexLocationPattern = strutil.NewLazyRegexp(`^[a-z]+(-[a-z]+)*[0-9]+$`)
 
 // Client implements ai.Provider for Google's Gemini API.
 // It supports both AI Studio and Vertex AI endpoints.

@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
@@ -197,7 +197,7 @@ func (cs *CacheStore) Close() {
 }
 
 // formatDirName matches the directories compile/ holds, one per cache format.
-var formatDirName = regexp.MustCompile(`^v[0-9]+$`)
+var formatDirName = strutil.NewLazyRegexp(`^v[0-9]+$`)
 
 // Clear removes every compiled module, of every cache format, and what older
 // AILANG versions left directly under an AILANG_CACHE_DIR (modules/ and
@@ -208,7 +208,7 @@ func (cs *CacheStore) Clear() error {
 		return fmt.Errorf("remove compilation cache artifacts: %w", err)
 	}
 	for _, name := range names {
-		if !formatDirName.MatchString(name) && name != "modules" && name != "manifest.json" && name != grownName && name != cleanedName {
+		if !formatDirName.Get().MatchString(name) && name != "modules" && name != "manifest.json" && name != grownName && name != cleanedName {
 			continue
 		}
 		if err := cs.artifactIO.removeAll(filepath.Join(cs.compileDir, name)); err != nil {

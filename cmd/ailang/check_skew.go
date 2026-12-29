@@ -2,9 +2,9 @@ package main
 
 import (
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/pkg"
@@ -13,7 +13,7 @@ import (
 
 // semverCoreRe matches the vMAJOR.MINOR.PATCH release prefix of a version string,
 // e.g. "v0.25.0-197-g46d5405d2-dirty" -> "v0.25.0". The leading `v` is optional.
-var semverCoreRe = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+`)
+var semverCoreRe = strutil.NewLazyRegexp(`^v?[0-9]+\.[0-9]+\.[0-9]+`)
 
 // releaseCore extracts the release core (vMAJOR.MINOR.PATCH) from a version string,
 // dropping any git-describe suffix (-N-ghash, -dirty). Returns "" when the string has
@@ -21,7 +21,7 @@ var semverCoreRe = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+`)
 // compare against a non-release build — a No-Silent-Fallback: we only warn on a real,
 // decidable release mismatch, never on a guess about a dev binary.
 func releaseCore(v string) string {
-	m := semverCoreRe.FindString(strings.TrimSpace(v))
+	m := semverCoreRe.Get().FindString(strings.TrimSpace(v))
 	if m == "" {
 		return ""
 	}

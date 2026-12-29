@@ -3,7 +3,7 @@ package types
 import (
 	"errors"
 	"fmt"
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -82,7 +82,7 @@ func RigidTypeVarName(display, fn string, n int) string {
 	return display + "@{" + fn + "}"
 }
 
-var rigidSuffixRE = regexp.MustCompile(`@\{[^{}\s]*\}`)
+var rigidSuffixRE = strutil.NewLazyRegexp(`@\{[^{}\s]*\}`)
 
 // WrittenTypeVarNames rewrites every rigid inference name in s (`a@{f}`) to
 // the name the author wrote (`a`).
@@ -90,7 +90,7 @@ func WrittenTypeVarNames(s string) string {
 	if !strings.Contains(s, "@{") {
 		return s
 	}
-	return rigidSuffixRE.ReplaceAllString(s, "")
+	return rigidSuffixRE.Get().ReplaceAllString(s, "")
 }
 
 // writtenNamesError is an inference error whose text names the variables as

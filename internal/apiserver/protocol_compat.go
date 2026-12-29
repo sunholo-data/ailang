@@ -2,15 +2,15 @@ package apiserver
 
 import (
 	"encoding/json"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"net/http"
-	"regexp"
 
 	"github.com/sunholo-data/ailang/serveapi/protocol"
 )
 
 func validateMCPName(v string) error { return protocol.ValidateMCPName(v) }
 
-var mcpToolNameRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+var mcpToolNameRegex = strutil.NewLazyRegexp(`^[a-zA-Z0-9_-]{1,64}$`)
 
 type a2aRequest = protocol.A2ARequest
 

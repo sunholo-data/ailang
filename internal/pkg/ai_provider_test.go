@@ -696,7 +696,7 @@ func TestEnvInterpolationPattern(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.desc, func(t *testing.T) {
-			got := envInterpolationPattern.MatchString(tc.s)
+			got := envInterpolationPattern.Get().MatchString(tc.s)
 			if got != tc.ok {
 				t.Errorf("MatchString(%q) = %v, want %v", tc.s, got, tc.ok)
 			}

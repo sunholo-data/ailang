@@ -2,11 +2,11 @@ package quickfix
 
 import (
 	"fmt"
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"strings"
 )
 
-var imp010ExportedByRe = regexp.MustCompile(`symbol '([^']+)' not exported by '([^']+)'[^—]*—\s*['` + "`" + `][^'` + "`" + `]+['` + "`" + `]\s+is exported by\s+([^;\n]+)`)
+var imp010ExportedByRe = strutil.NewLazyRegexp(`symbol '([^']+)' not exported by '([^']+)'[^—]*—\s*['` + "`" + `][^'` + "`" + `]+['` + "`" + `]\s+is exported by\s+([^;\n]+)`)
 
 // computeIMP010MoveEdits handles IMP010 diagnostics that identify a single
 // canonical exporting module (e.g. `symbol 'join' not exported by 'std/list' —
@@ -19,7 +19,7 @@ func computeIMP010MoveEdits(file string, lines []string, msg string) []TextEdit 
 	if strings.Contains(msg, "(qualified access ") {
 		return nil
 	}
-	m := imp010ExportedByRe.FindStringSubmatch(msg)
+	m := imp010ExportedByRe.Get().FindStringSubmatch(msg)
 	if m == nil {
 		return nil
 	}

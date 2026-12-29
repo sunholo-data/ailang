@@ -23,10 +23,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -179,8 +179,8 @@ type moduleDocComments struct {
 }
 
 var (
-	pkgExportTypeRe = regexp.MustCompile(`^export\s+type\s+(\w+)`)
-	pkgExportFuncRe = regexp.MustCompile(`^export\s+(?:pure\s+)?func\s+(\w+)`)
+	pkgExportTypeRe = strutil.NewLazyRegexp(`^export\s+type\s+(\w+)`)
+	pkgExportFuncRe = strutil.NewLazyRegexp(`^export\s+(?:pure\s+)?func\s+(\w+)`)
 )
 
 // extractModuleDocComments reads the first meaningful `--` summary line from
@@ -209,7 +209,7 @@ func extractModuleDocComments(filePath string) moduleDocComments {
 			currentDoc = ""
 			continue
 		}
-		if match := pkgExportTypeRe.FindStringSubmatch(trimmed); match != nil {
+		if match := pkgExportTypeRe.Get().FindStringSubmatch(trimmed); match != nil {
 			if currentDoc != "" {
 				if out.Types == nil {
 					out.Types = make(map[string]string)
@@ -219,7 +219,7 @@ func extractModuleDocComments(filePath string) moduleDocComments {
 			currentDoc = ""
 			continue
 		}
-		if match := pkgExportFuncRe.FindStringSubmatch(trimmed); match != nil {
+		if match := pkgExportFuncRe.Get().FindStringSubmatch(trimmed); match != nil {
 			if currentDoc != "" {
 				if out.Funcs == nil {
 					out.Funcs = make(map[string]string)

@@ -3,7 +3,7 @@ package types
 import (
 	"errors"
 	"fmt"
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"sort"
 	"strings"
 
@@ -291,7 +291,7 @@ func (v *matchVerifier) describeType(t Type) string {
 
 // openRowOnly is a function type's effect row that is only an open tail
 // (" ! {...ε3}"): inference bookkeeping, not something the author wrote.
-var openRowOnly = regexp.MustCompile(` ! \{\.\.\.[^{}\s,]*\}`)
+var openRowOnly = strutil.NewLazyRegexp(` ! \{\.\.\.[^{}\s,]*\}`)
 
 // writtenType renders t for a message as the author would write it:
 // signature variables as written, a list as [T], no bare open effect rows.
@@ -305,7 +305,7 @@ func writtenType(t Type) string {
 			return "[" + writtenType(l.Args[0]) + "]"
 		}
 	}
-	return openRowOnly.ReplaceAllString(WrittenTypeVarNames(displayType(t)), "")
+	return openRowOnly.Get().ReplaceAllString(WrittenTypeVarNames(displayType(t)), "")
 }
 
 // rigidVarName is t's name as written when t is a signature type variable

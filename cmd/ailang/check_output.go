@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -85,7 +85,7 @@ func outputCheckAgent(out checkJSONOutput) {
 
 // diagLocRe extracts "at <file>:<line>:<col>" from type/elaboration error text.
 // Supports Unix paths and Windows drive-letter paths (e.g. C:\dir\file.ail:4:19).
-var diagLocRe = regexp.MustCompile(`\bat ([A-Za-z]:\\[^\s:\[\]]+|[^\s:\[\]]+):(\d+):(\d+)\b`)
+var diagLocRe = strutil.NewLazyRegexp(`\bat ([A-Za-z]:\\[^\s:\[\]]+|[^\s:\[\]]+):(\d+):(\d+)\b`)
 
 // formatErrorWithSourceExcerpt appends a 1-line source excerpt and caret under
 // the reported column for non-parser diagnostics whose message embeds a
@@ -101,7 +101,7 @@ func formatErrorWithSourceExcerpt(err error, filename, src string) string {
 	if errors.As(err, &pes) || errors.As(err, &pe) {
 		return msg
 	}
-	m := diagLocRe.FindStringSubmatch(msg)
+	m := diagLocRe.Get().FindStringSubmatch(msg)
 	if m == nil {
 		return msg
 	}
@@ -128,7 +128,7 @@ func formatErrorWithSourceExcerpt(err error, filename, src string) string {
 // not yet structured ailerrors.Report values, so checkJSONError.Span is empty and
 // Line==0). Pulling the location to the front and dropping the noisy
 // "type error in <mod> (decl N): " framing is the semantic distillation R1 is about.
-var agentLocRe = regexp.MustCompile(`\bat ([^\s:]+):(\d+):(\d+): (.*)$`)
+var agentLocRe = strutil.NewLazyRegexp(`\bat ([^\s:]+):(\d+):(\d+): (.*)$`)
 
 // distillAgentLine renders one diagnostic as a single dense, token-lean line:
 // "file:line:col CODE: message → suggestion". Prefers structured fields; falls back
@@ -137,7 +137,7 @@ func distillAgentLine(e checkJSONError, fallbackFile string) string {
 	file, line, col := e.File, e.Line, e.Column
 	code, msg := e.Code, e.Message
 	if line == 0 {
-		if m := agentLocRe.FindStringSubmatch(msg); m != nil {
+		if m := agentLocRe.Get().FindStringSubmatch(msg); m != nil {
 			file = m[1]
 			line, _ = strconv.Atoi(m[2])
 			col, _ = strconv.Atoi(m[3])

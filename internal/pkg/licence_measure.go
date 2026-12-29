@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/lexer"
@@ -172,19 +171,19 @@ func (in *LicenceInputs) scanFile(rel string, data []byte) {
 var (
 	// takenFrom needs a name after "from": a capital, a digit or a link. "copied
 	// from the input" describes the program, not a source.
-	takenFrom = regexp.MustCompile(`\b(?i:ported|adapted|translated|transcribed|copied)(?: \w+){0,2} from (?:the )?(?:[A-Z][\w.+-]*|https?://)`)
+	takenFrom = strutil.NewLazyRegexp(`\b(?i:ported|adapted|translated|transcribed|copied)(?: \w+){0,2} from (?:the )?(?:[A-Z][\w.+-]*|https?://)`)
 
 	// codeLink matches a repository on a public code host.
-	codeLink = regexp.MustCompile(`(?i)\bhttps?://(?:www\.)?(github\.com|gitlab\.com|bitbucket\.org)/([\w.-]+)/([\w.-]+)(/(?:issues|pull|discussions|-/issues|-/merge_requests)\b)?`)
+	codeLink = strutil.NewLazyRegexp(`(?i)\bhttps?://(?:www\.)?(github\.com|gitlab\.com|bitbucket\.org)/([\w.-]+)/([\w.-]+)(/(?:issues|pull|discussions|-/issues|-/merge_requests)\b)?`)
 
 	// unsupportedClaim matches statements about authorship that a reader cannot
 	// check. "data clean room" is a product category, not a claim.
-	unsupportedClaim = regexp.MustCompile(`(?i)(?:\bdata )?\bclean[- ]?room\b|\b(?:zero|no) (?:copied|stolen) (?:code|source)\b|\b(?:zero|no) code (?:was |is )?(?:copied|taken)\b|\b100% (?:original|independent)\b`)
+	unsupportedClaim = strutil.NewLazyRegexp(`(?i)(?:\bdata )?\bclean[- ]?room\b|\b(?:zero|no) (?:copied|stolen) (?:code|source)\b|\b(?:zero|no) code (?:was |is )?(?:copied|taken)\b|\b100% (?:original|independent)\b`)
 )
 
 func (in *LicenceInputs) scanMention(where, text string, links bool) {
 	if links {
-		for _, m := range codeLink.FindAllStringSubmatch(text, -1) {
+		for _, m := range codeLink.Get().FindAllStringSubmatch(text, -1) {
 			if m[4] != "" {
 				continue // a link to a discussion, not to code
 			}
@@ -193,13 +192,13 @@ func (in *LicenceInputs) scanMention(where, text string, links bool) {
 			return
 		}
 	}
-	if takenFrom.MatchString(text) {
+	if takenFrom.Get().MatchString(text) {
 		in.mentions = append(in.mentions, sourceMention{where: where, text: text})
 	}
 }
 
 func (in *LicenceInputs) scanClaim(where, text string) {
-	for _, claim := range unsupportedClaim.FindAllString(text, -1) {
+	for _, claim := range unsupportedClaim.Get().FindAllString(text, -1) {
 		if !strings.HasPrefix(strings.ToLower(claim), "data ") {
 			in.claims = append(in.claims, fmt.Sprintf("%s %q", where, claim))
 		}

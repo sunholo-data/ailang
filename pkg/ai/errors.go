@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"io"
 	"net"
-	"regexp"
 	"strings"
 )
 
@@ -232,10 +232,10 @@ var quotaExhaustionSignals = []string{
 
 // httpStatusWord matches a transient/server status code as a standalone
 // token, so "1500 tokens" is not read as a 500 and "id 4290" is not a 429.
-var httpStatusWord = regexp.MustCompile(`(^|[^0-9])(429|500|502|503|504)([^0-9]|$)`)
+var httpStatusWord = strutil.NewLazyRegexp(`(^|[^0-9])(429|500|502|503|504)([^0-9]|$)`)
 
 func hasStatusWord(msgLower string, codes ...string) bool {
-	m := httpStatusWord.FindStringSubmatch(msgLower)
+	m := httpStatusWord.Get().FindStringSubmatch(msgLower)
 	if m == nil {
 		return false
 	}

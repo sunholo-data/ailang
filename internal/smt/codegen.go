@@ -3,7 +3,7 @@ package smt
 import (
 	"errors"
 	"fmt"
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"sort"
 	"strings"
 
@@ -749,7 +749,7 @@ func declReferencesUndeclaredSort(decl string, ctx *SMTContext) bool {
 // sortRefPattern matches sort names referenced inside SMT-LIB declarations.
 // Captures sort names from (Seq SortName), (define-const result SortName ...),
 // and (fieldName SortName) patterns.
-var sortRefPattern = regexp.MustCompile(`\b([A-Z][A-Za-z_0-9]*)\b`)
+var sortRefPattern = strutil.NewLazyRegexp(`\b([A-Z][A-Za-z_0-9]*)\b`)
 
 // primitiveSorts are Z3 built-in sorts that don't need declaration.
 var primitiveSorts = map[string]bool{

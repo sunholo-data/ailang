@@ -10,7 +10,7 @@ package pkg
 
 import (
 	"fmt"
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"strings"
 )
 
@@ -46,7 +46,7 @@ var validAuthTypes = map[string]bool{
 // envInterpolationPattern restricts ${VAR} syntax to uppercase-snake-case
 // identifiers. Literal substitution only — no shell expansion, no command
 // substitution, no nested fallbacks. Documented as v1 scope; v2 may expand.
-var envInterpolationPattern = regexp.MustCompile(`\$\{([A-Z_][A-Z0-9_]*)\}`)
+var envInterpolationPattern = strutil.NewLazyRegexp(`\$\{([A-Z_][A-Z0-9_]*)\}`)
 
 // AIProviderSpec is a single [[ai_provider]] block in ailang.toml.
 type AIProviderSpec struct {
@@ -313,7 +313,7 @@ func validateAIProviderAuth(idx int, name string, auth AIProviderAuth) error {
 			return fmt.Errorf("[[ai_provider]] #%d (%q): auth.type=\"query-param\" requires auth.name (the query string parameter name)",
 				idx, name)
 		}
-		if !envInterpolationPattern.MatchString("${" + auth.Env + "}") {
+		if !envInterpolationPattern.Get().MatchString("${" + auth.Env + "}") {
 			return fmt.Errorf("[[ai_provider]] #%d (%q): auth.env %q must match [A-Z_][A-Z0-9_]*",
 				idx, name, auth.Env)
 		}
@@ -326,7 +326,7 @@ func validateAIProviderAuth(idx int, name string, auth AIProviderAuth) error {
 			return fmt.Errorf("[[ai_provider]] #%d (%q): unknown auth.credentials %q — valid: default, env, imds",
 				idx, name, auth.Credentials)
 		}
-		if auth.RegionEnv != "" && !envInterpolationPattern.MatchString("${"+auth.RegionEnv+"}") {
+		if auth.RegionEnv != "" && !envInterpolationPattern.Get().MatchString("${"+auth.RegionEnv+"}") {
 			return fmt.Errorf("[[ai_provider]] #%d (%q): auth.region_env %q must match [A-Z_][A-Z0-9_]*",
 				idx, name, auth.RegionEnv)
 		}
@@ -337,7 +337,7 @@ func validateAIProviderAuth(idx int, name string, auth AIProviderAuth) error {
 				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.source=\"azure-imds\" requires auth.resource",
 					idx, name)
 			}
-			if auth.ClientIDEnv != "" && !envInterpolationPattern.MatchString("${"+auth.ClientIDEnv+"}") {
+			if auth.ClientIDEnv != "" && !envInterpolationPattern.Get().MatchString("${"+auth.ClientIDEnv+"}") {
 				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.client_id_env %q must match [A-Z_][A-Z0-9_]*",
 					idx, name, auth.ClientIDEnv)
 			}
@@ -395,7 +395,7 @@ func validateInterpolation(s string) error {
 				return fmt.Errorf("unclosed ${...} at position %d", i)
 			}
 			ref := s[i : i+end+1]
-			if !envInterpolationPattern.MatchString(ref) {
+			if !envInterpolationPattern.Get().MatchString(ref) {
 				return fmt.Errorf("malformed env reference %q (must match ${[A-Z_][A-Z0-9_]*})", ref)
 			}
 			i += end

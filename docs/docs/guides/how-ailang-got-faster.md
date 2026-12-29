@@ -23,11 +23,15 @@ runs were made in two groups, whose fastest times differ by up to 20%.
 | v1.5.0 (23 December), the last on the first engine | 369 | 695 | 299 | 31 |
 | v1.6.1 (24 December), the VM is the default | 42 | 50 | 70 | 31 |
 | **v1.8.0 (28 December)** | **31** | **40** | **41** | **19** |
+| Python 3.14, the same programs | 31 | 39 | 35 | 21 |
 
 - **Function calls:** `fib(27)`, naive recursion.
 - **Number loop:** one million steps of `acc * 0.999 + 1.5`.
 - **Lists:** `map`, `filter` and `foldl` over 5,000 numbers, 40 times.
 - **Prints one word:** almost only start-up.
+
+On these small programs AILANG v1.8.0 is about as fast as Python. The Python versions are written as plain Python: loops
+instead of recursion where AILANG loops by recursion. Python with NumPy is much faster on large arrays of numbers.
 
 These programs do nothing but calculate, so they show the largest gains. A program that mostly waits for files,
 the network or an AI model takes about as long as before.
@@ -68,6 +72,27 @@ func round(k: int, acc: int) -> int {
 export func main() -> () ! {IO} { println(show(round(40, 0))) }
 ```
 
+The same in Python:
+
+```python
+def fib(n): return n if n < 2 else fib(n - 1) + fib(n - 2)
+print(fib(27))
+```
+
+```python
+def go(i, acc):
+    while i: i -= 1; acc = acc * 0.999 + 1.5
+    return acc
+print(go(1000000, 0.0))
+```
+
+```python
+t = 0
+for k in range(40, 0, -1):
+    t += sum(filter(lambda x: x % 3 == 0, map(lambda x: x * 2 + k, list(range(1, 5001)))))
+print(t)
+```
+
 </details>
 
 ## Why the first engine is going away
@@ -92,6 +117,7 @@ and the effects. A second, simple implementation is a good way to find mistakes 
 
 ## What comes next
 
-Compiling the busiest functions to machine code is the step that Ruby, Java and PHP took next. The first release after
-v1.8.0 does [the same for functions that only calculate](/docs/guides/bytecode-vm#machine-code-for-busy-functions). The table
-above does not include it. For most programs start-up time matters more, so that is the other thing we work on.
+Compiling the busiest functions to machine code is the step that Ruby, Java and PHP took next. The next feature release
+does [the same for functions that only calculate](/docs/guides/bytecode-vm#machine-code-for-busy-functions). v1.8.1 does not
+have it yet, and the table above does not include it. For most programs start-up time matters more, so that is the other
+thing we work on.

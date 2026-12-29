@@ -5,10 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 )
 
@@ -100,7 +100,7 @@ type Linter struct {
 // identifierRe matches identifiers in function-call position: foo(...).
 // First char lowercase + word boundary catches builtins (which are all lowercase
 // or _-prefixed). Underscores match the leading-underscore wrapper convention.
-var identifierRe = regexp.MustCompile(`(?m)\b(_?[a-z][A-Za-z0-9_]*)\s*\(`)
+var identifierRe = strutil.NewLazyRegexp(`(?m)\b(_?[a-z][A-Za-z0-9_]*)\s*\(`)
 
 // Lint scans req.Code for first-use builtin invocations and emits short
 // signature nudges for any builtin not yet seen this session.
@@ -177,7 +177,7 @@ func (l *Linter) lintInner(req LintRequest) (*LintResult, error) {
 // from the given code. Order is preserved (first appearance wins) so the
 // nudge order matches the source order — easier for AI consumption.
 func extractCandidates(code string) []string {
-	matches := identifierRe.FindAllStringSubmatch(code, -1)
+	matches := identifierRe.Get().FindAllStringSubmatch(code, -1)
 	seen := map[string]bool{}
 	var out []string
 	for _, m := range matches {

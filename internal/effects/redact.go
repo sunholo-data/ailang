@@ -5,18 +5,13 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/strutil"
 )
 
 // Redaction patterns for sensitive environment variable values
 var (
-	// Patterns that match sensitive variable names
-	sensitiveKeyPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`(?i)key`),        // API_KEY, SECRET_KEY, etc.
-		regexp.MustCompile(`(?i)secret`),     // SECRET, CLIENT_SECRET, etc.
-		regexp.MustCompile(`(?i)token`),      // TOKEN, AUTH_TOKEN, etc.
-		regexp.MustCompile(`(?i)password`),   // PASSWORD, DB_PASSWORD, etc.
-		regexp.MustCompile(`(?i)credential`), // CREDENTIAL, CREDENTIALS, etc.
-	}
+	// Sensitive variable names: API_KEY, CLIENT_SECRET, AUTH_TOKEN, DB_PASSWORD, CREDENTIALS and so on
+	sensitiveKeyPattern = strutil.NewLazyRegexp(`(?i)key|secret|token|password|credential`)
 
 	// Redaction enabled by default (disable with AILANG_REDACT_ENV=off)
 	redactionEnabled = config.RedactEnv()
@@ -73,12 +68,7 @@ func RedactEnvValue(name, value string) string {
 //	IsSensitiveVarName("DEBUG")        // false
 //	IsSensitiveVarName("PATH")         // false
 func IsSensitiveVarName(name string) bool {
-	for _, pattern := range sensitiveKeyPatterns {
-		if pattern.MatchString(name) {
-			return true
-		}
-	}
-	return false
+	return sensitiveKeyPattern.Get().MatchString(name)
 }
 
 // RedactErrorMessage redacts sensitive values from error messages

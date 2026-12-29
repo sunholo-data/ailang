@@ -15,9 +15,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"io"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 )
@@ -172,7 +172,7 @@ func checkAnnotations(tools []tool, target string) []Finding {
 
 // ---- check 2: no credential-shaped parameters (A1/A2; O1) ----
 
-var credentialName = regexp.MustCompile(`(?i)(api[_-]?key|token|secret|password|passwd|credential|^auth$|authorization)`)
+var credentialName = strutil.NewLazyRegexp(`(?i)(api[_-]?key|token|secret|password|passwd|credential|^auth$|authorization)`)
 
 // A widget-only tool (MCP Apps _meta.ui.visibility without "model", e.g.
 // serve-api's @mcp_app_only) is called by the host's widget and never listed
@@ -185,7 +185,7 @@ func checkCredentials(tools []tool) []Finding {
 		props, _ := t.InputSchema["properties"].(map[string]any)
 		widgetOnly := hiddenFromModel(t)
 		for name := range props {
-			if !credentialName.MatchString(name) {
+			if !credentialName.Get().MatchString(name) {
 				continue
 			}
 			if widgetOnly {
@@ -256,7 +256,7 @@ func required(t tool) []string {
 
 // ---- check 4: lazy auth (A3) ----
 
-var resourceMetadataRe = regexp.MustCompile(`resource_metadata="([^"]+)"`)
+var resourceMetadataRe = strutil.NewLazyRegexp(`resource_metadata="([^"]+)"`)
 
 func (s *session) checkLazyAuth(ctx context.Context, tools []tool, credentialParams bool) ([]Finding, string, map[string]bool) {
 	var metaURL string
@@ -273,7 +273,7 @@ func (s *session) checkLazyAuth(ctx context.Context, tools []tool, credentialPar
 		}
 		gated++
 		gatedNames[t.Name] = true
-		m := resourceMetadataRe.FindStringSubmatch(hdr.Get("WWW-Authenticate"))
+		m := resourceMetadataRe.Get().FindStringSubmatch(hdr.Get("WWW-Authenticate"))
 		if m == nil {
 			return []Finding{{"lazy-auth", Fail, t.Name, "401 without a resource_metadata challenge in WWW-Authenticate", "A3"}}, "", gatedNames
 		}

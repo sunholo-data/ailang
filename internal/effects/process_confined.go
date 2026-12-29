@@ -2,9 +2,9 @@ package effects
 
 import (
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -72,7 +72,7 @@ func ConfinedProcessEntries() []string {
 type gitFlag struct {
 	name     string
 	value    bool
-	validate *regexp.Regexp
+	validate strutil.LazyRegexp
 }
 
 // gitSchema is one subcommand: admitted flags, whether positionals (revs
@@ -92,13 +92,13 @@ type gitSchema struct {
 var noDiffDrivers = []string{"--no-ext-diff", "--no-textconv"}
 
 var (
-	reDigits   = regexp.MustCompile(`^[0-9]{1,6}$`)
-	reWord     = regexp.MustCompile(`^[A-Za-z0-9_@.:+/ -]{1,200}$`)
-	reFormat   = regexp.MustCompile(`^[%A-Za-z0-9()<>:,._\[\] |-]{0,300}$`)
-	reUntrack  = regexp.MustCompile(`^(all|normal|no)$`)
-	rePorcel   = regexp.MustCompile(`^(v1|v2|1|2)$`)
-	reRev      = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./~^@{}-]{0,200}$`)
-	rePathspec = regexp.MustCompile(`^[^\x00]{1,1000}$`)
+	reDigits   = strutil.NewLazyRegexp(`^[0-9]{1,6}$`)
+	reWord     = strutil.NewLazyRegexp(`^[A-Za-z0-9_@.:+/ -]{1,200}$`)
+	reFormat   = strutil.NewLazyRegexp(`^[%A-Za-z0-9()<>:,._\[\] |-]{0,300}$`)
+	reUntrack  = strutil.NewLazyRegexp(`^(all|normal|no)$`)
+	rePorcel   = strutil.NewLazyRegexp(`^(v1|v2|1|2)$`)
+	reRev      = strutil.NewLazyRegexp(`^[A-Za-z0-9_][A-Za-z0-9_./~^@{}-]{0,200}$`)
+	rePathspec = strutil.NewLazyRegexp(`^[^\x00]{1,1000}$`)
 )
 
 func flagsOf(fs ...gitFlag) map[string]gitFlag {
@@ -178,7 +178,7 @@ func confineGit(args []string) ([]string, error) {
 		tok := rest[i]
 		switch {
 		case afterDashDash:
-			if !rePathspec.MatchString(tok) || strings.HasPrefix(tok, "-") || strings.HasPrefix(tok, "/") || tok == ".." || strings.HasPrefix(tok, "../") || strings.Contains(tok, "/../") || strings.HasSuffix(tok, "/..") {
+			if !rePathspec.Get().MatchString(tok) || strings.HasPrefix(tok, "-") || strings.HasPrefix(tok, "/") || tok == ".." || strings.HasPrefix(tok, "../") || strings.Contains(tok, "/../") || strings.HasSuffix(tok, "/..") {
 				return nil, fmt.Errorf("pathspec %q must stay inside the clone", tok)
 			}
 			out = append(out, tok)
@@ -195,7 +195,7 @@ func confineGit(args []string) ([]string, error) {
 			}
 			out = append(out, val...)
 		default:
-			if !sc.positionals || !reRev.MatchString(tok) || hasDotDotSegment(tok) {
+			if !sc.positionals || !reRev.Get().MatchString(tok) || hasDotDotSegment(tok) {
 				return nil, fmt.Errorf("%q is not a revision git %s accepts", tok, sub)
 			}
 			out = append(out, tok)
@@ -230,7 +230,7 @@ func matchFlag(sc gitSchema, rest []string, i *int) ([]string, error) {
 	if eq := strings.IndexByte(tok, '='); eq > 0 {
 		if f, ok := sc.flags[tok[:eq+1]]; ok && f.value {
 			v := tok[eq+1:]
-			if !f.validate.MatchString(v) {
+			if !f.validate.Get().MatchString(v) {
 				return nil, fmt.Errorf("flag %s: value %q is not admitted", tok[:eq], v)
 			}
 			return []string{tok}, nil
@@ -247,7 +247,7 @@ func matchFlag(sc gitSchema, rest []string, i *int) ([]string, error) {
 				return nil, fmt.Errorf("flag %s needs a value", short)
 			}
 			v := rest[*i+1]
-			if !f.validate.MatchString(v) {
+			if !f.validate.Get().MatchString(v) {
 				return nil, fmt.Errorf("flag %s: value %q is not admitted", short, v)
 			}
 			*i++
@@ -255,7 +255,7 @@ func matchFlag(sc gitSchema, rest []string, i *int) ([]string, error) {
 		}
 		if strings.HasPrefix(tok, short) {
 			v := tok[len(short):]
-			if !f.validate.MatchString(v) {
+			if !f.validate.Get().MatchString(v) {
 				return nil, fmt.Errorf("flag %s: value %q is not admitted", short, v)
 			}
 			return []string{tok}, nil

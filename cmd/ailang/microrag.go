@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -561,23 +561,23 @@ func chunkPromptByH2(content, version string) []promptChunk {
 	return out
 }
 
-var slugInvalidRe = regexp.MustCompile(`[^a-zA-Z0-9]+`)
+var slugInvalidRe = strutil.NewLazyRegexp(`[^a-zA-Z0-9]+`)
 
 // slugify lowercases, replaces non-alphanumerics with '-', trims dashes.
 // Matches the awk gsub pattern from the shell indexer.
 func slugify(s string) string {
-	s = slugInvalidRe.ReplaceAllString(s, "-")
+	s = slugInvalidRe.Get().ReplaceAllString(s, "-")
 	s = strings.ToLower(s)
 	s = strings.Trim(s, "-")
 	return s
 }
 
-var keyInvalidRe = regexp.MustCompile(`[^A-Za-z0-9_]`)
+var keyInvalidRe = strutil.NewLazyRegexp(`[^A-Za-z0-9_]`)
 
 // sanitizeKey replaces non [A-Za-z0-9_] with '_' for use as a brain key
 // fragment. Matches `tr -c 'A-Za-z0-9_' '_'` in the shell indexer.
 func sanitizeKey(s string) string {
-	return keyInvalidRe.ReplaceAllString(s, "_")
+	return keyInvalidRe.Get().ReplaceAllString(s, "_")
 }
 
 func printMicroragHelp() {

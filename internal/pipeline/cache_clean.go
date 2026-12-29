@@ -121,7 +121,7 @@ func (cs *CacheStore) listEntries(part int) []cacheEntryInfo {
 	var out []cacheEntryInfo
 	formats, _ := cs.artifactIO.readNames(cs.compileDir)
 	for _, format := range formats {
-		if !formatDirName.MatchString(format) {
+		if !formatDirName.Get().MatchString(format) {
 			continue
 		}
 		formatDir := filepath.Join(cs.compileDir, format)

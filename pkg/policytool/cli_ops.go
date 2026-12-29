@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -132,8 +132,8 @@ func (h *Host) cliAllowed(op string) bool {
 	return false
 }
 
-var wordRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@+:-]*$`)
-var moduleRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]*$`)
+var wordRE = strutil.NewLazyRegexp(`^[A-Za-z0-9_][A-Za-z0-9_.@+:-]*$`)
+var moduleRE = strutil.NewLazyRegexp(`^[A-Za-z0-9_][A-Za-z0-9_./-]*$`)
 
 // validate checks one value against a kind and returns the token to place
 // in argv (for a path: the in-root relative name).
@@ -167,12 +167,12 @@ func (h *Host) validate(kind argKind, v string) (string, error) {
 		}
 		return rel, nil
 	case kindModule:
-		if !moduleRE.MatchString(v) || strings.Contains(v, "..") {
+		if !moduleRE.Get().MatchString(v) || strings.Contains(v, "..") {
 			return "", fmt.Errorf("module %q is not a module path", v)
 		}
 		return v, nil
 	case kindWord:
-		if !wordRE.MatchString(v) || strings.Contains(v, "..") {
+		if !wordRE.Get().MatchString(v) || strings.Contains(v, "..") {
 			return "", fmt.Errorf("%q is not a simple token", v)
 		}
 		return v, nil

@@ -58,8 +58,8 @@ func TestMCPToolName(t *testing.T) {
 			if tt.want != "" && got != tt.want {
 				t.Errorf("mcpToolName(%q, %q, %q, %v) = %q, want %q", tt.modPath, tt.funcName, tt.override, tt.preferBare, got, tt.want)
 			}
-			if !mcpToolNameRegex.MatchString(got) {
-				t.Errorf("generated name %q does not match MCP regex %s", got, mcpToolNameRegex.String())
+			if !mcpToolNameRegex.Get().MatchString(got) {
+				t.Errorf("generated name %q does not match MCP regex %s", got, mcpToolNameRegex.Get().String())
 			}
 			if len(got) > 64 {
 				t.Errorf("generated name %q exceeds 64 chars (%d)", got, len(got))

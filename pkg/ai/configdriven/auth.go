@@ -3,9 +3,9 @@ package configdriven
 import (
 	"context"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/config"
@@ -16,7 +16,7 @@ import (
 // uppercase-snake-case identifiers. Mirrors the validation pattern in
 // internal/pkg/ai_provider.go — single source of truth would require
 // re-exporting; for now duplicated and asserted via a guard test.
-var envInterpolationPattern = regexp.MustCompile(`\$\{([A-Z_][A-Z0-9_]*)\}`)
+var envInterpolationPattern = strutil.NewLazyRegexp(`\$\{([A-Z_][A-Z0-9_]*)\}`)
 
 // applyAuth mutates the outgoing HTTP request to carry the auth shape
 // declared in the provider config. The default reads fresh environment each
@@ -136,7 +136,7 @@ func interpolateEnv(s string, env ...func(string) string) (string, error) {
 		lookup = env[0]
 	}
 	var firstErr error
-	result := envInterpolationPattern.ReplaceAllStringFunc(s, func(match string) string {
+	result := envInterpolationPattern.Get().ReplaceAllStringFunc(s, func(match string) string {
 		// match is "${VAR}"; strip braces.
 		varName := match[2 : len(match)-1]
 		val := lookup(varName)
@@ -182,5 +182,5 @@ func safeEndpointForTrace(spec *pkg.AIProviderSpec) string {
 // in internal/pkg. Called from a test to keep the duplication honest.
 func guardEnvPattern() bool {
 	// Trivial round-trip; full equality is checked structurally elsewhere.
-	return strings.EqualFold("test", "TEST") || envInterpolationPattern.MatchString("${X}")
+	return strings.EqualFold("test", "TEST") || envInterpolationPattern.Get().MatchString("${X}")
 }

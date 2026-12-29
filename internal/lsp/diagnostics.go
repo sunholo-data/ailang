@@ -2,8 +2,8 @@ package lsp
 
 import (
 	"errors"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -22,7 +22,7 @@ import (
 // non-Report compiler errors (e.g. `++ operator at file:line:col: ...` or
 // `undefined variable: x at file:line:col`) so LSP diagnostics and range-
 // filtered codeAction requests land on the exact offending line/column.
-var embeddedLocRe = regexp.MustCompile(`\bat ((?:[A-Za-z]:)?[^\s:]+):(\d+):(\d+)(?::|\b)`)
+var embeddedLocRe = strutil.NewLazyRegexp(`\bat ((?:[A-Za-z]:)?[^\s:]+):(\d+):(\d+)(?::|\b)`)
 
 // DiagnosticSource is the value placed in protocol.Diagnostic.Source so
 // editors can disambiguate AILANG-checker output from other LSP servers
@@ -161,7 +161,7 @@ func errorToDiagnostic(err error, path string, code string) (protocol.Diagnostic
 	// Extract embedded `at <file>:<line>:<col>` spans from non-Report compiler
 	// errors (e.g. `++ operator at file:line:col: ...` or `undefined variable`)
 	// so LSP squiggles and range-filtered codeAction requests hit the exact line.
-	if m := embeddedLocRe.FindStringSubmatch(msg); m != nil {
+	if m := embeddedLocRe.Get().FindStringSubmatch(msg); m != nil {
 		embFile := m[1]
 		if path == "" || embFile == path || filepath.Clean(embFile) == filepath.Clean(path) {
 			lineNum, errL := strconv.Atoi(m[2])

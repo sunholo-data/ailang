@@ -290,7 +290,7 @@ func TestDidSaveRepublishes(t *testing.T) {
 
 func TestEmbeddedLocReWindowsDriveLetterPath(t *testing.T) {
 	msg := `type error in m (decl 0): ++ operator at C:\Users\Runner\AppData\Local\Temp\fixture.ail:4:14: ++ is for lists only`
-	m := embeddedLocRe.FindStringSubmatch(msg)
+	m := embeddedLocRe.Get().FindStringSubmatch(msg)
 	if m == nil {
 		t.Fatalf("embeddedLocRe did not match Windows drive-letter path in %q", msg)
 	}

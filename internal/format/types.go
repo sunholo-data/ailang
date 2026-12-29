@@ -2,7 +2,7 @@ package format
 
 import (
 	"fmt"
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -219,12 +219,12 @@ func (p *printer) recordTypeString(n *ast.RecordType) (string, error) {
 
 // generatedRowVarRe matches the compiler-generated row-variable names the parser
 // synthesizes for the `...` open-record sugar (parser.go:freshRowVarName).
-var generatedRowVarRe = regexp.MustCompile(`^_r[0-9]+$`)
+var generatedRowVarRe = strutil.NewLazyRegexp(`^_r[0-9]+$`)
 
 // generatedRowVar reports whether a row-variable name was synthesized by the
 // parser rather than written by the user.
 func generatedRowVar(name string) bool {
-	return generatedRowVarRe.MatchString(name)
+	return generatedRowVarRe.Get().MatchString(name)
 }
 
 // labelledTypeString renders IFC label / refinement syntax `T<label>` / `T{not L}`.

@@ -174,6 +174,7 @@ var compileReads = map[string]string{
 	"internal/types/typechecker_functions.go env DEBUG_PARAM_ANNOTS":     debugOutput,
 	"internal/types/typechecker_substitution.go env DEBUG_TYPENAME":      debugOutput,
 	"pkg/statedir env (computed)":                                        resolution,
+	"internal/strutil/lazyregexp.go os.Args":                             notCompile, // true in a test binary only
 }
 
 // readsOf lists what the non-test files of a package read from the process or

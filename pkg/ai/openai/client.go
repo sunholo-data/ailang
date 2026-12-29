@@ -3,7 +3,6 @@ package openai
 import (
 	"context"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -187,7 +186,7 @@ func (c *Client) detectAPIType(model string) APIType {
 	// Modern models use Responses API (better caching, CoT passing, lower latency).
 	// Parse the GPT generation number (matching usesMaxCompletionTokens) so
 	// gpt-5*, gpt-6*, and future gpt-N* (N >= 5) route automatically.
-	if m := gptGenerationRe.FindStringSubmatch(lower); m != nil {
+	if m := gptGenerationRe.Get().FindStringSubmatch(lower); m != nil {
 		if gen, err := strconv.Atoi(m[1]); err == nil && gen >= 5 {
 			return APIResponses
 		}
@@ -219,7 +218,7 @@ func (c *Client) NewHandler(model string, opts ...ai.HandlerOption) *ai.Handler 
 
 // gptGenerationRe extracts the generation number from a GPT model id:
 // "gpt-5" -> 5, "gpt-5.6-sol" -> 5, "gpt-6-astra" -> 6, "gpt-4o" -> 4.
-var gptGenerationRe = regexp.MustCompile(`^gpt-(\d+)`)
+var gptGenerationRe = strutil.NewLazyRegexp(`^gpt-(\d+)`)
 
 // usesMaxCompletionTokens returns true if the model uses max_completion_tokens.
 // All GPT-5+ models and o-series reasoning models require this instead of max_tokens.
@@ -231,7 +230,7 @@ var gptGenerationRe = regexp.MustCompile(`^gpt-(\d+)`)
 // so the next generation does not need a code change to be evaluated.
 func usesMaxCompletionTokens(model string) bool {
 	lower := strings.ToLower(model)
-	if m := gptGenerationRe.FindStringSubmatch(lower); m != nil {
+	if m := gptGenerationRe.Get().FindStringSubmatch(lower); m != nil {
 		if gen, err := strconv.Atoi(m[1]); err == nil {
 			return gen >= 5
 		}

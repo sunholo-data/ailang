@@ -17,7 +17,7 @@ func WithFrozenAuthEnvironment() Option {
 
 		capture(p.spec.Auth.Env)
 		for _, header := range p.spec.AuthHeaders {
-			for _, match := range envInterpolationPattern.FindAllStringSubmatch(header, -1) {
+			for _, match := range envInterpolationPattern.Get().FindAllStringSubmatch(header, -1) {
 				capture(match[1])
 			}
 		}
@@ -47,7 +47,7 @@ func WithFrozenAuthEnvironment() Option {
 				capture(p.spec.Auth.ClientIDEnv)
 			}
 			for _, header := range p.spec.Auth.TokenHeaders {
-				for _, match := range envInterpolationPattern.FindAllStringSubmatch(header, -1) {
+				for _, match := range envInterpolationPattern.Get().FindAllStringSubmatch(header, -1) {
 					capture(match[1])
 				}
 			}

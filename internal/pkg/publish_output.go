@@ -2,7 +2,6 @@ package pkg
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -13,12 +12,12 @@ import (
 const smokeNotesLimit = 2048
 
 // CLI color/progress uses CSI; OSC covers terminal hyperlinks in diagnostics.
-var smokeANSI = regexp.MustCompile(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))`)
+var smokeANSI = strutil.NewLazyRegexp(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))`)
 
 func cleanSmokeOutput(s string) string {
 	s = strings.ToValidUTF8(s, "�")
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
-	return strings.TrimSpace(smokeANSI.ReplaceAllString(s, ""))
+	return strings.TrimSpace(smokeANSI.Get().ReplaceAllString(s, ""))
 }
 
 func firstSmokeDiagnostic(s string) string {

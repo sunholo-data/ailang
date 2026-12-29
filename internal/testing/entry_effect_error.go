@@ -2,7 +2,7 @@ package testing
 
 import (
 	"fmt"
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -10,10 +10,10 @@ import (
 
 // Match the compiler's heading, never arbitrary mentions of generated symbols.
 // Property entries share the same purity contract as named-test entries.
-var entryEffectHeading = regexp.MustCompile(`(?:^|\n|: )Effect checking failed for function '(__namedtest_(?:prop_|got_|want_)?(?:[0-9]+|alone)|\$tmp[0-9]+)'\n`)
+var entryEffectHeading = strutil.NewLazyRegexp(`(?:^|\n|: )Effect checking failed for function '(__namedtest_(?:prop_|got_|want_)?(?:[0-9]+|alone)|\$tmp[0-9]+)'\n`)
 
 func (e *Executor) mapEntryEffectError(msg string, ent namedEntry) string {
-	if !entryEffectHeading.MatchString(msg) {
+	if !entryEffectHeading.Get().MatchString(msg) {
 		return msg
 	}
 	kind := "named test"

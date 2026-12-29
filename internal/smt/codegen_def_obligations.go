@@ -2,6 +2,7 @@ package smt
 
 import (
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"regexp"
 	"sort"
 	"strings"
@@ -71,13 +72,13 @@ func beginObligations() (map[string]bool, func()) {
 
 func obName(name, def string) string { return obPrefix + name + "@" + def }
 
-var reqOkName = regexp.MustCompile(regexp.QuoteMeta(reqOkPrefix) + `([^\s()]+)`)
+var reqOkName = strutil.NewLazyRegexp(regexp.QuoteMeta(reqOkPrefix) + `([^\s()]+)`)
 
 // reqOkNames returns, sorted, the obligation names whose symbol occurs in facts.
 func reqOkNames(facts ...string) []string {
 	seen := map[string]bool{}
 	for _, f := range facts {
-		for _, m := range reqOkName.FindAllStringSubmatch(f, -1) {
+		for _, m := range reqOkName.Get().FindAllStringSubmatch(f, -1) {
 			seen[m[1]] = true
 		}
 	}
@@ -177,7 +178,7 @@ func addDefinitionObligations(def string, encodedArgs []string) {
 // obligation `on` and false for the others. A define-fun must not mention the
 // symbol at all, even bound (leakedObligation guards that).
 func substituteRequiresOk(facts, on string) string {
-	return reqOkToken.ReplaceAllStringFunc(facts, func(tok string) string {
+	return reqOkToken.Get().ReplaceAllStringFunc(facts, func(tok string) string {
 		if strings.TrimPrefix(tok, reqOkPrefix) == on {
 			return "true"
 		}
@@ -185,9 +186,9 @@ func substituteRequiresOk(facts, on string) string {
 	})
 }
 
-var reqOkToken = regexp.MustCompile(regexp.QuoteMeta(reqOkPrefix) + `[^\s()]+`)
+var reqOkToken = strutil.NewLazyRegexp(regexp.QuoteMeta(reqOkPrefix) + `[^\s()]+`)
 
-var obRef = regexp.MustCompile(regexp.QuoteMeta(obPrefix) + `[^\s()]+`)
+var obRef = strutil.NewLazyRegexp(regexp.QuoteMeta(obPrefix) + `[^\s()]+`)
 
 // expandObligationDefs returns text followed by the text of every obligation
 // define-fun it reaches.
@@ -195,7 +196,7 @@ func expandObligationDefs(text string) string {
 	var b strings.Builder
 	b.WriteString(text)
 	seen := map[string]bool{}
-	queue := obRef.FindAllString(text, -1)
+	queue := obRef.Get().FindAllString(text, -1)
 	for len(queue) > 0 {
 		name := queue[0]
 		queue = queue[1:]
@@ -206,7 +207,7 @@ func expandObligationDefs(text string) string {
 		def := activeObDefs[name]
 		b.WriteString("\n")
 		b.WriteString(def)
-		queue = append(queue, obRef.FindAllString(def, -1)...)
+		queue = append(queue, obRef.Get().FindAllString(def, -1)...)
 	}
 	return b.String()
 }

@@ -1,7 +1,7 @@
 package testing
 
 import (
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"strconv"
 	"strings"
 
@@ -24,7 +24,7 @@ import (
 // a dependency's file, never into an appended test entry: then the module or
 // one of its imports, not a test, fails to compile.
 func moduleErrorOutsideEntries(msg string, baseLines int) bool {
-	matches := batchTempPos.FindAllStringSubmatch(msg, -1)
+	matches := batchTempPos.Get().FindAllStringSubmatch(msg, -1)
 	for _, m := range matches {
 		line, err := strconv.Atoi(m[1])
 		if err != nil || line < 1 || line > baseLines {
@@ -40,11 +40,11 @@ func moduleErrorOutsideEntries(msg string, baseLines int) bool {
 	}
 	// No position in the batched file: a dependency's error names its own
 	// file. An entry's effect error carries no position at all.
-	return anySourcePos.MatchString(msg)
+	return anySourcePos.Get().MatchString(msg)
 }
 
 // anySourcePos matches a "file.ail:line" position anywhere in a message.
-var anySourcePos = regexp.MustCompile(`\.ail:\d+`)
+var anySourcePos = strutil.NewLazyRegexp(`\.ail:\d+`)
 
 // moduleCompileFailure returns the module's own compile error (positions in
 // the user's file), or "" when it compiles or this check does not apply.

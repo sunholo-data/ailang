@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"os"
-	"regexp"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/config"
@@ -684,7 +684,7 @@ func parseChatStepResponse(body []byte, requestedModel string) (*ai.Response, re
 // Non-greedy on the inner group so it stops at the FIRST </tool_call> (the inner
 // JSON may itself contain braces, so we rely on the closing tag, not brace
 // balancing).
-var hermesToolCallRe = regexp.MustCompile(`(?s)<tool_call>\s*(.*?)\s*</tool_call>`)
+var hermesToolCallRe = strutil.NewLazyRegexp(`(?s)<tool_call>\s*(.*?)\s*</tool_call>`)
 
 // ExtractHermesToolCalls recovers tool calls a model emitted as Hermes-style
 // <tool_call>{...}</tool_call> blocks inside its text/reasoning, which Ollama's
@@ -700,7 +700,7 @@ func ExtractHermesToolCalls(s string) []ai.ToolCall {
 		return nil
 	}
 	var out []ai.ToolCall
-	for i, m := range hermesToolCallRe.FindAllStringSubmatch(s, -1) {
+	for i, m := range hermesToolCallRe.Get().FindAllStringSubmatch(s, -1) {
 		var parsed struct {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`

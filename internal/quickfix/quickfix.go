@@ -6,7 +6,7 @@ package quickfix
 
 import (
 	"fmt"
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"sort"
 	"strings"
 
@@ -37,11 +37,11 @@ type TextEdit struct {
 }
 
 var (
-	imp010RenameRe  = regexp.MustCompile(`symbol '([^']+)' not exported by '([^']+)' — did you mean '([^']+)'\?`)
-	imp010BuiltinRe = regexp.MustCompile(`symbol '([^']+)' not exported by '([^']+)' — '[^']+' is a builtin available in every module`)
-	undefVarRe      = regexp.MustCompile(`undefined variable:\s+([A-Za-z_][A-Za-z0-9_]*)`)
-	matchMissingRe  = regexp.MustCompile(`no arm matches:\s*(.+)$`)
-	wildDomainRe    = regexp.MustCompile(`^_\s+\(any .+ other than .+\)$`)
+	imp010RenameRe  = strutil.NewLazyRegexp(`symbol '([^']+)' not exported by '([^']+)' — did you mean '([^']+)'\?`)
+	imp010BuiltinRe = strutil.NewLazyRegexp(`symbol '([^']+)' not exported by '([^']+)' — '[^']+' is a builtin available in every module`)
+	undefVarRe      = strutil.NewLazyRegexp(`undefined variable:\s+([A-Za-z_][A-Za-z0-9_]*)`)
+	matchMissingRe  = strutil.NewLazyRegexp(`no arm matches:\s*(.+)$`)
+	wildDomainRe    = strutil.NewLazyRegexp(`^_\s+\(any .+ other than .+\)$`)
 )
 
 // ComputeEdits returns 100% deterministic mechanical edits for a single
@@ -99,13 +99,13 @@ func ComputeEdits(diag Diagnostic, fallbackFile, src string) []TextEdit {
 		}
 
 	case "IMP010":
-		if m := imp010RenameRe.FindStringSubmatch(diag.Message); m != nil {
+		if m := imp010RenameRe.Get().FindStringSubmatch(diag.Message); m != nil {
 			oldSym, mod, newSym := m[1], m[2], m[3]
 			if edit, ok := replaceImportedSymbolEdit(file, lines, mod, oldSym, newSym); ok {
 				return []TextEdit{edit}
 			}
 		}
-		if m := imp010BuiltinRe.FindStringSubmatch(diag.Message); m != nil {
+		if m := imp010BuiltinRe.Get().FindStringSubmatch(diag.Message); m != nil {
 			sym, mod := m[1], m[2]
 			if edit, ok := removeImportedSymbolEdit(file, lines, mod, sym); ok {
 				return []TextEdit{edit}
@@ -124,7 +124,7 @@ func ComputeEdits(diag Diagnostic, fallbackFile, src string) []TextEdit {
 	// Unambiguous missing stdlib import for `undefined variable: <sym>`:
 	// either exported by a single stdlib module, or by exactly one stdlib module
 	// that is already imported with a symbol list in this file.
-	if m := undefVarRe.FindStringSubmatch(diag.Message); m != nil {
+	if m := undefVarRe.Get().FindStringSubmatch(diag.Message); m != nil {
 		sym := m[1]
 		mods := stdlibindex.Modules(sym)
 		targetMod := ""
@@ -284,7 +284,7 @@ func insertMissingMatchArmsEdit(file, src string, line, col int, msg string) (Te
 // extractMissingMatchPatterns parses the missing witness patterns from a
 // TC_MATCH_002 diagnostic message.
 func extractMissingMatchPatterns(msg string) []string {
-	m := matchMissingRe.FindStringSubmatch(msg)
+	m := matchMissingRe.Get().FindStringSubmatch(msg)
 	if m == nil {
 		if strings.Contains(msg, "cannot be checked for exhaustiveness") {
 			return []string{"_"}
@@ -308,7 +308,7 @@ func extractMissingMatchPatterns(msg string) []string {
 			hasMore = true
 			continue
 		}
-		if wildDomainRe.MatchString(p) {
+		if wildDomainRe.Get().MatchString(p) {
 			p = "_"
 		}
 		out = append(out, p)

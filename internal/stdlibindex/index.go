@@ -11,8 +11,8 @@ package stdlibindex
 import (
 	"bufio"
 	"bytes"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"io/fs"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -27,9 +27,9 @@ var (
 )
 
 var (
-	moduleRe = regexp.MustCompile(`^module\s+(std/\w+(?:/\w+)*)`)
-	exportRe = regexp.MustCompile(`^export\s+(?:pure\s+)?func\s+(\w+)`)
-	typeRe   = regexp.MustCompile(`^export\s+type\s+([A-Z]\w*)`)
+	moduleRe = strutil.NewLazyRegexp(`^module\s+(std/\w+(?:/\w+)*)`)
+	exportRe = strutil.NewLazyRegexp(`^export\s+(?:pure\s+)?func\s+(\w+)`)
+	typeRe   = strutil.NewLazyRegexp(`^export\s+type\s+([A-Z]\w*)`)
 )
 
 // build scans the process stdlib root (internal/stdlibroot — the same root the
@@ -71,15 +71,15 @@ func indexFile(data []byte) {
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if module == "" {
-			if m := moduleRe.FindStringSubmatch(line); m != nil {
+			if m := moduleRe.Get().FindStringSubmatch(line); m != nil {
 				module = m[1]
 			}
 			continue
 		}
-		if m := exportRe.FindStringSubmatch(line); m != nil {
+		if m := exportRe.Get().FindStringSubmatch(line); m != nil {
 			idx[m[1]] = appendUnique(idx[m[1]], module)
 		}
-		if m := typeRe.FindStringSubmatch(line); m != nil {
+		if m := typeRe.Get().FindStringSubmatch(line); m != nil {
 			typeIdx[m[1]] = appendUnique(typeIdx[m[1]], module)
 		}
 	}

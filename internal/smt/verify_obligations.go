@@ -2,7 +2,7 @@ package smt
 
 import (
 	"fmt"
-	"regexp"
+	"github.com/sunholo-data/ailang/internal/strutil"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/verification"
@@ -132,12 +132,12 @@ func requiresReason(callee string) string {
 	return fmt.Sprintf("a call to %s may break its requires", callee)
 }
 
-var realSort = regexp.MustCompile(`\bReal\b`)
+var realSort = strutil.NewLazyRegexp(`\bReal\b`)
 
 // floatCaveat notes, on a verified result whose encoding uses floats, that its
 // float inputs are assumed to be ordinary numbers (D4 b′).
 func floatCaveat(vr VerifyResult, smtlib string) VerifyResult {
-	if vr.Status == "verified" && realSort.MatchString(smtlib) {
+	if vr.Status == "verified" && realSort.Get().MatchString(smtlib) {
 		vr.Caveats = append(vr.Caveats, Caveat{Kind: CaveatFloatInputs, Detail: "float inputs are assumed to be ordinary numbers (not NaN or ±Infinity); float operations that could produce them are checked"})
 	}
 	return vr
