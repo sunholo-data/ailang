@@ -1,4 +1,0 @@
-module q/ownlength
-export pure func length(xs: [int]) -> int = 0
-export pure func trim(s: string) -> string = "wrong"
-export pure func concat(a: int, b: int) -> int = 0

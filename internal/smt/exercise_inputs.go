@@ -150,12 +150,6 @@ func SatisfyingInputs(
 	}
 
 	defer func() { activeRecordNameConflicts = nil }()
-	coreProg, modules, problem := qualifyModules(coreProg, surfaceAST, modules)
-	if problem != "" {
-		return nil, problem
-	}
-	meta = coreProg.Meta[funcName] // the qualified copies, not the originals
-	body = FindFunctionBody(coreProg, funcName)
 	env := newVerifyEnv(coreProg, surfaceAST, modules, opts)
 	params, _ := UnwrapLambdaParams(funcName, env.surfaceFuncs, body)
 

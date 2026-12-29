@@ -1,5 +1,0 @@
-module q/self
-import q/bad (clamp0 as inner)
-export pure func clamp0(x: int) -> int
-  ensures { result >= 0 }
-{ inner(x) }
