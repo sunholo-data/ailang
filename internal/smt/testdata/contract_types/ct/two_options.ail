@@ -1,0 +1,15 @@
+module ct/two_options
+import std/option (Option, Some, None, isNone, isSome)
+export pure func helpers(a: Option[int], b: Option[string]) -> bool
+  ensures { result == (isNone(a) && isSome(b)) }
+{ isNone(a) && isSome(b) }
+export pure func patterns(a: Option[int], b: Option[string], k: bool) -> int
+  ensures { isSome(b) || result == 0 }
+{ match a {
+    None if k => 0,
+    _ => if isSome(b) then 1 else 0
+  }
+}
+export pure func wrong(a: Option[int], b: Option[string]) -> bool
+  ensures { result == isNone(b) }
+{ isNone(a) }

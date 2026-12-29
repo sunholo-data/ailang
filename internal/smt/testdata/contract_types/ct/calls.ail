@@ -1,0 +1,17 @@
+module ct/calls
+import ct/lib (total, plain, names)
+export pure func viaSpec(n: int) -> int
+  ensures { result >= 0 }
+{ total(["a"], n) }
+export pure func viaSpecEmpty(n: int) -> int
+  ensures { result >= 0 }
+{ total([], n) }
+export pure func viaBody(n: int) -> int
+  ensures { result == 1 }
+{ plain(["a"]) }
+export pure func viaBodyEmpty(n: int) -> int
+  ensures { result == 1 }
+{ plain([]) }
+export pure func viaEnsures(n: int) -> [string]
+  ensures { result != [] }
+{ names(n) }

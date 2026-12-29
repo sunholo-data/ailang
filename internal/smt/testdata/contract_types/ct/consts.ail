@@ -1,0 +1,21 @@
+module ct/consts
+import ct/lib (top, five, capped)
+let own = 3
+export pure func readsOwn(x: int) -> int
+  ensures { result == 3 }
+{ own }
+export pure func viaHelper(x: int) -> int
+  ensures { result == 10 }
+{ top(x) }
+export pure func viaContract(x: int) -> int
+  ensures { result >= 0 }
+{ capped(x) }
+export pure func shadows(own: int) -> int
+  ensures { result == own }
+{ own }
+export pure func letShadows(x: int) -> int
+  ensures { result == x }
+{ let limit = x in limit }
+export pure func constantNamedResult(x: int) -> int
+  ensures { result == five(x) }
+{ 7 }

@@ -15,6 +15,8 @@ type parametricContext struct {
 	params      map[string][]string
 	ti          types.CoreTypeInfo
 	programTI   map[*core.Program]types.CoreTypeInfo
+	contractTI  map[*core.Contract]types.CoreTypeInfo // see underContractTypes
+	constants   map[string]bool                       // see moduleConstantError
 }
 
 var activeADTContext *parametricContext
@@ -23,12 +25,23 @@ func activateADTContext(adts map[string][]ADTVariant, opts []EncodeFunctionOpts)
 	previous := activeADTContext
 	if len(opts) > 0 {
 		o := opts[0]
-		c := &parametricContext{intEncoding: o.intEncoding, adts: adts, params: o.ADTTypeParams, ti: o.CoreTI, programTI: make(map[*core.Program]types.CoreTypeInfo)}
+		c := &parametricContext{intEncoding: o.intEncoding, adts: adts, params: o.ADTTypeParams, ti: o.CoreTI, programTI: make(map[*core.Program]types.CoreTypeInfo), contractTI: make(map[*core.Contract]types.CoreTypeInfo), constants: make(map[string]bool)}
 		if o.Program != nil {
 			c.programTI[o.Program] = o.CoreTI
 		}
 		for path, p := range o.ImportedPrograms {
 			c.programTI[p] = o.ImportedCoreTI[path]
+		}
+		for p, ti := range c.programTI {
+			addModuleConstants(c.constants, p)
+			for _, meta := range p.Meta {
+				if meta == nil {
+					continue
+				}
+				for _, contract := range meta.Contracts {
+					c.contractTI[contract] = ti
+				}
+			}
 		}
 		activeADTContext = c
 		if o.ReturnType != nil {
@@ -38,6 +51,57 @@ func activateADTContext(adts map[string][]ADTVariant, opts []EncodeFunctionOpts)
 		activeADTContext = nil
 	}
 	return func() { activeADTContext = previous }
+}
+
+// underContractTypes runs encode with the type table of the module that declares
+// contract. Node numbers are unique only within a module, so a callee's requires
+// or ensures read under its caller's table gets no type, or another node's type.
+// Arguments substituted into the contract are already SMT text by then.
+func underContractTypes(contract *core.Contract, encode func() (string, error)) (string, error) {
+	c := activeADTContext
+	if c == nil {
+		return encode()
+	}
+	ti, ok := c.contractTI[contract]
+	if !ok {
+		return encode()
+	}
+	previous := c.ti
+	c.ti = ti
+	defer func() { c.ti = previous }()
+	return encode()
+}
+
+// addModuleConstants adds the names p defines at top level that are not functions.
+func addModuleConstants(names map[string]bool, p *core.Program) {
+	add := func(name string, value core.CoreExpr) {
+		switch value.(type) {
+		case *core.Lambda, *core.DictAbs:
+		default:
+			names[name] = true
+		}
+	}
+	for _, decl := range p.Decls {
+		switch d := decl.(type) {
+		case *core.Let:
+			add(d.Name, d.Value)
+		case *core.LetRec:
+			for _, b := range d.Bindings {
+				add(b.Name, b.Value)
+			}
+		}
+	}
+}
+
+// moduleConstantError refuses a name that no parameter, let or pattern binds and
+// that a module defines as a constant. Constants are not declared in the script,
+// so the name would reach Z3 as an unknown constant. `result` is left alone: in a
+// contract it is the function's result, whatever a module calls its constants.
+func moduleConstantError(name string) error {
+	if c := activeADTContext; c == nil || name == "result" || !c.constants[name] {
+		return nil
+	}
+	return fmt.Errorf("%w: module constant %q", ErrUnsupportedConstruct, name)
 }
 
 func constructorSymbol(expr core.CoreExpr, name string) (string, error) {

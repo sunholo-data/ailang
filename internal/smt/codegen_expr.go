@@ -32,6 +32,9 @@ func EncodeExpr(expr core.CoreExpr) (string, error) {
 		if renamed, ok := activeParamRenames[e.Name]; ok {
 			return renamed, nil
 		}
+		if err := moduleConstantError(e.Name); err != nil {
+			return "", err
+		}
 		if activeADTContext != nil {
 			return constructorSymbol(e, e.Name)
 		}
@@ -45,6 +48,9 @@ func EncodeExpr(expr core.CoreExpr) (string, error) {
 		// Pre-encoded sentinel from contract substitution — pass through as-is.
 		if e.Ref.Module == "$encoded" || e.Ref.Module == "$const" {
 			return e.Ref.Name, nil
+		}
+		if err := moduleConstantError(e.Ref.Name); err != nil {
+			return "", err
 		}
 		// For ADT constructors, strip make_Type_ prefix
 		return constructorSymbol(e, stripConstructorPrefix(e.Ref.Name))

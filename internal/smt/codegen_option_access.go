@@ -61,9 +61,9 @@ func encodeOptionAccess(name string, app *core.App) (string, bool, error) {
 	}
 	switch name {
 	case optIsSome:
-		return fmt.Sprintf("((_ is Some) %s)", enc[0]), true, nil
+		return fmt.Sprintf("(match %s (((Some $opt_v) true) (None false)))", enc[0]), true, nil
 	case optIsNone:
-		return fmt.Sprintf("((_ is None) %s)", enc[0]), true, nil
+		return nullaryConstructorTest("None", enc[0]), true, nil
 	}
 	t := hofExprType(app)
 	if t == nil {

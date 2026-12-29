@@ -79,7 +79,7 @@ func declareContractFunction(spec ContractSpec) (string, error) {
 func instantiateContract(spec ContractSpec, subs map[string]string, result string) string {
 	var requires, requiresFacts, ensures []string
 	for _, c := range spec.Requires {
-		encoded, facts, err := captureCallFacts(func() (string, error) { return encodeContractExprWithSubs(c.Expr, subs, result) })
+		encoded, facts, err := captureCallFacts(func() (string, error) { return encodeContractWithSubs(c, subs, result) })
 		if err != nil {
 			return "true"
 		}
@@ -87,7 +87,7 @@ func instantiateContract(spec ContractSpec, subs map[string]string, result strin
 		requiresFacts = append(requiresFacts, facts)
 	}
 	for _, c := range spec.Ensures {
-		encoded, facts, err := captureCallFacts(func() (string, error) { return encodeContractExprWithSubs(c.Expr, subs, result) })
+		encoded, facts, err := captureCallFacts(func() (string, error) { return encodeContractWithSubs(c, subs, result) })
 		if err == nil {
 			ensures = append(ensures, conjoinFacts(facts, encoded))
 		}
@@ -179,6 +179,12 @@ func buildParamSubstitution(params []FunctionParam, args []core.CoreExpr) (map[s
 		subs[p.Name] = value
 	}
 	return subs, nil
+}
+
+// encodeContractWithSubs is encodeContractExprWithSubs under the types of the
+// module that declares the contract.
+func encodeContractWithSubs(c *core.Contract, subs map[string]string, result string) (string, error) {
+	return underContractTypes(c, func() (string, error) { return encodeContractExprWithSubs(c.Expr, subs, result) })
 }
 
 // encodeContractExprWithSubs encodes a contract expression, substituting param

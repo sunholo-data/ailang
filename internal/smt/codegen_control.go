@@ -178,6 +178,13 @@ func encodeMatchAsIteHint(scrutinee string, arms []core.MatchArm, expectedSort s
 	return out, nil
 }
 
+// nullaryConstructorTest tests value for a constructor without fields. A `match`
+// takes the datatype from the value; `(_ is None)` names no datatype, and Z3
+// refuses it as ambiguous once the query uses Option at two element types.
+func nullaryConstructorTest(ctor, value string) string {
+	return fmt.Sprintf("(match %s ((%s true) (_ false)))", value, ctor)
+}
+
 // encodeIteTest returns the SMT test for one top-level pattern ("true" for
 // irrefutable patterns) and, for a variable pattern, the name to bind.
 func encodeIteTest(scrutinee string, pat core.CorePattern) (test, bindVar string, err error) {
@@ -194,7 +201,7 @@ func encodeIteTest(scrutinee string, pat core.CorePattern) (test, bindVar string
 		return fmt.Sprintf("(= %s %s)", scrutinee, lit), "", nil
 	case *core.ConstructorPattern:
 		if len(p.Args) == 0 {
-			return fmt.Sprintf("((_ is %s) %s)", p.Name, scrutinee), "", nil
+			return nullaryConstructorTest(p.Name, scrutinee), "", nil
 		}
 	}
 	return "", "", fmt.Errorf("%w: guarded match arm with pattern %T", ErrUnsupportedConstruct, pat)

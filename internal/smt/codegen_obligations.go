@@ -107,7 +107,9 @@ func encodeRequiresBody(reqs []*core.Contract) (string, error) {
 	parts := make([]string, 0, len(reqs))
 	for _, c := range reqs {
 		value, facts, err := captureCallFacts(func() (string, error) {
-			return withoutObligations(func() (string, error) { return EncodeExpr(c.Expr) })
+			return underContractTypes(c, func() (string, error) {
+				return withoutObligations(func() (string, error) { return EncodeExpr(c.Expr) })
+			})
 		})
 		if err != nil {
 			return "", err
@@ -131,7 +133,7 @@ func contractCallObligation(spec *ContractSpec, subs map[string]string) error {
 		// No result binding: a requires cannot name it, and binding the call
 		// made every requires over an opaque helper's call look dependent on
 		// its uninterpreted value (obligationDependsOn), hiding a violation.
-		encoded, err := withoutObligations(func() (string, error) { return encodeContractExprWithSubs(c.Expr, subs, "") })
+		encoded, err := withoutObligations(func() (string, error) { return encodeContractWithSubs(c, subs, "") })
 		if err != nil {
 			return uncheckableCall(spec.FuncName, err.Error())
 		}
