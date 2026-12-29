@@ -3,6 +3,7 @@ package eval_analysis
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/strutil"
@@ -109,8 +110,10 @@ func FormatComparison(report *ComparisonReport, useColor bool) string {
 	sb.WriteString(colorize("Success Rates\n", colorBold, useColor))
 	sb.WriteString("═══════════════════════════════════════════════\n")
 
-	baselineSuccessCount := int(report.BaselineSuccessRate * float64(report.TotalBaselineBench))
-	newSuccessCount := int(report.NewSuccessRate * float64(report.TotalNewBench))
+	// The rates are count/total, so rounding recovers the count exactly;
+	// truncating would show one pass too few for ratios such as 29/100.
+	baselineSuccessCount := int(math.Round(report.BaselineSuccessRate * float64(report.TotalBaselineBench)))
+	newSuccessCount := int(math.Round(report.NewSuccessRate * float64(report.TotalNewBench)))
 
 	sb.WriteString(fmt.Sprintf("%-30s %10s %10s\n",
 		report.BaselineLabel,

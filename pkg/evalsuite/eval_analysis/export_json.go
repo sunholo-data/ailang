@@ -153,6 +153,7 @@ func ExportBenchmarkJSON(matrix *PerformanceMatrix, history []*Baseline, results
 	// Group results by benchmark ID and language for code samples and stats
 	codeSamples := make(map[string]map[string]string)       // benchmarkID -> language -> code
 	langStats := make(map[string]map[string]*LanguageStats) // benchmarkID -> language -> stats
+	langPasses := make(map[string]map[string]int)           // benchmarkID -> language -> passes
 
 	// Per-model, per-language pass counts per benchmark — powers the gallery detail
 	// view's "which models pass this benchmark" strip. bench -> model -> lang -> counts.
@@ -180,11 +181,16 @@ func ExportBenchmarkJSON(matrix *PerformanceMatrix, history []*Baseline, results
 		}
 		stats := langStats[r.ID][r.Lang]
 		stats.TotalRuns++
-		if r.Passed() {
-			stats.SuccessRate = float64(int(stats.SuccessRate*float64(stats.TotalRuns-1))+1) / float64(stats.TotalRuns)
-		} else {
-			stats.SuccessRate = float64(int(stats.SuccessRate*float64(stats.TotalRuns-1))) / float64(stats.TotalRuns)
+		// Count passes as integers and divide once. Recovering the count from a
+		// running rate with int(rate*(n-1)) truncates whenever the product lands
+		// just under a whole number, and then a pass is lost for good.
+		if langPasses[r.ID] == nil {
+			langPasses[r.ID] = make(map[string]int)
 		}
+		if r.Passed() {
+			langPasses[r.ID][r.Lang]++
+		}
+		stats.SuccessRate = safeDiv(float64(langPasses[r.ID][r.Lang]), float64(stats.TotalRuns))
 		// Use output tokens (not total)
 		stats.AvgTokens = (stats.AvgTokens*float64(stats.TotalRuns-1) + float64(r.OutputTokens)) / float64(stats.TotalRuns)
 

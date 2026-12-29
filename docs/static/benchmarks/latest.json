@@ -58488,7 +58488,7 @@
       "languageStats": {
         "ailang": {
           "avgTokens": 5722.245614035088,
-          "successRate": 0.5263157894736842,
+          "successRate": 0.631578947368421,
           "totalRuns": 57
         },
         "python": {
@@ -79732,7 +79732,7 @@
       "languageStats": {
         "ailang": {
           "avgTokens": 12415.39655172414,
-          "successRate": 0.6551724137931034,
+          "successRate": 0.6724137931034483,
           "totalRuns": 58
         },
         "python": {
