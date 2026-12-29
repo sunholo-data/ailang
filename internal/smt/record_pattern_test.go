@@ -241,3 +241,23 @@ func TestPatternDepth_RecordPattern(t *testing.T) {
 		t.Errorf("nested RecordPattern depth = %d, want 2", d)
 	}
 }
+
+func TestRecordTuplePatternSkipReason(t *testing.T) {
+	setupRecordTestContext()
+	defer teardownRecordTestContext()
+
+	_, err := encodePattern(&core.RecordPattern{Fields: map[string]core.CorePattern{
+		"x": &core.TuplePattern{Elements: []core.CorePattern{&core.WildcardPattern{}, &core.WildcardPattern{}}},
+		"y": &core.WildcardPattern{},
+	}})
+	if err == nil {
+		t.Fatal("expected unsupported nested tuple pattern")
+	}
+	result := encodeErrorResult("project", err)
+	if result.Status != "skipped" || len(result.Rejections) != 1 || result.Rejections[0].Code != RejectUnencodable {
+		t.Fatalf("expected unencodable skip, got %+v", result)
+	}
+	if !strings.Contains(result.Reason, "tuple pattern") || !strings.Contains(result.Reason, `field "x"`) || strings.Contains(result.Reason, "*core.") {
+		t.Errorf("expected source-level tuple diagnostic with field context, got %q", result.Reason)
+	}
+}
