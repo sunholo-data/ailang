@@ -1,7 +1,7 @@
 {
   "schema": "ailang.stdlib-history/v1",
-  "generated_from": "v1.7.0",
-  "tag_count": 255,
+  "generated_from": "v1.8.0",
+  "tag_count": 257,
   "rows": [
     {
       "module": "std/ai",
@@ -1050,6 +1050,12 @@
       "name": "toString",
       "kind": "pure",
       "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/bytes",
+      "name": "toStringChecked",
+      "kind": "pure",
+      "introduced": "v1.8.0"
     },
     {
       "module": "std/bytes",

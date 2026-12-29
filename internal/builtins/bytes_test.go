@@ -616,3 +616,46 @@ func TestBytesToHex(t *testing.T) {
 		t.Fatal("expected error for non-Bytes argument")
 	}
 }
+
+// TestBytesToStringChecked: well-formed UTF-8 (RFC 3629) decodes, anything else is
+// an Err naming the first bad byte. The unchecked form keeps the bytes as they are.
+func TestBytesToStringChecked(t *testing.T) {
+	cases := []struct {
+		name    string
+		in      []byte
+		wantErr string // "" = Ok
+	}{
+		{"empty", nil, ""},
+		{"ascii", []byte("hello"), ""},
+		{"1 to 4 byte forms", []byte("a\u00e9\u20ac\U0001F389"), ""},
+		{"a real U+FFFD", []byte("\uFFFD"), ""},
+		{"NUL", []byte{0}, ""},
+		{"last code point", []byte("\U0010FFFF"), ""},
+		{"fffe", []byte{0xff, 0xfe}, "offset 0 (0xff)"},
+		{"bad after good", []byte("h\u00e9\xff"), "offset 3 (0xff)"},
+		{"lone continuation", []byte{0x80}, "offset 0 (0x80)"},
+		{"cut short", []byte{'a', 0xe2, 0x82}, "offset 1 (0xe2)"},
+		{"overlong", []byte{0xc0, 0xaf}, "offset 0 (0xc0)"},
+		{"surrogate", []byte{0xed, 0xa0, 0x80}, "offset 0 (0xed)"},
+		{"above U+10FFFF", []byte{0xf4, 0x90, 0x80, 0x80}, "offset 0 (0xf4)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			v, err := bytesToStringCheckedImpl(nil, []eval.Value{&eval.BytesValue{Value: tc.in}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res := v.(*eval.TaggedValue)
+			got := res.Fields[0].(*eval.StringValue).Value
+			if tc.wantErr == "" {
+				if res.CtorName != "Ok" || got != string(tc.in) {
+					t.Fatalf("got %s(%q), want Ok(%q)", res.CtorName, got, tc.in)
+				}
+				return
+			}
+			if res.CtorName != "Err" || !strings.Contains(got, tc.wantErr) {
+				t.Fatalf("got %s(%q), want Err with %q", res.CtorName, got, tc.wantErr)
+			}
+		})
+	}
+}

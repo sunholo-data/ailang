@@ -101,7 +101,7 @@ func registerBytesToString() {
 
 		Metadata: &BuiltinMetadata{
 			Description: "Convert bytes to a UTF-8 string",
-			LongDesc:    "Decodes bytes as a UTF-8 string. Invalid UTF-8 sequences are replaced with the Unicode replacement character (U+FFFD). For arbitrary binary data, use base64 encoding instead.",
+			LongDesc:    "Returns the bytes as a string without checking them: bytes that are not valid UTF-8 stay in the string unchanged. For input you did not produce, use _bytes_to_string_checked, which returns a Result. For arbitrary binary data, use base64 encoding instead.",
 			Params: []ParamDoc{
 				{Name: "b", Description: "The bytes to convert to a string"},
 			},
@@ -109,7 +109,7 @@ func registerBytesToString() {
 			Examples: []Example{
 				{Code: `_bytes_to_string(bytes)`, Description: "Decodes bytes as UTF-8 string"},
 			},
-			SeeAlso:   []string{"_bytes_from_string", "_bytes_to_base64"},
+			SeeAlso:   []string{"_bytes_to_string_checked", "_bytes_from_string", "_bytes_to_base64"},
 			Since:     "v0.5.11",
 			Stability: StabilityStable,
 			Tags:      []string{"bytes", "string", "decoding", "utf8"},

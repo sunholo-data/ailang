@@ -829,7 +829,7 @@ import std/xml (parse, findAll, findFirst, getText, getAttr, getChildren, getTag
 - `zipWith(f, xs, ys)` - Combine two lists element-wise with function f
 - `range(start, end) -> [int]` - `[start, ..., end-1]`; `range(0, 3) == [0, 1, 2]`
 - `mapAccumL(f, s0, xs) -> ([b], s)` - Map with running state, `f(s, x) -> (out, s2)`, one O(n) pass. Use it instead of a foldl that appends to a list
-- `dedup(xs)` - Remove consecutive duplicates (preserves first occurrence)
+- `dedup(xs)` - Remove all duplicates, keeping the first of each (`[1, 2, 1]` gives `[1, 2]`)
 - `union(xs, ys)`, `intersect(xs, ys)`, `difference(xs, ys)` - Set ops on lists
 - `maximumInt(xs) -> Option[int]`, `minimumInt(xs) -> Option[int]` - Typed min/max (None on empty)
 - `maximumFloat(xs) -> Option[float]`, `minimumFloat(xs) -> Option[float]` - Float variants
@@ -909,7 +909,8 @@ func demoCombinators() -> int ! {IO} {
 
 **Bytes functions** (std/bytes) — pure binary data operations:
 - `fromString(s) -> bytes` - UTF-8 encode string to bytes
-- `toString(b) -> string` - Decode bytes to UTF-8 string
+- `toString(b) -> string` - Bytes to string, NOT checked: invalid UTF-8 stays in the string
+- `toStringChecked(b) -> Result[string, string]` - Err when `b` is not valid UTF-8; use it for bytes from outside
 - `toBase64(b) -> string` - Base64 encode (standard alphabet, padded)
 - `fromBase64(s) -> Option[bytes]` - Base64 decode (None if invalid; REQUIRES padding)
 - `toBase64URL(b) -> string` - base64url encode (RFC 4648 §5: URL-safe alphabet, NO padding). Required by the Gmail API's `raw` field and by JWT segments. Do NOT hand-roll it from `toBase64` + `replaceMany` — a missed substitution still looks like valid base64 and is rejected at the far end: `toBase64(fromString("a+b/c?"))` is `"YStiL2M/"`, `toBase64URL` of the same bytes is `"YStiL2M_"`

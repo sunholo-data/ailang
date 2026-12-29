@@ -339,30 +339,86 @@ func parseTimeStrftime(input, pattern string, defaultLoc *time.Location) (int64,
 		return 0, fmt.Errorf("trailing input at offset %d: %q", inPos, input[inPos:])
 	}
 
-	loc := defaultLoc
-	if hasOffset {
-		loc = time.FixedZone("", offsetSec)
-	} else if hasZoneToken {
-		switch zoneToken {
-		case "UTC", "GMT", "Z":
-			loc = time.UTC
-		default:
-			// Accept if it matches defaultLoc's zone name at the constructed local time.
-			probe := time.Date(year, time.Month(month), day, hour, minute, second, nsec, defaultLoc)
-			zname, _ := probe.Zone()
-			if zoneToken != zname {
-				return 0, fmt.Errorf("unsupported or mismatched timezone abbreviation %q (expected %q)", zoneToken, zname)
-			}
-		}
-	}
-
-	t := time.Date(year, time.Month(month), day, hour, minute, second, nsec, loc)
-	if t.Year() != year || int(t.Month()) != month || t.Day() != day {
+	local := time.Date(year, time.Month(month), day, hour, minute, second, nsec, time.UTC)
+	if local.Year() != year || int(local.Month()) != month || local.Day() != day {
 		return 0, fmt.Errorf("invalid calendar date: %04d-%02d-%02d", year, month, day)
 	}
-	if hasWeekday && t.Weekday() != wantWeekday {
-		return 0, fmt.Errorf("weekday mismatch: %04d-%02d-%02d is %s, not %s",
-			year, month, day, dtWeekdaysFull[t.Weekday()], dtWeekdaysFull[wantWeekday])
+	t := local
+	switch {
+	case hasOffset:
+		t = local.Add(-time.Duration(offsetSec) * time.Second)
+	case hasZoneToken && (zoneToken == "UTC" || zoneToken == "GMT" || zoneToken == "Z"):
+		// t = local
+	default:
+		instant, err := resolveLocalTime(local, defaultLoc, zoneToken)
+		if err != nil {
+			return 0, err
+		}
+		t = instant
 	}
-	return t.UTC().UnixMilli(), nil
+	if hasWeekday && local.Weekday() != wantWeekday {
+		return 0, fmt.Errorf("weekday mismatch: %04d-%02d-%02d is %s, not %s",
+			year, month, day, dtWeekdaysFull[local.Weekday()], dtWeekdaysFull[wantWeekday])
+	}
+	return t.UnixMilli(), nil
+}
+
+// resolveLocalTime finds the instant at which clocks in loc read the given wall
+// time (carried in a UTC time.Time). A clock change makes some wall times happen
+// twice or never; the rule is the one RFC 5545 section 3.3.5 states, the same for
+// every zone:
+//
+//   - repeated (clocks went back): the first occurrence;
+//   - skipped (clocks went forward): read with the UTC offset in force before the
+//     change, so the result lies after it by as much as the wall time lay in the gap.
+//
+// time.Date is not usable here: it documents no choice, and in practice moves a
+// skipped time forward east of Greenwich and backward west of it.
+//
+// abbrev, when not empty, is the zone abbreviation written in the input. It must
+// name the zone on either side of the change; for a repeated time it selects the
+// reading (01:30 EST, not 01:30 EDT).
+func resolveLocalTime(local time.Time, loc *time.Location, abbrev string) (time.Time, error) {
+	// UTC offsets lie within +-16 h, so the instant does too. Date-line changes
+	// skip a whole day, hence the wider scan for the period before a gap.
+	const maxOffset = 16 * time.Hour
+	type reading struct {
+		at   time.Time
+		zone string
+	}
+	var exact, afterGap []reading
+	limit := local.Add(maxOffset)
+	for probe := local.Add(-maxOffset - 24*time.Hour).In(loc); ; {
+		start, end := probe.ZoneBounds()
+		zone, offset := probe.Zone()
+		at := local.Add(-time.Duration(offset) * time.Second)
+		if (start.IsZero() || !at.Before(start)) && (end.IsZero() || at.Before(end)) {
+			exact = append(exact, reading{at, zone})
+		}
+		if end.IsZero() || end.After(limit) {
+			break
+		}
+		next := end.In(loc)
+		nextZone, nextOffset := next.Zone()
+		if !at.Before(end) && local.Add(-time.Duration(nextOffset)*time.Second).Before(end) {
+			afterGap = append(afterGap, reading{at, zone}, reading{at, nextZone})
+		}
+		probe = next
+	}
+	readings := exact
+	if len(readings) == 0 {
+		readings = afterGap
+	}
+	if len(readings) == 0 {
+		return time.Time{}, fmt.Errorf("no instant found for local time %s in %s", local.Format("2006-01-02 15:04:05"), loc)
+	}
+	if abbrev == "" {
+		return readings[0].at, nil
+	}
+	for _, r := range readings {
+		if r.zone == abbrev {
+			return r.at, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("unsupported or mismatched timezone abbreviation %q (expected %q)", abbrev, readings[0].zone)
 }

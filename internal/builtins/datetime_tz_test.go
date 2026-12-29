@@ -221,3 +221,76 @@ func TestDatetimeTzDSTAndIANAComponents(t *testing.T) {
 		assert.Contains(t, unwrapResultErr(t, res), "timezone", "tz=%q", badTz)
 	}
 }
+
+// TestParseInTimezoneClockChanges pins one rule for every zone (RFC 5545 section
+// 3.3.5). Before it, a skipped time moved forward in Copenhagen, backward in New
+// York, and was refused in Sao Paulo, where moving backward left the calendar day.
+func TestParseInTimezoneClockChanges(t *testing.T) {
+	cases := []struct {
+		name, local, tz, wantUTC string
+	}{
+		{"skipped, east", "2024-03-31 02:30:00", "Europe/Copenhagen", "2024-03-31T01:30:00Z"},
+		{"skipped, west", "2024-03-10 02:30:00", "America/New_York", "2024-03-10T07:30:00Z"},
+		{"skipped midnight, west", "2001-10-14 00:00:00", "America/Sao_Paulo", "2001-10-14T03:00:00Z"},
+		{"skipped midnight, east", "2019-03-31 00:00:00", "Asia/Beirut", "2019-03-30T22:00:00Z"},
+		{"skipped, 30 minute change", "2024-10-06 02:15:00", "Australia/Lord_Howe", "2024-10-05T15:45:00Z"},
+		{"skipped whole day", "2011-12-30 10:00:00", "Pacific/Apia", "2011-12-30T20:00:00Z"},
+		{"repeated, east", "2024-10-27 02:30:00", "Europe/Copenhagen", "2024-10-27T00:30:00Z"},
+		{"repeated, west", "2024-11-03 01:30:00", "America/New_York", "2024-11-03T05:30:00Z"},
+		{"gap edge, last before", "2024-03-10 01:59:59", "America/New_York", "2024-03-10T06:59:59Z"},
+		{"gap edge, first after", "2024-03-10 03:00:00", "America/New_York", "2024-03-10T07:00:00Z"},
+		{"overlap edge, first after", "2024-10-27 03:00:00", "Europe/Copenhagen", "2024-10-27T02:00:00Z"},
+		{"before all changes", "1700-01-01 00:00:00", "UTC", "1700-01-01T00:00:00Z"},
+		{"far future", "2124-07-01 12:00:00", "America/New_York", "2124-07-01T16:00:00Z"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ParseDatetimeInTz(tc.local, "%Y-%m-%d %H:%M:%S", tc.tz)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantUTC, time.UnixMilli(got).UTC().Format(time.RFC3339))
+		})
+	}
+	abbrev := []struct{ in, tz, wantUTC string }{
+		{"2024-11-03 01:30:00 EDT", "America/New_York", "2024-11-03T05:30:00Z"},
+		{"2024-11-03 01:30:00 EST", "America/New_York", "2024-11-03T06:30:00Z"},
+		{"2024-10-27 02:30:00 CET", "Europe/Copenhagen", "2024-10-27T01:30:00Z"},
+		{"2024-03-10 02:30:00 EST", "America/New_York", "2024-03-10T07:30:00Z"},
+	}
+	for _, tc := range abbrev {
+		got, err := ParseDatetimeInTz(tc.in, "%Y-%m-%d %H:%M:%S %Z", tc.tz)
+		require.NoError(t, err, tc.in)
+		assert.Equal(t, tc.wantUTC, time.UnixMilli(got).UTC().Format(time.RFC3339), tc.in)
+	}
+	for _, in := range []string{"2024-07-01 12:00:00 EST", "2024-07-01 12:00:00 CET"} {
+		_, err := ParseDatetimeInTz(in, "%Y-%m-%d %H:%M:%S %Z", "America/New_York")
+		assert.Error(t, err, in)
+	}
+}
+
+// TestParseInTimezoneRoundTrip: every instant around every clock change comes back
+// from its own wall time, or from the first of the two instants that share it.
+func TestParseInTimezoneRoundTrip(t *testing.T) {
+	for _, tz := range []string{
+		"America/New_York", "America/Sao_Paulo", "Europe/Copenhagen", "Asia/Beirut", "Atlantic/Azores",
+		"Australia/Lord_Howe", "Pacific/Apia", "Asia/Kathmandu", "Africa/Casablanca", "America/St_Johns",
+	} {
+		loc, err := time.LoadLocation(tz)
+		require.NoError(t, err)
+		for probe := time.Date(1970, 1, 1, 0, 0, 0, 0, loc); probe.Year() < 2030; {
+			_, end := probe.ZoneBounds()
+			if end.IsZero() {
+				break
+			}
+			for d := -26 * time.Hour; d <= 26*time.Hour; d += 15 * time.Minute {
+				at := end.Add(d).In(loc)
+				wall := at.Format("2006-01-02 15:04:05")
+				got, err := ParseDatetimeInTz(wall, "%Y-%m-%d %H:%M:%S", tz)
+				require.NoError(t, err, "%s %s", tz, wall)
+				back := time.UnixMilli(got).In(loc)
+				require.Equal(t, wall, back.Format("2006-01-02 15:04:05"), tz)
+				require.False(t, back.After(at), "%s %s: a later instant with the same wall time", tz, wall)
+			}
+			probe = end.In(loc)
+		}
+	}
+}

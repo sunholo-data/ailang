@@ -4,7 +4,7 @@
 
 - Concise routing index: https://ailang.sunholo.com/llms.txt
 - Active prompt: v0.16.21
-- Last updated: 2026-12-28T11:28:34Z
+- Last updated: 2026-12-29T06:16:28Z
 
 ---
 
@@ -2497,7 +2497,7 @@ This follows the same carve-outs as Rust 1.0 ("we reserve the right to fix compi
 
 | Area | Stable | Experimental | Internal | Source of truth |
 |------|-------:|-------------:|---------:|-----------------|
-| Stdlib modules | 17 | 34 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
+| Stdlib modules | 17 | 34 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (84 functions) → `.stdlib-golden/` |
 | CLI commands | 19 | 28 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
 | Package surface | 12 | 10 | 1 | `internal/pkg` manifest + lockfile code |
 | Hosted MCP tools | 24 | 4 | 0 | `mcp_tools/`, `executor_tools/`, `executor_oauth/`, built-in `submit_feedback` |
@@ -2543,13 +2543,14 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 | `std/datetime` | Pure date and time operations | 4 examples |
 | `std/set` | Immutable sets with deterministic order | ⚠ close call — newer (3 examples, 1 benchmark), but its surface mirrors `std/map` |
 
-### Experimental stdlib (34)
+### Experimental stdlib (35)
 
 | Module | Purpose | Why Experimental |
 |--------|---------|------------------|
 | `std/args` | Pure CLI argument parser (`parse`, `usage`, `formatError`) | new in v1.1.0; surface may evolve before promoting to Stable |
 | `std/ai` | AI as a typed effect (`call`, `callJson`, `step`) | surface still changing along with the agent loop (20 examples) |
 | `std/ai/streaming` | Token streaming for configured AI providers | subdirectory module, outside the freeze gate; narrow usage |
+| `std/ai/transport` | Host-keyed, metered HTTP/SSE transport seam for pure AI provider codecs | new in v1.7.0; subdirectory module, outside the freeze gate |
 | `std/net` | HTTP client, plus pure `parseUrl` / `parseQuery` | ⚠ close call — widely used (17 examples), but security- and format-sensitive; the `Url` record shape may change |
 | `std/web` | Web search and page fetch through a fixed backend | new; depends on one vendor's backend endpoint |
 | `std/stream` | Async stream sources / `selectEvents` | close to concurrency; still changing |
@@ -2582,14 +2583,19 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 | `std/simhash` | Locality-sensitive hashing | niche |
 | `std/debug` | `Debug` ghost-effect logging | ⚠ close call — was Internal; moved because published packages (`sunholo/logging`) and the hosted executor depend on it |
 
-### Experimental functions in Stable modules (25)
+### Experimental functions in Stable modules (85)
 
 | Module | Functions | Why Experimental |
 |--------|-----------|------------------|
-| `std/json` | `repair`, `asBoolLoose`, `getStringArrayStrict`, `getNumberArrayStrict`, `decodeFloatArray` | boundary and niche helpers; no downstream use |
+| `std/json` | `repair`, `asBoolLoose`, `decodeStrict`, `getStringArrayStrict`, `getNumberArrayStrict`, `decodeFloatArray` | boundary and niche helpers; `decodeStrict` (Core-5 RFC 8259) new in v1.8.0 |
 | `std/string` | `decodeQuotedPrintable`, `foldSlices`, `mapSlicesJoin`, `startsWithIgnoreCase` | niche; `foldSlices`/`mapSlicesJoin` take the function last, unlike every other higher-order export, and may be reordered |
 | `std/list` | `takeMap`, `takeFlatMap` | workarounds for strict evaluation; redundant if fusion lands |
-| `std/array` | `dot`, `axpy`, `scale`, `add`, `sub`, `mul`, `sum`, `argmax`, `scatterAdd`, `accumulate`, `encodeF64LE`, `decodeF64LE`, `encodeF32LE`, `decodeF32LE` | the numerics kernels, still growing; `axpy`/`scale` keep BLAS argument order |
+| `std/array` | `dot`, `axpy`, `scale`, `add`, `sub`, `mul`, `sum`, `argmax`, `scatterAdd`, `accumulate`, `encodeF64LE`, `decodeF64LE`, `encodeF32LE`, `decodeF32LE`, `encodeI64LE`, `encodeU32LE`, `filter`, `foldl`, `map`, `matmul`, `matvec`, `slice`, `sortBy` | the numerics kernels, bulk ops, and binary codecs, still growing; `axpy`/`scale` keep BLAS argument order |
+| `std/math` | `cbrt`, `copysign`, `erf`, `erfc`, `hypot`, `isFinite`, `isInf`, `lgamma`, `log2` | Core-1 deterministic special functions and IEEE-754 helpers; new in v1.7.0 |
+| `std/bytes` | `toStringChecked`, `fromHex`, `readU16LE`, `readU16BE`, `readI32LE`, `readI32BE`, `readU32LE`, `readU32BE`, `readI64LE`, `readI64BE`, `readF32LE`, `readF32BE`, `readF64LE`, `readF64BE`, `writeU16LE`, `writeU16BE`, `writeI32LE`, `writeI32BE`, `writeU32LE`, `writeU32BE`, `writeI64LE`, `writeI64BE`, `writeF32LE`, `writeF32BE`, `writeF64LE`, `writeF64BE` | Core-3 binary readers/writers and `fromHex`; new in v1.8.0 |
+| `std/fs` | `stat`, `copyFile`, `matchGlob`, `tempDir`, `createTemp`, `foldLinesStep`, `foldChunksStep` | Core-4 metadata, copy, glob, temp files, and bounded streaming folds; new in v1.8.0 |
+| `std/datetime` | `formatWith`, `parseFormat`, `formatInTimezone`, `tzOffsetMs`, `tzAbbrev`, `localComponentsInTz`, `parseInTimezone` | Core-5 IANA timezone and strftime/strptime helpers; new in v1.8.0 |
+| `std/rand` | `randomBytes` | Core-6 cryptographically capable random byte generation; new in v1.8.0 |
 
 ### Deprecated stdlib names
 
@@ -3007,7 +3013,7 @@ caller keeps working; new code should use the canonical spelling.
 | `ailang publish` | `ailang pkg publish` | Publish the current package (--key-file PATH or legacy env key) |
 | `ailang search` | `ailang pkg search` | Search the registry by keyword or tag |
 | `ailang tree` | `ailang pkg tree` | Show the dependency tree |
-| `ailang unpublish` | `ailang pkg unpublish` | Remove a package version from the registry |
+| `ailang unpublish` | `ailang pkg unpublish` | Remove, hide or restore a published version (registry maintainers) |
 
 ## Removed commands
 
@@ -4120,7 +4126,7 @@ import std/xml (parse, findAll, findFirst, getText, getAttr, getChildren, getTag
 - `zipWith(f, xs, ys)` - Combine two lists element-wise with function f
 - `range(start, end) -> [int]` - `[start, ..., end-1]`; `range(0, 3) == [0, 1, 2]`
 - `mapAccumL(f, s0, xs) -> ([b], s)` - Map with running state, `f(s, x) -> (out, s2)`, one O(n) pass. Use it instead of a foldl that appends to a list
-- `dedup(xs)` - Remove consecutive duplicates (preserves first occurrence)
+- `dedup(xs)` - Remove all duplicates, keeping the first of each (`[1, 2, 1]` gives `[1, 2]`)
 - `union(xs, ys)`, `intersect(xs, ys)`, `difference(xs, ys)` - Set ops on lists
 - `maximumInt(xs) -> Option[int]`, `minimumInt(xs) -> Option[int]` - Typed min/max (None on empty)
 - `maximumFloat(xs) -> Option[float]`, `minimumFloat(xs) -> Option[float]` - Float variants
@@ -4200,7 +4206,8 @@ func demoCombinators() -> int ! {IO} {
 
 **Bytes functions** (std/bytes) — pure binary data operations:
 - `fromString(s) -> bytes` - UTF-8 encode string to bytes
-- `toString(b) -> string` - Decode bytes to UTF-8 string
+- `toString(b) -> string` - Bytes to string, NOT checked: invalid UTF-8 stays in the string
+- `toStringChecked(b) -> Result[string, string]` - Err when `b` is not valid UTF-8; use it for bytes from outside
 - `toBase64(b) -> string` - Base64 encode (standard alphabet, padded)
 - `fromBase64(s) -> Option[bytes]` - Base64 decode (None if invalid; REQUIRES padding)
 - `toBase64URL(b) -> string` - base64url encode (RFC 4648 §5: URL-safe alphabet, NO padding). Required by the Gmail API's `raw` field and by JWT segments. Do NOT hand-roll it from `toBase64` + `replaceMany` — a missed substitution still looks like valid base64 and is rejected at the far end: `toBase64(fromString("a+b/c?"))` is `"YStiL2M/"`, `toBase64URL` of the same bytes is `"YStiL2M_"`

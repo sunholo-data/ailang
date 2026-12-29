@@ -19,10 +19,19 @@ export pure func fromString(s: string) -> bytes {
 }
 
 -- Convert bytes to a UTF-8 string
--- Invalid UTF-8 sequences are replaced with U+FFFD
+-- Does NOT check: bytes that are not valid UTF-8 stay in the string unchanged.
+-- For bytes from a file, a network peer or a decrypted message, use toStringChecked.
 export pure func toString(b: bytes) -> string {
   _bytes_to_string(b)
 }
+
+-- Convert bytes to a string, or Err when they are not valid UTF-8 (RFC 3629)
+-- The message names the offset and value of the first bad byte.
+-- Example: toStringChecked(fromString("hello")) returns Ok("hello")
+-- Example: toStringChecked(fromInts([104, 255])) returns
+--          Err("toStringChecked: invalid UTF-8 at byte offset 1 (0xff)")
+@experimental
+export pure func toStringChecked(b: bytes) -> Result[string, string] = _bytes_to_string_checked(b)
 
 -- Encode bytes as a base64 string (RFC 4648)
 -- Example: toBase64(fromString("hello")) returns "aGVsbG8="

@@ -457,6 +457,19 @@
   },
   "depth": 2
  },
+ "examples/runnable/bytes_checked_decode.ail": {
+  "exit": 0,
+  "stdout": [
+   "text   : Ok Café 🎉",
+   "binary : Err toStringChecked: invalid UTF-8 at byte offset 0 (0xff)",
+   "cut off: Err toStringChecked: invalid UTF-8 at byte offset 1 (0xe2)"
+  ],
+  "trace": "a909718763c84e9d",
+  "uses": {
+   "IO": 3
+  },
+  "depth": 1
+ },
  "examples/runnable/chess_perft.ail": {
   "exit": 0,
   "stdout": [

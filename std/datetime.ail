@@ -179,5 +179,9 @@ export pure func localComponentsInTz(tsMs: int, tzName: string) -> Result[{ year
 
 -- Parse timestamp string interpreted in tzName using strftime directives to UTC milliseconds
 -- An explicit %z offset in input overrides tzName's default offset.
+-- Clock changes follow one rule in every zone (RFC 5545):
+--   a time that happens twice is the first one, unless %Z names the other;
+--   a time that is skipped is read with the offset in force before the change, so it
+--   moves forward by the length of the gap (02:30 becomes 03:30 when 02:00-03:00 is skipped).
 @experimental
 export pure func parseInTimezone(input: string, pattern: string, tzName: string) -> Result[int, string] = _dt_parseInTimezone(input, pattern, tzName)

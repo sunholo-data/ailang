@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math"
+	"unicode/utf8"
 
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
@@ -25,6 +26,7 @@ const bytesBinarySince = "v1.8.0"
 
 func init() {
 	registerBytesFromHex()
+	registerBytesToStringChecked()
 	registerBytesScalarIntReaders()
 	registerBytesScalarFloatReaders()
 	registerBytesScalarIntWriters()
@@ -103,6 +105,61 @@ func bytesFromHexImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, err
 		return resultErr(fmt.Sprintf("fromHex: %v", err)), nil
 	}
 	return resultOk(&eval.BytesValue{Value: decoded}), nil
+}
+
+// ============================================================================
+// _bytes_to_string_checked: bytes -> Result[string, string]
+// ============================================================================
+
+func registerBytesToStringChecked() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/bytes",
+		Name:    "_bytes_to_string_checked",
+		NumArgs: 1,
+		IsPure:  true,
+		Effect:  "",
+		Type: func() types.Type {
+			T := types.NewBuilder()
+			return T.Func(T.Bytes()).Returns(T.App("Result", T.String(), T.String())).Build()
+		},
+		Impl: bytesToStringCheckedImpl,
+		Metadata: &BuiltinMetadata{
+			Description: "Decode bytes as UTF-8, refusing bytes that are not valid UTF-8",
+			LongDesc:    "Returns Ok(text) when b is well-formed UTF-8 (RFC 3629: no overlong forms, no surrogates, nothing above U+10FFFF), else Err naming the offset and value of the first offending byte. _bytes_to_string does not check.",
+			Params: []ParamDoc{
+				{Name: "b", Description: "The bytes to decode"},
+			},
+			Returns: "Result[string, string]: Ok(text) or Err(message)",
+			Examples: []Example{
+				{Code: `_bytes_to_string_checked(_bytes_from_string("hi"))`, Description: `Returns Ok("hi")`},
+				{Code: `_bytes_to_string_checked(_bytes_from_ints([104, 255]))`, Description: `Returns Err("toStringChecked: invalid UTF-8 at byte offset 1 (0xff)")`},
+			},
+			SeeAlso:   []string{"_bytes_to_string", "_bytes_from_string"},
+			Since:     "v1.9.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"bytes", "string", "decoding", "utf8", "result"},
+			Category:  "bytes",
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _bytes_to_string_checked: %v", err))
+	}
+}
+
+func bytesToStringCheckedImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
+	bytesVal, ok := args[0].(*eval.BytesValue)
+	if !ok {
+		return nil, fmt.Errorf("_bytes_to_string_checked: expected Bytes, got %T", args[0])
+	}
+	b := bytesVal.Value
+	for i := 0; i < len(b); {
+		r, size := utf8.DecodeRune(b[i:])
+		if r == utf8.RuneError && size <= 1 {
+			return resultErr(fmt.Sprintf("toStringChecked: invalid UTF-8 at byte offset %d (0x%02x)", i, b[i])), nil
+		}
+		i += size
+	}
+	return resultOk(&eval.StringValue{Value: string(b)}), nil
 }
 
 // ============================================================================

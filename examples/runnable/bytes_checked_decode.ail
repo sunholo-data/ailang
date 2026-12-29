@@ -1,0 +1,20 @@
+-- bytes_checked_decode.ail - Turn bytes into text only when they are valid UTF-8
+--
+-- std/bytes.toString does not check: bad bytes stay in the string unchanged.
+-- toStringChecked returns Err and names the first bad byte, so data from a file,
+-- a network peer or a decrypted message can be refused where it arrives.
+
+module examples/runnable/bytes_checked_decode
+import std/bytes (fromInts, fromString, toStringChecked)
+import std/io (println)
+
+pure func describe(name: string, r: Result[string, string]) -> string = match r {
+  Ok(text) => "${name}: Ok ${text}",
+  Err(why) => "${name}: Err ${why}"
+}
+
+export func main() -> () ! {IO} = {
+  println(describe("text   ", toStringChecked(fromString("Café 🎉"))))
+  println(describe("binary ", toStringChecked(fromInts([255, 254]))))
+  println(describe("cut off", toStringChecked(fromInts([97, 226, 130]))))
+}

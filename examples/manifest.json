@@ -3624,6 +3624,26 @@
       }
     },
     {
+      "path": "runnable/bytes_checked_decode.ail",
+      "status": "working",
+      "tags": [
+        "stdlib",
+        "std/bytes",
+        "utf8",
+        "decoding",
+        "result"
+      ],
+      "description": "toStringChecked: decode bytes as UTF-8 text, or an Err that names the first bad byte",
+      "modules": [
+        "std/bytes",
+        "std/io"
+      ],
+      "expected": {
+        "stdout": "text   : Ok Caf\u00e9 \ud83c\udf89\nbinary : Err toStringChecked: invalid UTF-8 at byte offset 0 (0xff)\ncut off: Err toStringChecked: invalid UTF-8 at byte offset 1 (0xe2)\n",
+        "exit_code": 0
+      }
+    },
+    {
       "path": "runnable/bytes_base64url.ail",
       "status": "working",
       "tags": [
@@ -4634,11 +4654,11 @@
     }
   ],
   "statistics": {
-    "total": 349,
-    "working": 341,
+    "total": 350,
+    "working": 342,
     "aspirational": 4,
     "broken": 4,
-    "coverage": 0.9770773638968482,
+    "coverage": 0.9771428571428571,
     "experimental": 0
   },
   "milestones": {
