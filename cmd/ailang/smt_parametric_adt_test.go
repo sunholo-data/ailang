@@ -135,11 +135,11 @@ func requireSMTParametricResultScript(t *testing.T, script string) {
 	if !strings.Contains(s, "(declare-datatype Result (par (") && !strings.Contains(s, "(Result 2)") {
 		t.Fatalf("Result lacks a native parametric datatype declaration:\n%s", script)
 	}
-	errField := regexp.MustCompile(`\(Err_0\s+([^\s()]+)\)`).FindStringSubmatch(s)
+	errField := regexp.MustCompile(`\(\$fld_Err_0\s+([^\s()]+)\)`).FindStringSubmatch(s)
 	if len(errField) != 2 || errField[1] == "Int" {
 		t.Fatalf("Err payload erased or declaration absent: %q\n%s", errField, script)
 	}
-	if !strings.Contains(s, "(ResourceLimit_0 String)") {
+	if !strings.Contains(s, "($fld_ResourceLimit_0 String)") {
 		t.Fatalf("imported error payload was not retained:\n%s", script)
 	}
 }
@@ -178,12 +178,12 @@ ensures { match result { Ok(Ok(x)) => x >= 0, Ok(Err(_)) => true, Err(_) => true
 		{"postcondition_only_constructor", `export pure func postconditionRoot(n: int) -> int
 ensures { match ResourceLimit("contract-only") { ResourceLimit(_) => result >= 0, InvalidFormat(_) => false } }
 { if n < 0 then 0 else n }
-`, []string{"AudioError", "ResourceLimit_0 String"}},
+`, []string{"AudioError", "$fld_ResourceLimit_0 String"}},
 		{"precondition_only_constructor", `export pure func preconditionRoot(n: int) -> int
 requires { match ResourceLimit("contract-only") { ResourceLimit(_) => true, InvalidFormat(_) => false } }
 ensures { result >= 0 }
 { if n < 0 then 0 else n }
-`, []string{"AudioError", "ResourceLimit_0 String"}},
+`, []string{"AudioError", "$fld_ResourceLimit_0 String"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
