@@ -2243,3 +2243,32 @@ Long docs-sync passed. The sandbox denied mktemp during verify-examples
 suites lacked @babel/core. The Docusaurus server compiled but the client
 could not read the host checkout’s docs/package.json. World offers only
 episode checkpoints in this profile.
+
+## 50 — 2026-12-29 — docs-16 production inbox example (World, partial verification)
+
+Combined the two Firestore examples in Agent Messaging. A subshell now
+limits production settings to the status check and unread listing. Documented
+why a nonempty AILANG_MESSAGES_STORE blocks the replacement setting.
+Checked internal/config/storage.go, storage_test.go and coordinator.go
+and verified the storage reference anchor. The guide lost five lines.
+No headings or navigation changed.
+
+Long docs-sync passed. The sandbox denied mktemp during verify-examples
+(39 failed, nine skipped). Nine benchmark tests passed and two render
+suites could not load @babel/core. The Docusaurus server compiled but the
+client lacked access to the host checkout’s docs/package.json. This World
+profile provides checkpoints only.
+
+## 51 — 2026-12-29 — docs-16 cloud client permissions (World, partial verification)
+
+Mapped the Python sender's Firestore write and Pub/Sub publish steps to
+their IAM roles. The pull example only logs IDs. Reading message bodies
+requires separate Firestore access. Removed repeated client guidance
+from Cloud Messaging Integration (504 to 495 lines). All local links
+match headings.
+
+Long starts timed out before returning IDs. After restart World reported
+the docs profile unavailable. Short docs-sync and Docusaurus runs timed
+out, as did verify-examples with mktemp denied. Nine benchmark tests
+passed and two render suites lacked @babel/core. Restored generated
+files from the initial checkpoint. World exposes no branch commit tool.

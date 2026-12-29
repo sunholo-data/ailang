@@ -21,10 +21,9 @@ For the Cloud Run job lifecycle, see [Coordinator Daemon](./coordinator.md#cloud
 
 ## Prerequisites
 
-- The AILANG coordinator deployed on Cloud Run (or running locally)
-- **REST clients** need an HTTP client and the [coordinator API key](#coordinator-api-key).
-- **Pub/Sub clients** need the Pub/Sub SDK. Pull consumers also need a [subscription](#provisioning-client-subscriptions-terraform).
-- **Firestore clients** need the SDK and read access to the target inbox. See [Firestore onSnapshot](#option-2-firestore-onsnapshot-real-time-webmobile).
+For the [REST examples](#option-1-rest-api-recommended), use a local or Cloud Run coordinator and its [API key](#coordinator-api-key). The coordinator handles Firestore and Pub/Sub access.
+
+For direct access, follow the [Python setup](#python-client-setup) and grant [IAM roles by task](#required-iam-roles). Web and mobile apps use [Firebase Security Rules](#option-2-firestore-onsnapshot-real-time-webmobile).
 
 ## Sending a Message
 
@@ -130,15 +129,7 @@ Creating a new document would submit a second request.
 
 ## Receiving Results
 
-Choose how to read messages based on your client and its access to cloud resources.
-
-> **Most common case:** If you just need to know when an agent finishes, see [Completion Notifications](#completion-notifications) — poll the agent's inbox and match by `correlation_id`.
-
-| Approach | Use when |
-|----------|----------|
-| REST polling | A trusted script or service can poll at intervals. |
-| Firestore onSnapshot | A web or mobile app needs a live view of unread messages. |
-| Pub/Sub pull | A backend service processes notifications from a subscription. |
+[Poll for completion](#polling-for-completion) to track a submitted task. For a live inbox, use [Firestore](#option-2-firestore-onsnapshot-real-time-webmobile) in a web or mobile app or [Pub/Sub pull](#option-3-pubsub-pull-subscription-backend-services) in a backend service.
 
 ### Option 1: REST API Polling (Recommended)
 
@@ -455,14 +446,14 @@ prefix = os.getenv("AILANG_TOPIC_PREFIX") or "ailang"
 
 ### Required IAM Roles
 
-| Role | When Needed | Purpose |
-|------|-------------|---------|
-| `roles/datastore.viewer` | Read-only Firestore access | Read messages directly |
-| `roles/datastore.user` | Direct Firestore writes | Store messages |
-| `roles/pubsub.subscriber` | Pub/Sub (Option 3) | Pull from subscriptions |
-| `roles/pubsub.publisher` | Direct Pub/Sub send | Publish to `<prefix>-messages` |
+| Python client task | IAM role | Resource |
+|---|---|---|
+| [Store a request](#step-1-store-in-firestore) | `roles/datastore.user` | Firestore database |
+| [Publish its notification](#step-2-publish-notification-to-pubsub) | `roles/pubsub.publisher` | `<prefix>-messages` topic |
+| [Pull notifications or events](#option-3-pubsub-pull-subscription-backend-services) | `roles/pubsub.subscriber` | Each [subscription](#provisioning-client-subscriptions-terraform) the client reads |
+| Fetch the full message by ID | `roles/datastore.viewer` | Firestore database |
 
-REST clients do not need direct access to Firestore or Pub/Sub.
+The direct sender needs both the write and publish roles. The pull example logs IDs without reading Firestore.
 
 ## Provisioning Client Subscriptions (Terraform)
 
