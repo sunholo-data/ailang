@@ -342,7 +342,13 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		}
 		vr = tryInductiveProof(vr, inductionMode(opts), funcName, params, innerBody, ef.returnSort, meta, ef.adts, ef.encOpts, solverCfg, opts)
 		if vr.Status == "inconclusive" && opts.Replay != nil {
-			vr = replayInconclusive(vr, funcName, params, runtimeWitnessModel(encResult, params, solveResult.Model, solverCfg), encResult.SMTLib, opts.Replay)
+			replayModel := solveResult.Model
+			if vr.ReasonCode != verification.InvalidModel {
+				replayModel = runtimeWitnessModel(encResult, params, solveResult.Model, solverCfg)
+			}
+			vr = replayInconclusive(vr, funcName, params, replayModel, encResult.SMTLib, opts.Replay)
+		} else if vr.Status == "counterexample" && vr.ReasonCode == verification.Counterexample && !vr.WitnessReplayed && opts.Replay != nil {
+			vr = validateCounterexample(vr, funcName, params, solveResult.Model, encResult.SMTLib, opts.Replay, opts.Verbose)
 		}
 		vr.NumericModel = &model
 		vr.Model = formatModelBindings(vr.Model, encResult.SMTLib)
@@ -457,6 +463,15 @@ func solverVerifyResult(name string, result *SolverResult, boundedDepth int, ver
 		r.Model = result.Model
 		r.ReasonCode = verification.Counterexample
 	case StatusUnknown:
+		if result.ReasonCode == verification.InvalidModel {
+			r.Status = "inconclusive"
+			r.ReasonCode = verification.InvalidModel
+			r.Reason = invalidModelReason(result.Error)
+			if verbose {
+				r.Model = result.Model
+			}
+			break
+		}
 		r.Reason = result.Error
 		if r.ReasonCode == "" {
 			r.ReasonCode = verification.SolverUnknown
@@ -489,6 +504,15 @@ func boundedCalleeInconclusiveReason(depth int) string {
 	return fmt.Sprintf("bounded unrolling exhausted at depth %d in a recursive helper or map/filter/foldl it calls: "+
 		"the solver's candidate model may depend on that unrolling's frontier, so it is neither a proof nor a "+
 		"confirmed violation (witness replay decides when the inputs can be replayed)", depth)
+}
+
+// invalidModelReason explains an inconclusive outcome caused by Z3 rejecting
+// its own model under model_validate=true.
+func invalidModelReason(detail string) string {
+	if detail == "" {
+		return "solver generated an invalid model that failed model validation, so it is neither a proof nor a confirmed violation"
+	}
+	return fmt.Sprintf("solver generated an invalid model that failed model validation (%s), so it is neither a proof nor a confirmed violation", detail)
 }
 
 func encodingErrorReason(err error) verification.ReasonCode {

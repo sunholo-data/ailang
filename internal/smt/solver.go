@@ -171,6 +171,7 @@ func Solve(smtlib string, config SolverConfig) (*SolverResult, error) {
 	args := []string{
 		"-smt2",
 		fmt.Sprintf("-T:%d", timeoutSecs),
+		"model_validate=true",
 		tmpPath,
 	}
 
@@ -201,6 +202,20 @@ func Solve(smtlib string, config SolverConfig) (*SolverResult, error) {
 
 	if strings.HasPrefix(outputStr, "unsat") {
 		result.Status = StatusVerified
+		return result, nil
+	}
+
+	// Z3 with model_validate=true prints sat followed by
+	// `(error "... an invalid model was generated")` (and exits non-zero) when
+	// its own model fails to satisfy the assertions. Never report that as a
+	// counterexample — classify it as StatusUnknown + verification.InvalidModel
+	// so solverVerifyResult reports inconclusive.
+	if isInvalidModelOutput(outputStr) {
+		result.Status = StatusUnknown
+		result.ReasonCode = verification.InvalidModel
+		result.Error = invalidModelError(outputStr)
+		result.Model = parseModel(outputStr)
+		fillResultSort(result.Model, smtlib)
 		return result, nil
 	}
 
@@ -433,6 +448,23 @@ func Z3Version() string {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// isInvalidModelOutput reports whether Z3 rejected its own sat model under
+// model_validate=true.
+func isInvalidModelOutput(output string) bool {
+	return strings.Contains(output, "an invalid model was generated")
+}
+
+// invalidModelError extracts Z3's model-validation diagnostic line if present.
+func invalidModelError(output string) string {
+	for _, line := range strings.Split(output, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.Contains(trimmed, "an invalid model was generated") {
+			return trimmed
+		}
+	}
+	return "an invalid model was generated"
 }
 
 // SolveFile runs Z3 on an SMT-LIB file.

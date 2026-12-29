@@ -51,7 +51,7 @@ func checkCallObligations(vr VerifyResult, funcName string, enc *EncodeResult, c
 			!enc.isBV64Timeout(r) {
 			// D2 a′: reported on the verified result, never a verdict change.
 			c := Caveat{Kind: CaveatIntOverflow, Detail: intOverflowDetail}
-			if r.Status == "counterexample" || r.Status == "inconclusive" {
+			if r.Status == "counterexample" || (r.Status == "inconclusive" && r.ReasonCode != verification.InvalidModel) {
 				c.Model = formatModelBindings(sr.Model, ob.SMTLib)
 			} else {
 				c.Kind = CaveatIntOverflowUndecided
@@ -71,7 +71,11 @@ func checkCallObligations(vr VerifyResult, funcName string, enc *EncodeResult, c
 			r.Reason = obligationReason(ob.Callee)
 			r.Model = formatModelBindings(r.Model, ob.SMTLib)
 		case "inconclusive":
-			r.Reason = obligationReason(ob.Callee) + " only under bounded unrolling; " + r.Reason
+			if r.ReasonCode == verification.InvalidModel {
+				r.Reason = obligationReason(ob.Callee) + "; " + r.Reason
+			} else {
+				r.Reason = obligationReason(ob.Callee) + " only under bounded unrolling; " + r.Reason
+			}
 		case "unknown":
 			if ob.DependsOnUninterpreted && !enc.isBV64Timeout(r) {
 				r = uninterpretedUndecided(r, enc.Uninterpreted)

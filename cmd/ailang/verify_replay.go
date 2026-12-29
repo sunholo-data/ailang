@@ -26,7 +26,7 @@ func witnessReplayer(path string, file *ast.File, timeout time.Duration) smt.Wit
 		for i, a := range args {
 			in[i] = ailangtesting.ReplayArg{Name: a.Name, Literal: a.Literal}
 		}
-		violated, detail := r.Replay(funcName, in)
-		return smt.ReplayOutcome{Violated: violated, Detail: detail}
+		violated, held, detail := r.ReplayStatus(funcName, in)
+		return smt.ReplayOutcome{Violated: violated, Held: held, Detail: detail}
 	}
 }
