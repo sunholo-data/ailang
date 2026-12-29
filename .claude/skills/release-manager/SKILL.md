@@ -326,6 +326,9 @@ If `dev` moved on while CI ran, tag the release commit itself, not the new head.
 (`git worktree add --detach <dir> origin/dev`) and push with `git push origin HEAD:refs/heads/dev`.
 Leave other sessions' uncommitted files alone.
 
+**Editing this guide?** Run `tools/launchd/sync-agents-skills.sh` in the same commit; CI fails if the
+`.agents/` copy differs.
+
 **Use `make install` for step 3 — do not hand-roll the ldflags.** The version
 symbol lives at `github.com/sunholo-data/ailang/pkg/version.Version`, not
 `main.Version` (see `Makefile` `LDFLAGS` and `.github/workflows/release.yml`).

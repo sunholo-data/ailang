@@ -40,13 +40,18 @@ ls changelogs/ | grep current  # Currently: v0.32-current.md
 ```bash
 # User says: "Ready to release v0.3.14"
 # This skill will:
-# 1. Run pre-release checks (tests, lint, file sizes)
-# 2. Update version in docs
-# 3. Create git tag
-# 4. Push to trigger CI/CD
-# 5. Verify release artifacts
-# 6. Broadcast release notification with changelog
+# 1. Run pre-release checks, fold the changelog, bump the version
+# 2. Push the release commit to dev and wait for CI
+# 3. Tag ailang: publishes the CLI binaries, nothing in the cloud
+# 4. Bump the pin in ailang-ops and tag THAT repo: deploys TEST and the live registry validator
+# 5. Promote the ailang-ops version to prod
+# 6. Verify, close issues, broadcast
 ```
+
+**Two repos, two tags (since 2026-12, M-PLATFORM-SPLIT Stage 3C).** The tag in this repo releases
+the CLI. The cloud images are built from private `sunholo-data/ailang-ops`, which pins an AILANG
+release in `go.mod` and has its own version numbers. When you ask for approval to release, say that
+the cloud step also ships whatever else has landed in `ailang-ops`, and list those commits.
 
 ## When to Use This Skill
 
@@ -294,28 +299,38 @@ git add changelogs/ std/VERSION docs/src/constants/version.js
 git commit -m "Release vX.X.X"
 ```
 
-### 5. Create and Push Git Tag
+### 5. Push dev, wait for CI, then tag
 
-**CRITICAL: Tag MUST be on the dev branch at HEAD. Never tag a divergent commit.**
+**CRITICAL: Tag MUST be on the dev branch. Never tag a divergent commit.**
 
 ```bash
-# 1. Create the tag on current HEAD
-git tag -a vX.X.X -m "Release vX.X.X"
+# 1. Push the release commit and wait for its CI
+git push origin dev
+gh run list --commit "$(git rev-parse HEAD)"
 
-# 2. VERIFY tag is reachable from HEAD (prevents v0.9.0-style divergence)
+# 2. Tag that same commit, and check the tag is on it
+git tag -a vX.X.X -m "Release vX.X.X"
 git describe --tags --exact-match HEAD  # Must output "vX.X.X"
 
-# 3. VERIFY binary version matches BEFORE pushing
+# 3. VERIFY binary version matches BEFORE pushing the tag
 make install
 ailang --version  # Must show "AILANG vX.X.X"
 
-# 4. Only push AFTER verification passes
-git push origin dev
+# 4. Push the tag
 git push origin vX.X.X
 ```
 
+If `dev` moved on while CI ran, tag the release commit itself, not the new head.
+
+**Main checkout dirty or behind?** Do the release in a detached worktree of `origin/dev`
+(`git worktree add --detach <dir> origin/dev`) and push with `git push origin HEAD:refs/heads/dev`.
+Leave other sessions' uncommitted files alone.
+
+**Editing this guide?** Run `tools/launchd/sync-agents-skills.sh` in the same commit; CI fails if the
+`.agents/` copy differs.
+
 **Use `make install` for step 3 — do not hand-roll the ldflags.** The version
-symbol lives at `github.com/sunholo-data/ailang/internal/version.Version`, not
+symbol lives at `github.com/sunholo-data/ailang/pkg/version.Version`, not
 `main.Version` (see `Makefile` `LDFLAGS` and `.github/workflows/release.yml`).
 This step previously documented `-X main.Version=…`, which silently sets nothing:
 the binary reports `AILANG dev` while `Commit:` still looks right, because Go
@@ -335,15 +350,19 @@ stamps `git describe --tags --always --dirty`. Only the version core must match 
 
 **What went wrong with v0.9.0:** The tag was placed on a commit not on `dev` (a WASM fix commit on a side branch). `dev` kept advancing, so `git describe --tags` couldn't find the tag as an ancestor — the binary reported `v0.8.1.1` instead of `v0.9.0`.
 
-### 7. Monitor CI/CD
+### 7. Monitor the CLI release
+
+`release.yml` first waits (up to 90 min) for every check in `tools/ci/release_required_checks.txt`
+to be green on the tagged commit. That list includes the per-OS jobs of `Build and Release`, which
+have taken 45–77 min on a busy queue, so a green `CI` run alone does not mean the release can build.
+Nothing is published if a check is red.
 
 ```bash
-# Check recent runs
-gh run list --limit 3
-
-# Watch for completion (typically 2-3 minutes)
-gh run watch
+gh run list --workflow=release.yml --limit 3
+gh run watch <run-id>
 ```
+
+A known flake: re-run the failed job, then re-run the release workflow.
 
 ### 7.5. Reindex μRAG Corpora (REQUIRED)
 
@@ -367,95 +386,76 @@ If the indexer fails (e.g. "could not resolve active prompt version"),
 **do not skip this step** — investigate and fix before the release is
 considered complete. The post-release skill will re-verify.
 
-### 7.6. Refresh the public MCP docs server / prod services (REQUIRED)
+### 7.6. Release the cloud images from `ailang-ops` (REQUIRED)
 
-The remote MCP docs server (`mcp.ailang.sunholo.com`) bakes a **per-version docs +
-versions snapshot at image-build time** (from `std/VERSION` via
-`tools/build-snapshot`). It is a *separate deployment* from the CLI release —
-`release.yml` only builds CLI binaries and does **nothing** to the MCP. If you skip
-this step, the public MCP keeps serving the **previous** version and agents get
-`unknown_version` for the new release (this silently happened across v0.20–v0.24;
-prod was frozen at 0.19.1 for ~3 weeks).
+The public MCP docs server (`mcp.ailang.sunholo.com`), coordinator, dashboard and agent images keep
+serving the **previous** AILANG version until this is done; agents then get `unknown_version` for the
+new release. The tag in this repo does not touch them. Full picture: `resources/cloud-release.md`.
 
-**Test is automatic and gated; prod is a manual promote by version** (unified
-2026-09-03 — full picture in `resources/cloud-release.md`). Pushing the `v*` tag fires
-`ailang-core-release` → `cloudbuild-release.yaml`: CI gate → build **all 16 images**
-(`:vX.Y.Z` + `:latest`) → deploy TEST (4 services + 10 jobs) → smoke gate, and it
-**stops there**. The smoke gate requires the **test** MCP to serve the released
-version, so **`std/VERSION` must equal the tag** (intentional: it catches tagging
-without bumping `std/VERSION`; `ailang-multivac/scripts/release.sh tag ailang vX.Y.Z`
-refuses up front for the same reason).
-
-**Where the build actually runs — `europe-west3`.** Cloud Build triggers and builds live
-in **`europe-west3`**, in project `ailang-multivac-deploy`. This is NOT the same as
-`_REGION=europe-west1` in the break-glass below — that substitution is the *deploy target*
-(Cloud Run + Artifact Registry), not the build's execution region. `gcloud builds list`
-defaults to `global` and shows **nothing**, which reads as "the trigger never fired" when
-it did. Always pass `--region=europe-west3`:
+**1. Bump the pin.** Once the GitHub release is published, the hourly `AILANG version bump` workflow
+in `ailang-ops` opens a PR from `chore/ailang-vX.Y.Z`. To start it now:
 
 ```bash
-# Did the release build fire, and what happened to it?
-gcloud builds list --project=ailang-multivac-deploy --region=europe-west3 \
-  --limit=5 --sort-by=~createTime --format="value(id,status,createTime,substitutions.TAG_NAME)"
-
-# Why did it fail? (step-level log)
-gcloud builds log <BUILD_ID> --project=ailang-multivac-deploy --region=europe-west3
+gh workflow run ailang-bump.yml -R sunholo-data/ailang-ops
+gh pr list -R sunholo-data/ailang-ops --head chore/ailang-vX.Y.Z
 ```
 
-**Do not conclude "the trigger is missing" from an empty list** until you have run the
-above with `--region=europe-west3`. (v0.31.0: a region-less search returned zero across
-five other regions and produced a wrong root-cause report — the trigger was healthy and
-had fired.)
+It starts CI on the branch by hand, so check that run rather than the PR's checks:
+`gh run list -R sunholo-data/ailang-ops --branch chore/ailang-vX.Y.Z`. Merging deploys dev only.
 
-**`ci-gate` fails closed on red or slow CI** (40-min budget; CI takes 19–23 min). Push
-`dev`, let CI finish, then push the tag. A red CI fails the release at step 0 and test is
-untouched. Recovery is **Retry build** once CI is green — not the break-glass.
-
-**Per-environment:** dev — `ailang-core-dev` on every push; test — the tag; prod — §7.7.
-
-**Break-glass (gate/pipeline broken, need prod NOW):** build+deploy prod directly with
-`cloudbuild-dev.yaml` (NOT the docparse-coupled `cloudbuild-images.yaml`). It tags
-`:latest` only and bypasses promote-by-version — re-promote a real version afterwards:
+**2. See what else would ship**, and which builds are already running:
 
 ```bash
-SA="projects/ailang-multivac-deploy/serviceAccounts/sa-cloudbuild@ailang-multivac-deploy.iam.gserviceaccount.com"
-gcloud builds submit --project=ailang-multivac-deploy \
-  --config=cloudbuild-dev.yaml \
-  --service-account="$SA" \
-  --default-buckets-behavior=REGIONAL_USER_OWNED_BUCKET \
-  --substitutions=_TARGET_PROJECT=ailang-multivac,_REGION=europe-west1,_PREFIX=ailang \
-  .
+cd ../ailang-ops && git fetch --tags origin
+git log --oneline "$(git tag -l 'v*' --sort=-v:refname | head -1)"..origin/dev
+gcloud builds list --project=ailang-multivac-deploy --region=europe-west3 --limit=5 \
+  --sort-by=~createTime \
+  --format="value(id,status,createTime,substitutions.TRIGGER_NAME,substitutions.TAG_NAME)"
 ```
 
-**Acceptance check (the one BlackMage's agents rely on):**
+Let a running `ailang-core-release` build finish first: two at once would both deploy test.
+Check that the `ailang-ops-dev` build of the commit you will tag **succeeded**; it builds the same images,
+and GitHub CI does not. (v1.9.0: it had failed on a Docker Hub timeout, noticed only after tagging.)
+
+**3. Tag `ailang-ops`** on the merged commit, once its CI is green. Use the AILANG version if it is
+free there, otherwise the next free `vX.Y.Z`; the two need not match.
+
 ```bash
-curl -s -X POST -H "Content-Type: application/json" -d '{}' \
-  https://mcp.ailang.sunholo.com/api/mcp/ailang_versions | python3 -c \
-  "import sys,json; d=json.load(sys.stdin)['result']; print('latest:', d['latest'])"
-# Must print the version you just released.
+git tag -a vA.B.C -m "Release vA.B.C" <merged-sha> && git push origin vA.B.C
 ```
 
-If `latest` is stale, the promote didn't run or didn't roll the revision (`:latest` tag
-moves don't auto-roll Cloud Run — the shared library force-rolls and fails the build if
-a roll never lands).
+⚠️ **A final `ailang-ops` tag is not test-only.** It also fires `ailang-registry-validator-release`,
+which redeploys the one **live** package registry (`registry.ailang.sunholo.com`) with no promote
+step. An `-rc.N` tag does not. Get the user's approval before pushing a final tag.
+
+`ailang-core-release` then builds all 19 images, deploys test and runs the smoke gate, which requires
+the test MCP to serve the AILANG version pinned in `go.mod`. It **stops at test**.
+
+`scripts/release.sh tag ailang` in ailang-multivac tags **this** repo; it cannot tag `ailang-ops`.
 
 ### 7.7. Promote to prod (REQUIRED, manual)
 
-Prod only ever receives images that exist in test, by version. From the ailang-multivac
-checkout (guards, sets, verification and rollback: `resources/cloud-release.md`):
+Use the **`ailang-ops`** version. From the ailang-multivac checkout:
 
 ```bash
-scripts/release.sh promote core vX.Y.Z --dry-run       # refuses unless the release build
-YES=1 scripts/release.sh promote core vX.Y.Z           # SUCCEEDED and all 16 :vX exist
+scripts/release.sh promote core vA.B.C --dry-run       # refuses unless the release build
+YES=1 scripts/release.sh promote core vA.B.C           # SUCCEEDED and all 19 :vA.B.C exist
 ```
 
-**`YES=1` is required whenever you are not typing at a terminal** — an agent session, CI,
-anything piping stdin. The promote asks `Proceed? [y/N]` interactively; with no TTY `read`
-takes EOF, `$REPLY` stays empty and the script exits 1. Before 2026-09-07 it printed
-*nothing* when that happened, so the banner scrolled by and prod was silently left
-un-promoted — the failure looked identical to success. It now refuses loudly and names
-this flag. `--dry-run` skips the prompt entirely, which is why a dry-run can pass on the
-same command line that then does nothing.
+**`YES=1` is required whenever you are not typing at a terminal** (an agent session, CI); without it
+the promote refuses. `--dry-run` skips that prompt, so a passing dry run does not prove the real
+command went ahead. Both commands only start a Cloud Build: wait for the build itself.
+
+**Executor pin.** Promote rolls `ailang-executor-mcp-oauth` to the new image, but Terraform pins it by
+version (`executor_mcp_image_tag` in ailang-multivac `terraform/environments/prod/terraform.tfvars`).
+Until that is updated, the next prod config apply puts the older image back.
+
+**Acceptance check** — prints the AILANG version, not the `ailang-ops` one:
+```bash
+curl -s -X POST -H "Content-Type: application/json" -d '{}' \
+  https://mcp.ailang.sunholo.com/api/mcp/ailang_versions | python3 -c \
+  "import sys,json; print('latest:', json.load(sys.stdin)['result']['latest'])"
+```
 
 ### 8. Collect and Close Related Issues
 
@@ -483,11 +483,11 @@ Or manually:
 gh release view vX.X.X
 ```
 
-Expected binaries:
-- ailang-darwin-amd64.tar.gz (macOS Intel)
-- ailang-darwin-arm64.tar.gz (macOS Apple Silicon)
-- ailang-linux-amd64.tar.gz (Linux)
-- ailang-windows-amd64.zip (Windows)
+Expected binaries (each with `.sha256`, `.sig` and `.pem`):
+- darwin.arm64.ailang.tar.gz (macOS Apple Silicon)
+- darwin.x64.ailang.tar.gz (macOS Intel)
+- linux.x64.ailang.tar.gz, linux.arm64.ailang.tar.gz
+- win32.x64.ailang.zip (Windows)
 
 ### 10. Broadcast Release Notification
 
@@ -525,6 +525,7 @@ Show user:
 - ✓ Git tag created
 - ✓ Release URL: https://github.com/sunholo-data/ailang/releases/tag/vX.X.X
 - ✓ CI workflow status
+- ✓ `ailang-ops` version tagged, and the AILANG version prod now serves (or: cloud step not done)
 - ✓ Related GitHub issues closed (if any)
 - ✓ Release notification broadcast to projects
 - **Next step**: Run `post-release` skill to update benchmarks and dashboard
@@ -543,7 +544,7 @@ See [`resources/issue_closure_guide.md`](resources/issue_closure_guide.md) for h
 
 ## Prerequisites
 
-- Working directory must be clean (no uncommitted changes)
+- Working directory must be clean, or release from a clean worktree (step 5)
 - Current branch should be `dev` or `main`
 - All tests must pass (`make test`)
 - All linting must pass (`make lint`)
@@ -602,7 +603,7 @@ cp .claude/plugins/ailang-lsp/.claude-plugin/plugin.json \
 **Solution**: Check logs with `gh run view <run-id> --log-failed`, fix, commit, push again.
 
 ### Release Missing Binaries
-**Solution**: CI workflow may still be running. Wait 2-3 minutes and check again.
+**Solution**: The release is a draft until every build has finished. Check `gh run list --workflow=release.yml`.
 
 ## Progressive Disclosure
 
