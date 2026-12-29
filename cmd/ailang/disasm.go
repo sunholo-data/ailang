@@ -52,7 +52,7 @@ func disasmCommand() {
 
 	fmt.Print(bytecode.Disassemble(img))
 
-	fmt.Println("\nMachine code (AILANG_COMPILE=on):")
+	fmt.Println("\nMachine code, for a function in which a program spends its time:")
 	for _, p := range img.Prototypes {
 		if why, ok := compiled[p.Name]; ok && why == "" {
 			fmt.Printf("  %s: yes\n", p.Name)

@@ -59,7 +59,7 @@ var compilerVars = []Var{
 	{EnvNetMaxBytes, "", AreaCompiler, "Cap on each Net (std/net, std/web) HTTP response body, for run and serve-api (a positive byte count or K/M/G/T-suffixed size); unset keeps the 5 MB default, --net-max-bytes overrides it, and zero or a malformed value is an error. Over the cap fails with BodyTooLarge(<cap>) (httpRequest*) or E_NET_BODY_TOO_LARGE (httpGet/httpPost). The body is buffered whole in memory, so budget at least twice the cap per in-flight response."},
 	{EnvNetAllowPrivateCIDRs, "", AreaCompiler, "Comma-separated private CIDRs or bare IPs (e.g. 10.20.0.0/16,fd12:3456::/32) permitted for Net requests including Net[scope=public]; --net-allow-private-cidrs overrides it. Never admits cloud metadata (169.254.169.254, fd00:ec2::254), loopback, or link-local."},
 	{EnvNetAllowPrivateHosts, "", AreaCompiler, "Comma-separated hostnames or *.suffix wildcards (e.g. *.privatelink.blob.core.windows.net) permitted to resolve to private IPs for Net requests including Net[scope=public]; --net-allow-private-hosts overrides it. Never admits cloud metadata, loopback, or link-local."},
-	{EnvCompile, "off", AreaCompiler, "Compile functions over numbers to machine code: off, on (the functions in which a program spends its time), or always (before the first call; for tests). Results are the same."},
+	{EnvCompile, "on", AreaCompiler, "Compile functions over numbers to machine code: off, on (the functions in which a program spends its time), or always (before the first call; for tests). Results are the same. Where the system cannot run compiled code, the default uses the bytecode VM, and on or always is an error."},
 	{EnvCompileTrace, "0", AreaCompiler, "1 logs per-function kernel compilation decisions (compiled vs refused: <reason>) to stderr."},
 	{EnvDevStdlib, "0", AreaCompiler, "1 allows unreleased stdlib symbols present in the installed binary's embedded std/ during stdlib-floor checks (PUB027 info badge instead of gate)."},
 	{EnvEngineReport, "", AreaCompiler, "File `ailang run` writes the engine of the entry function to: vm or evaluator. Set by the eval harness, which banks it on each row; empty writes nothing."},
@@ -123,13 +123,14 @@ func Locale() string { return getOr(EnvLang) }
 // FSSandbox returns AILANG_FS_SANDBOX, "" when no sandbox is set.
 func FSSandbox() string { return get(EnvFSSandbox) }
 
-// Compile returns AILANG_COMPILE: "off", "on" or "always". Another value is an error.
-func Compile() (string, error) {
+// Compile returns AILANG_COMPILE: "off", "on" or "always". Another value is an
+// error. asked is false if the variable is not set and mode is the default.
+func Compile() (mode string, asked bool, err error) {
 	switch v := getOr(EnvCompile); v {
 	case "off", "on", "always":
-		return v, nil
+		return v, get(EnvCompile) != "", nil
 	default:
-		return "", fmt.Errorf("%s=%q: want off, on or always", EnvCompile, v)
+		return "", true, fmt.Errorf("%s=%q: want off, on or always", EnvCompile, v)
 	}
 }
 

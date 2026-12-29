@@ -1,6 +1,6 @@
 # M-KERNEL-HOT-ONLY: compile only the functions in which the time goes
 
-**Status**: Done 2026-12-28. `AILANG_COMPILE` stays off by default: turning it on is Mark's decision, see "The bar for a default"
+**Status**: Done 2026-12-28. On by default from the first release after v1.8.0, decided by Mark on 2026-12-29
 **Target**: v1.8.0, behind `AILANG_COMPILE`
 **Priority**: P1
 **Estimated**: done
@@ -72,6 +72,14 @@ timed on nine programs: it changed no gain, and nothing with `off`. `verify_reda
 | (d) Peak memory not noticeably higher | Yes for ordinary programs. Up to 13 MB more in a few numeric ones |
 
 ## What else a default needs
+
+*Done 2026-12-29:* points 1 and 3. By default a system without compiled code stays on the VM, and a fault of the compiler gives a warning and the VM's
+result (`internal/runner/kernels.go`, `TestKernelIsTheDefault`, `TestKernelCompilerFault`). `on` and `always` are still an error there. They
+were meant to be before, but the program ran on the evaluator without a message. CI has the job `compiled-code-arm64`.
+
+The full test suite with the new default found two faults. Compiled code did not count a function argument that it writes in place as a call, so a
+recursion through `map` got twice the limit (`framesInPlace` in `internal/kernel/host.go`, `TestKernelDepthThroughCallbacks`). And `partition`
+asked its function twice for each element, which doubles the time per level if that function recurses through `partition`.
 
 1. **Platforms without a wazero compiler.** wazero generates code on amd64 with SSE4.1 and on arm64, for Linux, macOS, Windows and some BSDs. That covers
    all five released builds. Elsewhere, and where the system forbids executable memory, `on` **stops with an error**. As a default it must

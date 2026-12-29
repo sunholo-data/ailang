@@ -92,6 +92,6 @@ and the effects. A second, simple implementation is a good way to find mistakes 
 
 ## What comes next
 
-Compiling the busiest functions to machine code is the step that Ruby, Java and PHP took next. AILANG has an
-experimental version of it, which is off by default. For most programs start-up time matters more,
-so that is the other thing we work on.
+Compiling the busiest functions to machine code is the step that Ruby, Java and PHP took next. The first release after
+v1.8.0 does [the same for functions that only calculate](/docs/guides/bytecode-vm#machine-code-for-busy-functions). The table
+above does not include it. For most programs start-up time matters more, so that is the other thing we work on.

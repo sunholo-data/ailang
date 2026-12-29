@@ -49,20 +49,30 @@ func writeKernelTrace(w io.Writer, m *kernel.Module, err error) {
 // compileHot lets machine move over to machine code while it runs, unless
 // AILANG_COMPILE is off: the functions in which the time goes, or with "always"
 // everything at once, for tests. The function it returns frees that code.
+//
+// Compiled code only makes a program faster. So if nobody asked for it, a system
+// that cannot run it is no error, and the program stays on the VM.
 func compileHot(machine *vm.VM, e *entryImage) (func(), error) {
-	mode, err := config.Compile()
+	mode, asked, err := config.Compile()
 	if err != nil || mode == "off" {
 		return func() {}, err
 	}
-	if err := kernel.Available(); err != nil {
-		return nil, err
+	if asked {
+		if err := available(); err != nil {
+			return nil, err
+		}
 	}
 	heat := &vm.UsualHeat
 	if mode == "always" {
 		heat = nil
 	}
-	return attachKernels(machine, e, heat, kernel.Options{}).close, nil
+	k := attachKernels(machine, e, heat, kernel.Options{})
+	k.optional = !asked
+	return k.close, nil
 }
+
+// available is kernel.Available. Tests replace it.
+var available = kernel.Available
 
 // attachKernels makes machine compile what is hot, or at once everything if heat
 // is nil.
@@ -79,13 +89,17 @@ func attachKernels(machine *vm.VM, e *entryImage, heat *vm.Heat, o kernel.Option
 
 // kernels compiles functions of one program for one VM.
 type kernels struct {
-	image   *entryImage
-	o       kernel.Options
-	always  bool
-	c       *kernel.Compiler // nil until the first question
-	index   map[string]int   // of the image's functions, by name
-	modules []*kernel.Module
-	told    map[string]bool // refusals that trace has written
+	image  *entryImage
+	o      kernel.Options
+	always bool
+	// optional is set if nobody asked for compiled code. What stops it then
+	// makes the program slower and is no error.
+	optional bool
+	stopped  bool             // after that
+	c        *kernel.Compiler // nil until the first question
+	index    map[string]int   // of the image's functions, by name
+	modules  []*kernel.Module
+	told     map[string]bool // refusals that trace has written
 }
 
 func (k *kernels) compiler() *kernel.Compiler {
@@ -102,6 +116,15 @@ func (k *kernels) compiler() *kernel.Compiler {
 }
 
 func (k *kernels) Worth(proto int) bool {
+	if k.optional && !k.stopped {
+		if err := available(); err != nil {
+			k.stopped = true
+			k.trace(nil, err)
+		}
+	}
+	if k.stopped {
+		return false
+	}
 	worth := k.compiler().Worth(k.image.Image.Prototypes[proto].Name)
 	k.trace(&kernel.Module{Refused: k.c.Refused()}, nil)
 	return worth
@@ -127,6 +150,12 @@ func (k *kernels) Compile(protos []int) (map[int]vm.CompiledFunc, error) {
 		m, err = c.Compile(k.names(protos))
 	}
 	k.trace(m, err)
+	if err != nil && k.optional {
+		// The system can run compiled code, so this is a fault of the compiler.
+		k.stopped = true
+		fmt.Fprintf(os.Stderr, "%s %v. The program goes on without compiled code. Please report this: https://github.com/sunholo-data/ailang/issues\n", yellow("Warning:"), err)
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

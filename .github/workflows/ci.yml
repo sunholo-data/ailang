@@ -1022,6 +1022,26 @@ jobs:
         go test -count=1 -v ./internal/mathx/
         go test -count=1 -run 'TestStdMath|TestFloatKernelsDoNotFuse|TestVMStdMath' ./internal/builtins/ ./internal/vm/
 
+  # Machine code is made by another part of wazero on arm64 than on x86_64, and
+  # it is on by default (M-KERNEL-HOT-ONLY). The `test` job covers x86_64.
+  compiled-code-arm64:
+    name: compiled code (arm64)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: '1.26.12'
+        cache: true
+    - name: Tests of compiled code
+      run: go test -count=1 ./internal/kernel/ && go test -count=1 -run 'Kernel|Compile' ./internal/runner/ ./internal/vm/
+    - name: The VM and compiled code agree
+      run: make vm-parity-compiled
+
   # The language core and the bytecode VM under the Go race detector
   # (m-v1-release-gates M7), a required check on dev. About 2 minutes of tests. internal/pipeline and
   # internal/format are left to the nightly race job (.github/workflows/race.yml),

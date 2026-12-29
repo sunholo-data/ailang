@@ -631,42 +631,6 @@ func (c *gen) region(body func(), end func(mark int)) (code []byte, before func(
 	return code, func() { c.gget(gHP); c.set(mark) }
 }
 
-// filter keeps the elements that f accepts.
-func (c *gen) filter(f, list stmt.Expr) *typ {
-	pred := c.lambda(f, 1)
-	q := c.seq(list)
-	i, at, n := c.local(i64), c.local(i32), c.local(i64)
-	var elem *typ
-	body, before := c.region(func() {
-		x := c.kept(c.loaded(c.element(q, i)))
-		elem = x.t
-		ok := c.inline(pred, c.env, x)
-		c.same(tBool, ok.t)
-		c.get(ok.i)
-		c.open(opIf, blockVoid)
-		c.keepElem(x)
-		c.put(at, x)
-		c.end()
-	}, c.reset)
-	t := must(c.ts.seq(kList, elem))
-	c.get(q.n)
-	c.set(n)
-	out := c.alloc(n, t, at)
-	before()
-	c.each(q, i, body)
-	c.get(at)
-	c.get(out.i)
-	c.op(opI32Sub)
-	c.i32c(t.elem().stride())
-	c.op(0x6e) // i32.div_u
-	c.set(out.i + 1)
-	c.get(out.i + 2)
-	c.get(at)
-	c.store32(hEnd)
-	c.load(out)
-	return t
-}
-
 func (c *gen) loaded(l local) *typ { c.load(l); return l.t }
 
 // keepElem frees what a loop turn took, except x, which becomes an element of a
@@ -678,38 +642,6 @@ func (c *gen) keepElem(x local) {
 	c.collect(c.mark, rootsOf(x))
 	c.gget(gHP)
 	c.set(c.mark)
-}
-
-// some is whether f accepts an element, and with all, whether it accepts each.
-// It stops at the first that decides.
-func (c *gen) some(f, list stmt.Expr, all bool) *typ {
-	pred := c.lambda(f, 1)
-	q := c.seq(list)
-	i, out := c.local(i64), c.local(i32)
-	done := c.depth + 1 // the block of each
-	body, before := c.region(func() {
-		ok := c.inline(pred, c.env, c.element(q, i))
-		c.same(tBool, ok.t)
-		c.get(ok.i)
-		if all {
-			c.op(opI32Eqz)
-		}
-		c.open(opIf, blockVoid)
-		c.get(ok.i)
-		c.set(out)
-		c.br(opBr, done)
-		c.end()
-	}, c.reset)
-	if all {
-		c.i32c(1)
-	} else {
-		c.i32c(0)
-	}
-	c.set(out)
-	before()
-	c.each(q, i, body)
-	c.get(out)
-	return tBool
 }
 
 // flatMap builds the lists first and then joins them.

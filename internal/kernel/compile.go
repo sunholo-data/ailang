@@ -171,6 +171,7 @@ type gen struct {
 	lamRes  *local // where that lambda's result goes
 	grew    int    // how often code that takes memory was written
 	lambdas int    // lambdas written, to bound the size of the code
+	inPlace int    // lambdas around the code that is being written
 	line    int
 	sites   int // constructors written
 }

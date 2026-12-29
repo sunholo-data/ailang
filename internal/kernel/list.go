@@ -147,6 +147,9 @@ func (c *gen) inline(f stmt.Lambda, env map[string]local, args ...local) local {
 	if c.lambdas++; c.lambdas > 500 {
 		refuse("it is too large")
 	}
+	if c.inPlace++; c.inPlace > maxInPlace {
+		refuse("function arguments nested more than %d deep", maxInPlace)
+	}
 	outer, lam, res := c.env, c.lam, c.lamRes
 	c.env, c.lamRes = maps.Clone(env), &local{}
 	for i, p := range f.Params {
@@ -164,6 +167,7 @@ func (c *gen) inline(f stmt.Lambda, env map[string]local, args ...local) local {
 		refuse("a function argument without a result")
 	}
 	c.env, c.lam, c.lamRes = outer, lam, res
+	c.inPlace--
 	return out
 }
 
@@ -534,22 +538,4 @@ func (c *gen) elemOpt(list stmt.Expr, index func(l local)) *typ {
 	c.end()
 	c.load(out)
 	return t
-}
-
-// partition is the elements that f accepts, and the others. It asks f twice,
-// which cannot show: f is pure, and fails the first time if at all.
-func (c *gen) partition(f, list stmt.Expr) *typ {
-	const name = "$whole"
-	pred, outer := c.lambda(f, 1), c.env
-	l := c.sequence(list)
-	c.env = maps.Clone(outer)
-	defer func() { c.env = outer }()
-	c.env[name] = l
-	yes := c.kept(c.filter(pred, stmt.VarRef{Name: name}))
-	not := pred
-	not.Return = stmt.UnOp{Op: stmt.OpNot, Operand: pred.Return}
-	no := c.kept(c.filter(not, stmt.VarRef{Name: name}))
-	c.load(yes)
-	c.load(no)
-	return must(c.ts.tuple([]*typ{yes.t, no.t}))
 }

@@ -132,7 +132,7 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, params ModuleExecParams) (bool,
 		return runWithBridge(rt, params, compiled)
 	}
 
-	var hotErr error // about machine code, not about the program
+	var hotErr error // about AILANG_COMPILE, not about the program
 	program, err := params.shared.load(func() (*runtime.Program, error) {
 		return rt.LoadProgram(compiled.Code, func(machine *vm.VM) (done func(), err error) {
 			done, hotErr = compileHot(machine, compiled)
@@ -140,7 +140,9 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, params ModuleExecParams) (bool,
 		})
 	})
 	switch {
-	case hotErr != nil || errors.Is(err, runtime.ErrNotCompiled):
+	case hotErr != nil:
+		return true, hotErr // the evaluator could not do what was asked either
+	case errors.Is(err, runtime.ErrNotCompiled):
 		return false, err
 	case err != nil:
 		return true, fmt.Errorf("module evaluation failed: %w", err)
@@ -237,7 +239,7 @@ func runEntryOnVM(rt *runtime.ModuleRuntime, params ModuleExecParams, compiled *
 
 	done, err := compileHot(machine, compiled)
 	if err != nil {
-		return false, err
+		return true, err
 	}
 	defer done()
 	result, err := machine.Run(proto, args)

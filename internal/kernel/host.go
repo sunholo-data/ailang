@@ -27,10 +27,17 @@ const (
 	Stopped         // the context is done
 )
 
-// limitMargin is taken off the recursion limit. The VM pushes a frame for a
-// library function that is written in place here, so near the limit only the VM
-// knows which call is one too many.
-const limitMargin = 8
+// The VM pushes a frame for a library function that is written in place here, and
+// for a function argument. So near the limit only the VM knows which call is one
+// too many, and compiled code must reach the limit before it: then the VM does the
+// call again. It counts framesInPlace for each function argument around a call,
+// which is more than the VM pushes. limitMargin is taken off the limit for those
+// that have no call in them, of which at most maxInPlace are nested.
+const (
+	framesInPlace = 2
+	maxInPlace    = 16
+	limitMargin   = framesInPlace*maxInPlace + 8
+)
 
 // maxPages is all that WebAssembly can address, less one page so that the end
 // of memory still fits in 32 bits.
@@ -67,7 +74,8 @@ type Func struct {
 	worked uint64
 }
 
-// Available reports why this platform cannot run compiled code, or nil.
+// Available reports why this platform cannot run compiled code, or nil. It runs
+// a function, because a system may also forbid executable memory.
 var Available = sync.OnceValue(func() (err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -75,8 +83,24 @@ var Available = sync.OnceValue(func() (err error) {
 		}
 	}()
 	ctx := context.Background()
-	return wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfigCompiler()).Close(ctx)
+	rt := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfigCompiler())
+	defer rt.Close(ctx)
+	inst, err := rt.Instantiate(ctx, probe)
+	if err == nil {
+		_, err = inst.ExportedFunction("f").Call(ctx)
+	}
+	if err != nil {
+		return fmt.Errorf("compiled code is not available on this system: %w", err)
+	}
+	return nil
 })
+
+// probe is a module with one function, f, that does nothing.
+var probe = []byte("\x00asm\x01\x00\x00\x00" + // magic, version
+	"\x01\x04\x01\x60\x00\x00" + // types: () -> ()
+	"\x03\x02\x01\x00" + // functions: one, of type 0
+	"\x07\x05\x01\x01f\x00\x00" + // exports: f
+	"\x0a\x04\x01\x02\x00\x0b") // code: no locals, end
 
 // Explain says for every function of p why it is not compiled, "" if it is.
 func Explain(p *stmt.Program) map[string]string {

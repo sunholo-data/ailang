@@ -515,18 +515,23 @@ func (c *gen) call(name string, args []stmt.Expr, hint *typ) *typ {
 	if g.res.seqs > 0 {
 		c.grew++ // the result
 	}
+	frames := 1 + framesInPlace*c.inPlace
 	c.gget(gDepth)
+	if frames > 1 {
+		c.i32c(frames - 1)
+		c.op(opI32Add)
+	}
 	c.gget(gLimit)
 	c.op(opI32GtS)
 	c.fail(trapLimit)
 	c.gget(gDepth)
-	c.i32c(1)
+	c.i32c(frames)
 	c.op(opI32Add)
 	c.gset(gDepth)
 	c.op(opCall)
 	c.u(len(hostFuncs) + g.idx)
 	c.gget(gDepth)
-	c.i32c(1)
+	c.i32c(frames)
 	c.op(opI32Sub)
 	c.gset(gDepth)
 	return g.res

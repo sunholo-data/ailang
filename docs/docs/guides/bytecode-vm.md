@@ -114,6 +114,20 @@ tier on both engines, and both hide labelled values such as `string<secret>`. Wi
 `--trace-tier deep` no function runs as machine code, so that each call is recorded. If a program behaves
 differently with `--evaluator`, that is a bug in AILANG: please report it.
 
+## Machine code for busy functions
+
+The VM notices the functions in which a program spends its time. Those that only calculate, with numbers, lists,
+arrays, records and simple types, it compiles to machine code while the program runs. Results and errors are the same. A short program,
+or one that mostly waits for files or the network, does not reach this step and takes as long as before.
+
+- `ailang disasm file.ail` lists at the end which functions can be compiled, and why the others cannot.
+- `AILANG_COMPILE=off` turns it off, for one run or for good.
+- `ailang run` does this on Intel, AMD and ARM processors. On a system that cannot run such code, the program stays on the
+  VM. `ailang test`, `ailang serve-api`, the REPL and the browser build do not compile.
+
+If a program gives another result with `AILANG_COMPILE=off`, that is a bug in AILANG:
+[please report it](https://github.com/sunholo-data/ailang/issues).
+
 ## Looking at the bytecode
 
 ```bash
