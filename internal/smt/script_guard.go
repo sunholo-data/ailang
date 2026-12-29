@@ -25,7 +25,8 @@ func functionSymbol(name string) string {
 // mean two things is an error, never a verdict; one that uses a symbol it does not
 // declare is beyond the encoder, which solverVerifyResult reports as a skip.
 func solveChecked(script string, cfg SolverConfig) (*SolverResult, error) {
-	switch err := checkScript(script); {
+	input, err := checkedScript(script)
+	switch {
 	case errors.Is(err, errUndeclared):
 		return &SolverResult{Status: StatusError, ReasonCode: verification.UnsupportedEncoding, SMTLib: script,
 			Error: fmt.Sprintf("the encoder could not express everything this contract needs: %v", err)}, nil
@@ -33,7 +34,7 @@ func solveChecked(script string, cfg SolverConfig) (*SolverResult, error) {
 		return &SolverResult{Status: StatusError, ReasonCode: verification.VerifierError, SMTLib: script,
 			Error: fmt.Sprintf("the encoder built a script in which %v; this is a bug in ailang verify", err)}, nil
 	}
-	return Solve(script, cfg)
+	return Solve(input, cfg)
 }
 
 // emittedOperators are the Z3 symbols the encoder writes. An operator missing here
@@ -81,22 +82,28 @@ type scriptChecker struct {
 // by a variable, or used without a declaration. It reads the finished text and does
 // not know how a name was chosen, so it does not repeat an encoder's mistake.
 func checkScript(script string) error {
-	exprs, err := ParseSExprs(script)
+	_, err := checkedScript(script)
+	return err
+}
+
+func checkedScript(script string) (string, error) {
+	symbols := symbolQuoter{src: script}
+	exprs, err := parseSExprs(script, symbols.visit)
 	if err != nil {
-		return err
+		return "", err
 	}
 	c := scriptChecker{kinds: map[string]scriptKind{}, sorts: map[string]bool{}}
 	for _, e := range exprs {
 		if err := c.declare(e); err != nil {
-			return err
+			return "", err
 		}
 	}
 	for _, e := range exprs {
 		if err := c.checkCommand(e); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return nil
+	return symbols.script()
 }
 
 var (
