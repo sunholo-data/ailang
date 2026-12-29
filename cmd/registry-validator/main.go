@@ -48,9 +48,12 @@ func main() {
 		port = "8080"
 	}
 
-	var capSource string
-	checkRSSCap, capSource = instanceRSSCap(os.ReadFile)
-	log.Printf("check memory cap %s (%s)", mib(checkRSSCap), capSource)
+	b, err := newCheckBudget(os.ReadFile)
+	if err != nil {
+		log.Fatal(err)
+	}
+	budget = b
+	log.Printf("check memory cap %s (%s), GOMEMLIMIT=%s", mib(budget.rssCap), budget.source, goMemLimitText(budget.goMemLimit))
 
 	bucket := config.RegistryBucket()
 	if bucket == "" {
@@ -332,7 +335,7 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 
 	// Step 6: Compile check
 	checkStart := time.Now()
-	compileOk, compileErr, budgetErr := runAilangCheck(tempDir)
+	compileOk, compileErr, stats, budgetErr := runAilangCheck(tempDir)
 	checkDur := time.Since(checkStart)
 	if budgetErr != nil {
 		log.Printf("check over budget for %s@%s (check=%s): %v", name, version, checkDur.Round(time.Millisecond), budgetErr)
@@ -349,7 +352,8 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 
 	// Step 8: Contract verification — package-level, decoded from the shared
 	// report; a failed RUN is banked as contracts_error, never as zero.
-	validation := pkg.ValidationResult{Compiles: true, EffectsValid: true, AILANGVersion: getAilangVersion()}
+	validation := pkg.ValidationResult{Compiles: true, EffectsValid: true, AILANGVersion: getAilangVersion(),
+		CheckPeakRSS: stats.peakRSS, CheckWallMS: stats.wall.Milliseconds()}
 	verifyStart := time.Now()
 	verifyReport, verr := runAilangVerify(tempDir)
 	verifyDur := time.Since(verifyStart)

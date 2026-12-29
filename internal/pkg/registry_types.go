@@ -88,6 +88,11 @@ type ValidationResult struct {
 	ContractsError string `json:"contracts_error,omitempty"`
 	// ContractsCounterexample counts contracts Z3 REFUTED (v2).
 	ContractsCounterexample int `json:"contracts_counterexample,omitempty"`
+	// What `ailang check --package` cost the validator: the highest sampled
+	// memory in bytes, and milliseconds without dependency downloads. Absent
+	// means not measured (M-VALIDATOR-CHECK-BUDGET-PARITY).
+	CheckPeakRSS uint64 `json:"check_peak_rss,omitempty"`
+	CheckWallMS  int64  `json:"check_wall_ms,omitempty"`
 }
 
 // FindDependents returns the names of all packages in the index that

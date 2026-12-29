@@ -1,6 +1,6 @@
 # M-VALIDATOR-CHECK-BUDGET-PARITY: check budgets follow the box, and refusals a publisher can reproduce
 
-**Status**: Planned (DOC-READY)
+**Status**: Phases 1–3 written 2026-12-29, not yet deployed. Still open: a 422 from a staging validator, a run of the printed docker command, and wall time with and without `GOMEMLIMIT`
 **Target**: v0.56.1
 **Priority**: P1 (fleet-wide publish gate trust; blocks R3-WORLDS via sunholo/celestial@0.6.0)
 **Estimated**: 3–4 days
