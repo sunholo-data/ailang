@@ -24,25 +24,20 @@ ailang messages dedupe --apply                        # Collapse duplicate messa
 
 ## Storage Backends (Local SQLite vs Canonical Cloud)
 
-By default, messages live in local SQLite (`~/.ailang/state/collaboration.db`). To use the production Firestore inboxes for this shell while leaving coordinator and observatory storage unchanged, run
-
-```bash
-export AILANG_STORAGE_MESSAGING=gcp
-export AILANG_MESSAGES_PROJECT=ailang-multivac
-ailang storage status   # Verify active store per plane (messaging/coordinator/observatory)
-```
+Messages default to local SQLite (`~/.ailang/state/collaboration.db`). Run `ailang storage status` to check the [active stores](../reference/env-vars.md#storage-plane) before sending or acknowledging messages. If your shell sets the retired `AILANG_MESSAGES_STORE` to a nonempty value, run `unset AILANG_MESSAGES_STORE` first. The CLI rejects it even when you set its replacement.
 
 `ailang messages list --unread --json` returns up to 20 unread messages by default without marking them read. Use `--limit` to request more. For a single message, put `--peek` before the ID as shown above. `read --json` alone still marks it read.
 
 ### Public feedback lives in PROD
 
-The public MCP service writes general feedback to `public-feedback` and package
-feedback to `pkg:<vendor>/<name>` in the `ailang-multivac` project.
-With Firestore read access, you can list unread general feedback without changing your shell settings.
+The public MCP service writes general feedback to `public-feedback` and package feedback to `pkg:<vendor>/<name>` in `ailang-multivac`. With Firestore read access, use a subshell to switch only messaging to production for these two commands. The parentheses keep later commands in your shell on their original settings.
 
 ```bash
-AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT=ailang-multivac \
-  ailang messages list --inbox public-feedback --unread --json
+(
+  export AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT=ailang-multivac
+  ailang storage status &&
+    ailang messages list --inbox public-feedback --unread --json
+)
 ```
 
 See the [notification daemon runbook](https://github.com/sunholo-data/ailang/blob/dev/docs/internal/runbooks/notify-daemon.md#dual-subscribe-devprod-external-feedback)
