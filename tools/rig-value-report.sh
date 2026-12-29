@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
 done
 
 ROLL="eval_results/rotation/os-rolling"
-MODELS="${OS_FILLER_MODELS:-opencode-qwen3-8-27b,pi-qwen3-8-27b,motoko-local-qwen3-8-27b-microrag}"
+MODELS="${OS_FILLER_MODELS:-opencode-qwen4-35b-a3b,pi-qwen4-35b-a3b,motoko-local-qwen4-35b-a3b-microrag}"
 STD_VERSION="$(tr -d '[:space:]' < std/VERSION 2>/dev/null)"
 BIN_VERSION="$(ailang --version 2>/dev/null | head -1 | sed -E 's/^AILANG[[:space:]]+//')"
 PARKED="$(bash tools/eval-park-set.sh --roll "$ROLL" --models "$MODELS" 2>/dev/null | tr '\n' ' ')"

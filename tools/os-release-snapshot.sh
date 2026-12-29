@@ -24,7 +24,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 VERSION="${1:?usage: os-release-snapshot.sh <ailang-version> [--reset]}"
 RESET=0; [ "${2:-}" = "--reset" ] && RESET=1
-ACTIVE_PATTERN="${ACTIVE_PATTERN:-qwen3-8|ailang-12b}"
+ACTIVE_PATTERN="${ACTIVE_PATTERN:-qwen4-35b|ailang-12b}"
 ROLL="eval_results/rotation/os-rolling"
 LATEST="docs/static/benchmarks/os/latest.json"
 HISTORY="docs/static/benchmarks/os/history.json"

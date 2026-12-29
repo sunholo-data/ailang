@@ -16,12 +16,12 @@ const (
 	HarnessOpenCode = "opencode"
 )
 
-// Default local GPU-rotation model IDs on the Studio rig (qwen3.8 27B cohort).
+// Default local GPU-rotation model IDs on the Studio rig (Qwen4 35B-A3B cohort).
 // Matches tools/rig-value-report.sh and tools/rig-friction-digest.sh.
 const (
-	DefaultLocalMotokoModel   = "motoko-local-qwen3-8-27b-microrag"
-	DefaultLocalPiModel       = "pi-qwen3-8-27b"
-	DefaultLocalOpenCodeModel = "opencode-qwen3-8-27b"
+	DefaultLocalMotokoModel   = "motoko-local-qwen4-35b-a3b-microrag"
+	DefaultLocalPiModel       = "pi-qwen4-35b-a3b"
+	DefaultLocalOpenCodeModel = "opencode-qwen4-35b-a3b"
 )
 
 // HarnessKPIConfig configures one 3-way cross-harness paired KPI evaluation
@@ -39,12 +39,12 @@ type HarnessKPIConfig struct {
 	IncludePairItems bool      `json:"include_pair_items,omitempty"`
 }
 
-// LocalQwen38HarnessKPIConfig returns the standard local GPU-rotation KPI
+// LocalQwen4HarnessKPIConfig returns the standard local GPU-rotation KPI
 // configuration starting at `since` (e.g. 2026-09-30T10:00:00Z after the P8
 // ollama-rig provider fix).
-func LocalQwen38HarnessKPIConfig(since time.Time) HarnessKPIConfig {
+func LocalQwen4HarnessKPIConfig(since time.Time) HarnessKPIConfig {
 	return HarnessKPIConfig{
-		Label:         "local-qwen3.8",
+		Label:         "local-qwen4",
 		MotokoModel:   DefaultLocalMotokoModel,
 		PiModel:       DefaultLocalPiModel,
 		OpenCodeModel: DefaultLocalOpenCodeModel,

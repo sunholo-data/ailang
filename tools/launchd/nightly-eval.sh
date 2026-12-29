@@ -3,7 +3,7 @@
 #
 # Runs a PINNED regression-guard set (benchmarks the model reliably passes; see
 # GUARD_BENCH_LIST) against the accuracy-first local Qwen model
-# (opencode-qwen3-8-27b), and only when origin/dev moved since the last good night
+# (opencode-qwen4-35b-a3b), and only when origin/dev moved since the last good night
 # (COMMIT GATE). Regressions — benchmarks with a passing
 # baseline that now fail every trial — alert via Discord; never-passed
 # benchmarks are filed to the controlplane inbox as known gaps for the
@@ -130,6 +130,10 @@ BIN="$WT/bin/ailang"
 # './bin/ailang' fallback all resolve to the pinned commit; put the pinned binary
 # first on PATH so FindAILANG's bare 'ailang' lookup hits it too (not ~/go/bin).
 cd "$WT"
+
+# eval-suite runs in ailang-ops, which embeds the registry of the last AILANG release it was
+# built against. Point it at the tree under test so a row added here works before the next release.
+export AILANG_MODELS_PATH="${AILANG_MODELS_PATH:-$WT/pkg/modelreg/models.yml}"
 export PATH="$WT/bin:$PATH"
 
 BUILD_VERSION=$("$BIN" --version 2>/dev/null | head -1)
@@ -177,7 +181,13 @@ log "build OK: ${BUILD_VERSION} (commit ${SHORT})"
 # (302 agent runs as of 2026-09-02), but benchmarks under 5 passing samples fall
 # back to the fixed THRASH ceiling below until they accrue them. Trailing-median
 # regression comparisons also span the model change for the next few nights.
-MODEL="opencode-qwen3-8-27b"
+#
+# qwen3.8 -> qwen4 on 2026-12-29 (Mark), together with the rotation. The baseline caveat
+# above applies again: thresholds and per-benchmark windows start empty for this model, and
+# the pinned guard set below was chosen on qwen3.8's pass rates. Qwen4 passed all 8 in 3 of 3
+# opencode trials on the day of the switch (24/24); that is a small sample, so re-check the
+# >=96% rule after a week of nights.
+MODEL="opencode-qwen4-35b-a3b"
 BENCH_TIERS="smoke,core"   # display label for alerts/log
 # Thrash ceiling per benchmark (M-EVAL-OS-LONGITUDINAL). When eval_baselines has
 # >=5 passing samples for a (model, benchmark), the eval-suite uses an adaptive

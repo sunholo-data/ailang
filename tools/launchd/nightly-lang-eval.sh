@@ -17,6 +17,9 @@ set -uo pipefail   # NOT -e: a single benchmark failure must not abort the sweep
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO" || exit 1
+
+# eval-suite runs in ailang-ops, which embeds an older registry; see os-rotation-filler.sh.
+export AILANG_MODELS_PATH="${AILANG_MODELS_PATH:-$REPO/pkg/modelreg/models.yml}"
 # shellcheck source=tools/launchd/rig-lock.sh
 source "$(dirname "$0")/rig-lock.sh"
 # Lend the GPU between benchmarks while someone is at the desktop (rig-operator-presence.sh):
@@ -29,7 +32,8 @@ RESULTS_DIR="/tmp/lang_eval_${DATE}"
 # rig (single-on-device-LLM rule; see nightly-eval.sh). This script has no launchd
 # job today, so the stale default was dormant rather than failing nightly -- fixed
 # here so it does not fail the moment anyone schedules or hand-runs it.
-MODEL="${LANG_EVAL_MODEL:-opencode-qwen3-8-27b}"
+# qwen3.8 -> qwen4 on 2026-12-29 (Mark), with the rotation.
+MODEL="${LANG_EVAL_MODEL:-opencode-qwen4-35b-a3b}"
 LANGS="${LANG_EVAL_LANGS:-ailang,python,javascript,go}"
 
 log() { echo "[$(date '+%H:%M:%S')] $*" | tee -a "$LOG"; }

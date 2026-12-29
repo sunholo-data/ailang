@@ -49,7 +49,7 @@ func TestRunHarnessKPI_PresetJSONAndMarkdown(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	err := runHarnessKPI([]string{
-		"--preset", "local-qwen3.8",
+		"--preset", "local-qwen4",
 		"--since", "2026-09-30T10:00:00Z",
 		"--json",
 		dir,
@@ -76,7 +76,7 @@ func TestRunHarnessKPI_PresetJSONAndMarkdown(t *testing.T) {
 	stdout.Reset()
 	stderr.Reset()
 	err = runHarnessKPI([]string{
-		"--preset", "local-qwen3.8",
+		"--preset", "local-qwen4",
 		"--since", "2026-09-30T10:00:00Z",
 		dir,
 	}, &stdout, &stderr)

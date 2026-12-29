@@ -95,9 +95,9 @@ func AttachMotokoHarnessKpi(dashboard *DashboardJSON, res *HarnessKPIReport) err
 	return eval_analysis.AttachMotokoHarnessKpi(dashboard, res)
 }
 
-// LocalQwen38HarnessKPIConfig returns the standard local GPU-rotation KPI config.
-func LocalQwen38HarnessKPIConfig(since time.Time) HarnessKPIConfig {
-	return eval_analysis.LocalQwen38HarnessKPIConfig(since)
+// LocalQwen4HarnessKPIConfig returns the standard local GPU-rotation KPI config.
+func LocalQwen4HarnessKPIConfig(since time.Time) HarnessKPIConfig {
+	return eval_analysis.LocalQwen4HarnessKPIConfig(since)
 }
 
 // LoadAndAnalyzeHarnessKPI loads raw results from dirs and computes the 3-way

@@ -12,6 +12,10 @@ set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO" || exit 1
 
+# eval-suite runs in ailang-ops, which embeds the registry of the last AILANG release it was
+# built against. Point it at this checkout so a row added here works before the next release.
+export AILANG_MODELS_PATH="${AILANG_MODELS_PATH:-$REPO/pkg/modelreg/models.yml}"
+
 # The launchd plist PATH is restricted (no ~/go/bin), so go-installed CLIs like
 # the `motoko` shim aren't found by the eval executors' exec.LookPath — the motoko
 # arm health-checks fail with "motoko CLI not found". ailang survives via its
@@ -84,11 +88,17 @@ log() { printf '[%s] %s\n' "$(date '+%F %H:%M:%S')" "$*" >> "$LOG"; }
 # name, not a continuation of the old lean motoko-local-qwen3-8-27b. Needs
 # ailang >= v0.48.0: older clients do not send the rig lease and every motoko call
 # is refused (423).
-MODELS="${OS_FILLER_MODELS:-${OS_FILLER_MODEL:-opencode-qwen3-8-27b,pi-qwen3-8-27b,motoko-local-qwen3-8-27b-microrag}}"
+#
+# qwen3.8 -> qwen4 on 2026-12-29 (Mark). REPLACEMENT again, same single-LLM rule. Qwen4
+# 35B-A3B has ~3B active parameters against a dense 27B, so cycles get much shorter.
+# Evidence: 21/24 on Held-Out 24 via motoko with this build (2026-12-22). COST: standard
+# mode was weaker than qwen3.8 on OpenRouter (~81% vs ~88%, comparison.md). The same day
+# ollama went 0.40.19 -> 0.40.25, so do not pool local rows across 2026-12-29.
+MODELS="${OS_FILLER_MODELS:-${OS_FILLER_MODEL:-opencode-qwen4-35b-a3b,pi-qwen4-35b-a3b,motoko-local-qwen4-35b-a3b-microrag}}"
 # First-party AILANG-specialized local models (M-EVAL-AILANG-12B-ROTATION, 2026-12-17):
 # rotated in the primary AILANG-only pass (`core,stretch,frontier`) alongside $MODELS,
 # excluded from the secondary 4-language (python/javascript/go) pass. Co-resident with
-# qwen3.8:27b + embeddinggemma under OLLAMA_MAX_LOADED_MODELS=3 (~41 GB / 128 GB).
+# qwen4:35b-a3b + embeddinggemma under OLLAMA_MAX_LOADED_MODELS=3.
 AILANG_ONLY_MODELS="${OS_FILLER_AILANG_ONLY_MODELS:-motoko-ailang-12b,pi-ailang-12b}"
 AILANG_PASS_MODELS="${MODELS}${AILANG_ONLY_MODELS:+,$AILANG_ONLY_MODELS}"
 LANGS="${OS_FILLER_LANGS:-ailang,python,javascript,go}"
@@ -209,7 +219,7 @@ PARK="${OS_FILLER_PARK:-1}"
 # trivial-for-qwen. Core regressions on device stay covered by the nightly eval.
 # 0 = the old full-coverage rotation (every tier benchmark, ELO-thinned tail).
 SIGNAL_ONLY="${OS_FILLER_SIGNAL_ONLY:-1}"
-PROBE_MODEL="${OS_FILLER_PROBE_MODEL:-pi-qwen3-8-27b}"
+PROBE_MODEL="${OS_FILLER_PROBE_MODEL:-pi-qwen4-35b-a3b}"
 # The probe's agent wall clock. The parked CP benchmarks all died at the 1h local
 # hard timeout, and pi SOLVED cp_60149 in 53 min (34/34 hidden tests): the 1h wall,
 # not the model, may be the limit. One 3h probe per release answers that for ~3

@@ -47,7 +47,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 ROLL="${ROLL_ARG:-eval_results/rotation/os-rolling}"
-MODELS="${OS_FILLER_MODELS:-opencode-qwen3-8-27b,pi-qwen3-8-27b,motoko-local-qwen3-8-27b-microrag}"
+MODELS="${OS_FILLER_MODELS:-opencode-qwen4-35b-a3b,pi-qwen4-35b-a3b,motoko-local-qwen4-35b-a3b-microrag}"
 STATE="$HOME/.ailang/state/rig-friction-routed"
 
 DIGEST_JSON="$(python3 - "$ROLL" "$MODELS" "$NVER" "$RECENT" <<'PYEOF'
@@ -200,7 +200,7 @@ PYEOF
 count() { python3 -c 'import json,sys; print(sum(1 for i in json.loads(sys.argv[1])["items"] if i["lane"] in sys.argv[2:]))' "$@"; }
 rc=0
 if [ "$(count "$NEW_JSON" ailang)" -gt 0 ]; then
-  BODY="$(printf 'From the local rig (qwen3.8 27B × opencode, pi, motoko; signal benchmarks only). Compile/runtime errors the local agents hit, grouped by error kind across benchmarks — candidate AILANG friction (error message, missing builtin, dialect trap, teaching prompt). Counts are small-model slips; a kind that recurs across benchmarks or harnesses is the signal. Read the transcripts (`ailang chains chat`, or the row files) before deciding the lane; a benchmark-spec defect is also possible.\n\n%s' "$(render "$NEW_JSON" ailang)")"
+  BODY="$(printf 'From the local rig (Qwen4 35B-A3B × opencode, pi, motoko; signal benchmarks only). Compile/runtime errors the local agents hit, grouped by error kind across benchmarks — candidate AILANG friction (error message, missing builtin, dialect trap, teaching prompt). Counts are small-model slips; a kind that recurs across benchmarks or harnesses is the signal. Read the transcripts (`ailang chains chat`, or the row files) before deciding the lane; a benchmark-spec defect is also possible.\n\n%s' "$(render "$NEW_JSON" ailang)")"
   if send ailang-core "Rig friction: $(count "$NEW_JSON" ailang) AILANG candidate(s)" "$BODY"; then remember "$NEW_JSON" ailang; else rc=1; fi
 fi
 if [ "$(count "$NEW_JSON" motoko-gap harness-gap)" -gt 0 ]; then
