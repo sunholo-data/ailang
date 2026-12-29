@@ -1,0 +1,12 @@
+module q/capturelib
+let limit = 10
+export pure func read(x: int) -> int
+  ensures { result == limit }
+{ limit }
+export pure func readRec(n: int) -> int
+  ensures { result == limit }
+{ if n <= 0 then 10 else readRec(n - 1) }
+export pure func needs(x: int) -> int
+  requires { x == limit }
+{ x }
+export pure func plainBody(x: int) -> int = limit

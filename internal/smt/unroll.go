@@ -2,6 +2,7 @@ package smt
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/core"
@@ -164,7 +165,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		}
 		return e
 	case *core.VarGlobal:
-		if e.Ref.Name == funcName {
+		if refersToFunction(e.Ref, funcName) {
 			n := *e
 			n.Ref = core.GlobalRef{
 				Module: e.Ref.Module,
@@ -266,6 +267,10 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		newArms := make([]core.MatchArm, len(e.Arms))
 		changed := newScrutinee != e.Scrutinee
 		for i, arm := range e.Arms {
+			if slices.Contains(patternBinders(arm.Pattern), funcName) {
+				newArms[i] = arm // the pattern variable shadows the function
+				continue
+			}
 			newArmBody := ReplaceSelfCalls(arm.Body, funcName, replacement)
 			var newGuard core.CoreExpr
 			if arm.Guard != nil {

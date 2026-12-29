@@ -1,0 +1,8 @@
+module q/capture_lambda
+import q/lambdalib (anyBig)
+-- anyBig([5], 0) is true. With the caller's lim = 9 in place of the helper's it
+-- "was" false, and v1.8.0 proved this.
+export pure func f(x: int, lim: int) -> bool
+  requires { x == 0 && lim == 9 }
+  ensures { result == false }
+{ anyBig([5], x) }

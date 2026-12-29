@@ -186,7 +186,7 @@ func (r *recogniser) isSelf(e core.CoreExpr) bool {
 	case *core.Var:
 		return v.Name == r.self
 	case *core.VarGlobal:
-		return v.Ref.Name == r.self
+		return refersToFunction(v.Ref, r.self)
 	}
 	return false
 }
