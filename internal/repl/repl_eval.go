@@ -92,9 +92,6 @@ func (r *REPL) ProcessExpression(input string, out io.Writer) {
 	// Get the final type after defaulting - prefer concrete types from post-defaulting
 	typeToDisplay := r.getFinalTypeAfterDefaulting(typedNode, qualType, resolved)
 
-	// Pretty print the final type
-	prettyType := r.normalizeTypeName(typeToDisplay)
-
 	if r.config.ShowTyped {
 		fmt.Fprintf(out, "%s\n", dim("Typed AST:"))
 		fmt.Fprintln(out, formatTyped(typedNode, "  "))
@@ -201,6 +198,19 @@ func (r *REPL) ProcessExpression(input string, out io.Writer) {
 			}
 		}
 	}
+
+	// A persisted numeric binding can retain a type variable even though
+	// evaluation has fixed its representation. Refine only the display.
+	switch typeToDisplay.(type) {
+	case *types.TVar, *types.TVar2:
+		switch result.(type) {
+		case *eval.IntValue:
+			typeToDisplay = &types.TCon{Name: "int"}
+		case *eval.FloatValue:
+			typeToDisplay = &types.TCon{Name: "float"}
+		}
+	}
+	prettyType := r.normalizeTypeName(typeToDisplay)
 
 	// Store result
 	r.lastResult = result
