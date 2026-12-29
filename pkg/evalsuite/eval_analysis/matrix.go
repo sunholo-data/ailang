@@ -14,6 +14,7 @@ func GenerateMatrix(results []*BenchmarkResult, version string) (*PerformanceMat
 
 // GenerateMatrixWithBaselines generates a performance matrix with optional baseline version info per model
 func GenerateMatrixWithBaselines(results []*BenchmarkResult, version string, modelBaselines map[string]string) (*PerformanceMatrix, error) {
+	results = FilterValidResults(results)
 	if len(results) == 0 {
 		return nil, fmt.Errorf("no results to generate matrix from")
 	}

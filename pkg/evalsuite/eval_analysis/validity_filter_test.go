@@ -178,3 +178,18 @@ func TestDedup_LegacyRowsUnaffected(t *testing.T) {
 		t.Fatalf("got %d legacy rows, want 1 — legacy dedup behaviour must be unchanged", len(results))
 	}
 }
+
+func TestGenerateMatrixExcludesInvalidMeasurements(t *testing.T) {
+	invalid := &BenchmarkResult{}
+	invalid.Validity = eval_harness.MarkInvalid(eval_harness.ReasonModeIncompatible)
+	matrix, err := GenerateMatrix([]*BenchmarkResult{{}, invalid}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matrix.TotalRuns != 1 {
+		t.Errorf("got %d runs, want only the legacy valid row", matrix.TotalRuns)
+	}
+	if _, err := GenerateMatrixWithBaselines([]*BenchmarkResult{invalid}, "test", nil); err == nil {
+		t.Error("expected an empty dataset error for all-invalid input")
+	}
+}
