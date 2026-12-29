@@ -33,7 +33,11 @@ const (
 	// BoundedInconclusive marks a sat found under bounded recursion unrolling:
 	// the model may rest on an invented value for the uninterpreted frontier
 	// stub, so the verifier can neither prove nor refute the obligation.
-	BoundedInconclusive   ReasonCode = "bounded_unrolling_inconclusive"
+	BoundedInconclusive ReasonCode = "bounded_unrolling_inconclusive"
+	// InvalidModel marks a sat whose solver model failed validation (Z3's
+	// model_validate=true rejected it, or runtime witness replay showed the
+	// contract holds on the solver's inputs): neither a proof nor a violation.
+	InvalidModel          ReasonCode = "invalid_model"
 	Uncontracted          ReasonCode = "uncontracted"
 	ModuleBudgetExhausted ReasonCode = "module_budget_exhausted"
 	MissingSource         ReasonCode = "missing_source"

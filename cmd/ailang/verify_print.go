@@ -89,7 +89,11 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 				fmt.Printf("    %s\n", r.Reason)
 			}
 			if verbose && len(r.Model) > 0 {
-				fmt.Printf("    Candidate model (may depend on the unrolling frontier):\n")
+				header := "Candidate model (may depend on the unrolling frontier):"
+				if r.ReasonCode == verification.InvalidModel {
+					header = "Candidate model (rejected by model validation):"
+				}
+				fmt.Printf("    %s\n", header)
 				for _, b := range r.Model {
 					fmt.Printf("      %s: %s = %s\n", b.Name, b.Sort, b.Value)
 				}

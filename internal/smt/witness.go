@@ -11,17 +11,20 @@ import (
 	"github.com/sunholo-data/ailang/internal/verification"
 )
 
-// Witness replay (M-VERIFY-SOUNDNESS-COVERAGE M6).
+// Witness replay (M-VERIFY-SOUNDNESS-COVERAGE M6; counterexample validation
+// m-verify-validate-counterexample).
 //
-// A sat on a bounded encoding (recursion or a HOF specialisation) is reported
-// inconclusive because its model may rest on the uninterpreted frontier. But the
+// 1. For an inconclusive bounded model (recursion or HOF specialisation), the
 // model's parameter values are concrete inputs: running the REAL function on
 // them and checking its contracts at runtime decides the question for that
 // input. If every requires holds and an ensures fails, the input is a genuine
-// counterexample, whatever the frontier did. Anything else — a value that does
-// not convert, a runtime error, contracts that hold — leaves it inconclusive.
-// Replay can only promote, never demote, so it cannot introduce a false
-// verdict as long as the runtime is the ground truth.
+// counterexample, whatever the frontier did.
+// 2. For a solver-reported postcondition counterexample, running the real
+// function on the model's inputs acts as a second opinion: if every requires
+// holds and every ensures returns true at runtime, the counterexample is
+// spurious and is demoted to inconclusive (verification.InvalidModel). Any
+// undecided replay (unconvertible value, runtime error, timeout, requires not
+// met) leaves the counterexample unchanged.
 
 // WitnessArg is one parameter of a replayed call: its AILANG source name and
 // the model value converted to an AILANG literal.
@@ -36,6 +39,10 @@ type WitnessArg struct {
 type ReplayOutcome struct {
 	// Violated: every requires held and an ensures was false at runtime.
 	Violated bool
+	// Held: every requires held and every ensures was true at runtime,
+	// showing the solver's candidate counterexample does not violate the
+	// contract at runtime.
+	Held bool
 	// Detail describes the outcome (which clause failed, or why replay could
 	// not decide).
 	Detail string
@@ -346,6 +353,30 @@ func replayInconclusive(vr VerifyResult, funcName string, params []FunctionParam
 	vr.Model = vr.Model[:0]
 	for _, a := range args {
 		vr.Model = append(vr.Model, ModelBinding{Name: a.Name, Sort: a.Sort, Value: a.Text})
+	}
+	return vr
+}
+
+// validateCounterexample checks a solver-reported postcondition counterexample
+// against the real function before reporting VIOLATION. When every requires
+// holds and every ensures returns true on the solver's model inputs, the
+// counterexample does not hold at runtime and vr is demoted to inconclusive
+// (verification.InvalidModel). Unconvertible models, runtime errors, timeouts,
+// or unsatisfied requires leave vr unchanged.
+func validateCounterexample(vr VerifyResult, funcName string, params []FunctionParam, model []ModelBinding, smtlib string, replay WitnessReplayer, verbose bool) VerifyResult {
+	args, err := witnessArgs(params, model, smtlib)
+	if err != nil {
+		return vr
+	}
+	out := replay(funcName, args)
+	if out.Violated || !out.Held {
+		return vr
+	}
+	vr.Status = "inconclusive"
+	vr.ReasonCode = verification.InvalidModel
+	vr.Reason = fmt.Sprintf("solver counterexample did not violate the contract at runtime (%s), so it is neither a proof nor a confirmed violation", out.Detail)
+	if !verbose {
+		vr.Model = nil
 	}
 	return vr
 }

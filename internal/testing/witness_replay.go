@@ -43,38 +43,48 @@ func NewWitnessReplayer(modulePath string, file *ast.File, timeout time.Duration
 // or why the replay could not decide (requires not met, a runtime error, an
 // unconvertible value, a timeout) — all of which leave the verdict unchanged.
 func (w *WitnessReplayer) Replay(funcName string, args []ReplayArg) (violated bool, detail string) {
+	violated, _, detail = w.ReplayStatus(funcName, args)
+	return violated, detail
+}
+
+// ReplayStatus runs funcName on args and distinguishes a confirmed contract
+// violation (violated=true) from a confirmed runtime pass where every requires
+// held and every ensures returned true (held=true). Unconvertible inputs,
+// unsatisfied requires, runtime errors, and timeouts return both false.
+func (w *WitnessReplayer) ReplayStatus(funcName string, args []ReplayArg) (violated, held bool, detail string) {
 	type outcome struct {
 		violated bool
+		held     bool
 		detail   string
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		v, d := w.replay(funcName, args)
-		done <- outcome{v, d}
+		v, h, d := w.replay(funcName, args)
+		done <- outcome{v, h, d}
 	}()
 	select {
 	case o := <-done:
-		return o.violated, o.detail
+		return o.violated, o.held, o.detail
 	case <-time.After(w.timeout):
-		return false, fmt.Sprintf("did not finish within %s", w.timeout)
+		return false, false, fmt.Sprintf("did not finish within %s", w.timeout)
 	}
 }
 
-func (w *WitnessReplayer) replay(funcName string, args []ReplayArg) (bool, string) {
+func (w *WitnessReplayer) replay(funcName string, args []ReplayArg) (violated, held bool, detail string) {
 	w.loading.Lock()
 	contract, err := w.exec.contractOf(funcName)
 	w.loading.Unlock()
 	if err != nil {
-		return false, fmt.Sprintf("could not load %s: %v", funcName, err)
+		return false, false, fmt.Sprintf("could not load %s: %v", funcName, err)
 	}
 	if contract.requires+contract.ensures == 0 {
-		return false, "no contracts found at runtime"
+		return false, false, "no contracts found at runtime"
 	}
 	values := make([]eval.Value, len(args))
 	shown := make([]string, len(args))
 	for i, a := range args {
 		if values[i], err = w.exec.literalValue(a.Literal); err != nil {
-			return false, fmt.Sprintf("input %s: %v", a.Name, err)
+			return false, false, fmt.Sprintf("input %s: %v", a.Name, err)
 		}
 		shown[i] = fmt.Sprintf("%s = %s", a.Name, PrintAILANGSource(a.Literal)) // () for unit, not <nil>
 	}
@@ -82,27 +92,27 @@ func (w *WitnessReplayer) replay(funcName string, args []ReplayArg) (bool, strin
 
 	holds, err := contract.requiresHold(values)
 	if err != nil {
-		return false, fmt.Sprintf("requires could not be evaluated on %s: %v", input, err)
+		return false, false, fmt.Sprintf("requires could not be evaluated on %s: %v", input, err)
 	}
 	if !holds {
-		return false, fmt.Sprintf("the solver's input %s does not satisfy requires at runtime", input)
+		return false, false, fmt.Sprintf("the solver's input %s does not satisfy requires at runtime", input)
 	}
 	for i := range contract.ensures {
 		v, err := contract.clause(core.EnsuresKind, i, values)
 		if err != nil {
 			// A runtime error is not a postcondition failure in the verifier's
 			// partial-correctness model; it decides nothing here.
-			return false, fmt.Sprintf("running %s on %s raised: %v", funcName, input, err)
+			return false, false, fmt.Sprintf("running %s on %s raised: %v", funcName, input, err)
 		}
 		b, ok := v.(*eval.BoolValue)
 		if !ok {
-			return false, fmt.Sprintf("ensures returned %T", v)
+			return false, false, fmt.Sprintf("ensures returned %T", v)
 		}
 		if !b.Value {
-			return true, fmt.Sprintf("ensures clause %d is false for %s", i+1, input)
+			return true, false, fmt.Sprintf("ensures clause %d is false for %s", i+1, input)
 		}
 	}
-	return false, fmt.Sprintf("contracts hold at runtime for %s", input)
+	return false, true, fmt.Sprintf("contracts hold at runtime for %s", input)
 }
 
 // literalValue is the value of an input that the verifier found: a literal, a
