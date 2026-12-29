@@ -2258,3 +2258,17 @@ Long docs-sync passed. The sandbox denied mktemp during verify-examples
 suites could not load @babel/core. The Docusaurus server compiled but the
 client lacked access to the host checkout’s docs/package.json. This World
 profile provides checkpoints only.
+
+## 51 — 2026-12-29 — docs-16 cloud client permissions (World, partial verification)
+
+Mapped the Python sender's Firestore write and Pub/Sub publish steps to
+their IAM roles. The pull example only logs IDs. Reading message bodies
+requires separate Firestore access. Removed repeated client guidance
+from Cloud Messaging Integration (504 to 495 lines). All local links
+match headings.
+
+Long starts timed out before returning IDs. After restart World reported
+the docs profile unavailable. Short docs-sync and Docusaurus runs timed
+out, as did verify-examples with mktemp denied. Nine benchmark tests
+passed and two render suites lacked @babel/core. Restored generated
+files from the initial checkpoint. World exposes no branch commit tool.
