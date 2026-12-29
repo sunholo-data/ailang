@@ -96,8 +96,8 @@ Every place that today looks a callee up by bare name, emits its define-fun, gat
 
 ### T1: callee instances: qualified identity and type instantiation (3–4d)
 
-> The identity half is designed in [m-verify-qualified-names](../m-verify-qualified-names.md) (2026-12-29): colliding names are
-> qualified before encoding. Type instantiation, below, is still open.
+> The identity half is now Stage 2 of [m-verify-symbol-identity](../m-verify-symbol-identity.md) (2026-12-29). A first attempt,
+> [m-verify-qualified-names](../m-verify-qualified-names.md), was taken out of `dev`. Type instantiation, below, is still open.
 
 **Instantiation from checked types.** No new inference is needed. The type checker already records the instantiated type at the call head and the generic type inside the callee body (V1):
 

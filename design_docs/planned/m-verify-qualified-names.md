@@ -1,6 +1,6 @@
 # M-VERIFY-QUALIFIED-NAMES: the prover identifies functions by module and name
 
-**Status**: On `dev`, not released. **Blocked by review round 5** (2026-12-29): more false proofs, one of them introduced by Stage 1. See Outcome of round 5. Mark decides what happens next.
+**Status**: **Not going ahead.** Stage 1 (the renaming) was taken out of `dev` on 2026-12-29 with Mark's approval, before any release, because review round 5 found a false proof it introduced and seven older ones. Stage 1b and the soundness fixes stay on `dev`. Replaced by [m-verify-symbol-identity](m-verify-symbol-identity.md).
 **Target**: the next minor release after v1.8.0
 **Priority**: P1
 **Estimated**: about 420 lines of code and 450 of tests, one agent session per stage, most of it test runs (`go test ./internal/smt` takes 2 to 3 minutes)
