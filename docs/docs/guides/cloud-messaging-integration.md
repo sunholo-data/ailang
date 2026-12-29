@@ -9,23 +9,15 @@ reviewBy: 2027-02-26
 
 # Cloud Messaging Integration Guide
 
-How to send messages to AILANG agents and receive results from an external client (mobile app, web app, CI/CD pipeline, or custom CLI).
-
 ## Architecture Overview
 
-The coordinator runs on Cloud Run and exposes a REST API for message ingestion. Clients send a single HTTP POST — the coordinator handles storage (Firestore) and notification (Pub/Sub) internally.
+A trusted client can submit a task and check its outcome over HTTP without installing the AILANG CLI.
 
-```mermaid
-flowchart TD
-    C["Your Client"] -->|"POST /api/messages (inbox, title, content, from)"| CO["Cloud Coordinator (Cloud Run)<br/>1. Store in Firestore, 2. Publish Pub/Sub<br/>3. Route to inbox, 4. Dispatch Cloud Run Job"]
-    CO -->|"AILANG_GIT_MODE, AILANG_PUSH_BRANCH, AILANG_TASK_ID"| AG["Agent Executor<br/>Git guardrails via PreToolUse hook<br/>Streams events & pushes git branch"]
-    AG -->|"ailang-events Pub/Sub"| DB["Dashboard (Cloud Run)<br/>BroadcastTaskEvent() -> WebSocket /ws"]
-    AG -->|"ailang-completions Pub/Sub"| CO2["Coordinator Completion<br/>Updates task status & posts to inbox"]
-    CO2 -->|"GET /api/messages / Firestore / Pub/Sub"| C
-    DB -.->|"WSS /ws live stream"| C
-```
+1. [Choose a registered inbox](#available-inboxes) and [POST the request](#sending-a-message). Save the returned `inbox` and `message_id`.
+2. The coordinator stores the request in Firestore and attempts to notify workers via Pub/Sub when configured. A `201` confirms storage even if notification fails.
+3. [Poll the same inbox](#polling-for-completion) for a completion whose `correlation_id` matches the saved `message_id`. The [dashboard stream](#live-build-progress-via-websocket-dashboard) shows live progress but can miss events.
 
-`POST /api/messages` returns `201 Created` after the message is stored. The coordinator publishes a best-effort Pub/Sub notification when configured. If publishing fails, the message stays stored and the coordinator logs the failure.
+For the Cloud Run job lifecycle, see [Coordinator Daemon](./coordinator.md#cloud-mode-cloud-run--pubsub--firestore).
 
 ## Prerequisites
 
@@ -306,29 +298,15 @@ Events can also include `agent_id`, `workspace`, `tokens_in`, `tokens_out`, `cos
 
 ## Available Inboxes
 
-Run `ailang coordinator agents` with the registry for the target deployment.
-Check the registry source printed above the table. Use the **INBOX** column
-for the request's `inbox` field and the **AGENT** column for
-`ailang coordinator agents <id>`. The two names can differ.
-
-For example, send the [design request](#sending-a-message) to `design-doc-creator`
-only if that inbox is registered. A successful POST confirms storage.
-It doesn't tell you whether an agent picked up the request.
+Ask the deployment operator for the destination inbox. If you have the
+[operations CLI](./agent-messaging.md) and the deployment’s registry, run
+`ailang coordinator agents` and check the registry source above the table.
+Use **INBOX** for the request and **AGENT** for `ailang coordinator agents <id>`.
+They can differ. Replace `design-doc-creator` in the examples with your inbox.
 
 ### Public feedback lives in PROD
 
-The public MCP service writes general feedback to `public-feedback` and package
-feedback to `pkg:<vendor>/<name>` in the `ailang-multivac` project.
-To list unread feedback without changing your shell settings, run
-
-```bash
-AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT=ailang-multivac \
-  ailang messages list --inbox public-feedback --unread --json
-```
-
-See [messaging storage backends](./agent-messaging.md#storage-backends-local-sqlite-vs-canonical-cloud)
-for store selection and the [notification daemon runbook](https://github.com/sunholo-data/ailang/blob/dev/docs/internal/runbooks/notify-daemon.md#dual-subscribe-devprod-external-feedback)
-for watching both dev and prod.
+See [Agent Messaging](./agent-messaging.md#public-feedback-lives-in-prod) for the public MCP inboxes and a read-only CLI example.
 
 ## Agent Chain Workflow
 
