@@ -160,14 +160,19 @@ func sliceWithIndex(idx *sliceIndex, start, end int) string {
 	}
 	startByte := runeIndexToByte(s, idx.checkpoints, start)
 	var endByte int
-	if end-start <= sliceRuneStride {
+	switch {
+	case end == idx.runeLen:
+		// No checkpoint exists at runeLen when it is a multiple of the stride.
+		endByte = len(s)
+	case end-start <= sliceRuneStride:
 		endByte = advanceRunes(s, startByte, end-start)
-	} else {
+	default:
 		endByte = runeIndexToByte(s, idx.checkpoints, end)
 	}
 	return s[startByte:endByte]
 }
 
+// runeIndexToByte requires target < the string's rune length.
 func runeIndexToByte(s string, checkpoints []int, target int) int {
 	block := target / sliceRuneStride
 	pos := checkpoints[block]

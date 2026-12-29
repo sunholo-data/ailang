@@ -83,3 +83,24 @@ func TestSliceRunes_ScanLinearAndConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// Every boundary slice of a cached multi-byte string must match the reference,
+// including end == rune length when that length is an exact multiple of the
+// checkpoint stride, where no checkpoint exists for the end position (#3132).
+func TestSliceRunes_CachedBoundaries(t *testing.T) {
+	for n := 64; n <= 4*sliceRuneStride+1; n++ {
+		s := "\u00e9" + strings.Repeat("a", n-1)
+		SliceRunes(s, 0, 1)
+		SliceRunes(s, 0, 1) // the second slice builds the index
+		if globalSliceCache.lookup(s) == nil {
+			t.Fatalf("runes=%d: string is not cached, so the index path is untested", n)
+		}
+		for _, start := range []int{0, 1, 5, 63, 64, 65, n - 65, n - 64, n - 1, n, n + 1} {
+			for _, end := range []int{1, 63, 64, 65, n - 1, n, n + 1, n + 64} {
+				if got, want := SliceRunes(s, start, end), referenceSliceRunes(s, start, end); got != want {
+					t.Fatalf("runes=%d SliceRunes(%d, %d) = %q, want %q", n, start, end, got, want)
+				}
+			}
+		}
+	}
+}
