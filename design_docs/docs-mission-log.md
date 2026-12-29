@@ -2228,3 +2228,18 @@ Long docs-sync passed. The sandbox denied mktemp during example verification
 could not load @babel/core. The Docusaurus server compiled, but the sandbox
 blocked the client from reading the host checkout’s docs/package.json.
 World exposes checkpoints only in this profile.
+
+## 49 — 2026-12-29 — docs-16 local service startup (World, partial verification)
+
+Checked make/services.mk, make/build.mk and cmd/ailang/ops_absent.go.
+The coordinator guide now checks both services after startup and shows
+how to see daemon errors hidden by the background command. Condensed the
+architecture diagram to linked prose. All headings remain. The guide went
+from 207 to 205 lines. Navigation retains six navbar items, 16 offline
+sidebar categories, 151 entries and depth three.
+
+Long docs-sync passed. The sandbox denied mktemp during verify-examples
+(39 failed, nine skipped). Nine benchmark tests passed and two render
+suites lacked @babel/core. The Docusaurus server compiled but the client
+could not read the host checkout’s docs/package.json. World offers only
+episode checkpoints in this profile.
