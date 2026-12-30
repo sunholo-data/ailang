@@ -53,3 +53,16 @@ with `role == "tool"`, so a large **user** message is invisible to all four ladd
 produce near-identical output (the ladder removes ~1%), the unconditional floor branch fires, and
 the payload is sent unchanged. No amount of keep-last aggressiveness moves this case — only a
 reserve at the seal does.
+
+## `resolved_config_rules.ail`
+
+Pure (`! {}`), Z3-verified AILANG guardrail module (`5/5` obligations verified via `ailang verify`,
+`0` caveats) for Motoko Mission Queue Row 22a and Clause 4:
+
+- `classifyProfileResolution`: verifies `models.yml` `motoko_profile` claims against step-0 resolved profiles (`ok`, `unmeasured`, `profile_mismatch`).
+- `classifyContextLimitResolution`: distinguishes pre-ABI-8.0 `unmeasured` sessions from ABI 8.0 `blind_context_limit` (`context_limit <= 0`) and `unresolved_context_source` (`arm == "unknown"` / `*_absent`).
+- `expectedCanonicalProfileContextLimit`, `compactionTriggerTokens`, and `checkProfileContextEnvelope`: pin canonical `agent.context_limit` values (`262144` for `cloud`/`ailang_only`/`ollama`/`dogfood`, `131072` for `ollama_microrag`, `16384` for `ollama_12b`/`ailang_only_12b`) and prove system-prefix + `max_output_tokens` headroom below each profile's compaction trigger.
+
+Exercised via `pkg/embed` against `pkg/evalsuite/eval_harness` and all active `agent_cli: "motoko"`
+entries in `pkg/modelreg/models.yml` by `go test ./tools/motoko/...`.
+

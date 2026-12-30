@@ -53,10 +53,15 @@ type SessionEvent struct {
 	ToolCallsRaw json.RawMessage `json:"tool_calls,omitempty"`
 
 	// session_start
-	Task          string `json:"task,omitempty"`
-	MotokoCommit  string `json:"motoko_commit,omitempty"`
-	BrainVersion  string `json:"brainVersion,omitempty"`
-	ConfigProfile string `json:"config_profile,omitempty"`
+	Task             string    `json:"task,omitempty"`
+	MotokoCommit     string    `json:"motoko_commit,omitempty"`
+	BrainVersion     string    `json:"brainVersion,omitempty"`
+	ConfigProfile    string    `json:"config_profile,omitempty"`
+	LoadedExtensions *[]string `json:"loaded_extensions,omitempty"`
+
+	// context_limit_resolved (motoko main / ABI 8.0 step-0 event)
+	ContextLimit       *int                       `json:"context_limit,omitempty"`
+	ContextLimitSource *contextLimitSourcePayload `json:"context_limit_source,omitempty"`
 
 	// done event (per-step success)
 	Output string `json:"output,omitempty"`
@@ -336,11 +341,21 @@ func parseSessionJSONL(path string) (*executor.Result, error) {
 		motokoCommit       string
 		motokoModel        string
 		dp7RejectionsCount int
-		systemMDState      string          // 'set'/'unset' from runtime_config_resolved (M-RIG-RELIABILITY)
-		systemPrefixChars  int             // largest system_prefix_chars on provider_call_prepared (upstream main)
-		resolvedProfile    string          // MOTOKO_CONFIG the run ACTUALLY loaded (M-EVAL-MEASUREMENT-CONTRACT M4)
-		resolvedExtensions string          // extension ids actually LOADED — treatment-integrity evidence
-		transcript         strings.Builder // compact tool-call/turn log (M-MOTOKO-OBS-TRANSCRIPT)
+
+		// Resolved runtime config & ABI 8.0 step-0 telemetry.
+		systemMDState              string          // 'set'/'unset' from runtime_config_resolved (M-RIG-RELIABILITY)
+		systemPrefixChars          int             // largest system_prefix_chars on provider_call_prepared (upstream main)
+		resolvedProfile            string          // MOTOKO_CONFIG the run ACTUALLY loaded (M-EVAL-MEASUREMENT-CONTRACT M4)
+		resolvedExtensions         string          // extension ids actually LOADED — treatment-integrity evidence
+		sessionStartProfile        string          // host session_start.config_profile fallback on motoko main (ABI 8.0)
+		sessionStartExtensions     string          // host session_start.loaded_extensions fallback on motoko main (ABI 8.0)
+		sawContextLimitResolved    bool            // distinguishes absent pre-ABI-8.0 telemetry from context_limit=0 (Row 22a)
+		resolvedContextLimit       int             // step-0 context_limit_resolved.context_limit
+		resolvedContextLimitArm    string          // step-0 context_limit_resolved.context_limit_source.arm
+		resolvedContextLimitSource string          // normalized step-0 context_limit_resolved source string
+		abi8CompactionCount        int             // cumulative.compaction_ai_applied fallback on motoko main (ABI 8.0)
+		abi8CompactionFirstStep    int             // first positive step with compaction_ai_applied > 0
+		transcript                 strings.Builder // compact tool-call/turn log (M-MOTOKO-OBS-TRANSCRIPT)
 
 		// Context-compaction telemetry (M-AILANG-SEMANTIC-CONTEXT). Counts every
 		// compaction event (structural elision, extension, exhausted) as a
@@ -371,8 +386,39 @@ func parseSessionJSONL(path string) (*executor.Result, error) {
 			if ev.SessionID != "" {
 				res.SessionID = ev.SessionID
 			}
-			motokoCommit = ev.MotokoCommit
-			motokoModel = ev.Model
+			// Motoko main emits two session_start events: the bun host's (carrying
+			// config_profile, loaded_extensions, and optional motoko_commit) and
+			// the DST core's (carrying run_id/mode without host config fields).
+			// Never overwrite a populated field with an empty one from the second event.
+			if ev.MotokoCommit != "" {
+				motokoCommit = ev.MotokoCommit
+			}
+			if ev.Model != "" {
+				motokoModel = ev.Model
+			}
+			if ev.ConfigProfile != "" && sessionStartProfile == "" {
+				sessionStartProfile = ev.ConfigProfile
+			}
+			if ev.LoadedExtensions != nil && len(*ev.LoadedExtensions) > 0 && sessionStartExtensions == "" {
+				sessionStartExtensions = strings.Join(*ev.LoadedExtensions, ",")
+			}
+
+		case "context_limit_resolved":
+			sawContextLimitResolved = true
+			if ev.ContextLimit != nil {
+				resolvedContextLimit = *ev.ContextLimit
+			}
+			resolvedContextLimitArm, resolvedContextLimitSource = formatContextLimitSource(ev.ContextLimitSource)
+
+		case "state_delta":
+			if n, ok := extractCompactionAIApplied(raw); ok && n > 0 {
+				if n > abi8CompactionCount {
+					abi8CompactionCount = n
+				}
+				if abi8CompactionFirstStep == 0 && ev.Step != nil && *ev.Step > 0 {
+					abi8CompactionFirstStep = *ev.Step
+				}
+			}
 
 		case "thinking":
 			numTurns++
@@ -481,6 +527,12 @@ func parseSessionJSONL(path string) (*executor.Result, error) {
 
 		case "run_summary":
 			gotRunSummary = true
+			if ev.MotokoCommit != "" && motokoCommit == "" {
+				motokoCommit = ev.MotokoCommit
+			}
+			if n, ok := extractCompactionAIApplied(raw); ok && n > abi8CompactionCount {
+				abi8CompactionCount = n
+			}
 			res.NumTurns = 0
 			if ev.StepsExecuted != nil {
 				res.NumTurns = *ev.StepsExecuted
@@ -541,11 +593,33 @@ func parseSessionJSONL(path string) (*executor.Result, error) {
 	if systemPrefixChars > 0 {
 		res.ProviderData["system_prefix_chars"] = systemPrefixChars
 	}
+	if resolvedProfile == "" {
+		resolvedProfile = sessionStartProfile
+	}
+	if resolvedExtensions == "" {
+		resolvedExtensions = sessionStartExtensions
+	}
 	if resolvedProfile != "" {
 		res.ProviderData["resolved_profile"] = resolvedProfile
 	}
 	if resolvedExtensions != "" {
 		res.ProviderData["resolved_extensions"] = resolvedExtensions
+	}
+	if sawContextLimitResolved {
+		res.ProviderData["context_limit_resolved_present"] = true
+		res.ProviderData["resolved_context_limit"] = resolvedContextLimit
+		if resolvedContextLimitArm != "" {
+			res.ProviderData["resolved_context_limit_arm"] = resolvedContextLimitArm
+		}
+		if resolvedContextLimitSource != "" {
+			res.ProviderData["resolved_context_limit_source"] = resolvedContextLimitSource
+		}
+	}
+	if compactionCount == 0 && abi8CompactionCount > 0 {
+		compactionCount = abi8CompactionCount
+		if compactionFirstStep == 0 {
+			compactionFirstStep = abi8CompactionFirstStep
+		}
 	}
 	res.ProviderData["motoko_run_summary_present"] = gotRunSummary
 

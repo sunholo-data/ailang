@@ -1,0 +1,190 @@
+module tools/motoko/resolved_config_rules
+
+-- Pure AILANG (! {}) resolved-config and context_limit integrity rules for
+-- Motoko Mission Queue Row 22a + Clauses 3, 4, and 5.
+-- Every exported rule is statically verified by Z3 via `ailang verify` and
+-- checked against Go's eval_harness / modelreg via pkg/embed parity tests.
+
+-- Clause 4: compares models.yml's claimed motoko_profile against the profile
+-- motoko actually loaded at step 0 (host session_start.config_profile on ABI
+-- 8.0, or runtime_config_resolved.profile on legacy streams).
+export pure func classifyProfileResolution(claimed: string, resolved: string) -> string
+ensures {
+  result == "unmeasured" || result == "ok" || result == "profile_mismatch",
+  (result != "ok") || (claimed != "" && resolved != "" && claimed == resolved),
+  (result != "profile_mismatch") || (claimed != "" && resolved != "" && claimed != resolved)
+}
+  tests [
+    (("cloud", "cloud"), "ok"),
+    (("ollama_microrag", "ollama_microrag"), "ok"),
+    (("cloud", "dogfood"), "profile_mismatch"),
+    (("cloud", ""), "unmeasured"),
+    (("", "dogfood"), "unmeasured"),
+    (("", ""), "unmeasured")
+  ] {
+  if claimed == "" || resolved == "" then
+    "unmeasured"
+  else if claimed == resolved then
+    "ok"
+  else
+    "profile_mismatch"
+}
+
+-- Row 22a: classifies motoko main's step-0 `context_limit_resolved` event.
+-- `present == false` preserves pre-ABI-8.0 and non-motoko rows as unmeasured
+-- (avoiding the Iteration-27 trap of conflating absent telemetry with 0).
+-- When `present == true`, a non-positive limit or an unresolved source
+-- (`arm == "unknown"`, empty arm, or both profile+catalogue missing) means
+-- compaction and token-budget guards run blind.
+export pure func classifyContextLimitResolution(
+  present: bool,
+  contextLimit: int,
+  arm: string,
+  bothMissed: bool
+) -> string
+requires {
+  contextLimit >= -1048576,
+  contextLimit <= 16777216
+}
+ensures {
+  result == "unmeasured" ||
+  result == "blind_context_limit" ||
+  result == "unresolved_context_source" ||
+  result == "ok",
+  present || (result == "unmeasured"),
+  (!present || contextLimit > 0) || (result == "blind_context_limit"),
+  (result != "ok") || (present && contextLimit > 0 && arm != "" && arm != "unknown" && !bothMissed)
+}
+  tests [
+    ((false, 0, "", false), "unmeasured"),
+    ((true, 0, "unknown", true), "blind_context_limit"),
+    ((true, 0, "profile", false), "blind_context_limit"),
+    ((true, 131072, "unknown", true), "unresolved_context_source"),
+    ((true, 131072, "", false), "unresolved_context_source"),
+    ((true, 131072, "profile", false), "ok"),
+    ((true, 16384, "profile", false), "ok"),
+    ((true, 262144, "catalogue", false), "ok")
+  ] {
+  if !present then
+    "unmeasured"
+  else if contextLimit <= 0 then
+    "blind_context_limit"
+  else if arm == "" || arm == "unknown" || bothMissed then
+    "unresolved_context_source"
+  else
+    "ok"
+}
+
+-- Canonical `agent.context_limit` pinned on motoko main (`mk-20261228`,
+-- MOTOKO.md §§21-25) for each active profile. Retired fork-era profiles
+-- (`ollama_fmt`, `ollama_docs`, `ollama_dp7`) and unknown names return 0.
+export pure func expectedCanonicalProfileContextLimit(profile: string) -> int
+ensures {
+  result == 0 || result == 16384 || result == 131072 || result == 262144,
+  (profile != "ollama_12b" && profile != "ailang_only_12b") || (result == 16384),
+  (profile != "ollama_microrag") || (result == 131072),
+  (profile != "cloud" && profile != "ailang_only" && profile != "ollama" && profile != "dogfood") || (result == 262144)
+}
+  tests [
+    ("cloud", 262144),
+    ("ailang_only", 262144),
+    ("ollama", 262144),
+    ("dogfood", 262144),
+    ("ollama_microrag", 131072),
+    ("ollama_12b", 16384),
+    ("ailang_only_12b", 16384),
+    ("ollama_fmt", 0),
+    ("ollama_docs", 0),
+    ("ollama_dp7", 0),
+    ("", 0)
+  ] {
+  if profile == "ollama_12b" || profile == "ailang_only_12b" then
+    16384
+  else if profile == "ollama_microrag" then
+    131072
+  else if profile == "cloud" || profile == "ailang_only" || profile == "ollama" || profile == "dogfood" then
+    262144
+  else
+    0
+}
+
+-- Computes the token threshold at which compaction fires for a given
+-- `contextLimit` and `thresholdPct` (e.g. 50% on `ollama_microrag` -> 65,536;
+-- 55% on `ollama_12b` -> 9,011; 75% on `cloud` -> 196,608).
+export pure func compactionTriggerTokens(contextLimit: int, thresholdPct: int) -> int
+requires {
+  contextLimit >= 0,
+  contextLimit <= 16777216,
+  thresholdPct > 0,
+  thresholdPct <= 100
+}
+ensures {
+  result >= 0,
+  result <= contextLimit,
+  (contextLimit > 0) || (result == 0),
+  (contextLimit < 100) || (result > 0)
+}
+  tests [
+    ((0, 75), 0),
+    ((16384, 55), 9011),
+    ((131072, 50), 65536),
+    ((262144, 75), 196608)
+  ] {
+  (contextLimit * thresholdPct) / 100
+}
+
+-- Verifies that a model+profile pairing's persistent system prefix and output
+-- ceiling fit cleanly inside its resolved `contextLimit` and compaction trigger.
+-- Catches both blind `context_limit == 0` (Row 22a) and routing the ~28k full
+-- teaching prompt onto the 16k `ollama_12b` profile without `ft-compact-v1`.
+export pure func checkProfileContextEnvelope(
+  systemPrefixTokens: int,
+  maxOutputTokens: int,
+  contextLimit: int,
+  thresholdPct: int
+) -> string
+requires {
+  systemPrefixTokens >= 0,
+  systemPrefixTokens <= 1048576,
+  maxOutputTokens >= 0,
+  maxOutputTokens <= 1048576,
+  contextLimit >= 0,
+  contextLimit <= 16777216,
+  thresholdPct > 0,
+  thresholdPct <= 100
+}
+ensures {
+  result == "blind_context_limit" ||
+  result == "system_prefix_exceeds_compaction_trigger" ||
+  result == "invalid_output_budget" ||
+  result == "insufficient_output_headroom" ||
+  result == "ok_envelope",
+  (contextLimit > 0) || (result == "blind_context_limit"),
+  (result != "ok_envelope") || (
+    contextLimit > 0 &&
+    systemPrefixTokens < (contextLimit * thresholdPct) / 100 &&
+    maxOutputTokens > 0 &&
+    systemPrefixTokens + maxOutputTokens <= contextLimit
+  )
+}
+  tests [
+    ((28000, 32768, 0, 75), "blind_context_limit"),
+    ((28000, 8192, 16384, 55), "system_prefix_exceeds_compaction_trigger"),
+    ((1800, 8192, 16384, 55), "ok_envelope"),
+    ((28000, 32768, 131072, 50), "ok_envelope"),
+    ((28000, 131072, 262144, 75), "ok_envelope"),
+    ((28000, 120000, 131072, 50), "insufficient_output_headroom"),
+    ((1800, 0, 16384, 55), "invalid_output_budget")
+  ] {
+  let trigger = (contextLimit * thresholdPct) / 100 in
+  if contextLimit <= 0 then
+    "blind_context_limit"
+  else if systemPrefixTokens >= trigger then
+    "system_prefix_exceeds_compaction_trigger"
+  else if maxOutputTokens <= 0 || maxOutputTokens > contextLimit then
+    "invalid_output_budget"
+  else if systemPrefixTokens + maxOutputTokens > contextLimit then
+    "insufficient_output_headroom"
+  else
+    "ok_envelope"
+}

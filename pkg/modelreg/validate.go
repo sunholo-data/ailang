@@ -58,6 +58,7 @@ func (c *ModelsConfig) Validate() error {
 	}
 
 	problems = append(problems, c.validateAILANGProfiles(names)...)
+	problems = append(problems, c.validateMotokoProfiles(names)...)
 	problems = append(problems, c.validateAliases()...)
 	problems = append(problems, c.validateOpenRouterProvider(names)...)
 
@@ -98,6 +99,31 @@ func (c *ModelsConfig) Validate() error {
 // validateOpenRouterProvider: an openrouter_provider block applies to every row
 // that shares its api_name, so two rows declaring different blocks would make
 // routing depend on map iteration order. Only openrouter rows may carry one.
+func (c *ModelsConfig) validateMotokoProfiles(names []string) []string {
+	var problems []string
+	for _, name := range names {
+		m := c.Models[name]
+		cli := ""
+		if m.AgentCLI != nil {
+			cli = strings.TrimSpace(*m.AgentCLI)
+		}
+		prof := strings.TrimSpace(m.MotokoProfile)
+		if cli == "motoko" && prof == "" {
+			problems = append(problems, fmt.Sprintf(
+				"model %q sets agent_cli=\"motoko\" without an explicit motoko_profile (Motoko Mission Clause 4 forbids implicit defaulting to dogfood)",
+				name))
+		} else if cli != "motoko" && prof != "" {
+			if cli == "" {
+				cli = "<none>"
+			}
+			problems = append(problems, fmt.Sprintf(
+				"model %q sets motoko_profile=%q with agent_cli=%s (only agent_cli=\"motoko\" uses motoko_profile)",
+				name, prof, cli))
+		}
+	}
+	return problems
+}
+
 func (c *ModelsConfig) validateOpenRouterProvider(names []string) []string {
 	var problems []string
 	seen := map[string]string{} // api_name -> row that set it

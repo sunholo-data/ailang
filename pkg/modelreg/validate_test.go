@@ -103,3 +103,46 @@ func TestValidate_DefaultMicroragAndFineTuneFields(t *testing.T) {
 		t.Errorf("expected error mentioning default_microrag; got %v", err)
 	}
 }
+
+// TestValidate_MotokoProfileExplicit enforces Motoko Mission Clause 4: every
+// agent_cli="motoko" entry must explicitly declare motoko_profile (no implicit
+// fallback to dogfood), and non-motoko rows must not carry motoko_profile.
+func TestValidate_MotokoProfileExplicit(t *testing.T) {
+	motokoCLI := "motoko"
+	piCLI := "pi"
+
+	missingProfile := &ModelsConfig{Models: map[string]ModelConfig{
+		"motoko-missing-profile": {
+			APIName:  "z-ai/glm-5.3-flash",
+			Provider: "openrouter",
+			AgentCLI: &motokoCLI,
+		},
+	}}
+	if err := missingProfile.Validate(); err == nil || !strings.Contains(err.Error(), "motoko_profile") {
+		t.Fatalf("expected missing motoko_profile on agent_cli=motoko to fail validation, got %v", err)
+	}
+
+	wrongCLI := &ModelsConfig{Models: map[string]ModelConfig{
+		"pi-with-motoko-profile": {
+			APIName:       "z-ai/glm-5.3-flash",
+			Provider:      "openrouter",
+			AgentCLI:      &piCLI,
+			MotokoProfile: "cloud",
+		},
+	}}
+	if err := wrongCLI.Validate(); err == nil || !strings.Contains(err.Error(), "motoko_profile") {
+		t.Fatalf("expected motoko_profile on agent_cli=pi to fail validation, got %v", err)
+	}
+
+	explicitOK := &ModelsConfig{Models: map[string]ModelConfig{
+		"motoko-ok": {
+			APIName:       "z-ai/glm-5.3-flash",
+			Provider:      "openrouter",
+			AgentCLI:      &motokoCLI,
+			MotokoProfile: "cloud",
+		},
+	}}
+	if err := explicitOK.Validate(); err != nil {
+		t.Fatalf("valid explicit motoko_profile rejected: %v", err)
+	}
+}

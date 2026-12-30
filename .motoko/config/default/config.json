@@ -1,6 +1,7 @@
 {
   "agent": {    
     "model": "openrouter/deepseek/deepseek-v4-pro",    
+    "context_limit": 262144,
     "workdir": ".",
     "max_steps": 50,
     "step_delay_ms": 0,

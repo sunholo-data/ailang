@@ -1,6 +1,9 @@
 package eval_harness
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // DefaultMotokoProfile mirrors the executor's fallback when models.yml sets no
 // motoko_profile (see internal/executor/motoko/motoko.go). Kept here so the
@@ -45,4 +48,50 @@ func AssertResolvedProfile(claimed, resolved string) *Validity {
 		"models.yml claimed motoko_profile %q but the run resolved profile %q — this row does not measure what it says it does",
 		claimed, resolved)
 	return v
+}
+
+// AssertResolvedContextLimit enforces Motoko Mission Queue Row 22a on motoko
+// main (ABI 8.0) sessions: when the subject emits a `context_limit_resolved`
+// step-0 event (`resolvedLimit != nil`), the resolved `context_limit` must be
+// strictly positive with a concrete resolution arm other than `unknown` or
+// `*_absent`. Otherwise compaction and token-budget guards ran blind, so the
+// row is quarantined as `config_mismatch`.
+//
+// `resolvedLimit == nil` means the executor or stream predates ABI 8.0
+// `context_limit_resolved` (e.g. `pi`, `opencode`, `claude`, or legacy fixtures)
+// and returns nil (unmeasured, not invalid — preserving Iteration 27's
+// distinction between absent telemetry and an explicit 0).
+func AssertResolvedContextLimit(resolvedLimit *int, resolvedSource string) *Validity {
+	if resolvedLimit == nil {
+		return nil
+	}
+	src := strings.TrimSpace(resolvedSource)
+	arm, _, _ := strings.Cut(src, ":")
+	arm = strings.TrimSpace(arm)
+
+	if *resolvedLimit <= 0 {
+		v := MarkInvalid(ReasonConfigMismatch)
+		v.Detail = fmt.Sprintf(
+			"motoko resolved context_limit=%d (source %q) — compaction and token-budget guards ran blind (Motoko Mission Row 22a)",
+			*resolvedLimit, src)
+		return v
+	}
+	if arm == "" || arm == "unknown" || strings.Contains(src, "_absent") {
+		v := MarkInvalid(ReasonConfigMismatch)
+		v.Detail = fmt.Sprintf(
+			"motoko resolved context_limit=%d with unresolved source %q (expected non-absent profile/catalogue source, Motoko Mission Row 22a)",
+			*resolvedLimit, src)
+		return v
+	}
+	return nil
+}
+
+// AssertMotokoResolvedConfig validates both the claimed vs resolved profile
+// (Clause 4) and the resolved context limit + source (Row 22a), returning the
+// first invalid marker if either check fails.
+func AssertMotokoResolvedConfig(claimedProfile, resolvedProfile string, resolvedLimit *int, resolvedSource string) *Validity {
+	if v := AssertResolvedProfile(claimedProfile, resolvedProfile); v != nil {
+		return v
+	}
+	return AssertResolvedContextLimit(resolvedLimit, resolvedSource)
 }
