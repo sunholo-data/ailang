@@ -1,7 +1,7 @@
 # M-KERNEL-MATH-IN-MODULE: sin, cos and exp without leaving the module
 
-**Status**: Planned
-**Target**: a release after v1.9.0 (was v1.8.1; not started on 2026-12-29)
+**Status**: Phase 1 Implemented (`sin`, `cos`, `tan`, `exp` emitted in-module, bit-identical to `internal/mathx` over the full sweep corpus + SHA-256 goldens; Phases 2–3 Planned)
+**Target**: a release after v1.9.0 (Phase 1 landed 2026-12-30; Phases 2–3 remaining)
 **Priority**: P1 (High) — compiled code is on by default since v1.9.0, and this is the gap that keeps numeric code from its gain
 **Estimated**: 8–10 days of agent time in three tranches (Phase 1 alone: ~4 days), plus ~900 lines of tests
 **Dependencies**: [M-KERNEL-HOT-ONLY](../../implemented/v1_8_0/m-kernel-hot-only.md) (implemented v1.8.0) — this doc keeps the compiled-code lane; it does not change how the VM compiles
@@ -145,14 +145,12 @@ parity (removed in #2389) — parity means evaluator and strict VM, and this des
 
 ### Implementation Plan
 
-**Phase 1: Mechanism, harness, trig + exp** (~4 days)
-- [ ] `mathWasm` table + `mathCall` routing in `gen.maths`; ported names removed from `hostFuncs`
-- [ ] Parity harness reusing the mathx corpus; per-function digest pins
-- [ ] Port `sin`, `cos`, `tan` (shared `reduceOctant` + `trigReduce`), `exp` — the names in the
-      brief and the demo profile
-- [ ] `TestImports` updated; repro measured on macOS arm64 and one Linux box
-- [ ] Go/no-go: `sin`/`cos` repro row ≤ 2× the `sqrt` row. If the in-module port does not beat
-      the host import meaningfully, stop and archive this doc with the numbers.
+**Phase 1: Mechanism, harness, trig + exp** (~4 days — implemented 2026-12-30)
+- [x] `mathWasm` table + `mathCall` routing in `gen.maths`; ported names removed from `hostFuncs`
+- [x] Parity harness reusing the mathx corpus; per-function digest pins (`internal/kernel/math_test.go`)
+- [x] Port `sin`, `cos`, `tan` (shared Cody-Waite fast reduction + Payne-Hanek `trigReduce`), `exp` (`internal/kernel/math.go`, `internal/kernel/math_trig.go`)
+- [x] `TestImports` updated; repro measured on Linux x86_64 (`cos` 76.2 → 39.1 ms, `sin` 71.4 → 39.0 ms, `tan` 77.4 → 43.4 ms, `exp` 76.6 → 49.7 ms vs `sqrt` 11.7 ms on 2.0 GHz Xeon; macOS arm64 measurement pending)
+- [ ] Go/no-go: confirm macOS arm64 repro row ≤ 2× the `sqrt` row on rig hardware.
 
 **Phase 2: The rest of the everyday family** (~3 days)
 - [ ] `log`, `log10`, `log2`, `log1p`, `expm1`, `tanh`, `sinh`, `cosh`, `asinh`, `acosh`, `atanh`

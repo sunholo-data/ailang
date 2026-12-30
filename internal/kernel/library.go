@@ -104,10 +104,11 @@ var hostFuncs = append([]hostFunc{
 }, append(preds(mathPreds), maths(mathFuncs, mathFuncs2)...)...)
 
 // mathFuncs are the functions the VM calls: internal/mathx, not math, whose
-// results depend on the processor.
+// results depend on the processor. Functions ported into mathWasm leave this
+// table so they are no longer imported from the host module.
 var mathFuncs = map[string]func(float64) float64{
-	"round": math.Round, "exp": mathx.Exp, "log": mathx.Log, "log10": mathx.Log10, "log2": mathx.Log2, "tanh": mathx.Tanh,
-	"sin": mathx.Sin, "cos": mathx.Cos, "tan": mathx.Tan, "atan": mathx.Atan,
+	"round": math.Round, "log": mathx.Log, "log10": mathx.Log10, "log2": mathx.Log2, "tanh": mathx.Tanh,
+	"atan": mathx.Atan,
 	"asin": mathx.Asin, "acos": mathx.Acos, "sinh": mathx.Sinh, "cosh": mathx.Cosh, "asinh": mathx.Asinh,
 	"acosh": mathx.Acosh, "atanh": mathx.Atanh, "expm1": mathx.Expm1, "log1p": mathx.Log1p,
 	"lgamma": mathx.Lgamma, "erf": mathx.Erf, "erfc": mathx.Erfc, "cbrt": mathx.Cbrt,
@@ -170,6 +171,9 @@ func isMaths(name string) bool {
 		return false
 	}
 	if _, ok := inPlace[n]; ok {
+		return true
+	}
+	if _, ok := mathWasm[n]; ok {
 		return true
 	}
 	switch n {
@@ -328,6 +332,19 @@ func (c *gen) builtin(name string, args []stmt.Expr, hint *typ) *typ {
 func (c *gen) maths(name string, args []stmt.Expr) *typ {
 	if name == "PI" || name == "E" {
 		c.f64c(map[string]float64{"PI": math.Pi, "E": math.E}[name])
+		return tFloat
+	}
+	if m, ok := mathWasm[name]; ok {
+		if len(args) != len(m.params) {
+			refuse("std/math.%s with %d arguments", name, len(args))
+		}
+		for _, arg := range args {
+			c.want(arg, tFloat)
+		}
+		c.mathCall(name, m)
+		if len(m.results) == 1 && m.results[0] == i32 {
+			return tBool
+		}
 		return tFloat
 	}
 	if mathFuncs2[name] != nil && len(args) == 2 {
