@@ -1,6 +1,7 @@
 package builtins
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -71,6 +72,7 @@ func TestListCons(t *testing.T) {
 
 			// Extract result list
 			resultList := testctx.GetList(result)
+			assert.Equal(t, resultList, eval.Cons(tt.head, eval.NewList(slices.Clone(tt.tail))).ToSlice())
 
 			// Check length
 			assert.Equal(t, len(tt.expected), len(resultList), "result length mismatch")
