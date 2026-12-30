@@ -463,7 +463,7 @@ func (p *Parser) parseRecordLiteral() ast.Expr {
 	// Record literals: IDENT COLON ...
 	// Record updates: IDENT PIPE ...
 	// Blocks: anything else
-	isRecordLiteral := (p.curIsFieldName() || p.curTokenIs(lexer.STRING)) && p.peekTokenIs(lexer.COLON)
+	isRecordLiteral := p.startsRecordField()
 	isRecordUpdate := p.curTokenIs(lexer.IDENT) && p.peekTokenIs(lexer.PIPE)
 
 	if isRecordUpdate {
@@ -482,6 +482,9 @@ func (p *Parser) parseRecordLiteral() ast.Expr {
 
 			if p.curIsFieldName() || p.curTokenIs(lexer.STRING) {
 				field.Name = p.curToken.Literal
+			} else if p.peekTokenIs(lexer.COLON) && lexer.IsReservedKeyword(p.curToken.Literal) {
+				p.errors = append(p.errors, reservedKeywordError(p.curToken, "PAR_RESERVED_KEYWORD"))
+				return nil
 			} else {
 				p.errors = append(p.errors, fmt.Errorf("expected field name (identifier or quoted string), got %s", p.curToken.Type))
 				return nil
