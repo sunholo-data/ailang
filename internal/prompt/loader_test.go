@@ -251,3 +251,19 @@ func TestLoadVersionsManifest(t *testing.T) {
 		t.Errorf("Active version %q not found in versions map", manifest.Active)
 	}
 }
+
+func TestActivePromptMapCosts(t *testing.T) {
+	content, err := LoadPrompt("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(content, "\n") {
+		if strings.HasPrefix(line, "| `M.lookup`") {
+			if !strings.Contains(line, "O(1) on average") || !strings.Contains(line, "newest") {
+				t.Errorf("incorrect map cost: %s", line)
+			}
+			return
+		}
+	}
+	t.Fatal("missing map cost row")
+}
