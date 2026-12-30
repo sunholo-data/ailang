@@ -73,3 +73,32 @@ func writeCanonicalJSONFixture(t *testing.T, path, source string) {
 		t.Fatalf("write fixture: %v", err)
 	}
 }
+
+// A flat package needs its manifest to resolve acme/demo/answer to answer.ail.
+// A broken manifest must not turn into a misleading missing-source diagnostic.
+func TestBuildCanonicalJSON_FlatPackageManifest(t *testing.T) {
+	const pkgHeader = "[package]\nname = \"acme/demo\"\nversion = \"0.1.0\"\n"
+	for _, tc := range []struct {
+		name, manifest, wantErr string
+	}{
+		{"valid", pkgHeader + "edition = \"1\"\n", ""},
+		{"missing edition", pkgHeader, "edition is required"},
+		{"malformed TOML", "[package", "failed to parse"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeCanonicalJSONFixture(t, filepath.Join(dir, "answer.ail"), "module acme/demo/answer\n\nexport pure func answer() -> int = 42\n")
+			writeCanonicalJSONFixture(t, filepath.Join(dir, "ailang.toml"), tc.manifest)
+			got, err := BuildCanonicalJSON(context.Background(), dir, "acme/demo/answer")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), "ailang.toml") || !strings.Contains(err.Error(), tc.wantErr) || errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("want manifest error containing %q, got %v", tc.wantErr, err)
+				}
+				return
+			}
+			if err != nil || !strings.Contains(string(got), `"name": "answer"`) {
+				t.Fatalf("expected exported answer in flat package interface, got %s, err %v", got, err)
+			}
+		})
+	}
+}
