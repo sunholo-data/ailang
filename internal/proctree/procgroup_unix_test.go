@@ -56,8 +56,8 @@ func TestResolveGroupErrorPreservesUnconfirmedAndJoinedErrors(t *testing.T) {
 		calls            int
 	}{
 		{"gone after reap", syscall.EPERM, syscall.ESRCH, nil, 1},
-		{"still live", syscall.EPERM, nil, syscall.EPERM, 1},
-		{"denied probe", syscall.EPERM, syscall.EPERM, syscall.EPERM, 1},
+		{"still live", syscall.EPERM, nil, syscall.EPERM, 1 + darwinReapRetries},
+		{"denied probe", syscall.EPERM, syscall.EPERM, syscall.EPERM, 1 + darwinReapRetries},
 		{"failed probe", syscall.EPERM, syscall.EIO, syscall.EPERM, 1},
 		{"unrelated error", syscall.EIO, syscall.ESRCH, syscall.EIO, 0},
 		{"joined error", joined, syscall.ESRCH, joined, 0},
@@ -65,7 +65,7 @@ func TestResolveGroupErrorPreservesUnconfirmedAndJoinedErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
-			got := resolveGroupErrorWith(9876, tc.err, func(pid int, sig syscall.Signal) error {
+			got := resolveGroupErrorWith(9876, tc.err, darwinReapRetries, func(pid int, sig syscall.Signal) error {
 				calls++
 				if pid != -9876 || sig != 0 {
 					t.Fatalf("unexpected group/signal: %d %v", pid, sig)
@@ -76,5 +76,26 @@ func TestResolveGroupErrorPreservesUnconfirmedAndJoinedErrors(t *testing.T) {
 				t.Fatalf("error=%v calls=%d; want %v %d", got, calls, tc.want, tc.calls)
 			}
 		})
+	}
+}
+
+// Darwin may still report a zombie-only group at Join, even after Wait.
+// Simulate the kernel responses so this race is reproducible on any Unix.
+func TestResolveGroupErrorAfterDelayedReap(t *testing.T) {
+	for _, first := range []error{nil, syscall.EPERM} {
+		calls := 0
+		err := resolveGroupErrorWith(9876, syscall.EPERM, darwinReapRetries, func(pid int, sig syscall.Signal) error {
+			if pid != -9876 || sig != 0 {
+				t.Fatalf("unexpected group/signal: %d %v", pid, sig)
+			}
+			calls++
+			if calls == 1 {
+				return first
+			}
+			return syscall.ESRCH
+		})
+		if err != nil || calls != 2 {
+			t.Errorf("initial probe %v: got %v after %d probes, want success after 2", first, err, calls)
+		}
 	}
 }
