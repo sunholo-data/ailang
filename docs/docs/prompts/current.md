@@ -1,15 +1,15 @@
 ---
 title: Current Teaching Prompt
 sidebar_position: 1
-description: The active AILANG teaching prompt (v0.16.21) - auto-synced from source
+description: The active AILANG teaching prompt (v0.16.22) - auto-synced from source
 ---
 
-<!-- AUTO-GENERATED: This file is synced from prompts/v0.16.21.md during build -->
+<!-- AUTO-GENERATED: This file is synced from prompts/v0.16.22.md during build -->
 <!-- DO NOT EDIT DIRECTLY - changes will be overwritten -->
-<!-- Source: prompts/v0.16.21.md -->
-<!-- Active Version: v0.16.21 -->
+<!-- Source: prompts/v0.16.22.md -->
+<!-- Active Version: v0.16.22 -->
 
-# AILANG v0.16.21 - AI Teaching Prompt (with IFC Labels + Output Discipline)
+# AILANG v0.16.22 - AI Teaching Prompt (with IFC Labels + Output Discipline)
 
 AILANG is a **pure functional language** with Hindley-Milner type inference and algebraic effects. Write code using **recursion** (no loops), **pattern matching**, and **explicit effect declarations**.
 
@@ -784,7 +784,7 @@ import std/json (encode, decode, get, getString, getNumber, getInt, getBool, get
 import std/json (filterStrings, filterNumbers, allStrings, allNumbers, getStringArrayOrEmpty, decodeFloatArray)
 import std/list (map, filter, filterMap, partition, span, chunk, groupBy, foldl, length, concat, sortBy, take, drop, takeWhile, dropWhile, range, enumerate, nth, last, any, all, find, findIndex, flatMap, zipWith, mapAccumL, mapE, filterE, foldlE, flatMapE, forEachE)
 -- range(start, end): TWO args, end exclusive. range(n) is an arity error.
-import std/map as M    -- M.Map[k, v], O(log n) lookup/insert/update, bulk mapValues/filter: see "Cost Model"
+import std/map as M    -- M.Map[k, v], lookup/insert/update average O(1) on the newest version, bulk mapValues/filter: see "Cost Model"
 import std/set as S    -- S.Set[a] (module-qualified types like S.Set[(int, int)] and M.Map[string, int] work directly): empty, fromList, insert, remove, member, size, toList, union, intersect, difference
 import std/regex as R  -- compile, isMatch, findFirst, findAll, replaceAll, split (qualified: split clashes with std/string)
 -- [float] vector math, native loops (never foldl(zipWith(...)) for a dot product):
@@ -2278,7 +2278,7 @@ the document is much larger than what you need.
 
 ## Maps (std/map, v0.10.1)
 
-`Map[k, v]` — immutable ordered map: `lookup`, `member`, `insert` and `remove` are O(log n), and an old map stays valid.
+`Map[k, v]` — immutable ordered map: `lookup`, `member`, `insert` and `remove` average O(1) on the newest version. Old versions stay valid but can cost more to access.
 Build with `M.fromList` (O(n log n); a duplicate key keeps the LAST value). Keys: int, string, bool, float,
 unit, and tuples, records and ADT constructors of those, so `M.lookup(m, (r, c))` works (a function or
 list key is a runtime error). Example: `ailang examples show map_tuple_record_keys`.
@@ -2421,8 +2421,11 @@ Values are immutable: an "update" returns a copy. Reads are cheap; appending to 
 | `A.set`, `A.append` | O(n): copies the array |
 | `A.make`, `A.fromList`, `A.updateMany(arr, [(i, v), ...])`, `A.accumulate(arr, [(i, x), ...], combine)` | O(n + k), one copy |
 | `M.size`, `S.size` | O(1) |
-| `M.lookup`, `M.member`, `M.insert`, `M.remove`, `S.member`, `S.insert`, `S.remove` | O(log n) |
-| `M.keys`, `M.toList`, `S.toList` / `M.fromList`, `S.fromList`, `S.union`, `S.intersect`, `S.difference` | O(n) / O(n log n) |
+| `M.lookup`, `M.member`, `M.insert`, `M.remove` | O(1) on average for the newest version of a map |
+| `S.member`, `S.insert`, `S.remove` | O(log n) |
+| `M.keys`, `M.toList` | O(n log n) on first traversal, then O(n) |
+| `M.fromList` | O(n) |
+| `S.toList` / `S.fromList`, `S.union`, `S.intersect`, `S.difference` | O(n) / O(n log n) |
 
 **One `acc ++ [x]` or `A.set` per loop step is O(n²) overall** (×4 per doubling): fine for a few
 thousand steps, too slow for 10^5. One `x :: acc`, `M.insert` or `S.insert` per step is fine. Instead:

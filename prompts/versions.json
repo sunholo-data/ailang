@@ -1353,8 +1353,7 @@
       "description": "Teaching prompt fixing the 6 audited v0.16.20 contradictions (library-module Option/Result imports, no deprecated stdlib names, braced match / no `= {` with `;`, canonical `\\acc x.` lambdas, std/xml wrappers + `ailang pkg` spellings + sunholo/gcp_auth), and adding ! {IO @limit=N} effect budgets, `import ./sibling`, multi-arg inline tests, the `_` pipe placeholder, std/result mapResult/collect and std/math minInt/maxInt/clampInt",
       "created": "2026-11-27",
       "tags": [
-        "production",
-        "latest"
+        "production"
       ],
       "notes": "Teaching prompt fixing the 6 audited v0.16.20 contradictions (library-module Option/Result imports, no deprecated stdlib names, braced match / no `= {` with `;`, canonical `\\acc x.` lambdas, std/xml wrappers + `ailang pkg` spellings + sunholo/gcp_auth), and adding ! {IO @limit=N} effect budgets, `import ./sibling`, multi-arg inline tests, the `_` pipe placeholder, std/result mapResult/collect and std/math minInt/maxInt/clampInt"
     },
@@ -1374,9 +1373,20 @@
         "evidence_count": 0,
         "evidence_example": ""
       }
+    },
+    "v0.16.22": {
+      "file": "prompts/v0.16.22.md",
+      "hash": "98b7f87d30b710106c05896436e05b94d3908780d826d2a30883038d72441480",
+      "description": "Correct std/map operation costs for the shared hash table introduced in v1.6.3",
+      "created": "2026-12-30",
+      "tags": [
+        "production",
+        "latest"
+      ],
+      "notes": "Distinguish newest-version averages from older versions and first sorted traversal."
     }
   },
-  "active": "v0.16.21",
+  "active": "v0.16.22",
   "notes": [
     "Hash is SHA256 of the prompt file contents",
     "Use 'active' field to specify default prompt version",
