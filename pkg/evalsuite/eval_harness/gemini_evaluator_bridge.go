@@ -29,6 +29,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/sunholo-data/ailang/internal/gitexec"
 )
 
 // defaultBundleMaxBytes is the default bundle-text ceiling (256 KiB). Well
@@ -375,7 +377,7 @@ func gitDiff(worktree string, staged bool) string {
 
 // runGit runs git in worktree with deterministic, locale-independent output.
 func runGit(worktree string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := gitexec.Command(args...)
 	cmd.Dir = worktree
 	// Force stable, locale-independent, color-free output for determinism.
 	cmd.Env = append(os.Environ(),

@@ -4,14 +4,15 @@ package gitutil
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"strings"
+
+	"github.com/sunholo-data/ailang/internal/gitexec"
 )
 
 // GitHubOwnerRepo parses the origin remote in workDir and returns its GitHub
 // owner and repository. Non-GitHub remotes return empty strings and no error.
 func GitHubOwnerRepo(ctx context.Context, workDir string) (string, string, error) {
-	out, err := exec.CommandContext(ctx, "git", "-C", workDir, "remote", "get-url", "origin").Output()
+	out, err := gitexec.CommandContext(ctx, "-C", workDir, "remote", "get-url", "origin").Output()
 	if err != nil {
 		return "", "", fmt.Errorf("git remote: %w", err)
 	}

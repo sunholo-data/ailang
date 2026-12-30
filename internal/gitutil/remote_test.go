@@ -34,6 +34,16 @@ func TestGitHubOwnerRepoGitError(t *testing.T) {
 	}
 }
 
+func TestGitHubOwnerRepoCanceledContext(t *testing.T) {
+	dir := initRepo(t, "https://github.com/acme/docs.git")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _, err := GitHubOwnerRepo(ctx, dir)
+	if err == nil {
+		t.Fatal("expected error for canceled context")
+	}
+}
+
 func initRepo(t *testing.T, remote string) string {
 	t.Helper()
 	dir := t.TempDir()

@@ -150,9 +150,20 @@ func TestGitConfinedRefusals(t *testing.T) {
 }
 
 func TestGitHardenedEnv(t *testing.T) {
+	requireGit(t)
 	cmd := gitCommand("", "status")
-	if want := []string{"git", "-c", "protocol.ext.allow=never", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "status"}; strings.Join(cmd.Args, " ") != strings.Join(want, " ") {
-		t.Fatalf("hardened argv = %v, want %v", cmd.Args, want)
+	if cmd.Err != nil {
+		t.Fatalf("gitCommand returned deferred error: %v", cmd.Err)
+	}
+	if !filepath.IsAbs(cmd.Path) {
+		t.Fatalf("gitCommand Path = %q, want absolute path via gitexec", cmd.Path)
+	}
+	if len(cmd.Args) == 0 || cmd.Args[0] != cmd.Path {
+		t.Fatalf("gitCommand Args[0] = %q, want resolved absolute path %q", cmd.Args, cmd.Path)
+	}
+	wantArgs := []string{"-c", "protocol.ext.allow=never", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "status"}
+	if strings.Join(cmd.Args[1:], " ") != strings.Join(wantArgs, " ") {
+		t.Fatalf("hardened argv = %v, want %v", cmd.Args[1:], wantArgs)
 	}
 	found := false
 	for _, kv := range cmd.Env {
