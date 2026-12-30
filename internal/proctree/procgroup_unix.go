@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"syscall"
+	"time"
 )
 
 func setProcessGroup(cmd *exec.Cmd) {
@@ -29,7 +31,7 @@ func killProcessGroupWith(pid int, kill func(int, syscall.Signal) error) error {
 	// Darwin can find a group while its last member disappears, then return
 	// EPERM because there is nobody left to signal. Confirm absence without
 	// sending another termination signal; retain every real permission error.
-	return resolveGroupErrorWith(pid, err, kill)
+	return resolveGroupErrorWith(pid, err, 0, kill)
 }
 
 func killProcess(pid int) error {
@@ -41,15 +43,35 @@ func killProcess(pid int) error {
 }
 
 func resolveGroupError(pid int, err error) error {
-	return resolveGroupErrorWith(pid, err, syscall.Kill)
+	retries := 0
+	// After Wait, Darwin can still see a zombie-only group until the
+	// last descendant is reaped. Allow 1+2+4+8+16 ms for it to disappear.
+	if runtime.GOOS == "darwin" {
+		retries = darwinReapRetries
+	}
+	return resolveGroupErrorWith(pid, err, retries, syscall.Kill)
 }
 
-func resolveGroupErrorWith(pid int, err error, probe func(int, syscall.Signal) error) error {
+const darwinReapRetries = 5
+
+func resolveGroupErrorWith(pid int, err error, retries int, probe func(int, syscall.Signal) error) error {
 	// Do not clear wrapped/joined errors that might also carry I/O failures.
-	if err == syscall.EPERM && probe(-pid, 0) == syscall.ESRCH {
-		return nil
+	if err != syscall.EPERM {
+		return err
 	}
-	return err
+	for attempt := 0; ; attempt++ {
+		switch probe(-pid, 0) {
+		case syscall.ESRCH:
+			return nil
+		case nil, syscall.EPERM:
+			if attempt >= retries {
+				return err
+			}
+			time.Sleep(time.Millisecond << attempt)
+		default:
+			return err
+		}
+	}
 }
 
 // KillOwnGroup is exclusively the inherited policy lifeline backstop. It refuses
