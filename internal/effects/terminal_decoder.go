@@ -59,7 +59,7 @@ func isTerminalStringIntroducer(b byte) bool {
 func (d *terminalDecoder) feed(data []byte, now time.Time) error {
 	if d.expiredEscape == 0 && !d.inString && len(d.pending) > 0 && d.pending[0] == 27 && !d.escapeAt.IsZero() && now.Sub(d.escapeAt) >= terminalEscapeDelay {
 		isString := len(d.pending) >= 2 && isTerminalStringIntroducer(d.pending[1])
-		if !isString && (len(d.pending) == 1 || !d.hasFinal()) {
+		if !isString && (len(d.pending) == 1 || !d.escapeDecided()) {
 			d.expiredEscape = len(d.pending)
 		}
 	}
@@ -73,17 +73,23 @@ func (d *terminalDecoder) feed(data []byte, now time.Time) error {
 	return nil
 }
 
-func (d *terminalDecoder) hasFinal() bool {
+func (d *terminalDecoder) escapeDecided() bool {
 	// Alt keys end at the first complete rune. Only CSI and SS3 use final bytes.
 	if d.pending[1] != '[' && d.pending[1] != 'O' {
 		return utf8.FullRune(d.pending[1:])
 	}
-	for _, b := range d.pending[2:] {
-		if b >= 0x40 && b <= 0x7e {
-			return true
-		}
+	return controlBoundary(d.pending) < len(d.pending)
+}
+
+// Only parameter and intermediate bytes can extend a CSI or SS3. A malformed
+// boundary also ends the wait, but belongs to the next key. Use the same
+// boundary when checking the deadline and when consuming the control.
+func controlBoundary(pending []byte) int {
+	i := 2
+	for i < len(pending) && i < terminalControlLimit && pending[i] >= 0x20 && pending[i] <= 0x3f {
+		i++
 	}
-	return false
+	return i
 }
 
 // reject drops the n bytes at fault before reporting them, so one bad key costs
@@ -184,34 +190,38 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 		if d.pending[1] == 27 {
 			return d.reject(1, now, "unsupported escape sequence")
 		}
-		if !utf8.FullRune(d.pending[1:]) && !eof && now.Sub(d.escapeAt) < terminalEscapeDelay {
-			return nil, nil
+		if !utf8.FullRune(d.pending[1:]) {
+			if !eof && now.Sub(d.escapeAt) < terminalEscapeDelay {
+				return nil, nil
+			}
+			return d.reject(len(d.pending), now, "incomplete UTF-8 in Alt key")
 		}
-		_, n := utf8.DecodeRune(d.pending[1:])
+		key := d.pending[1:]
+		r, n := utf8.DecodeRune(key)
+		if r == utf8.RuneError && n == 1 {
+			// A later key can interrupt an otherwise valid UTF-8 prefix.
+			// Consume that prefix together, leaving the interrupting byte.
+			for n < len(key) && !utf8.FullRune(key[:n+1]) {
+				n++
+			}
+		}
 		return d.reject(1+n, now, "unsupported escape sequence")
 	}
-	end := 0
-	for i := 2; i < len(d.pending); i++ {
-		b := d.pending[i]
-		if i >= terminalControlLimit {
-			d.skipControlTail(i, now, eof)
-			return nil, fmt.Errorf("control sequence exceeds %d bytes", terminalControlLimit)
-		}
-		if b >= 0x40 && b <= 0x7e {
-			end = i + 1
-			break
-		}
-		if b < 0x20 || b > 0x3f {
-			// The byte that broke the sequence may begin the next key.
-			return d.reject(i, now, "malformed control sequence")
-		}
-	}
-	if end == 0 {
+	i := controlBoundary(d.pending)
+	if i == len(d.pending) {
 		if eof || now.Sub(d.escapeAt) >= terminalEscapeDelay {
 			return d.reject(len(d.pending), now, "incomplete escape sequence")
 		}
 		return nil, nil
 	}
+	if i >= terminalControlLimit {
+		d.skipControlTail(i, now, eof)
+		return nil, fmt.Errorf("control sequence exceeds %d bytes", terminalControlLimit)
+	}
+	if b := d.pending[i]; b < 0x40 || b > 0x7e {
+		return d.reject(i, now, "malformed control sequence")
+	}
+	end := i + 1
 	keys := map[string]string{"[A": "Up", "[B": "Down", "[C": "Right", "[D": "Left", "[H": "Home", "[F": "End", "OA": "Up", "OB": "Down", "OC": "Right", "OD": "Left", "OH": "Home", "OF": "End", "[1~": "Home", "[4~": "End", "[7~": "Home", "[8~": "End", "[5~": "PageUp", "[6~": "PageDown", "[3~": "Delete"}
 	name, ok := keys[string(d.pending[1:end])]
 	if !ok {
