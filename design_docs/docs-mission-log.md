@@ -2368,3 +2368,17 @@ The site body matched the active source. World allows only unflagged prompt runs
 Long docs-sync passed. The short build timed out in webpack and the long
 build start timed out. Sandbox mktemp errors blocked verify-examples
 (39 failed, 9 skipped). Checked the local log because live PRs were unavailable.
+
+## 2026-12-30 — docs-15 Python benchmark prompt (World, partial verification)
+
+Removed the duplicate Python template from site sync and redirected its
+URL to the evaluation guide, which links to the source and shows the
+pinned uv invocation. No live inbound references found in the repository.
+Checked the mission log for overlap because live PRs were unavailable.
+Published pages shrank by 45 lines. Navigation stayed at six navbar
+items and 16 offline sidebar categories, 150 entries, depth three.
+
+Docs sync passed. The generated routes include the redirect target and
+the current prompt matches v0.16.21. Webpack timed out and the long
+build start exceeded its deadline. Sandbox mktemp restrictions blocked
+verify-examples (39 failed, 9 skipped).
