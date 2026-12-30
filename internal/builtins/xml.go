@@ -541,10 +541,15 @@ func (pm *prefixMap) lookupPrefix(uri string) (string, bool) {
 		}
 		best := ""
 		for prefix, u := range p.entries {
-			if prefix != "" && u == uri {
-				if best == "" || prefix < best {
-					best = prefix
-				}
+			if prefix == "" || u != uri {
+				continue
+			}
+			// A nearer declaration may have rebound this ancestor's alias.
+			if p != pm && pm.lookupURI(prefix) != uri {
+				continue
+			}
+			if best == "" || prefix < best {
+				best = prefix
 			}
 		}
 		if best != "" {
