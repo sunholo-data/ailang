@@ -49,6 +49,8 @@ type fieldAccess struct {
 	// defaulted is set when the access was still undecided where the
 	// declaration was settled: from then on it reads as a record access.
 	defaulted bool
+	// Updates require a record even when a newtype permits field reads.
+	update bool
 }
 
 // constraint marks fieldAccess as a TypeConstraint; it has no behaviour.
@@ -71,7 +73,7 @@ func (ctx *InferenceContext) fieldAccessEquation(fa *fieldAccess, sub Substituti
 		case *TVar2, *TVar:
 			return TypeEq{}, false
 		case *TCon:
-			if body, ok := ctx.unifier.newtypeBody(h); ok {
+			if body, ok := ctx.unifier.newtypeBody(h); ok && !fa.update {
 				path := append(append([]string(nil), fa.path...),
 					fmt.Sprintf("field `%s` of %s, a newtype over %s", fa.field, describeTCon(h), body))
 				return TypeEq{Left: body, Right: expected, Path: path}, true
@@ -150,6 +152,22 @@ func (ctx *InferenceContext) solveDeferred(sub Substitution, pending []*fieldAcc
 		}
 		if len(pending) < before {
 			continue // a decided access may decide a constructor choice
+		}
+		// Before generalising a function, expose unresolved updates in
+		// its parameter row. Otherwise defaulting treats numeric fields
+		// as ambiguous and fixes them to int (#2312). Inline callbacks
+		// have already received their argument types at this point.
+		if ctx.settleUpdates {
+			progress := false
+			for _, fa := range pending {
+				if fa.update {
+					fa.defaulted = true
+					progress = true
+				}
+			}
+			if progress {
+				continue
+			}
 		}
 		if len(pending) == 0 || !ctx.settleFieldAccesses {
 			break
@@ -254,7 +272,7 @@ func (ctx *InferenceContext) accessesSharingVars(typ Type, sub, defaulting Subst
 	candVars := make([]map[string]bool, len(cands))
 	for i, fa := range ctx.pendingAccesses {
 		cands[i] = &fieldAccess{recv: subThen(sub, defaulting, fa.recv), field: fa.field,
-			fieldType: subThen(sub, defaulting, fa.fieldType), row: fa.row, path: fa.path}
+			fieldType: subThen(sub, defaulting, fa.fieldType), row: fa.row, path: fa.path, update: fa.update}
 		candVars[i] = allTypeVars(&TTuple{Elements: []Type{cands[i].recv, subThen(sub, defaulting, cands[i].expected())}})
 	}
 	taken := make([]bool, len(cands))
@@ -314,7 +332,7 @@ func (s *Scheme) instantiateFieldAccesses(subs map[string]Type, use []string) []
 		}
 		out[i] = &fieldAccess{
 			recv: fa.recv.Substitute(subs), field: fa.field, fieldType: fa.fieldType.Substitute(subs),
-			row: row, path: append(append([]string(nil), fa.path...), use...),
+			row: row, update: fa.update, path: append(append([]string(nil), fa.path...), use...),
 		}
 	}
 	return out
@@ -324,6 +342,12 @@ func (s *Scheme) instantiateFieldAccesses(subs map[string]Type, use []string) []
 // binder is the declaration being checked, the solve settles every undecided
 // access: its scheme is exported as is, so none may stay undecided there.
 func (ctx *InferenceContext) solveConstraintsAt(binder core.CoreExpr) (Substitution, []ClassConstraint, error) {
+	if let, ok := binder.(*core.Let); ok {
+		_, ctx.settleUpdates = let.Value.(*core.Lambda)
+	} else {
+		ctx.settleUpdates = true // letrec
+	}
+	defer func() { ctx.settleUpdates = false }()
 	if ctx.declRoot == nil || binder != ctx.declRoot {
 		return ctx.SolveConstraints()
 	}

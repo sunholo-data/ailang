@@ -83,6 +83,7 @@ type InferenceContext struct {
 	// settle the undecided accesses as record accesses (the declaration).
 	pendingAccesses     []*fieldAccess
 	settleFieldAccesses bool
+	settleUpdates       bool // resolve outstanding updates before function generalisation
 	// ctorNotes record where an ambiguous constructor shaped inference (a let
 	// kept monomorphic, a pattern read by its arity), so a later unification
 	// failure can name it as the cause (ambiguous_ctor_cause.go).

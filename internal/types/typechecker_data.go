@@ -153,32 +153,31 @@ func (tc *CoreTypeChecker) inferRecordUpdate(ctx *InferenceContext, upd *core.Re
 
 	baseType := getType(baseNode)
 
-	// 2. Create fresh type variables for each field being updated
 	// Sorted, not map order, so fresh names are deterministic (#2076).
 	updateFields := slices.Sorted(maps.Keys(upd.Updates))
 	fieldTypes := make(map[string]Type)
-	for _, fieldName := range updateFields {
-		fieldTypes[fieldName] = ctx.freshTypeVar()
+	basePath := []string{"record update base at " + upd.Span().String()}
+	if len(updateFields) == 0 {
+		// Even an empty update requires a record.
+		ctx.addConstraint(TypeEq{
+			Left: baseType, Right: &TRecordOpen{Fields: fieldTypes, Row: ctx.freshRecordRow()},
+			Path: basePath,
+		})
 	}
 
-	// 3. Create row variable for other fields (row polymorphism): a fresh row,
-	// as in inferRecordAccess. Unification binds it to the base record's other
-	// fields, so the result (the base type) keeps them (#2221).
-	rowVar := ctx.freshRecordRow()
-
-	// 4. Create constraint: base must be a record with at least these fields
-	// Using TRecordOpen allows the base to have additional fields
-	expectedRecord := &TRecordOpen{
-		Fields: fieldTypes,
-		Row:    rowVar, // Open for additional fields
+	// Defer the field requirements until the base is known. Binding a lambda
+	// parameter to an open record here loses the named record (and its Eq
+	// instance) supplied by a later argument to map or filterMap (#3066).
+	for _, name := range updateFields {
+		fieldTypes[name] = ctx.freshTypeVar()
+		ctx.addConstraint(&fieldAccess{
+			recv: baseType, field: name, fieldType: fieldTypes[name],
+			row: ctx.freshRecordRow(), update: true,
+			path: basePath,
+		})
 	}
-	ctx.addConstraint(TypeEq{
-		Left:  baseType,
-		Right: expectedRecord,
-		Path:  []string{"record update base at " + upd.Span().String()},
-	})
 
-	// 5. Type check updated field values
+	// Type check updated field values
 	updatedFields := make(map[string]typedast.TypedNode)
 	for _, fieldName := range updateFields {
 		fieldValue := upd.Updates[fieldName]
@@ -197,7 +196,7 @@ func (tc *CoreTypeChecker) inferRecordUpdate(ctx *InferenceContext, upd *core.Re
 		updatedFields[fieldName] = valueNode
 	}
 
-	// 6. Result type is same as base (record update preserves structure)
+	// Result type is same as base (record update preserves structure)
 	// The constraint solver will resolve baseType to the concrete record type
 	return &typedast.TypedRecord{
 		TypedExpr: typedast.TypedExpr{
