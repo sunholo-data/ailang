@@ -26,14 +26,18 @@ type RegistryClient struct {
 
 // ExportOverlap returns other package names sharing at least one exact export.
 // Results are unique, self-excluding, and sorted for deterministic reports.
+// Packages whose moved_to points to name are exempt (self-migration, M-PKG-NAMESPACE-MIGRATION).
 func ExportOverlap(index *RegistryIndex, name string, exports []string) []string {
+	if index == nil {
+		return nil
+	}
 	wanted := make(map[string]struct{}, len(exports))
 	for _, export := range exports {
 		wanted[export] = struct{}{}
 	}
 	var overlap []string
 	for _, entry := range index.Packages {
-		if entry.Name == name {
+		if entry.Name == name || entry.MovedTo == name {
 			continue
 		}
 		for _, export := range entry.Exports {
@@ -53,6 +57,18 @@ func NewRegistryClient() *RegistryClient {
 	return &RegistryClient{
 		BaseURL:    strings.TrimRight(baseURL, "/"),
 		httpClient: HTTPClient("fetching from the registry", 30*time.Second),
+	}
+}
+
+// NewRegistryClientWithHTTPClient creates a RegistryClient backed by an explicit
+// base URL and http.Client (used by hermetic tests with custom transports).
+func NewRegistryClientWithHTTPClient(baseURL string, client *http.Client) *RegistryClient {
+	if client == nil {
+		client = HTTPClient("fetching from the registry", 30*time.Second)
+	}
+	return &RegistryClient{
+		BaseURL:    strings.TrimRight(baseURL, "/"),
+		httpClient: client,
 	}
 }
 
@@ -180,7 +196,15 @@ func (rc *RegistryClient) FetchMetadata(name, version string) (*PackageMetadata,
 }
 
 // SearchPackages searches the index by keyword matching on name, ai_summary, and tags.
+// Deprecated packages (stability == "deprecated") are excluded by default; use
+// SearchPackagesWithOptions(..., true) to include them.
 func (rc *RegistryClient) SearchPackages(query string, tagFilter string) ([]IndexEntry, error) {
+	return rc.SearchPackagesWithOptions(query, tagFilter, false)
+}
+
+// SearchPackagesWithOptions searches the index by keyword and tag, optionally
+// including deprecated packages (M-PKG-NAMESPACE-MIGRATION).
+func (rc *RegistryClient) SearchPackagesWithOptions(query string, tagFilter string, includeDeprecated bool) ([]IndexEntry, error) {
 	index, err := rc.FetchIndex()
 	if err != nil {
 		return nil, err
@@ -193,6 +217,9 @@ func (rc *RegistryClient) SearchPackages(query string, tagFilter string) ([]Inde
 	for _, pkg := range index.Packages {
 		if pkg.Latest == "" {
 			continue // every version is hidden or removed
+		}
+		if !includeDeprecated && pkg.Stability == "deprecated" {
+			continue
 		}
 		if tagFilter != "" {
 			if !containsTag(pkg.Tags, tagFilter) {
