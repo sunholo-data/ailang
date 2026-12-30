@@ -126,6 +126,10 @@ const config = {
             from: '/docs/guides/claude-code-integration',
             to: '/docs/guides/agent-workflows',
           },
+          {
+            from: '/docs/prompts/python',
+            to: '/docs/guides/evaluation',
+          },
           // Superseded historical prompt snapshots + active version alias -> /docs/prompts/current
           {
             from: [
