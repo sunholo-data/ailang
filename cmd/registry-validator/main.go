@@ -161,7 +161,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleVersion(w http.ResponseWriter, r *http.Request) {
-	ailangVer := getAilangVersion()
+	ailangVer := getAilangVersionCtx(r.Context())
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
 		"validator": validatorBuildVersion,
@@ -332,8 +332,12 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 
 	// Step 6: Compile check
 	checkStart := time.Now()
-	compileOk, compileErr, budgetErr := runAilangCheck(tempDir)
+	compileOk, compileErr, budgetErr := runAilangCheckCtx(ctx, tempDir)
 	checkDur := time.Since(checkStart)
+	if ctx.Err() != nil {
+		log.Printf("check cancelled for %s@%s (check=%s): %v", name, version, checkDur.Round(time.Millisecond), ctx.Err())
+		return
+	}
 	if budgetErr != nil {
 		log.Printf("check over budget for %s@%s (check=%s): %v", name, version, checkDur.Round(time.Millisecond), budgetErr)
 		jsonError(w, http.StatusUnprocessableEntity, "%v", budgetErr)
@@ -349,10 +353,15 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 
 	// Step 8: Contract verification — package-level, decoded from the shared
 	// report; a failed RUN is banked as contracts_error, never as zero.
-	validation := pkg.ValidationResult{Compiles: true, EffectsValid: true, AILANGVersion: getAilangVersion()}
+	ailangVer := getAilangVersionCtx(ctx)
+	validation := pkg.ValidationResult{Compiles: true, EffectsValid: true, AILANGVersion: ailangVer}
 	verifyStart := time.Now()
-	verifyReport, verr := runAilangVerify(tempDir)
+	verifyReport, verr := runAilangVerifyCtx(ctx, tempDir)
 	verifyDur := time.Since(verifyStart)
+	if ctx.Err() != nil {
+		log.Printf("verify cancelled for %s@%s (verify=%s): %v", name, version, verifyDur.Round(time.Millisecond), ctx.Err())
+		return
+	}
 	if verr != nil {
 		validation.ContractsError = verr.Error()
 		log.Printf("verify --package failed for %s@%s (verify=%s): %v", name, version, verifyDur.Round(time.Millisecond), verr)
@@ -392,7 +401,7 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 			checkDur.Round(time.Millisecond), verifyDur.Round(time.Millisecond), v2Dur.Round(time.Millisecond))
 		if claimed := r.Header.Get("X-Interface-Hash-V2"); claimed != "" && claimed != v2Hash {
 			jsonError(w, http.StatusBadRequest, "%s",
-				interfaceSkewMessage(claimed, v2Hash, r.Header.Get(pkg.PublisherVersionHeader), getAilangVersion()))
+				interfaceSkewMessage(claimed, v2Hash, r.Header.Get(pkg.PublisherVersionHeader), ailangVer))
 			return
 		}
 	}
@@ -402,6 +411,11 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 	// above, in ModeServer: tests/smoke are whatever the upload attested,
 	// stamped with the key owner, and never a gate here. Server-sourced
 	// gates (compile, refuted contracts, stable/frozen ceiling rules) refuse.
+	strictBC := runAilangStrictBytecodeCtx(ctx, tempDir)
+	if ctx.Err() != nil {
+		log.Printf("strict-bytecode cancelled for %s@%s: %v", name, version, ctx.Err())
+		return
+	}
 	qualityInputs := pkg.QualityInputs{
 		CompileOK:        true,
 		CompileFiles:     len(manifest.Exports.Modules),
@@ -413,11 +427,11 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 		InterfaceV2Err:   errString(v2Err),
 		HasAgentDoc:      strutil.FileExists(filepath.Join(tempDir, "AGENT.md")),
 		Attested:         decodeAttested(r.FormValue(pkg.AttestedFormField), publishedBy),
-		ReleaseGatesHard: pkg.ReleaseGatesHard(getAilangVersion()),
-		StrictBytecode:   runAilangStrictBytecode(tempDir),
+		ReleaseGatesHard: pkg.ReleaseGatesHard(ailangVer),
+		StrictBytecode:   strictBC,
 		// After the compile check: it resolved the dependencies and wrote the lock.
 		Licence:              pkg.MeasureLicences(tempDir, manifest),
-		AttributionGatesHard: pkg.AttributionGatesHard(getAilangVersion()),
+		AttributionGatesHard: pkg.AttributionGatesHard(ailangVer),
 	}
 	if vac, vacErr := pkg.AuditVacuousContractsDir(tempDir); vacErr == nil {
 		qualityInputs.VacuousContracts = vac

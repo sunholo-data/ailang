@@ -39,16 +39,43 @@ var checkRSSCap = fallbackRSSCap
 
 // budgetError reports a child stopped for exceeding the validator's budget.
 type budgetError struct {
+	cmd      string // human-readable command label, e.g. "ailang check --package ."
 	resource string // "memory" or "time"
 	limit    string
 	observed string
 }
 
 func (e *budgetError) Error() string {
-	return fmt.Sprintf("`ailang check --package .` exceeded the registry validator's %s budget (%s; observed %s) and was stopped. "+
+	label := e.cmd
+	if label == "" {
+		label = "ailang check --package ."
+	}
+	return fmt.Sprintf("`%s` exceeded the registry validator's %s budget (%s; observed %s) and was stopped. "+
 		"The package itself may be valid: measure locally with a cold cache — "+
 		"`AILANG_NO_CACHE=1 /usr/bin/time -l ailang check --package .` — and report the numbers to AILANG core.",
-		e.resource, e.limit, e.observed)
+		label, e.resource, e.limit, e.observed)
+}
+
+func formatCmdLabel(name string, args []string) string {
+	if name == "ailang" && len(args) > 0 {
+		switch args[0] {
+		case "verify":
+			return "ailang verify --package ."
+		case "check":
+			for _, a := range args[1:] {
+				if a == "--strict-bytecode" {
+					return "ailang check --strict-bytecode"
+				}
+				if a == "--package" {
+					return "ailang check --package ."
+				}
+			}
+			return "ailang check"
+		case "--version":
+			return "ailang --version"
+		}
+	}
+	return name
 }
 
 // rssReader returns a process's resident set size in bytes, or false when it
@@ -84,16 +111,51 @@ func procRSS(pid int) (uint64, bool) {
 // passes rssCap or wall is killed and reported as a *budgetError; any other
 // failure is returned as the plain run error.
 func runBounded(dir string, rssCap uint64, wall time.Duration, readRSS rssReader, name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), wall)
+	return runBoundedCombinedCtx(context.Background(), dir, rssCap, wall, readRSS, name, args...)
+}
+
+// runBoundedCombinedCtx runs name+args with combined stdout/stderr, enforcing
+// parent context cancellation, wall-clock cap, and RSS cap.
+func runBoundedCombinedCtx(parent context.Context, dir string, rssCap uint64, wall time.Duration, readRSS rssReader, name string, args ...string) ([]byte, error) {
+	var out bytes.Buffer
+	err := runBoundedProcess(parent, dir, rssCap, wall, readRSS, &out, &out, name, args...)
+	return out.Bytes(), err
+}
+
+// runBoundedSplitCtx runs name+args with separate stdout and stderr buffers,
+// enforcing parent context cancellation, wall-clock cap, and RSS cap.
+func runBoundedSplitCtx(parent context.Context, dir string, rssCap uint64, wall time.Duration, readRSS rssReader, name string, args ...string) ([]byte, []byte, error) {
+	var stdout, stderr bytes.Buffer
+	err := runBoundedProcess(parent, dir, rssCap, wall, readRSS, &stdout, &stderr, name, args...)
+	return stdout.Bytes(), stderr.Bytes(), err
+}
+
+// boundedWaitDelay bounds how long cmd.Wait waits for leaked stdout/stderr FDs
+// after a child is killed (e.g. if a grandchild solver inherited the pipe).
+const boundedWaitDelay = 2 * time.Second
+
+func runBoundedProcess(parent context.Context, dir string, rssCap uint64, wall time.Duration, readRSS rssReader, stdout, stderr *bytes.Buffer, name string, args ...string) error {
+	if parent == nil {
+		parent = context.Background()
+	}
+	if err := parent.Err(); err != nil {
+		return err
+	}
+	cmdLabel := formatCmdLabel(name, args)
+	if wall <= 0 {
+		return &budgetError{cmd: cmdLabel, resource: "time", limit: wall.String(), observed: "budget exhausted before start"}
+	}
+
+	ctx, cancel := context.WithTimeout(parent, wall)
 	defer cancel()
 
-	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	cmd.Stdout = &out
-	cmd.Stderr = &out
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	cmd.WaitDelay = boundedWaitDelay
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return err
 	}
 
 	done := make(chan error, 1)
@@ -105,11 +167,17 @@ func runBounded(dir string, rssCap uint64, wall time.Duration, readRSS rssReader
 	for {
 		select {
 		case err := <-done:
-			if ctx.Err() == context.DeadlineExceeded {
-				return out.Bytes(), &budgetError{resource: "time", limit: wall.String(), observed: "still running at the cap"}
+			if parent.Err() != nil {
+				return parent.Err()
 			}
-			return out.Bytes(), err
+			if ctx.Err() == context.DeadlineExceeded {
+				return &budgetError{cmd: cmdLabel, resource: "time", limit: wall.String(), observed: "still running at the cap"}
+			}
+			return err
 		case <-ticker.C:
+			if readRSS == nil {
+				continue
+			}
 			rss, ok := readRSS(cmd.Process.Pid)
 			if !ok {
 				continue
@@ -120,7 +188,7 @@ func runBounded(dir string, rssCap uint64, wall time.Duration, readRSS rssReader
 			if rss > rssCap {
 				_ = cmd.Process.Kill()
 				<-done
-				return out.Bytes(), &budgetError{resource: "memory", limit: mib(rssCap), observed: mib(peak)}
+				return &budgetError{cmd: cmdLabel, resource: "memory", limit: mib(rssCap), observed: mib(peak)}
 			}
 		}
 	}

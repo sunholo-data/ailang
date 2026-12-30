@@ -1,14 +1,13 @@
 package main
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -19,12 +18,27 @@ import (
 	"github.com/sunholo-data/ailang/internal/strutil"
 )
 
+// Subprocess and HTTP wall-clock caps for untrusted upload validation
+// (m-registry-validator-unbounded-compile). Vars (not consts) so unit tests
+// can tighten them without waiting minutes.
+var (
+	checkFallbackWallCap  = checkWallCap
+	verifyProcessWallCap  = verifyWallCap + 15*time.Second
+	strictBytecodeWallCap = 60 * time.Second
+	versionWallCap        = 5 * time.Second
+	indexLookupTimeout    = 15 * time.Second
+)
+
 // runAilangCheck runs ailang check on the package directory.
 // Uses `ailang check --package .` for packages with ailang.toml (resolves dependencies
 // and cross-module types), falls back to per-file checks for bare packages.
-// A non-nil error means the check was stopped by the validator's budget, not
-// that the package failed to compile.
+// A non-nil error means the check was stopped by the validator's budget or
+// request cancellation, not that the package failed to compile.
 func runAilangCheck(dir string) (bool, string, error) {
+	return runAilangCheckCtx(context.Background(), dir)
+}
+
+func runAilangCheckCtx(ctx context.Context, dir string) (bool, string, error) {
 	// If ailang.toml exists, use package-level check (resolves deps + cross-module types)
 	if strutil.FileExists(filepath.Join(dir, "ailang.toml")) {
 		// Step 1: Rewrite any remaining path deps to registry versions.
@@ -40,7 +54,7 @@ func runAilangCheck(dir string) (bool, string, error) {
 				}
 			}
 			if hasPathDeps {
-				if err := rewritePathDepsToRegistry(dir, manifest); err != nil {
+				if err := rewritePathDepsToRegistry(ctx, dir, manifest); err != nil {
 					log.Printf("Warning: failed to rewrite path deps: %v", err)
 				}
 			}
@@ -80,7 +94,10 @@ func runAilangCheck(dir string) (bool, string, error) {
 		}
 
 		// Step 3: Run package-level type check, bounded (see bounded.go)
-		output, err := runBounded(dir, checkRSSCap, checkWallCap, procRSS, "ailang", "check", "--package", ".")
+		output, err := runBoundedCombinedCtx(ctx, dir, checkRSSCap, checkWallCap, procRSS, "ailang", "check", "--package", ".")
+		if ctx != nil && ctx.Err() != nil {
+			return false, "", ctx.Err()
+		}
 		if be, ok := asBudgetError(err); ok {
 			return false, "", be
 		}
@@ -90,7 +107,8 @@ func runAilangCheck(dir string) (bool, string, error) {
 		return true, "", nil
 	}
 
-	// Fallback: check individual files (for packages without ailang.toml)
+	// Fallback: check individual files (for packages without ailang.toml),
+	// bounded across the whole loop by checkFallbackWallCap + checkRSSCap.
 	var files []string
 	filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
 		if err == nil && !info.IsDir() && strings.HasSuffix(path, ".ail") {
@@ -98,11 +116,29 @@ func runAilangCheck(dir string) (bool, string, error) {
 		}
 		return nil
 	})
+	sort.Strings(files)
 
+	deadline := time.Now().Add(checkFallbackWallCap)
 	for _, f := range files {
-		cmd := exec.Command("ailang", "check", f)
-		cmd.Dir = dir
-		output, err := cmd.CombinedOutput()
+		if ctx != nil && ctx.Err() != nil {
+			return false, "", ctx.Err()
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return false, "", &budgetError{
+				cmd:      "ailang check",
+				resource: "time",
+				limit:    checkFallbackWallCap.String(),
+				observed: "still running at the cap",
+			}
+		}
+		output, err := runBoundedCombinedCtx(ctx, dir, checkRSSCap, remaining, procRSS, "ailang", "check", f)
+		if ctx != nil && ctx.Err() != nil {
+			return false, "", ctx.Err()
+		}
+		if be, ok := asBudgetError(err); ok {
+			return false, "", be
+		}
 		if err != nil {
 			return false, string(output), nil
 		}
@@ -124,18 +160,24 @@ const verifyWallCap = 120 * time.Second
 // sunholo/deontic alone proves 7/7. A failed run now returns an error the
 // caller BANKS (validation.contracts_error) rather than counting zero.
 func runAilangVerify(dir string) (*pkg.PackageVerifyReport, error) {
-	cmd := exec.Command("ailang", "verify", "--package", ".", "--json", "--wall-cap", verifyWallCap.String())
-	cmd.Dir = dir
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	runErr := cmd.Run()
+	return runAilangVerifyCtx(context.Background(), dir)
+}
+
+func runAilangVerifyCtx(ctx context.Context, dir string) (*pkg.PackageVerifyReport, error) {
+	stdout, stderr, runErr := runBoundedSplitCtx(ctx, dir, checkRSSCap, verifyProcessWallCap, procRSS,
+		"ailang", "verify", "--package", ".", "--json", "--wall-cap", verifyWallCap.String())
+	if ctx != nil && ctx.Err() != nil {
+		return nil, fmt.Errorf("verify --package cancelled: %w", ctx.Err())
+	}
+	if be, ok := asBudgetError(runErr); ok {
+		return nil, be
+	}
 	// verify exits 1 on counterexamples/errors but still prints the report;
 	// decode first and only surface runErr when there is nothing to decode.
-	report, decodeErr := pkg.DecodePackageVerifyReport(stdout.Bytes())
+	report, decodeErr := pkg.DecodePackageVerifyReport(stdout)
 	if decodeErr != nil {
 		if runErr != nil {
-			return nil, fmt.Errorf("verify --package: %v: %s", runErr, strutil.Truncate(strings.TrimSpace(stderr.String()), 400))
+			return nil, fmt.Errorf("verify --package: %v: %s", runErr, strutil.Truncate(strings.TrimSpace(string(stderr)), 400))
 		}
 		return nil, decodeErr
 	}
@@ -146,6 +188,10 @@ func runAilangVerify(dir string) (*pkg.PackageVerifyReport, error) {
 // `ailang check --strict-bytecode --relax-modules --json` and returns a
 // deterministic StrictBytecodeResult for QualityReport (PUB030).
 func runAilangStrictBytecode(dir string) *pkg.StrictBytecodeResult {
+	return runAilangStrictBytecodeCtx(context.Background(), dir)
+}
+
+func runAilangStrictBytecodeCtx(ctx context.Context, dir string) *pkg.StrictBytecodeResult {
 	res := &pkg.StrictBytecodeResult{Checked: true, OK: true}
 	var files []string
 	_ = filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
@@ -171,13 +217,36 @@ func runAilangStrictBytecode(dir string) *pkg.StrictBytecodeResult {
 		return res
 	}
 	seen := make(map[string]bool)
+	deadline := time.Now().Add(strictBytecodeWallCap)
 	for _, f := range files {
-		cmd := exec.Command("ailang", "check", "--strict-bytecode", "--relax-modules", "--json", f)
-		cmd.Dir = dir
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout = &stdout
-		cmd.Stderr = &stderr
-		runErr := cmd.Run()
+		if ctx != nil && ctx.Err() != nil {
+			res.OK = false
+			res.Error = fmt.Sprintf("strict-bytecode %s: %v", filepath.Base(f), ctx.Err())
+			return res
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			res.OK = false
+			res.Error = fmt.Sprintf("strict-bytecode %s: %v", filepath.Base(f), &budgetError{
+				cmd:      "ailang check --strict-bytecode",
+				resource: "time",
+				limit:    strictBytecodeWallCap.String(),
+				observed: "still running at the cap",
+			})
+			return res
+		}
+		stdout, stderr, runErr := runBoundedSplitCtx(ctx, dir, checkRSSCap, remaining, procRSS,
+			"ailang", "check", "--strict-bytecode", "--relax-modules", "--json", f)
+		if ctx != nil && ctx.Err() != nil {
+			res.OK = false
+			res.Error = fmt.Sprintf("strict-bytecode %s: %v", filepath.Base(f), ctx.Err())
+			return res
+		}
+		if be, ok := asBudgetError(runErr); ok {
+			res.OK = false
+			res.Error = fmt.Sprintf("strict-bytecode %s: %v", filepath.Base(f), be)
+			return res
+		}
 		var parsed struct {
 			Passed bool `json:"passed"`
 			Errors []struct {
@@ -185,10 +254,10 @@ func runAilangStrictBytecode(dir string) *pkg.StrictBytecodeResult {
 				Message string `json:"message"`
 			} `json:"errors"`
 		}
-		if jErr := json.Unmarshal(stdout.Bytes(), &parsed); jErr != nil {
+		if jErr := json.Unmarshal(stdout, &parsed); jErr != nil {
 			if runErr != nil {
 				res.OK = false
-				res.Error = fmt.Sprintf("strict-bytecode %s: %v: %s", filepath.Base(f), runErr, strutil.Truncate(strings.TrimSpace(stderr.String()), 200))
+				res.Error = fmt.Sprintf("strict-bytecode %s: %v: %s", filepath.Base(f), runErr, strutil.Truncate(strings.TrimSpace(string(stderr)), 200))
 				return res
 			}
 			continue
@@ -216,7 +285,7 @@ func runAilangStrictBytecode(dir string) *pkg.StrictBytecodeResult {
 // rewritePathDepsToRegistry reads ailang.toml, replaces path dependencies with
 // registry version strings (latest version from registry index), and writes back.
 // This enables the validator to resolve deps that were local path deps during development.
-func rewritePathDepsToRegistry(dir string, manifest *pkg.PackageManifest) error {
+func rewritePathDepsToRegistry(ctx context.Context, dir string, manifest *pkg.PackageManifest) error {
 	tomlPath := filepath.Join(dir, "ailang.toml")
 	data, err := os.ReadFile(tomlPath)
 	if err != nil {
@@ -230,7 +299,7 @@ func rewritePathDepsToRegistry(dir string, manifest *pkg.PackageManifest) error 
 		}
 		// Replace the path dep line with a version dep.
 		// Look up the latest version from registry index.
-		version := lookupLatestVersion(depName)
+		version := lookupLatestVersion(ctx, depName)
 		if version == "" {
 			log.Printf("Warning: dependency %s not found in registry, skipping", depName)
 			continue
@@ -262,11 +331,20 @@ func rewritePathDepsToRegistry(dir string, manifest *pkg.PackageManifest) error 
 }
 
 // lookupLatestVersion fetches the registry index and finds the latest version of a package.
-func lookupLatestVersion(pkgName string) string {
+func lookupLatestVersion(ctx context.Context, pkgName string) string {
 	registryURL := config.RegistryURL()
 	indexURL := registryURL + "/index.json"
 
-	resp, err := http.Get(indexURL)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, indexURL, nil)
+	if err != nil {
+		log.Printf("Warning: failed to build registry index request: %v", err)
+		return ""
+	}
+	client := &http.Client{Timeout: indexLookupTimeout}
+	resp, err := client.Do(req)
 	if err != nil {
 		log.Printf("Warning: failed to fetch registry index: %v", err)
 		return ""
@@ -296,12 +374,15 @@ func lookupLatestVersion(pkgName string) string {
 }
 
 func getAilangVersion() string {
-	cmd := exec.Command("ailang", "--version")
-	output, err := cmd.Output()
+	return getAilangVersionCtx(context.Background())
+}
+
+func getAilangVersionCtx(ctx context.Context) string {
+	stdout, _, err := runBoundedSplitCtx(ctx, "", checkRSSCap, versionWallCap, procRSS, "ailang", "--version")
 	if err != nil {
 		return "unknown"
 	}
-	return strings.TrimSpace(string(output))
+	return strings.TrimSpace(string(stdout))
 }
 
 func getMetaString(meta map[string]interface{}, key string) string {
