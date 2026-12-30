@@ -2356,3 +2356,15 @@ shrank from 272 to 253 lines. Navigation stayed at six navbar items and
 docs-sync passed. The build stopped during webpack compilation and the
 long build start exceeded its deadline. Checked the local log for overlap
 because live PR lookup was unavailable.
+
+## 2026-12-30 — docs-15 prompt replay (World, partial verification)
+
+Clarified that legacy prompt URLs redirect to the current page and that
+the registry hash covers the source. Save the CLI output for exact reuse.
+Checked redirects in docs/docusaurus.config.js and flags in cmd/ailang/prompt.go.
+AILANG v1.8.0 printed a compiler-stamped heading for revision v0.16.21.
+The site body matched the active source. World allows only unflagged prompt runs.
+
+Long docs-sync passed. The short build timed out in webpack and the long
+build start timed out. Sandbox mktemp errors blocked verify-examples
+(39 failed, 9 skipped). Checked the local log because live PRs were unavailable.
