@@ -214,9 +214,6 @@ func TestActionableInstanceHint(t *testing.T) {
 		typ   Type
 		want  string
 	}{
-		// Numeric type, missing instance → import (not "convert")
-		{"Num", TInt, "Import std/prelude or define instance"},
-		{"Num", TFloat, "Import std/prelude or define instance"},
 		// Non-numeric type → actionable conversion advice (the residual failure class)
 		{"Num", TString, "Arithmetic operators (+, -, *, /) need numbers, but this is a string. To join strings use \"${a}${b}\" interpolation (or concat([a, b]) from std/string); to convert a string to a number use stringToInt; to print a number use show(n)."},
 	}
@@ -239,19 +236,35 @@ func TestActionableInstanceHint(t *testing.T) {
 }
 
 func TestNoAmbientInstances(t *testing.T) {
-	// Create an empty environment (no preloaded instances)
-	env := NewInstanceEnv()
-
-	// Should not find any instances without explicit loading
-	_, err := env.Lookup("Num", TInt)
-	if err == nil {
-		t.Error("Empty environment should not have Num[Int]")
+	empty := NewInstanceEnv()
+	loaded := LoadBuiltinInstances()
+	for _, inst := range builtinInstances() {
+		_, err := empty.Lookup(inst.ClassName, inst.TypeHead)
+		missing, ok := err.(*MissingInstanceError)
+		if !ok {
+			t.Fatalf("empty environment lookup of %s[%s]: expected missing instance, got %v", inst.ClassName, inst.TypeHead, err)
+		}
+		if !strings.Contains(missing.Hint, "AILANG_NO_PRELUDE") || strings.Contains(missing.Hint, "std/prelude") {
+			t.Errorf("expected advice to restore built-in instances: %v", missing)
+		}
+		if _, err := loaded.Lookup(inst.ClassName, inst.TypeHead); err != nil {
+			t.Errorf("loading built-ins did not resolve %v: %v", missing, err)
+		}
 	}
+}
 
-	// Error should suggest importing
-	if missingErr, ok := err.(*MissingInstanceError); ok {
-		if missingErr.Hint != "Import std/prelude or define instance" {
-			t.Errorf("Wrong hint: %s", missingErr.Hint)
+func TestUnsupportedInstanceHint(t *testing.T) {
+	env := LoadBuiltinInstances()
+	for _, class := range []string{"Show", "Custom"} {
+		// app.Int shares the normalized name of int, but is a distinct type.
+		_, err := env.Lookup(class, &TCon{Name: "Int", Module: "app"})
+		missing, ok := err.(*MissingInstanceError)
+		if !ok {
+			t.Fatalf("expected missing %s instance, got %v", class, err)
+		}
+		if strings.Contains(missing.Hint, "prelude") || strings.Contains(missing.Hint, "AILANG_NO_PRELUDE") ||
+			!strings.Contains(missing.Hint, class) {
+			t.Errorf("expected advice specific to the unsupported class: %v", missing)
 		}
 	}
 }
