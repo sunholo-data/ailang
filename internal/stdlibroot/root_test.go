@@ -166,3 +166,16 @@ func TestResolve_MemoisedPerInputs(t *testing.T) {
 		t.Fatalf("root changed within a process: %s then %s", first.Source, second.Source)
 	}
 }
+
+func TestEmptyExplicitPathList(t *testing.T) {
+	isolate(t)
+	t.Setenv("AILANG_STDLIB_PATH", " "+string(os.PathListSeparator)+" ")
+	_, err := Resolve("")
+	var invalid *NotStdlibError
+	if !errors.As(err, &invalid) || len(invalid.Tried) != 0 {
+		t.Fatalf("expected explicit override error with no candidates, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "AILANG_STDLIB_PATH contains no directory entries") {
+		t.Fatalf("missing empty path-list diagnostic: %v", err)
+	}
+}

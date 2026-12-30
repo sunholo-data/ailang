@@ -159,9 +159,13 @@ type NotStdlibError struct {
 
 func (e *NotStdlibError) Error() string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "%s does not name a stdlib directory (none of these contains %s):\n", e.What, Marker)
-	for _, t := range e.Tried {
-		fmt.Fprintf(&sb, "  - %s\n", t)
+	if len(e.Tried) == 0 {
+		fmt.Fprintf(&sb, "%s contains no directory entries\n", e.What)
+	} else {
+		fmt.Fprintf(&sb, "%s does not name a stdlib directory (none of these contains %s):\n", e.What, Marker)
+		for _, t := range e.Tried {
+			fmt.Fprintf(&sb, "  - %s\n", t)
+		}
 	}
 	if strings.HasPrefix(e.What, "--") {
 		fmt.Fprintf(&sb, "point %s at a std/ directory, or drop the flag to use the stdlib built into this binary", e.What)
