@@ -458,3 +458,22 @@ func TestTerminalAltRecoveryAcrossDelayedRead(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalExpiredSequencePreservesLaterReads(t *testing.T) {
+	var d terminalDecoder
+	now := time.Now()
+	// The second read supplies a digit after the first CSI expired.
+	for i, chunk := range []string{"\x1b[", "1", "A"} {
+		if err := d.feed([]byte(chunk), now.Add(time.Duration(i)*terminalEscapeDelay)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(2 * terminalEscapeDelay)
+	if _, err := d.next(now, false); err == nil {
+		t.Fatal("expected expired CSI error")
+	}
+	event, err := d.next(now, false)
+	if err != nil || event == nil || event.String() != terminalText("1").String() {
+		t.Fatalf("following digit lost: %v, %v", event, err)
+	}
+}
