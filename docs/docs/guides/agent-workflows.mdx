@@ -1,17 +1,30 @@
 ---
 sidebar_position: 6
 title: Agent Workflows
-description: Real-world workflows for interactive ↔ autonomous agent handoff
+description: Hand off tasks between interactive coding sessions (Claude Code, CLI) and autonomous Coordinator agents
 tier: internal
-reviewed: 2026-11-26
-reviewBy: 2027-02-26
+reviewed: 2026-12-30
+reviewBy: 2027-03-30
 ---
 
 # Agent Handoff Workflows
 
-Choose the inbox for the first step you need. If you already have a design, send it to the planner. If you only have a problem statement, start with the design agent.
+Hand off work between interactive coding sessions (such as Claude Code) and autonomous [Coordinator](./coordinator.md) agents (`design-doc-creator`, `sprint-planner`, `sprint-executor`), then review execution chains and diffs before merging.
 
-## Check the destination
+```mermaid
+graph LR
+    A["Interactive Session\n(Claude Code / CLI)"] -->|"ailang messages send"| B["Coordinator"]
+    B -->|"isolated worktree"| C["sprint-planner"]
+    C -->|"trigger_on_complete"| D["sprint-executor"]
+    D -->|"completion message"| E["User Inbox"]
+    E -->|"SessionStart hook"| A
+```
+
+`coordinator`, `messages`, `chains`, and `storage` require the `ailang-ops` companion binary ([setup](./agent-messaging.md)). In an AILANG checkout, `make services-start` starts the local server (`:1957`) and coordinator together; elsewhere, configure [Hooks Setup](./hooks-setup.mdx) and [Coordinator Setup](./coordinator-setup.md) first.
+
+## Check the Destination
+
+Verify that the daemon is running, your target agent is registered, and your shell points at the same storage backend (`sqlite` vs `gcp` Firestore) as the coordinator:
 
 ```bash
 ailang coordinator status
@@ -19,11 +32,9 @@ ailang coordinator agents
 ailang storage status
 ```
 
-The examples use agents named `design-doc-creator`, `sprint-planner`, and `sprint-executor`. Match their inboxes to your [coordinator configuration](./coordinator.md). Check that the sender and coordinator use the same [messaging backend](./agent-messaging.md). Local SQLite and cloud Firestore have separate inboxes.
+## Hand Off a Design or Problem Statement
 
-## Hand off an existing design
-
-Make the design available in the agent’s checkout. Include its path and the expected outcome in the message.
+If you already have a design doc in the agent's checkout, send it straight to the planner:
 
 ```bash
 ailang messages send sprint-planner \
@@ -31,9 +42,7 @@ ailang messages send sprint-planner \
   --title "Sprint: M-IMPORT-FIX" --from "user"
 ```
 
-If the planner lists `sprint-executor` under `trigger_on_complete`, the coordinator can pass the plan to the executor. Check the approval policy before sending a second message that could duplicate the work.
-
-## Start with a problem statement
+To start from a problem statement instead, target `design-doc-creator`:
 
 ```bash
 ailang messages send design-doc-creator \
@@ -41,22 +50,18 @@ ailang messages send design-doc-creator \
   --title "Design: semantic query cache" --from "user"
 ```
 
-For a design → plan → implement pipeline, configure the design agent to trigger the planner and the planner to trigger the executor. Each stage can require its own review.
+When an upstream agent lists the next stage under `trigger_on_complete`, the coordinator chains stages automatically (each gated by its configured approval policy). Avoid sending a duplicate manual message to downstream stages.
 
-## Import a GitHub issue
+## Import GitHub Issues or Run Script Agents
 
-Preview the matching issues before importing them. The default destination is `user`. Labels such as `coordinator:*` can route issues to the coordinator inbox.
+Preview matching GitHub issues before importing them into inboxes (`user` by default, or `coordinator` when trusted `coordinator:*` labels match):
 
 ```bash
 ailang messages import-github --labels bug --dry-run
 ailang messages import-github --labels bug
 ```
 
-Review the imported report before forwarding a task to an agent. For the reverse direction, `ailang messages send` requests GitHub issue creation with `--github`, `--type bug`, or `--type feature`. Check the output for an issue number since the message can be saved even if GitHub sync fails.
-
-## Run a script as an agent
-
-For a repeatable task, configure a script in the agent’s workspace. This example assumes the repository provides `scripts/check-docs.sh`.
+For repeatable `$0` automation without an LLM, register a script agent in `~/.ailang/config.yaml` (`env_from_payload: true` exports JSON keys such as `SECTION=guides`):
 
 ```yaml title="~/.ailang/config.yaml"
 coordinator:
@@ -70,23 +75,26 @@ coordinator:
         timeout: 10m
 ```
 
-```bash
-ailang messages send docs-check '{"section":"guides"}' --title "Check guide links"
-```
+## Review, Diff, and Troubleshoot
 
-With `env_from_payload` enabled, the script receives `SECTION=guides`.
-
-## Review the handoff
-
-Use the chain ID to follow work across agents. Use the task ID from the pending list to inspect a specific change before approval.
+When work finishes, the `SessionStart` hook surfaces unread completion messages in your next interactive session. Inspect the report, execution chain, and git diff before approving:
 
 ```bash
-ailang chains list
-ailang chains view CHAIN_ID
+ailang messages list --unread
+ailang messages read <msg-id>
+ailang chains list --since 24h
+ailang chains view <chain-id> --spans
+ailang chains diff <chain-id>
 ailang coordinator pending
-ailang coordinator diff TASK_ID
+ailang coordinator diff <task-id>
 ```
 
-If a task never starts, check the destination inbox in the same store as the coordinator. For example, to find an unread planning request, run `ailang messages list --unread --inbox sprint-planner`. If the message is there, compare the inbox name with the registered agent and check the daemon status.
+If a handoff does not start or hooks do not report back:
 
-See the [Coordinator Guide](./coordinator.md) for approval and retry commands and [Agent Messaging](./agent-messaging.md) for reading and acknowledging replies.
+```bash
+curl http://127.0.0.1:1957/health                          # dashboard/hook server up?
+ailang messages list --unread --inbox sprint-planner       # stuck in target inbox?
+tail -f ~/.ailang/state/hooks.log                          # local hook log
+```
+
+See [Coordinator Guide](./coordinator.md) for approvals, [Agent Messaging](./agent-messaging.md) for inbox commands (`ack`, `forward`, `search`), [Hooks Setup](./hooks-setup.mdx) for hook configuration, and [Telemetry](./telemetry.md) for tracing.

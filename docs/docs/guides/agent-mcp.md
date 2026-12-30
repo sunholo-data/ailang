@@ -1,39 +1,21 @@
 ---
-reviewBy: 2027-01-04
+title: Hosted Docs MCP
+description: Query versioned AILANG docs, stdlib signatures, examples, prompts, and benchmarks via mcp.ailang.sunholo.com.
+reviewed: 2026-12-30
+reviewBy: 2027-03-30
 ---
 
 # Hosted Docs MCP — Live AILANG Knowledge for Coding Agents
 
-`mcp.ailang.sunholo.com` is a remote [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes ~21 typed tools so AI coding agents can query AILANG documentation, stdlib, examples, design docs, benchmarks, and prompts as **structured data** — instead of scraping markdown.
+`mcp.ailang.sunholo.com` is a public, anonymous [Model Context Protocol](https://modelcontextprotocol.io/) server exposing **22 typed tools** (21 read-only query tools + `submit_feedback`) so coding agents can query AILANG docs, stdlib signatures, examples, prompts, design docs, and benchmarks as structured JSON instead of scraping markdown.
 
-If you're building with AILANG and your harness supports remote MCP (Claude Desktop, Cursor, Cline, Continue, Claude Code), you can add the endpoint in one click from [the landing page](/) and your agent gains live, version-pinned AILANG knowledge.
-
-> **Not the same as the local execution MCP.** AILANG ships *two* MCP servers:
-> - **This one** (`mcp.ailang.sunholo.com`) — read-only **knowledge**: docs, stdlib, examples, design docs. Hosted, public, no install. **Cannot run your code.**
-> - **Local execution MCP** (in [`ailang_bootstrap`](https://github.com/sunholo-data/ailang_bootstrap)) — wraps your local `ailang` binary so the agent can `ailang_check` / `ailang_run` / `ailang_eval`. Bundled with the plugin.
->
-> Most agents benefit from both attached. See the comparison table in [Getting Started → MCP Servers](/docs/guides/getting-started#-mcp-servers).
-
-## Why use it
-
-| Without the MCP | With the MCP |
-|---|---|
-| Agent fetches `llms.txt` (huge, no filter) | Agent calls `stdlib_search("file")` and gets just the matching functions |
-| Agent guesses URLs from the sidebar | Agent calls `docs_nav()` and gets the structured tree |
-| Agent doesn't know which prompt fits its language version | Agent passes `for_version=$AILANG_VERSION` and never gets stale content |
-| Agent has no way to learn which models pass which benchmarks | Agent calls `benchmarks_for_model("claude-haiku-4-5")` and sees pass-rate by category |
-
-The server is **public, anonymous, read-only**. There's one write tool (`submit_feedback`) for filing AILANG bug reports / feature requests / docs gaps directly from inside an agent session — those land in our triage queue.
+> **Hosted knowledge vs. local execution.** AILANG uses two distinct MCP surfaces:
+> - **Hosted Docs MCP (`mcp.ailang.sunholo.com`)** — read-only versioned reference data (plus `submit_feedback`). Public, no install, **cannot execute your code**.
+> - **Local Execution MCP ([`ailang_bootstrap`](https://github.com/sunholo-data/ailang_bootstrap) / World)** — wraps a local `ailang` binary for `ailang_check` and `ailang_run`. See [Getting Started → MCP Servers](/docs/guides/getting-started#-mcp-servers) and [For AI Agents](/docs/start-here/for-ai-agents#agent-task-routing-table).
 
 ## Connecting
 
-### Quick: one-click deeplinks
-
-The buttons on the [landing page](/) pre-fill the MCP config for Claude Desktop, Cursor, and Cline. Click, confirm, you're done.
-
-### Manual: add to MCP config
-
-For other harnesses (Continue, etc.) or if the deeplink fails, paste this into your MCP config file:
+Use the one-click deeplinks on [the landing page](/) (Claude Desktop, Cursor, Cline) or add the `streamable-http` endpoint to your MCP config (e.g. `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS or `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 
 ```json
 {
@@ -46,98 +28,61 @@ For other harnesses (Continue, etc.) or if the deeplink fails, paste this into y
 }
 ```
 
-For Claude Desktop the file is at `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows).
+## Tool Catalog
 
-## Tool catalog
+All tools return JSON. Version-scoped tools accept an optional `for_version` (`""` or `"latest"` resolves to the server's release) and wrap responses in `{served_for, data}` so clients can detect cross-version drift. Unknown versions return an explicit `unknown_version` error (`isError: true`) rather than downgrading silently.
 
-All tools return JSON. Version-scoped tools take an optional `for_version` argument; passing an empty string resolves to "latest". Responses for version-scoped tools are wrapped in a `{served_for, data}` envelope so callers can detect cross-version content leak.
+### Onboarding & setup (unscoped)
+
+| Tool | Purpose |
+|---|---|
+| `onboarding_guide` | Step-by-step workflow and common AILANG syntax pitfalls (`role`: `"agent"`, `"developer"`, or `""` for both) |
+| `install_guide` | Harness-aware install commands and MCP config (`claude-code`, `gemini-cli`, `codex-cli`, `manual`, `build-from-source`) |
 
 ### Language reference (version-scoped)
 
 | Tool | Purpose |
 |---|---|
-| `ailang_versions` | List all versions the server can answer for |
-| `prompt_get` | Fetch the canonical teaching prompt (`kind`: `agent`/`devtools`/empty for full) |
-| `stdlib_modules` | All stdlib modules with one-line summaries + export counts |
-| `stdlib_module` | Full exports for one module (signatures + docstrings) |
-| `stdlib_search` | Find stdlib functions by name/signature/keyword |
-| `effects_catalog` | All declared effects with capability mapping + introduction version |
-| `limitations_list` | Known design limitations (Y-combinator, etc.) optionally by category |
+| `ailang_versions` | List all AILANG versions the server can answer for |
+| `prompt_get` | Fetch the canonical teaching prompt (`kind`: `""` for full, `"agent"`, or `"devtools"`) |
+| `stdlib_modules` | All stdlib modules with one-line summaries and export counts |
+| `stdlib_module` | Full exports, type signatures, and docstrings for one module |
+| `stdlib_search` | Find stdlib functions by name, signature, or keyword (top 20) |
+| `effects_catalog` | Declared effects with capability mappings and introduction versions |
+| `limitations_list` | Known design limitations, optionally filtered by `category` |
 
-### Examples & patterns (version-scoped)
-
-| Tool | Purpose |
-|---|---|
-| `examples_list` | Examples in that release's manifest, by tag (`features`) and `status` (default: working); at most 50, with the total |
-| `example_get` | Full source of one example by path, at that release |
-| `example_for_concept` | Best-fit example for a concept query ("how do I use effects?") |
-
-### Docs & navigation (version-scoped)
+### Examples, docs & navigation (version-scoped)
 
 | Tool | Purpose |
 |---|---|
-| `docs_nav` | Sidebar tree as JSON (replaces scraping the Docusaurus sidebar) |
-| `docs_search` | Full-text search across the docs Markdown |
+| `examples_list` | Release manifest examples filtered by comma-separated `features` tags and `status` (default `working`; max 50 + `total`) |
+| `example_get` | Full `.ail` source of one example at the release tag (e.g. `runnable/hello.ail`) |
+| `example_for_concept` | Up to 5 best-fit examples for a concept query |
+| `docs_nav` | Site navigation tree as JSON |
+| `docs_search` | Case-insensitive search across docs titles and bodies (top 10 with headings and excerpts) |
 
-### Design, roadmap, changelog (unscoped — historical record)
-
-| Tool | Purpose |
-|---|---|
-| `design_docs_list` | Design docs (slug, title, state, version) by `state` (planned, implemented, rejected) and `version`; at most 200, with the total |
-| `design_doc` | Full design doc by slug, as markdown, read live from `dev` |
-| `roadmap` | The site's roadmap page, as markdown, read live from `dev` |
-| `changelog_for_version` | What changed in a given release |
-
-### Benchmarks (unscoped)
+### Design, roadmap, changelog & benchmarks (unscoped)
 
 | Tool | Purpose |
 |---|---|
-| `benchmarks_list` | List benchmark suites and runs, optionally `since_version` |
-| `benchmarks_for_model` | Where does a given model pass/fail? |
-| `benchmarks_compare` | Two models side by side: passes, runs, pass rate, cost, failures by category |
+| `changelog_for_version` | Added, changed, fixed, and breaking entries for a release |
+| `design_docs_list` | Design docs (`slug`, `title`, `state`, `version`) filtered by `state` (`planned`, `implemented`, `rejected`) and `version` (max 200) |
+| `design_doc` | Markdown for one design doc by `slug`, read live from `dev` (clipped at 30,000 chars) |
+| `roadmap` | Generated site roadmap markdown, read live from `dev` |
+| `benchmarks_list` | Benchmark suites and runs (optional `since_version`) |
+| `benchmarks_for_model` | Pass/fail breakdown and cost for a model |
+| `benchmarks_compare` | Side-by-side pass rate, runs, cost, and failure categories for `model_a` vs `model_b` |
 
-### Public feedback (the only write tool)
+### Public feedback (write tool)
 
 | Tool | Purpose |
 |---|---|
-| `submit_feedback` | Anonymous bug / feature / docs / limitation report — queued for human review |
+| `submit_feedback` | Queue an anonymous `bug`, `feature`, `docs`, or `limitation` report into `public-feedback` |
 
-Submissions land in our `ailang messages list --inbox public-feedback` queue. Anonymous is fine; the value is the signal, not the identity.
+`submit_feedback` is rate-limited per client IP (rightmost `X-Forwarded-For` on Cloud Run): **5 requests/min, burst 3** by default (`AILANG_RATELIMIT_RPM`, `AILANG_RATELIMIT_BURST`; `0` disables). Exceeding the cap returns `{"error": "rate_limited", ...}` with `isError: true` and no Firestore write. Read tools are unthrottled.
 
-### Rate limit
+## Versioning, Caps & Source
 
-`submit_feedback` is throttled per client IP (via the rightmost `X-Forwarded-For` entry, which Cloud Run's frontend appends as the real TCP source). Default: **5 requests per minute, burst 3**. Over the cap, you get a structured `{"error": "rate_limited", "detail": "...retry after 60s"}` envelope — `IsError=true`, no Firestore write, no agent dispatch.
-
-The cap applies to writes only. Read tools (everything in the catalog above except `submit_feedback`) are not throttled.
-
-Operators can tune the limits via env vars on the Cloud Run service:
-
-| Env var | Default | Notes |
-|---|---|---|
-| `AILANG_RATELIMIT_RPM` | `5` | Tokens added per minute. `0` disables the limiter entirely (escape hatch). |
-| `AILANG_RATELIMIT_BURST` | `3` | Max tokens (and starting balance) per IP bucket. |
-
-The limiter is in-process: each Cloud Run instance keeps its own table. Under autoscale this is a "soft" cap up to `instances × rpm`. Strict edge enforcement (Cloud Armor + HTTPS LB) is documented as a follow-up — see [`design_docs/planned/v0_15_0/m-mcp-edge-throttle.md`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_15_0/m-mcp-edge-throttle.md). The deeper protection (deterministic + LLM triage gate before the agent fans out) lives in [`m-feedback-triage-gate.md`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_15_0/m-feedback-triage-gate.md).
-
-## Versioning model
-
-Each Cloud Run image bakes in a snapshot of the AILANG corpus pinned to the release that built it: the search indexes, the stdlib reference, the prompts and the benchmark summaries. A few tools read the public repository live instead, because the server always has network access and the content is either fixed per release or moves between releases: `example_get` and `examples_list` read `examples/` at the release tag, and `design_doc` and `roadmap` read the `dev` branch, so they are current rather than as of the last release. Offline use does not depend on this: the CLI (`ailang docs`, `ailang prompt`) never loads these tools. Multi-version is handled inside the tool calls (`for_version`), not at the URL — there's exactly one endpoint, `mcp.ailang.sunholo.com/mcp/`, and the data inside it is version-scoped.
-
-If you ask for a version that isn't in the snapshot, you get an `unknown_version` error rather than a silent downgrade. The CLI's `ailang prompt --source auto` flow uses this to fall back to its embedded copy without ever surfacing wrong-version content to the user.
-
-## Caps & determinism
-
-- Cloud Run service runs `ailang serve-api --mcp-http --routes-only --caps FS,Env,Net`
-- `--routes-only` means only `@mcp_name`/`@route` exports register as tools — no helper leakage
-- The public service intentionally keeps the Go-side `submit_feedback` built-in despite `--routes-only`; self-hosted operators who need an exact export-only surface add `--no-feedback-tool`
-- `--caps FS,Env,Net` is the only ambient authority: filesystem reads from the baked snapshot, env reads for its config, and `Net` for the live reads above. Those build every URL from a fixed base (`raw.githubusercontent.com/sunholo-data/ailang`), a ref (`dev` or the release tag) and a path checked against `[A-Za-z0-9._/-]` with no `..`, so an argument can name a file in the repository and nothing else
-- Replies from the snapshot tools are deterministic for a given image SHA; the live tools return the repository as it is at the ref
-- A tool that refuses a call (an unknown slug, path, version or prompt kind) returns an MCP tool error (`isError: true`), not a successful result with an error inside
-
-## Source
-
-The MCP tools are written in AILANG itself ([`mcp_tools/`](https://github.com/sunholo-data/ailang/tree/dev/mcp_tools) in the AILANG repo) and registered automatically via the `@mcp_name`/`@route` annotations. Adding a new tool = writing one `.ail` file. The Go-side framework is [`internal/apiserver/mcp.go`](https://github.com/sunholo-data/ailang/blob/dev/internal/apiserver/mcp.go).
-
-The snapshot is built by [`tools/build-snapshot/`](https://github.com/sunholo-data/ailang/tree/dev/tools/build-snapshot) which reads stdlib `.ail` files, baseline benchmarks, prompts, changelog, and design docs and writes JSON. The snapshot is baked into the Cloud Run image at build time so each revision is a frozen point in time.
-
-Design doc: [M-AGENT-MCP](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_15_0/m-agent-mcp-website.md).
+- **Snapshot + live hybrid**: Each Cloud Run image bakes a versioned JSON snapshot (`tools/build-snapshot/`) for prompts, stdlib, docs search, changelogs, and benchmarks. `examples_list`/`example_get` fetch `examples/` at the release tag, while `design_doc`/`roadmap` fetch `dev` from `raw.githubusercontent.com/sunholo-data/ailang` over validated `[A-Za-z0-9._/-]` paths (no `..`). Offline CLI commands (`ailang docs`, `ailang prompt`) never invoke live-fetch tools.
+- **Runtime flags**: Runs `ailang serve-api --mcp-http --routes-only --caps FS,Env,Net`. `--routes-only` exposes only `@mcp_name`/`@route` exports plus the Go-side `submit_feedback` built-in (disable with `--no-feedback-tool` when self-hosting).
+- **Source**: All 21 read tools are written in AILANG under [`mcp_tools/`](https://github.com/sunholo-data/ailang/tree/dev/mcp_tools) on top of [`internal/apiserver/mcp.go`](https://github.com/sunholo-data/ailang/blob/dev/internal/apiserver/mcp.go).

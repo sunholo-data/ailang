@@ -2,27 +2,25 @@
 title: AILANG vs Agent Frameworks
 sidebar_position: 2
 description: Why AILANG is not an agent framework — and why agents need a deterministic semantic substrate
-reviewed: 2026-11-26
-reviewBy: 2027-02-26
+reviewed: 2026-12-30
+reviewBy: 2027-03-30
 ---
 
-import Icon, { CheckIcon, CrossIcon } from '@site/src/components/Icon';
+import Icon, { CheckIcon } from '@site/src/components/Icon';
 
 # <Icon name="scale" inline /> AILANG vs Agent Frameworks
 
-**AILANG is not an agent framework or workflow engine — it sits below them as a deterministic semantic substrate.** Agent frameworks act; AILANG evaluates, verifies, and bounds.
+**AILANG is not an agent framework or workflow engine — it sits below them as a deterministic semantic substrate.** Agent frameworks plan and act; AILANG evaluates, verifies, and bounds the code they synthesize.
 
 ## The Key Distinction
 
 | Dimension | <Icon name="bot" inline size={14} /> Agent Frameworks | <Icon name="code" inline size={14} /> AILANG |
 |---|---|---|
-| **Primary unit** | Agent / open-ended loop | Program / closed evaluation |
+| **Primary unit** | Open-ended agent loop | Closed, typed program evaluation |
 | **State** | Mutable, long-lived | Immutable, value-based |
-| **Control** | Scheduler / prompts | Semantics / HM types / `! {Effects}` |
-| **Safety** | Heuristics & runtime guards | Decidable type, effect & Z3 checks |
-| **Failure mode** | Silent drift | Explicit compile/verify mismatch |
-
-Unconstrained self-modifying agent systems accumulate hidden mutable state, non-replayable paths, and prompt drift — losing **provenance**, **equivalence**, and **verification**.
+| **Control** | Prompts & schedulers | Hindley-Milner types & `! {Effects}` |
+| **Safety** | Heuristics & runtime guards | Decidable type, effect, IFC & Z3 checks |
+| **Failure mode** | Silent prompt or state drift | Explicit compile or contract mismatch |
 
 ## Below Agents in the Stack
 
@@ -42,61 +40,17 @@ graph TB
 ```
 
 - <CheckIcon inline size={14} /> **Agents** choose goals, orchestrate tools, and decide when to act.
-- <CheckIcon inline size={14} /> **AILANG** defines what a valid action is, guarantees replayable equivalence, and verifies outputs before execution.
+- <CheckIcon inline size={14} /> **AILANG** defines what a valid action is, enforces capability ceilings, and verifies outputs before execution.
 
-## Not "A Better Python" — A Semantic Control Surface
+## Breaking the Self-Legitimizing Loop
 
-| Python Is | AILANG Is |
-|---|---|
-| A human productivity language | A machine reasoning substrate |
-| Implicit control & ambient effects | Explicit `! {Effects}` & budgets |
-| Debugged interactively | Checked & Z3-verified structurally |
-
-Without external ground truth, an LLM generating, reviewing, and deploying code becomes a **self-legitimizing loop**. AILANG inserts a deterministic verifier between synthesis and deployment:
-
-<div style={{display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '1rem', marginBottom: '1rem'}}>
-<div style={{flex: '1', minWidth: '260px'}}>
-
-**Without AILANG (Self-Legitimizing):**
-
-```mermaid
-%%{init: {'theme': 'neutral'}}%%
-graph TD
-    A["AI Model"] -->|generates| B["Code"]
-    B -->|reviewed by| A
-    A -->|approves| C["Deploy"]
-    C -->|monitors| A
-    style A fill:#ef9a9a,stroke:#c62828,stroke-width:2px
-    style B fill:#ef9a9a,stroke:#c62828,stroke-width:2px
-    style C fill:#ef9a9a,stroke:#c62828,stroke-width:2px
-```
-
-</div>
-<div style={{flex: '1', minWidth: '260px'}}>
-
-**With AILANG (Semantic Ground Truth):**
-
-```mermaid
-%%{init: {'theme': 'neutral'}}%%
-graph TD
-    A["AI Model"] -->|generates| B["AILANG Code"]
-    B -->|verified by| D["AILANG Verifier"]
-    D -->|certifies| C["Deploy"]
-    D -.->|rejects| A
-    style A fill:#90caf9,stroke:#1565c0,stroke-width:2px
-    style B fill:#ffe082,stroke:#f9a825,stroke-width:2px
-    style C fill:#a5d6a7,stroke:#2e7d32,stroke-width:2px
-    style D fill:#a5d6a7,stroke:#2e7d32,stroke-width:3px
-```
-
-</div>
-</div>
+When an LLM generates code in a general-purpose language ([Why AILANG](/docs/why-ailang)), reviews its own diff, and approves deployment without external ground truth, errors compound silently. AILANG inserts a deterministic verifier (`ailang check`, `--caps`, `ailang verify`) between synthesis and deployment so generated logic must satisfy machine-checked types, capability budgets, and contracts before running.
 
 > **AILANG doesn't create intelligence. It makes intelligence go somewhere predictable.**
 
 ## Learn More
 
-- <Icon name="bot" inline size={14} /> [Agent Integration](/docs/guides/agent-integration) — CLI + MCP routing table and repair loop
+- <Icon name="bot" inline size={14} /> [For AI Agents](/docs/start-here/for-ai-agents) — CLI + MCP routing table and repair loop
 - <Icon name="shield" inline size={14} /> [Agent Tool Policy (`ailang_only`)](/docs/guides/agent-tool-policy) — no-shell capability sandboxing
 - <Icon name="book" inline size={14} /> [Three camps](/docs/#three-camps) — where AILANG fits among AI-native languages
 - <Icon name="play" inline size={14} /> [AI Effect System](/docs/guides/ai-effect) — `std/ai` structured tool loops
