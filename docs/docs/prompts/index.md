@@ -1,8 +1,8 @@
 ---
 title: AI Prompts
 sidebar_position: 0
-reviewed: 2026-12-23
-reviewBy: 2027-03-23
+reviewed: 2026-12-30
+reviewBy: 2027-03-30
 ---
 
 # AI Prompts for AILANG
@@ -16,10 +16,10 @@ Without a local compiler, read the [Current Teaching Prompt](/docs/prompts/curre
 ## Using the CLI
 
 ```bash
-ailang prompt --version-active  # Print the active prompt ID
-ailang prompt > syntax.md       # Save the prompt for your model
-ailang prompt --list            # Find available versions
-ailang prompt --version v0.16.20  # Retrieve a specific snapshot
+ailang prompt --version-active    # Show the bundled prompt ID
+ailang prompt > syntax.md         # Save the text you send to the model
+ailang prompt --list              # List bundled snapshots
+ailang prompt --version v0.16.20  # Print a specific snapshot
 ```
 
 ## Example Request to AI
@@ -35,7 +35,9 @@ Using AILANG (see teaching prompt below), write a program that:
 
 ## Historical Versions & Metadata
 
-To reproduce an earlier run, use its prompt ID with `ailang prompt --version`. If your installation lacks that version, find its file and SHA-256 hash in the [version registry](https://github.com/sunholo-data/ailang/blob/dev/prompts/versions.json) or browse the [prompt history](https://github.com/sunholo-data/ailang/commits/dev/prompts/).
+Legacy prompt URLs on this site redirect to the current prompt. To retrieve a particular revision, pass its prompt ID to `ailang prompt --version`. If your installation lacks that ID, look up its file in the [version registry](https://github.com/sunholo-data/ailang/blob/dev/prompts/versions.json) or browse the [prompt history](https://github.com/sunholo-data/ailang/commits/dev/prompts/).
+
+To reuse the exact prompt, save `syntax.md` with your run. The CLI can add the compiler version to the active prompt’s heading. The registry’s SHA-256 covers the source file, so the saved output can have a different hash.
 
 ## Learn More
 
