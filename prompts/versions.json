@@ -1374,9 +1374,29 @@
         "evidence_count": 0,
         "evidence_example": ""
       }
+    },
+    "v0.16.22": {
+      "file": "prompts/v0.16.22.md",
+      "hash": "17fed568024d91f6a5b7e28fef98fcfb010c438f035043b9ec76fb217e7f54f8",
+      "description": "Teach average hash table costs for the newest std/map version (#3112).",
+      "created": "2026-12-30",
+      "tags": [
+        "production",
+        "latest"
+      ]
+    },
+    "v0.16.22-compact": {
+      "file": "prompts/v0.16.22-compact.md",
+      "hash": "c309e93e7f0de57559589842ac97517c2bb363302b5886d17f7972388b48990e",
+      "description": "Token-efficient (~3.4 KB) accurate v0.64+ syntax sheet for ailang prompt --compact: effects and @limit budgets, ADTs/records, braced match, let-? propagation, pipe `_` placeholder, requires/ensures, inline tests, stdlib discovery (ailang docs, ailang check --fix)",
+      "created": "2026-12-30",
+      "tags": [
+        "production",
+        "compact"
+      ]
     }
   },
-  "active": "v0.16.21",
+  "active": "v0.16.22",
   "notes": [
     "Hash is SHA256 of the prompt file contents",
     "Use 'active' field to specify default prompt version",

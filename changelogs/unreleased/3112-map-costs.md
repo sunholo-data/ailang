@@ -1,0 +1,1 @@
+- Fixed the teaching prompt to show average O(1) lookup, membership, insertion and removal on the newest version of a map (#3112).
