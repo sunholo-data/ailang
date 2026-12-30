@@ -1,58 +1,27 @@
 # Mission Dashboard — Motoko
 
 *Snapshot, overwritten every iteration. History lives in the charter STATUS stamps and the log.*
-**Last refreshed**: 2026-10-01 (attended queue grooming, `D-MOTOKO-GROOM-1` — no iteration has run since 39)
+**Last refreshed**: 2026-12-30 (iteration 40 — World episode `sched-20261230t023708z-2808b5a4`)
 
 ## Where the mission is
 
-**PAUSED, and RESET for motoko main** (`D-MOTOKO-RESET-1`, Mark, attended 2026-09-30). The
-migration epic is done: evals and the `motoko` shim run `~/dev/mk-main` (`sunholo/main-dst` =
-Arni's `main`, DST core, extension ABI 8.0, plus our carried commits); extensions are in-repo
-packages; the ABI 2.2 fork and its registry packages are retired. Goal unchanged — the best harness
-for writing AILANG, graduating to a mission executor. **Headline KPI**: motoko's pass rate vs pi and
-opencode on the GPU rotation (same model, benchmarks, window), plus the cloud equivalent — **no
-comparable reading exists yet** (row 23 builds it).
+**Rig & anchor status**: Evals on the rig now run `~/dev/mk-20261228` (`sunholo/main-dst-20261228` @ `7004de52` = upstream `main` `dd3cf752` + carried eval profiles + `ailang.lock` on v1.7.0 + `compaction_ai` crash fix PR #372 + Qwen4 35B-A3B local profile at `context_limit: 131072`, `MOTOKO.md` §§23–25). Note the 2026-12-29 local eval boundary: Qwen4 35B-A3B replaced qwen3.8 27B and Ollama moved `0.40.19 -> 0.40.25`; never pool local rows across `2026-12-29`.
 
-What we know so far (Premise log P5–P9, reported by the attended session): local
-`motoko-local-qwen3-8-27b-microrag` 34/41 (83%) on the rotation since 2026-09-29 12:00, all 7
-failures 1h timeouts driven by qwen3.8's hidden reasoning (thinking stays ON by Mark's ruling);
-pi/opencode broken on that window by a since-fixed rig provider gap; the `ailang_tools` A/B on
-deepseek-v4-flash is at ceiling, not a win.
+**Iteration 40 (2026-12-30)**: Closed the motoko main (ABI 8.0) resolved-config and `context_limit_resolved` telemetry/guard gap on `sunholo-data/ailang` (Row 22a + Clause 4):
+- Pure Z3-verified AILANG rules `tools/motoko/resolved_config_rules.ail` (`5/5` obligations verified via `ailang verify`, `0` caveats) + `pkg/embed` parity and 33-row active `models.yml` profile/context-envelope audit (`tools/motoko/resolved_config_rules_test.go`).
+- `pkg/executor/motoko` now extracts `resolved_profile` and `resolved_extensions` from ABI 8.0 host `session_start`, `motoko_commit` and `cumulative.compaction_ai_applied` from `state_delta`/`run_summary`, and `resolved_context_limit` + `resolved_context_limit_source` from step-0 `context_limit_resolved`, and refuses pre-flight any repo profile loading `compaction_ai` without `agent.context_limit > 0`.
+- `pkg/evalsuite/eval_harness` banks `*int` `resolved_context_limit` + `resolved_context_limit_source` and quarantines blind/`*_absent` sessions via `AssertResolvedContextLimit` / `AssertMotokoResolvedConfig`; `pkg/modelreg` `Validate()` requires explicit `motoko_profile` on every `agent_cli: "motoko"` entry.
 
 ## Queue top
 
-Groomed 2026-10-01 (`D-MOTOKO-GROOM-1`): every row re-checked against motoko main; only motoko
-product work stays here.
-
-1. **Row 23** [NEXT] — KPI instrument: paired motoko vs pi vs opencode (local qwen3.8 + one cloud model).
-   First comparable window started 2026-09-30 10:00; early numbers (9 shared benches): motoko 8/9,
-   pi 8/9, opencode 7/9 — too small to call.
-2. **Row 22a** — `context_limit` resolves to 0 in eval workspaces; compaction and budgets run blind.
-3. **Row 24** — `ailang_tools` on a set with headroom (local qwen3.8).
-4. **Row 27** — upstream hygiene: 12 carried commits → only what must stay ours (#200, the dead
-   `ai_options_json`, rig-lease forwarding, a #198 duplicate, the LOCAL-ONLY commit).
-5. **Row 20** [PARKED on the next release] — cloud motoko executor verified in test. The dev image
-   already builds motoko main (`4d4917cd`, verified in the dev Cloud Build log).
-6. **Row 25** — executor-lane design + gate trial (World first).
-
-Parked: 22b (fmt, only if row 24 shows extensions help), 9 (R3, after row 23).
-Moved out as fleet tickets: 6t, 17/18, 19, and the orphaned 6s probe. To the AILANG backlog
-(PROGRAM.md §5c): 6m and the 96,908-char eval teaching prompt.
+1. **Row 23** [IN-SPRINT — instrument landed; live reading `[RIG-NEEDED]`] — `ailang-eval harness-kpi` (`pkg/evalsuite/eval_analysis/harness_kpi.go`) is committed and supports `--preset local-qwen4`; needs one host run against banked post-`2026-12-29` Qwen4 rotation rows + one cloud 3-harness cohort to record the first dashboard reading.
+2. **Row 22a** [LANDED — iteration 40] — `mk-20261228` profile `context_limit` pins (`262144` / `131072` / `16384`) + anchor ABI 8.0 `context_limit_resolved` parser, pre-flight `compaction_ai` guard, `eval_harness.AssertResolvedContextLimit`, `modelreg` Clause 4 validator, and Z3-verified `resolved_config_rules.ail` (`33/33` active `models.yml` motoko rows passing).
+3. **Row 24** [NEXT rig run] — `ailang_tools` paired on/off A/B on local Qwen4 35B-A3B over a benchmark set with headroom under `rig.lock`.
+4. **Row 27** — upstream hygiene (only 1 carried profile/lane commit + cherry-picked PR #372 remain on `mk-20261228`, down from 12 on 2026-10-01; see `MOTOKO.md` §§22–24).
+5. **Row 20** [PARKED on release/promote] — cloud motoko executor end-to-end verification in test (`MOTOKO.md` §22 moved `Dockerfile.agent-motoko` pin to `8e66888a`).
+6. **Row 25** — executor-lane design + gate trial (`motoko:<model>` on World `ailang-code` profile first).
+7. **Row 28** [PARKED — after row 25] — ACP worker mode for AILANG World `host/swarm` preserving the `16k` `ollama_12b` envelope.
 
 ## Parked on Mark — 1 open decision
 
-- **`D-MOTOKO-RESTART-1`** — when to restart. Restart needs Mark's say-so to remove
-  `~/.ailang/state/mission-motoko.disabled`; the loop then runs on the **shell driver**
-  (`tools/launchd/mission-control.sh`, `MISSION_PROFILE=motoko`) and its first fire is iteration 40
-  on row 23. No default: nothing times out into a restart.
-
-## Blocked, not waiting on Mark
-
-- Row 20 needs a release + promote to reach test (release cadence is outside the loop).
-- Row 21 waits on the upstream maintainer's review of #200 (bounded: 14 days, then move on).
-
-## Loop health
-
-- Kill switch present (measured 2026-09-30). Plist repo copy: `StartInterval=46800` (13h).
-- Routing: resolved live by the shell driver (`MISSION_PROFILE=motoko MISSION_DRY_RUN=1`); codex lanes
-  are GPT-6.1 Sol since #1412. No iteration has been recorded since 39 (2026-09-07).
+- **`D-MOTOKO-RESTART-1`** — launchd `dev.ailang.mission-motoko` kill switch (`~/.ailang/state/mission-motoko.disabled`) remains Mark's alone to remove; confined World schedule iterations do not touch launchd or host kill switches.

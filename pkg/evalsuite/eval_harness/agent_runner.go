@@ -157,6 +157,12 @@ type AgentBenchmarkResult struct {
 	// subject reports it actually LOADED. Treatment-integrity evidence for any
 	// experiment whose treatment IS an extension.
 	ResolvedExtensions string `json:"resolved_extensions,omitempty"`
+	// ResolvedContextLimit / ResolvedContextLimitSource record motoko main's
+	// step-0 `context_limit_resolved` outcome (Row 22a). Pointer distinguishes
+	// an explicit `0` (blind compaction) from unmeasured (`nil` on non-motoko /
+	// pre-ABI-8.0 runs).
+	ResolvedContextLimit       *int   `json:"resolved_context_limit,omitempty"`
+	ResolvedContextLimitSource string `json:"resolved_context_limit_source,omitempty"`
 	// ExecutorVersion is what the harness CLI reported for --version
 	// ("pi@0.85.1"). Absent => unmeasured. See executor.Result.ExecutorVersion.
 	ExecutorVersion string `json:"executor_version,omitempty"`

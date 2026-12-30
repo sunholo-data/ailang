@@ -108,6 +108,12 @@ type RunMetrics struct {
 	// behind.
 	ResolvedProfile    string `json:"resolved_profile,omitempty"`
 	ResolvedExtensions string `json:"resolved_extensions,omitempty"`
+	// ResolvedContextLimit / ResolvedContextLimitSource record motoko main's
+	// step-0 `context_limit_resolved` outcome (Row 22a). Pointer distinguishes
+	// an explicit `0` (blind compaction) from unmeasured (`nil` on non-motoko /
+	// pre-ABI-8.0 runs).
+	ResolvedContextLimit       *int   `json:"resolved_context_limit,omitempty"`
+	ResolvedContextLimitSource string `json:"resolved_context_limit_source,omitempty"`
 
 	// ExecutorVersion is the harness identity the CLI REPORTED ("pi@0.85.1"),
 	// captured from its own --version at run time. ABSENT MEANS UNMEASURED —

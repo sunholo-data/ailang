@@ -19,6 +19,27 @@ func TestRequireProfileInRepo(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, ".motoko", "config", "empty_dir"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(repo, ".motoko", "config", "blind_compaction"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".motoko", "config", "blind_compaction", "config.json"),
+		[]byte(`{"agent":{"model":"ollama/qwen4"},"extensions":{"order":["empty_stop_guard","compaction_ai"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, ".motoko", "config", "valid_compaction"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".motoko", "config", "valid_compaction", "config.json"),
+		[]byte(`{"agent":{"model":"ollama/qwen4","context_limit":131072},"extensions":{"order":["empty_stop_guard","compaction_ai"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, ".motoko", "config", "malformed_json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".motoko", "config", "malformed_json", "config.json"),
+		[]byte(`{not-json`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	tests := []struct {
 		name    string
@@ -27,6 +48,9 @@ func TestRequireProfileInRepo(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "existing profile", repo: repo, profile: "cloud"},
+		{name: "valid compaction profile with positive context_limit", repo: repo, profile: "valid_compaction"},
+		{name: "compaction profile missing context_limit refused", repo: repo, profile: "blind_compaction", wantErr: true},
+		{name: "malformed profile config.json refused", repo: repo, profile: "malformed_json", wantErr: true},
 		{name: "missing profile refused", repo: repo, profile: "ollama_fmt", wantErr: true},
 		{name: "profile dir without config.json refused", repo: repo, profile: "empty_dir", wantErr: true},
 		{name: "undiscovered repo is not judged", repo: "", profile: "ollama_fmt"},

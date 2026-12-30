@@ -335,6 +335,12 @@ func RunAgentBenchmarkWithExecutor(spec *BenchmarkSpec, config MultiExecutorConf
 
 	resolvedProfile, _ := result.ProviderData["resolved_profile"].(string)
 	resolvedExtensions, _ := result.ProviderData["resolved_extensions"].(string)
+	var resolvedContextLimit *int
+	if limit, ok := result.ProviderData["resolved_context_limit"].(int); ok {
+		v := limit
+		resolvedContextLimit = &v
+	}
+	resolvedContextLimitSource, _ := result.ProviderData["resolved_context_limit_source"].(string)
 
 	// Treatment-integrity capture for the fmt experiment.
 	//
@@ -374,28 +380,30 @@ func RunAgentBenchmarkWithExecutor(spec *BenchmarkSpec, config MultiExecutorConf
 	}
 
 	agentResult := &AgentBenchmarkResult{
-		BenchmarkID:        spec.ID,
-		ResolvedProfile:    resolvedProfile,
-		ResolvedExtensions: resolvedExtensions,
-		ExecutorVersion:    result.ExecutorVersion,
-		ToolPolicy:         result.ToolPolicy,
-		PolicyDigest:       result.PolicyDigest,
-		EvalExtras:         result.EvalExtras,
-		SessionJSONLPath:   sessionJSONLPath,
-		Executor:           executorName,
-		Success:            success,
-		Iterations:         result.NumTurns,
-		Cost:               costUSD,
-		CostProvenance:     string(result.CostProvenance),
-		DurationMS:         result.DurationMS,
-		NumTurns:           result.NumTurns,
-		ToolCallCount:      result.ToolCallCount,
-		ToolCalls:          result.ToolCalls,
-		Error:              result.Error,
-		SessionID:          result.SessionID,
-		Result:             result.Output,
-		Usage:              tokenUsageFromResult(result),
-		TTFTSeconds:        ttftTracker.seconds,
+		BenchmarkID:                spec.ID,
+		ResolvedProfile:            resolvedProfile,
+		ResolvedExtensions:         resolvedExtensions,
+		ResolvedContextLimit:       resolvedContextLimit,
+		ResolvedContextLimitSource: resolvedContextLimitSource,
+		ExecutorVersion:            result.ExecutorVersion,
+		ToolPolicy:                 result.ToolPolicy,
+		PolicyDigest:               result.PolicyDigest,
+		EvalExtras:                 result.EvalExtras,
+		SessionJSONLPath:           sessionJSONLPath,
+		Executor:                   executorName,
+		Success:                    success,
+		Iterations:                 result.NumTurns,
+		Cost:                       costUSD,
+		CostProvenance:             string(result.CostProvenance),
+		DurationMS:                 result.DurationMS,
+		NumTurns:                   result.NumTurns,
+		ToolCallCount:              result.ToolCallCount,
+		ToolCalls:                  result.ToolCalls,
+		Error:                      result.Error,
+		SessionID:                  result.SessionID,
+		Result:                     result.Output,
+		Usage:                      tokenUsageFromResult(result),
+		TTFTSeconds:                ttftTracker.seconds,
 		ModelFamily: func() string {
 			if modelreg.GlobalModelsConfig != nil {
 				if cfg, ok := modelreg.GlobalModelsConfig.Models[lookupKey]; ok {

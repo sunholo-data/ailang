@@ -50,13 +50,15 @@ Event types parsed by this adapter:
 
 | Type | Maps to `Result` field |
 |---|---|
-| `session_start` | `SessionID`, `ProviderData["motoko_commit"]`, `ProviderData["motoko_model"]` |
+| `session_start` | `SessionID`, `ProviderData["motoko_commit"]`, `ProviderData["motoko_model"]`, `ProviderData["resolved_profile"]` (`config_profile` fallback on ABI 8.0), `ProviderData["resolved_extensions"]` (`loaded_extensions` fallback on ABI 8.0) |
+| `context_limit_resolved` | `ProviderData["context_limit_resolved_present"]`, `ProviderData["resolved_context_limit"]`, `ProviderData["resolved_context_limit_arm"]`, `ProviderData["resolved_context_limit_source"]` (Row 22a compaction/budget visibility) |
 | `thinking` (per-step) | summed token/cost counters (fallback when `run_summary` is absent); `NumTurns++` |
 | `native_tool_calls` | `ToolCallCount += len(tool_calls[])` |
+| `state_delta` | ABI 8.0 `cumulative.compaction_ai_applied` fallback for `CompactionCount` and `CompactionFirstStep` |
 | `done` (per-step success) | `Output` (last seen) |
 | `dp7_verifier_rejected` | `ProviderData["dp7_rejections"]++` |
 | `error` (top-level) | feeds `Error` field when no `run_summary` |
-| `run_summary` (terminal) | **authoritative totals** — overrides per-step sums for `InputTokens`, `OutputTokens`, `CacheReadInputTokens`, `CacheCreationInputTokens`, `CostUSD`, `DurationMS`, `NumTurns`; sets `Success` from `finish_reason == "stop"` |
+| `run_summary` (terminal) | **authoritative totals** — overrides per-step sums for `InputTokens`, `OutputTokens`, `CacheReadInputTokens`, `CacheCreationInputTokens`, `CostUSD`, `DurationMS`, `NumTurns`; sets `Success` from `finish_reason == "stop"`; provides fallback `motoko_commit` and `cumulative.compaction_ai_applied` |
 
 Unknown event types are silently captured into `ProviderData["motoko_events"]` for forward-compat.
 
