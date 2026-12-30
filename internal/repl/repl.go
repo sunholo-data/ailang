@@ -13,6 +13,7 @@ import (
 	"github.com/fatih/color"
 	"github.com/google/uuid"
 	"github.com/peterh/liner"
+	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/pipeline"
@@ -68,7 +69,10 @@ type REPL struct {
 
 	// sessionNames are the names the session bound at the top level (a
 	// `let`, an imported export); they shadow builtins (repl_builtins.go).
-	sessionNames map[string]bool
+	sessionNames  map[string]bool
+	constructors  map[string]*CachedConstructor
+	typeDecls     []ast.Node
+	importedTypes map[string]types.TypeRef
 
 	// importedFrom tracks which module originally supplied each imported
 	// top-level binding so a later whole-module :import does not silently
@@ -145,6 +149,9 @@ func (r *REPL) SetRegistry(reg *ModuleRegistry) {
 	}
 	r.registry = reg
 	r.sessionNames, r.importedFrom = nil, nil
+	r.constructors = nil
+	r.typeDecls = nil
+	r.importedTypes = nil
 }
 
 // GetRegistry returns the module registry

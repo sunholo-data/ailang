@@ -14,7 +14,7 @@
 error: type error in first: undefined global variable: None from std/option
 > :import std/option
 Importing std/option from registry...
-✓ Imported 6 export(s) from std/option
+✓ Imported 8 export(s) from std/option
 > !load lib/shape
 | module lib/shape
 | import std/option (Option, Some, None)
@@ -49,7 +49,7 @@ error: symbol nothing not exported by lib/shape
 error: module lib/none not loaded (use ailangLoadModule first)
 > :import lib/shape
 Importing lib/shape from registry...
-✓ Imported 6 export(s) from lib/shape
+✓ Imported 9 export(s) from lib/shape
 > area(grow(square(1.5)))
 9.0 :: Float
 > origin()

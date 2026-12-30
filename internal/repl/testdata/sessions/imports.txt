@@ -13,14 +13,14 @@ Importing std/list from registry...
 [16, 25] :: List α1
 > :import std/option
 Importing std/option from registry...
-✓ Imported 4 export(s) from std/option
+✓ Imported 6 export(s) from std/option
 note: Kept existing binding(s): filter (kept from std/list), map (kept from std/list) (use :import std/option (<name>) to override)
 > Some(3)
-Type error: undefined variable: Some at <repl>:1:1 — add `import std/option (Option, Some, None)`
+Some(3) :: Option Int
 > getOrElse(Some(3), 0)
-Type error: undefined variable: Some at <repl>:1:11 — add `import std/option (Option, Some, None)`
+3 :: Int
 > getOrElse(None, 7)
-Type error: undefined variable: None at <repl>:1:11 — add `import std/option (Option, Some, None)`
+7 :: Int
 > :import std/string
 Importing std/string from registry...
 ✓ Imported 42 export(s) from std/string
@@ -30,7 +30,7 @@ ABC :: String
 ["a", "b", "c"] :: List String
 > :import std/json
 Importing std/json from registry...
-✓ Imported 40 export(s) from std/json
+✓ Imported 47 export(s) from std/json
 > encode(jo([kv("a", jnum(1.0))]))
 {"a":1} :: String
 > decode("[1, 2]")
