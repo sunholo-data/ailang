@@ -43,7 +43,12 @@ func (e *SExpr) Head() string {
 // ParseSExprs parses every top-level S-expression in src. Quoted |symbols| are
 // kept as atoms including the bars; ; comments run to end of line.
 func ParseSExprs(src string) ([]*SExpr, error) {
-	p := &sexpParser{src: src}
+	return parseSExprs(src, nil)
+}
+
+// onAtom receives only unquoted atoms, with byte offsets in the original text.
+func parseSExprs(src string, onAtom func(int, string)) ([]*SExpr, error) {
+	p := &sexpParser{src: src, onAtom: onAtom}
 	var out []*SExpr
 	for {
 		p.skipSpace()
@@ -59,8 +64,9 @@ func ParseSExprs(src string) ([]*SExpr, error) {
 }
 
 type sexpParser struct {
-	src string
-	pos int
+	src    string
+	pos    int
+	onAtom func(int, string)
 }
 
 func (p *sexpParser) skipSpace() {
@@ -142,6 +148,9 @@ func (p *sexpParser) parse() (*SExpr, error) {
 				break
 			}
 			p.pos++
+		}
+		if p.onAtom != nil {
+			p.onAtom(start, p.src[start:p.pos])
 		}
 		return &SExpr{Atom: p.src[start:p.pos], Original: p.src[start:p.pos]}, nil
 	}
