@@ -13,7 +13,7 @@ flowchart LR
     Req["HTTP / MCP / A2A / WS Request"] --> Auth["Origin & Auth Gate\n(CORS allowlist, API key, OAuth Bearer)"]
     Auth --> Bind["Typed Arg Binder\n(@route, named JSON, @raw, @optional)"]
     Bind --> Caps["Effect Capabilities\n(--caps IO,FS,Net,AI,Stream)"]
-    Caps --> Fn["AILANG Export (Forked Evaluator)"]
+    Caps --> Fn["AILANG Export (bytecode VM by default)"]
     Fn --> Out["Response Envelope\n(JSON, @nowrap, _body/_headers, Result status)"]
 ```
 
@@ -88,7 +88,7 @@ By default calls return `{"result": ..., "module": "...", "func": "...", "elapse
 | `[T]` / `array` | `[]` | `{"type": "array", ...}` |
 | `record` / `Json` | `{}` | `{"type": "object"}` |
 
-Fractional/out-of-range ints, non-finite floats, and mismatched record/list fields fail pre-dispatch (`HTTP 400` / MCP `isError` / JSON-RPC `-32602`). Use `--no-introspection` with `--routes-only` to return 404 on `/api/_meta/*` and `/api/_health` (paths remain reserved).
+Fractional/out-of-range ints, non-finite floats, and mismatched record/list fields fail pre-dispatch (`HTTP 400` / MCP `isError` / JSON-RPC `-32602`). `--no-introspection` returns 404 on `/api/_meta/*` and `/api/_health` (paths remain reserved).
 
 </details>
 
@@ -232,7 +232,7 @@ Use `--ws-pass-header Name` to forward safe non-credential headers into `req.hea
 
 ## Embedding, Concurrency & Structured Logging
 
-Each HTTP request runs on a [bytecode VM](/docs/guides/bytecode-vm) of its own (`containerConcurrency: 80` works out of the box). Requests share the compiled program and its top-level values, which are computed once. `--evaluator` runs requests on the evaluator instead.
+Each HTTP request runs on a [bytecode VM](/docs/guides/bytecode-vm) of its own by default. Requests share the compiled program and its top-level values, which are computed once. The deprecated `--evaluator` flag runs requests on the evaluator instead.
 
 Arguments must match the types that the function declares. A whole number is accepted for a `float`, and extra record fields are ignored. A missing field or a value of another type is an error that names the argument.
 
@@ -244,29 +244,10 @@ For hot reload during development, pass `--watch` (200 ms debounce). It reloads 
 
 ## CLI Reference
 
-```text
-Usage: ailang serve-api [flags] <path...>   (flags must precede paths)
-  --port PORT              HTTP port (default: 8080)
-  --bind ADDR              Listen address (default: 127.0.0.1; 0.0.0.0 when PORT set)
-  --cors / --cors-origin   CORS mode (all origins vs strict allowlist)
-  --frontend PATH          Proxy non-/api/ requests to Vite dev server
-  --static PATH            Serve static directory (--static-cache, --static-header)
-  --watch                  Hot-reload .ail modules on save
-  --caps CAPS              Comma-separated capability names
-  --net-allow-domains L    Net host allowlist (--stream-allow-domains for Stream)
-  --net-timeout D          Net per-request timeout (default 30s; --net-max-bytes caps bodies)
-  --ai MODEL / --ai-stub   AI provider model or stub
-  --verify-contracts       Runtime requires/ensures validation
-  --evaluator              Deprecated: run requests on the evaluator, not on the bytecode VM
-  --routes-only            Expose only @route functions
-  --no-introspection       Disable /api/_meta/* and /api/_health (404)
-  --mcp / --mcp-http       MCP stdio or HTTP (/mcp/ & /mcp/connect/)
-  --mcp-connect-only       Disable /mcp/, require Bearer on /mcp/connect/ & /a2a/
-  --oauth-issuer URL       OAuth AS issuer URL for /mcp/connect/
-  --mcp-subject-rpm N      Per-subject rate limit on /mcp/connect/
-  --a2a / --a2a-message    A2A v0.3 endpoint and text agent handler
-  --server-info S          name=N,title=T,version=V,icon=I
-  --ws-pass-header H       Allowlist WS request header (repeatable)
-  --stream-credential S    Bind host=gcp-key-file:P|gcp-metadata|bearer-file:P
-  --no-feedback-tool       Suppress built-in submit_feedback MCP tool
+Put all flags before the first file or directory. Run `ailang serve-api --help` for the options in your installed version.
+
+```bash
+ailang serve-api --routes-only --verify-contracts ./api/
 ```
+
+This serves only `@route` exports over HTTP and checks `requires` and `ensures` at runtime. For MCP, `--no-feedback-tool` removes the built-in `submit_feedback` tool.

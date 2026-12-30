@@ -2344,3 +2344,15 @@ AILANG v1.8.0 checks at matching temporary module paths. No live HTTP test.
 docs-sync passed. The site build timed out during webpack compilation and
 sandbox mktemp failures blocked verify-examples (39 failed, 9 skipped).
 Live PR lookup was unavailable. Checked the local mission log for overlap.
+
+## 2026-12-30 — docs-18 Serve API CLI reference (World, partial verification)
+
+Replaced the duplicate flag list with a routes-only example and corrected
+the diagram to show the default bytecode VM. The MCP table retains the
+explicit noauth exception. Checked flag wiring in internal/apiserver/cli,
+server.go and the connector and introspection test sources. The guide
+shrank from 272 to 253 lines. Navigation stayed at six navbar items and
+16 categories, 150 entries, depth three in the offline sidebar.
+docs-sync passed. The build stopped during webpack compilation and the
+long build start exceeded its deadline. Checked the local log for overlap
+because live PR lookup was unavailable.
