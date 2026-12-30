@@ -17,7 +17,7 @@ web_api_demo/
 
 ```bash
 # Start the API server
-ailang serve-api examples/web_api_demo/api/ --port 8080
+ailang serve-api --port 8080 examples/web_api_demo/api/
 
 # In another terminal, try the endpoints:
 curl -X POST http://localhost:8080/api/api/math/add \

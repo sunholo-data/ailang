@@ -2333,3 +2333,14 @@ was verified. Open docs PRs #3141, #3105 and #3065 cover other pages.
 Replaced the partial capability list with a scoped example and a pointer to
 the CLI list. Checked runner.CapsList and AILANG v1.10.0 help. The demo
 registered seven exports with --caps IO,Clock. Verified startup only.
+
+## 2026-12-30 — docs-18 Serve API endpoint paths (World, partial verification)
+
+Corrected the module detail, Swagger UI and ReDoc paths. Replaced copied
+demo code with GET and POST calls to api/math/add and aligned the demo
+README's flag order. Checked six paths against server.go and repeated
+args against handler.go and routes_dispatch.go. Both demo modules passed
+AILANG v1.8.0 checks at matching temporary module paths. No live HTTP test.
+docs-sync passed. The site build timed out during webpack compilation and
+sandbox mktemp failures blocked verify-examples (39 failed, 9 skipped).
+Live PR lookup was unavailable. Checked the local mission log for overlap.
