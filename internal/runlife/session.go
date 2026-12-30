@@ -15,6 +15,7 @@ import (
 // Bind and stop share a barrier: a stop can never admit a later execution owner.
 type Session struct {
 	request, receipt, lifeline *os.File
+	contained                  bool
 	exit                       func(int)
 	fallback                   func()
 	mu                         sync.Mutex
@@ -24,6 +25,12 @@ type Session struct {
 	once                       sync.Once
 	exitOnce                   sync.Once
 }
+
+// GroupContained reports whether an owner contains this process by killing its
+// process group directly (a --policy supervisor via its lifeline, or a nested
+// exec kept inside that policy group). Plain nested `ailang run` sessions stop
+// cooperatively over the request pipe instead and return false.
+func (s *Session) GroupContained() bool { return s != nil && s.contained }
 
 var active struct {
 	sync.Mutex
@@ -41,9 +48,15 @@ func Bootstrap(meta string, exit func(int), fallback func()) (*Session, error) {
 	if len(parts) != 2 && len(parts) != 3 {
 		return nil, fmt.Errorf("invalid lifetime descriptors")
 	}
-	files := make([]*os.File, 0, len(parts))
+	contained := false
+	fdParts := parts
+	if len(parts) == 3 && parts[2] == "group" {
+		contained = true
+		fdParts = parts[:2]
+	}
+	files := make([]*os.File, 0, len(fdParts))
 	seen := map[int]bool{}
-	for _, part := range parts {
+	for _, part := range fdParts {
 		fd, err := strconv.Atoi(part)
 		if err != nil || fd < 3 || seen[fd] {
 			for _, f := range files {
@@ -67,9 +80,10 @@ func Bootstrap(meta string, exit func(int), fallback func()) (*Session, error) {
 		}
 		files = append(files, f)
 	}
-	s := &Session{request: files[0], receipt: files[1], exit: exit, fallback: fallback}
+	s := &Session{request: files[0], receipt: files[1], contained: contained, exit: exit, fallback: fallback}
 	if len(files) == 3 {
 		s.lifeline = files[2]
+		s.contained = true
 	}
 	if err := writeFrame(s.receipt, frame{Kind: "ready"}); err != nil {
 		s.closeFiles()

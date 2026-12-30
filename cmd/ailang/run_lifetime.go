@@ -9,9 +9,11 @@ import (
 
 func bootstrapRunLifetime() error {
 	session, err := runlife.Bootstrap(config.Raw(runlife.MetadataEnv), os.Exit, func() { _ = proctree.KillOwnGroup() })
-	if session != nil {
-		// The owner contains this run by killing its process group, so a
-		// program's exec subprocesses must stay inside that group.
+	if session.GroupContained() {
+		// A --policy owner contains this run by killing its process group, so
+		// exec subprocesses must stay inside that group. Plain nested `ailang
+		// run` sessions stop cooperatively over runlife instead, letting their
+		// own exec timeouts isolate and kill each child's process group (#3094).
 		proctree.StayInOwnerGroup()
 	}
 	return err

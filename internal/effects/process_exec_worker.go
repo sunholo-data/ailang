@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/proctree"
@@ -31,7 +32,14 @@ type syncExecWorker struct {
 	killOnce     sync.Once
 	killErr      error
 	forceKillFn  func(int) error
+	timedOut     atomic.Bool
 }
+
+// MarkTimedOut records that execCtx's deadline triggered cmd.Cancel for this worker.
+func (w *syncExecWorker) MarkTimedOut() { w.timedOut.Store(true) }
+
+// TimedOut reports whether execCtx's deadline triggered cmd.Cancel for this worker.
+func (w *syncExecWorker) TimedOut() bool { return w.timedOut.Load() }
 
 func newSyncExecWorker(cmd *exec.Cmd, cancel context.CancelFunc, lifetime *runlife.Child) *syncExecWorker {
 	return &syncExecWorker{
