@@ -382,6 +382,45 @@ func TestTerminalOversizedControlSplitAcrossReads(t *testing.T) {
 	}
 }
 
+func TestTerminalOversizedControlStopsDrainingAtEscapeDeadline(t *testing.T) {
+	for _, intro := range []string{"\x1b[", "\x1bO"} {
+		t.Run(intro[1:], func(t *testing.T) {
+			var d terminalDecoder
+			start := time.Now()
+			feed := func(input string, at time.Time) {
+				t.Helper()
+				if err := d.feed([]byte(input), at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			feed(intro+strings.Repeat("1", terminalControlLimit), start)
+			if ev, err := d.next(start, false); ev != nil || err == nil || !strings.Contains(err.Error(), "exceeds 64") {
+				t.Fatalf("expected one overflow error, got %v, %v", ev, err)
+			}
+
+			// A partial tail within the original window must not renew it.
+			deadline := start.Add(terminalEscapeDelay)
+			early := deadline.Add(-time.Millisecond)
+			feed(";2", early)
+			if ev, err := d.next(early, false); ev != nil || err != nil {
+				t.Fatalf("partial tail leaked: %v, %v", ev, err)
+			}
+
+			// A second early chunk is still queued when the late read arrives.
+			feed("3", early)
+
+			// Both a parameter byte and a final byte now belong to new keys.
+			feed("7x", deadline)
+			for _, want := range []string{"Key(Text(7))", "Key(Text(x))"} {
+				ev, err := d.next(deadline, false)
+				if err != nil || ev == nil || ev.String() != want {
+					t.Fatalf("want %s, got %v, %v", want, ev, err)
+				}
+			}
+		})
+	}
+}
+
 func TestTerminalPasteAcrossReads(t *testing.T) {
 	now := time.Now()
 	d := &terminalDecoder{}

@@ -13,7 +13,7 @@ const terminalReplyLimit = 262144
 
 type terminalDecoder struct {
 	paste          *terminalPaste
-	discardControl bool
+	discardUntil   time.Time
 	inString       bool
 	stringEscape   bool
 	stringOverflow bool
@@ -57,6 +57,12 @@ func isTerminalStringIntroducer(b byte) bool {
 }
 
 func (d *terminalDecoder) feed(data []byte, now time.Time) error {
+	// Finish draining bytes received before the deadline before appending
+	// fresh keys, even when several reads arrive between calls to next.
+	if !d.discardUntil.IsZero() && !now.Before(d.discardUntil) {
+		d.skipControlTail(0, now, false)
+		d.discardUntil = time.Time{}
+	}
 	if d.expiredEscape == 0 && !d.inString && len(d.pending) > 0 && d.pending[0] == 27 && !d.escapeAt.IsZero() && now.Sub(d.escapeAt) >= terminalEscapeDelay {
 		isString := len(d.pending) >= 2 && isTerminalStringIntroducer(d.pending[1])
 		if !isString && (len(d.pending) == 1 || !d.hasFinal()) {
@@ -108,7 +114,7 @@ func (d *terminalDecoder) next(now time.Time, eof bool) (eval.Value, error) {
 	if d.paste != nil {
 		return d.readPaste(now, eof)
 	}
-	if d.discardControl {
+	if !d.discardUntil.IsZero() {
 		d.skipControlTail(0, now, eof)
 	}
 	if d.inString {
@@ -299,7 +305,12 @@ func (d *terminalDecoder) skipControlTail(i int, now time.Time, eof bool) {
 	for i < len(d.pending) && d.pending[i] >= 0x20 && d.pending[i] <= 0x3f {
 		i++
 	}
-	d.discardControl = i == len(d.pending) && !eof
+	if i < len(d.pending) || eof {
+		d.discardUntil = time.Time{}
+	} else if d.discardUntil.IsZero() {
+		// Keep the original escape deadline across partial tail reads.
+		d.discardUntil = d.escapeAt.Add(terminalEscapeDelay)
+	}
 	if i < len(d.pending) && d.pending[i] >= 0x40 && d.pending[i] <= 0x7e {
 		i++
 	}
