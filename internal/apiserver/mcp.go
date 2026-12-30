@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -197,6 +198,13 @@ func (ms *MCPServer) registerTools() {
 	}
 
 	// Phase 3: register tools with MCP-compliant names.
+	// A file or directory argument selects entry files. Imports are also
+	// registered for compatibility, so report those that actually add tools.
+	entries := make(map[string]bool, len(ms.server.watchPaths))
+	for _, path := range ms.server.watchPaths {
+		entries[path] = true
+	}
+	imported := make(map[string]bool)
 	usedNames := make(map[string]bool, len(best)) // catch any residual collisions
 	var unhinted []string                         // effectful tools with no @mcp_hints (one summary warning)
 	for _, c := range best {
@@ -287,12 +295,23 @@ func (ms *MCPServer) registerTools() {
 		}
 
 		ms.mcpServer.AddTool(tool, ms.makeToolHandler(c.modPath, export))
+		if path := modules[c.modPath].PhysicalPath; len(entries) > 0 && !entries[path] {
+			imported[c.modPath] = true
+		}
 		if ms.listed && export.MCPAuth == mcpAuthOAuth2 {
 			if ms.gated == nil {
 				ms.gated = map[string]bool{}
 			}
 			ms.gated[toolName] = true
 		}
+	}
+	if len(imported) > 0 {
+		names := make([]string, 0, len(imported))
+		for name := range imported {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		log.Printf("  WARN: MCP tools from imported modules: %s. Use @nomcp to hide individual exports from MCP.", strings.Join(names, ", "))
 	}
 	if len(unhinted) > 0 {
 		// Not an error — the tool still works — but MCP directories (Anthropic,
