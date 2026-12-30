@@ -15,47 +15,49 @@ func TestMeasurementIgnoresInheritedAttachments(t *testing.T) {
 	}
 
 	for name, src := range fixtures {
-		prog := mustParse(t, src)
-		env, err := NewEnvelope([]byte(src))
-		if err != nil {
-			t.Fatalf("%s: NewEnvelope: %v", name, err)
-		}
-		atts, err := AttachComments(env, prog.File)
-		if err != nil {
-			t.Fatalf("%s: AttachComments: %v", name, err)
-		}
-		if len(atts) == 0 {
-			t.Fatalf("%s: fixture produced no attachments", name)
-		}
+		t.Run(name, func(t *testing.T) {
+			prog := mustParse(t, src)
+			env, err := NewEnvelope([]byte(src))
+			if err != nil {
+				t.Fatalf("NewEnvelope: %v", err)
+			}
+			atts, err := AttachComments(env, prog.File)
+			if err != nil {
+				t.Fatalf("AttachComments: %v", err)
+			}
+			if len(atts) == 0 {
+				t.Fatalf("fixture produced no attachments")
+			}
 
-		body, ok := prog.File.Funcs[0].Body.(*ast.Block)
-		if !ok || len(body.Exprs) == 0 {
-			t.Fatalf("%s: function body = %T, want non-empty *ast.Block", name, prog.File.Funcs[0].Body)
-		}
-		chain := body.Exprs[0]
-		idx := newAttachIndex(env, atts)
+			body, ok := prog.File.Funcs[0].Body.(*ast.Block)
+			if !ok || len(body.Exprs) == 0 {
+				t.Fatalf("function body = %T, want non-empty *ast.Block", prog.File.Funcs[0].Body)
+			}
+			chain := body.Exprs[0]
+			idx := newAttachIndex(env, atts)
 
-		reference := (&printer{w: newWriter("  "), maxWidth: 120}).inlineWidth(chain)
-		isolated := (&printer{w: newWriter("  "), att: idx, maxWidth: 120}).inlineWidth(chain)
+			reference := (&printer{w: newWriter("  "), maxWidth: 120}).inlineWidth(chain)
+			isolated := (&printer{w: newWriter("  "), att: idx, maxWidth: 120}).inlineWidth(chain)
 
-		inheritingPrinter := &printer{
-			w:                newWriter("  "),
-			att:              idx,
-			measuring:        true,
-			measurementDepth: 1,
-		}
-		if err := inheritingPrinter.expr(chain, precLowest); err != nil {
-			t.Fatalf("%s: inheriting measurement: %v", name, err)
-		}
-		line, _, _ := strings.Cut(inheritingPrinter.w.string(), "\n")
-		inheriting := utf8.RuneCountInString(line)
+			inheritingPrinter := &printer{
+				w:                newWriter("  "),
+				att:              idx,
+				measuring:        true,
+				measurementDepth: 1,
+			}
+			if err := inheritingPrinter.expr(chain, precLowest); err != nil {
+				t.Fatalf("inheriting measurement: %v", err)
+			}
+			line, _, _ := strings.Cut(inheritingPrinter.w.string(), "\n")
+			inheriting := utf8.RuneCountInString(line)
 
-		if isolated != reference {
-			t.Fatalf("%s: isolated width = %d, reference = %d", name, isolated, reference)
-		}
-		if inheriting == reference {
-			t.Fatalf("%s: fixture no longer carries an observable attachment: inheriting width = reference = %d", name, reference)
-		}
+			if isolated != reference {
+				t.Fatalf("isolated width = %d, reference = %d", isolated, reference)
+			}
+			if inheriting == reference {
+				t.Fatalf("fixture no longer carries an observable attachment: inheriting width = reference = %d", reference)
+			}
+		})
 	}
 }
 
