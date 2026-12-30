@@ -29,9 +29,22 @@ type typeDeclSite struct {
 	record bool
 }
 
+// Use the same keys as Lookup so a user-defined type cannot inherit a
+// built-in's diagnostic merely by sharing its name.
+var builtinInstanceKeys = func() map[string]bool {
+	keys := make(map[string]bool)
+	for _, inst := range builtinInstances() {
+		keys[canonicalKey(inst.ClassName, inst.TypeHead)] = true
+	}
+	return keys
+}()
+
 // instanceHint is actionableInstanceHint with this environment's knowledge of
 // where each nominal type is declared.
 func (env *InstanceEnv) instanceHint(class string, typ Type) string {
+	if _, ok := typ.(*TCon); ok && builtinInstanceKeys[canonicalKey(class, typ)] {
+		return "This instance is built in. If AILANG_NO_PRELUDE=1 is set, unset it to restore the default instances."
+	}
 	if c, ok := typ.(*TCon); ok && class == "Eq" {
 		var decl typeDeclSite
 		if env != nil {

@@ -223,9 +223,6 @@ func actionableInstanceHint(class string, typ Type) string {
 	switch class {
 	case "Num":
 		switch ts {
-		case "int", "float":
-			// The type IS numeric — the instance is simply not in scope.
-			return "Import std/prelude or define instance"
 		case "string":
 			return "Arithmetic operators (+, -, *, /) need numbers, but this is a string. To join strings use \"${a}${b}\" interpolation (or concat([a, b]) from std/string); to convert a string to a number use stringToInt; to print a number use show(n)."
 		default:
@@ -244,7 +241,7 @@ func actionableInstanceHint(class string, typ Type) string {
 	case "Eq":
 		return eqInstanceHint(typ, ts)
 	}
-	return "Import std/prelude or define instance"
+	return fmt.Sprintf("Use a value whose type has a %s instance, or pass a function that implements the operation for %s.", class, ts)
 }
 
 // eqInstanceHint says how to FIX a missing Eq for the kind of type involved.
@@ -367,7 +364,7 @@ func (e *MissingInstanceError) Error() string {
 }
 
 // LoadBuiltinInstances creates the standard set of built-in instances
-// These would normally come from "import std/prelude"
+// The type checker loads these by default unless AILANG_NO_PRELUDE=1.
 func LoadBuiltinInstances() *InstanceEnv {
 	env := NewInstanceEnv()
 
