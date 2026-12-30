@@ -118,6 +118,14 @@ const config = {
             from: '/docs/recipes/ai-tool-loop',
             to: '/docs/guides/ai-effect',
           },
+          {
+            from: '/docs/guides/agent-integration',
+            to: '/docs/start-here/for-ai-agents',
+          },
+          {
+            from: '/docs/guides/claude-code-integration',
+            to: '/docs/guides/agent-workflows',
+          },
           // Superseded historical prompt snapshots + active version alias -> /docs/prompts/current
           {
             from: [

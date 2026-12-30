@@ -2291,3 +2291,32 @@ Docs-sync passed. Excluded an unrelated generated roadmap update. The
 Docusaurus server compiled, but the sandbox denied the client access to
 the host checkout’s docs/package.json. Nine benchmark tests passed and two
 render suites lacked @babel/core. World offered no live PR or Git access.
+
+## 53 — 2026-12-30 — docs-17 agent pages consolidation & MCP catalog accuracy (World, partial verification)
+
+Consolidated the agent cluster to six distinct-reader pages. Merged
+`guides/agent-integration.mdx` (48 lines) into `start-here/for-ai-agents.mdx`
+(28 → 50 lines, preserving `#agent-task-routing-table` and `#agent-repair-loop`),
+and merged `guides/claude-code-integration.mdx` (106 lines) into
+`guides/agent-workflows.mdx` (92 → 100 lines). Added client redirects in
+`docs/docusaurus.config.js`, retargeted all inbound links, and removed both
+duplicate sidebar entries (navbar 6 items; offline sidebar 5 top sections,
+16 categories, 151 → 149 entries, depth 3). Updated `guides/agent-mcp.md`
+(143 → 88 lines) to document all 22 tools verified against `mcp_tools/*.ail`
+(adding `onboarding_guide` and `install_guide`), tightened
+`guides/ailang-vs-agents.mdx` (102 → 56 lines), and fixed the invalid
+`prompt_get(part=...)` signature in `tools/generate-llms-txt.sh`, `llms.txt`,
+and `docs/static/llms-full.txt` (`kind="agent"` or `""` full). Net across the
+six touched pages: 519 → 294 lines (−225 lines, −2 published pages).
+
+`docs-sync` passed (0 exit), all 29 benchmark tests in `docs-test-benchmarks`
+passed, and direct World `ailang-check`/`ailang-run` passed on
+`examples/runnable/hello.ail` and `mcp_tools/{language,onboarding,install}.ail`.
+`docusaurus-build` loaded config, sidebars, and MDX cleanly before hitting the
+9s sandbox webpack timeout; `verify-examples` hit the known sandbox `mktemp`
+denial (39 failed, 9 skipped). Reverted incidental verification outputs via
+`workspace-restore` before taking the final checkpoint. Follow-up:
+`guides/hooks-setup.mdx` still describes native `type: "http"` hooks in
+`.claude/settings.json` and a deleted `session_end_speak.sh`, whereas
+`.claude/settings.json` now wraps hook forwarding through
+`scripts/hooks/coordinator_hook.sh`.
