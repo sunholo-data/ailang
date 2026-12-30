@@ -203,16 +203,25 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 			}
 		}
 
-		// Then elaborate statements as expressions
-		var coreDecls []core.CoreExpr
+		var exprs []ast.Expr
 		for _, stmt := range file.Statements {
 			if expr, ok := stmt.(ast.Expr); ok {
-				coreExpr, err := e.elaborateExpr(expr)
-				if err != nil {
-					return nil, err
-				}
-				coreDecls = append(coreDecls, coreExpr)
+				exprs = append(exprs, expr)
 			}
+		}
+		// Script runners consume one entry expression. Use ordinary block
+		// semantics for sequencing and lexical scope, keeping binding-only
+		// modules as separate declarations for importers.
+		if len(exprs) > 1 && ScriptExpr(file) != nil {
+			exprs = []ast.Expr{&ast.Block{Pos: exprs[0].Position(), Exprs: exprs}}
+		}
+		var coreDecls []core.CoreExpr
+		for _, expr := range exprs {
+			coreExpr, err := e.elaborateExpr(expr)
+			if err != nil {
+				return nil, err
+			}
+			coreDecls = append(coreDecls, coreExpr)
 		}
 		if file.Module != nil { // a module of test blocks only (#2232)
 			if err := e.elaborateCheckBodies(file); err != nil {
