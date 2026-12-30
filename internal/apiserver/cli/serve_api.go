@@ -288,6 +288,7 @@ func PrintHelp() {
 	fmt.Println("  --verify-contracts   Enable runtime contract validation (requires/ensures)")
 	fmt.Println("  --evaluator          Deprecated: run programs on the evaluator, not on the bytecode VM")
 	fmt.Println("  --mcp                Run as MCP stdio server (for Claude Desktop, Cursor)")
+	fmt.Println("                       Local imports can also expose tools. Use @nomcp to hide an export from MCP.")
 	fmt.Println("  --mcp-http           Enable MCP HTTP endpoint at /mcp/")
 	fmt.Println("  --a2a                Enable A2A protocol (/.well-known/agent.json, /a2a/)")
 	fmt.Println("  --a2a-message FN     With --a2a: the export (one string param) answering A2A v0.3")
