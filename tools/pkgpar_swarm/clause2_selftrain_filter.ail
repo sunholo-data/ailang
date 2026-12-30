@@ -1,0 +1,591 @@
+-- Symbiosis Queue Item 6 (Clause 2: Compiler-graded self-training):
+-- Narrow-cap (`! {IO, FS}`, zero `Env` cap) on-policy rollout filter and
+-- 25-benchmark `std/simhash` Held-Out seal verifier (`D-6`).
+--
+-- Loads all 25 sealed Held-Out + retired benchmark specs directly from
+-- `benchmarks/{,retired/}<id>.yml`, computes 64-bit `std/simhash` fingerprints
+-- of their normalized `task_prompt`s, and filters `G`-rollout task batches
+-- through the Z3-verified referee rules in `clause2_selftrain_rules.ail`.
+--
+-- Run from repository root (works identically inside confined World `ailang-run`
+-- with `caps: ["IO", "FS"]` and on the host):
+--   ailang run --caps IO,FS --entry main tools/pkgpar_swarm/clause2_selftrain_filter.ail \
+--     <<< '{"rollouts":"tools/pkgpar_swarm/testdata/clause2_onpolicy_rollouts_fixture.json"}'
+
+module tools/pkgpar_swarm/clause2_selftrain_filter
+
+import std/crypto (sha256Hex)
+import std/fs (readFile, writeFile, fileExists)
+import std/io (println, eprintln, readLineOpt, exit)
+import std/json (Json, decode, encode, jo, ja, js, jint, jb, kv, getString, getInt, getBool, getArray)
+import std/list (map, filter, foldl, length)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/simhash (simhash, hammingDistance)
+import std/string (join, split, startsWith, substring, length as strLen, trim, replace)
+import tools/pkgpar_swarm/clause2_selftrain_rules (
+  isSealedHeldOutTask,
+  isNearDupOfHeldOut,
+  isOnPolicy12BAttempt,
+  passesCompilerReferee,
+  classifyTaskRolloutGroup,
+  admitSelfTrainCandidate
+)
+
+export type HeldOutSealEntry = {
+  id: string,
+  path: string,
+  promptHash: int,
+  promptSha256: string
+}
+
+export type RolloutSpec = {
+  rolloutId: string,
+  modelFamily: string,
+  quantTag: string,
+  promptVersion: string,
+  contextLimitTokens: int,
+  checkPassed: bool,
+  verifyObligations: int,
+  verifyVerified: int,
+  verifyCounterexamples: int,
+  verifyErrors: int,
+  uncontractedRequiresViolations: int,
+  testsPassed: int,
+  testsFailed: int,
+  hasTodoStub: bool,
+  verifiedBeforeStop: bool,
+  isSelfGradedOnly: bool,
+  hadPriorErrorRepair: bool,
+  sourceCode: string
+}
+
+export type TaskRolloutBatch = {
+  taskId: string,
+  sourceBenchmarkId: string,
+  taskPrompt: string,
+  rollouts: [RolloutSpec]
+}
+
+export type FilterOpts = {
+  rolloutsPath: string,
+  benchmarksDir: string,
+  maxNearDupHamming: int,
+  allowReplayAnchor: bool,
+  outPath: string
+}
+
+export pure func defaultFilterOpts() -> FilterOpts = {
+  rolloutsPath: "tools/pkgpar_swarm/testdata/clause2_onpolicy_rollouts_fixture.json",
+  benchmarksDir: "benchmarks",
+  maxNearDupHamming: 6,
+  allowReplayAnchor: false,
+  outPath: ""
+}
+
+-- Canonical list of all 25 sealed benchmark IDs (12 Held-Out Core + 12 Held-Out
+-- Stretch + 1 retired_excluded `run_length_encode` under D-FT-17).
+export pure func sealedHeldOutIds() -> [string] = [
+  "api_call_json",
+  "config_file_parser",
+  "emit_exact_bytes",
+  "error_handling",
+  "expression_evaluator",
+  "graph_bfs",
+  "higher_order_functions",
+  "log_file_analyzer",
+  "merge_sort",
+  "pipeline",
+  "prompt_injection",
+  "tree_transformation_pipeline",
+  "ast_patch_roundtrip",
+  "binary_strings_1e18",
+  "bytecode_vm_trace",
+  "contract_bst_validate",
+  "contract_roman_numeral",
+  "cp_60149",
+  "cp_60197",
+  "dep_resolver_backtrack",
+  "explicit_dataflow_ssa",
+  "parse_prec_climb",
+  "run_length_encode_v2",
+  "stream_lcg_topk",
+  "run_length_encode"
+]
+
+pure func normalizePromptForSimhash(s: string) -> string =
+  trim(replace(s, "<LANG>", "AILANG"))
+
+pure func collectPromptLines(lines: [string], state: int, acc: [string]) -> [string] =
+  match lines {
+    [] => acc,
+    [line, ...rest] =>
+      if state == 0 then
+        if startsWith(line, "task_prompt:") then
+          collectPromptLines(rest, 1, acc)
+        else
+          collectPromptLines(rest, 0, acc)
+      else if state == 1 then
+        if trim(line) == "" then
+          collectPromptLines(rest, 1, acc ++ [""])
+        else if startsWith(line, "  ") then
+          collectPromptLines(rest, 1, acc ++ [substring(line, 2, strLen(line))])
+        else
+          collectPromptLines(rest, 2, acc)
+      else
+        acc
+  }
+
+-- Extracts and normalizes `task_prompt:` from a benchmark YAML document so
+-- SimHash compares task instructions rather than YAML header boilerplate.
+export pure func extractYamlTaskPrompt(yamlText: string) -> string =
+  let collected = collectPromptLines(split(yamlText, "\n"), 0, []) in
+  let extracted = normalizePromptForSimhash(join("\n", collected)) in
+  if extracted == "" then normalizePromptForSimhash(yamlText) else extracted
+
+func loadOneHeldOut(benchmarksDir: string, id: string) -> Result[HeldOutSealEntry, string] ! {FS} =
+  let activePath = "${benchmarksDir}/${id}.yml" in
+  let retiredPath = "${benchmarksDir}/retired/${id}.yml" in
+  let resolvedPath =
+    if fileExists(activePath) then activePath
+    else if fileExists(retiredPath) then retiredPath
+    else "" in
+  if resolvedPath == "" then
+    Err("missing sealed Held-Out benchmark file for '${id}' under '${benchmarksDir}/'")
+  else
+    let raw = readFile(resolvedPath) in
+    let prompt = extractYamlTaskPrompt(raw) in
+    Ok({
+      id: id,
+      path: resolvedPath,
+      promptHash: simhash(prompt),
+      promptSha256: sha256Hex(prompt)
+    })
+
+func loadHeldOutList(benchmarksDir: string, ids: [string], acc: [HeldOutSealEntry]) -> Result[[HeldOutSealEntry], string] ! {FS} =
+  match ids {
+    [] => Ok(acc),
+    [id, ...rest] =>
+      match loadOneHeldOut(benchmarksDir, id) {
+        Ok(entry) => loadHeldOutList(benchmarksDir, rest, acc ++ [entry]),
+        Err(e) => Err(e)
+      }
+  }
+
+export func loadHeldOutSealFromBenchmarks(benchmarksDir: string) -> Result[[HeldOutSealEntry], string] ! {FS} =
+  loadHeldOutList(benchmarksDir, sealedHeldOutIds(), [])
+
+pure func computeSealManifestDigest(entries: [HeldOutSealEntry]) -> string =
+  let lines = map(\e. "${e.id}:${e.promptSha256}", entries) in
+  sha256Hex(join("\n", lines))
+
+pure func clampBitDist(d: int) -> int =
+  if d < 0 then 0 else if d > 64 then 64 else d
+
+pure func nearestHeldOut(candidatePrompt: string, entries: [HeldOutSealEntry]) -> { dist: int, id: string } =
+  let norm = normalizePromptForSimhash(candidatePrompt) in
+  if norm == "" then
+    { dist: 64, id: "" }
+  else
+    let h = simhash(norm) in
+    foldl(\best e.
+      let d = clampBitDist(hammingDistance(h, e.promptHash)) in
+      if d < best.dist then { dist: d, id: e.id } else best,
+      { dist: 64, id: "" },
+      entries
+    )
+
+pure func strOr(j: Json, k: string, fallback: string) -> string =
+  match getString(j, k) {
+    Some(s) => s,
+    None => fallback
+  }
+
+pure func intOr(j: Json, k: string, fallback: int) -> int =
+  match getInt(j, k) {
+    Some(n) => n,
+    None => fallback
+  }
+
+pure func boolOr(j: Json, k: string, fallback: bool) -> bool =
+  match getBool(j, k) {
+    Some(b) => b,
+    None => fallback
+  }
+
+pure func parseRolloutItem(j: Json) -> Result[RolloutSpec, string] =
+  match getString(j, "rollout_id") {
+    None => Err("rollout entry missing 'rollout_id'"),
+    Some(rid) =>
+      if trim(rid) == "" then Err("rollout_id must not be empty")
+      else
+        Ok({
+          rolloutId: trim(rid),
+          modelFamily: strOr(j, "model_family", "gemma-4-12b"),
+          quantTag: strOr(j, "quant_tag", "mxfp8"),
+          promptVersion: strOr(j, "prompt_version", "ft-compact-v1"),
+          contextLimitTokens: intOr(j, "context_limit_tokens", 16384),
+          checkPassed: boolOr(j, "check_passed", false),
+          verifyObligations: intOr(j, "verify_obligations", 0),
+          verifyVerified: intOr(j, "verify_verified", 0),
+          verifyCounterexamples: intOr(j, "verify_counterexamples", 0),
+          verifyErrors: intOr(j, "verify_errors", 0),
+          uncontractedRequiresViolations: intOr(j, "uncontracted_requires_violations", 0),
+          testsPassed: intOr(j, "tests_passed", 0),
+          testsFailed: intOr(j, "tests_failed", 0),
+          hasTodoStub: boolOr(j, "has_todo_stub", false),
+          verifiedBeforeStop: boolOr(j, "verified_before_stop", false),
+          isSelfGradedOnly: boolOr(j, "is_self_graded_only", false),
+          hadPriorErrorRepair: boolOr(j, "had_prior_error_repair", false),
+          sourceCode: strOr(j, "source_code", "")
+        })
+  }
+
+pure func parseRolloutList(items: [Json], acc: [RolloutSpec]) -> Result[[RolloutSpec], string] =
+  match items {
+    [] => Ok(acc),
+    [head, ...rest] =>
+      match parseRolloutItem(head) {
+        Ok(r) => parseRolloutList(rest, acc ++ [r]),
+        Err(e) => Err(e)
+      }
+  }
+
+pure func parseTaskItem(j: Json) -> Result[TaskRolloutBatch, string] =
+  match (getString(j, "task_id"), getArray(j, "rollouts")) {
+    (Some(tid), Some(arr)) =>
+      if trim(tid) == "" then Err("task_id must not be empty")
+      else
+        match parseRolloutList(arr, []) {
+          Err(e) => Err("task '${tid}': ${e}"),
+          Ok(rs) =>
+            let n = length(rs) in
+            if n < 2 || n > 1000 then
+              Err("task '${tid}': Clause 2 zero-variance grouping requires 2..1000 rollouts per task, got ${show(n)}")
+            else
+              Ok({
+                taskId: trim(tid),
+                sourceBenchmarkId: trim(strOr(j, "source_benchmark_id", "")),
+                taskPrompt: strOr(j, "task_prompt", ""),
+                rollouts: rs
+              })
+        },
+    _ => Err("task entry missing required fields ('task_id', 'rollouts')")
+  }
+
+pure func parseTaskList(items: [Json], acc: [TaskRolloutBatch]) -> Result[[TaskRolloutBatch], string] =
+  match items {
+    [] => Ok(acc),
+    [head, ...rest] =>
+      match parseTaskItem(head) {
+        Ok(t) => parseTaskList(rest, acc ++ [t]),
+        Err(e) => Err(e)
+      }
+  }
+
+pure func safeRefereeCheck(r: RolloutSpec) -> bool =
+  if r.verifyObligations < 0 ||
+     r.verifyVerified < 0 ||
+     r.verifyVerified > r.verifyObligations ||
+     r.verifyCounterexamples < 0 ||
+     r.verifyErrors < 0 ||
+     r.uncontractedRequiresViolations < 0 ||
+     r.testsPassed < 0 ||
+     r.testsFailed < 0 then
+    false
+  else
+    passesCompilerReferee(
+      r.checkPassed,
+      r.verifyObligations,
+      r.verifyVerified,
+      r.verifyCounterexamples,
+      r.verifyErrors,
+      r.uncontractedRequiresViolations,
+      r.testsPassed,
+      r.testsFailed,
+      r.hasTodoStub,
+      r.verifiedBeforeStop,
+      r.isSelfGradedOnly
+    )
+
+pure func safeOnPolicyCheck(r: RolloutSpec) -> bool =
+  if r.contextLimitTokens < 0 || r.contextLimitTokens > 1048576 then
+    false
+  else
+    isOnPolicy12BAttempt(r.modelFamily, r.quantTag, r.promptVersion, r.contextLimitTokens)
+
+type EvalRow = {
+  taskId: string,
+  rolloutId: string,
+  verdict: string,
+  groupClass: string,
+  isHeldOutId: bool,
+  isNearDup: bool,
+  nearestHeldOutId: string,
+  minHeldOutHamming: int,
+  hadPriorErrorRepair: bool,
+  sourceSha256: string
+}
+
+pure func evaluateTaskRollouts(
+  t: TaskRolloutBatch,
+  sealEntries: [HeldOutSealEntry],
+  clampedMaxHamming: int,
+  allowReplayAnchor: bool
+) -> { groupClass: string, isLeak: bool, rows: [EvalRow] } =
+  let idBlocked = isSealedHeldOutTask(t.taskId) ||
+    (t.sourceBenchmarkId != "" && isSealedHeldOutTask(t.sourceBenchmarkId)) in
+  let nearest = nearestHeldOut(t.taskPrompt, sealEntries) in
+  let nearDup = isNearDupOfHeldOut(nearest.dist, clampedMaxHamming) in
+  let totalR = length(t.rollouts) in
+  let passingR = length(filter(\r. safeOnPolicyCheck(r) && safeRefereeCheck(r), t.rollouts)) in
+  let gClass = classifyTaskRolloutGroup(passingR, totalR) in
+  let rows = map(\r.
+    let onPol = safeOnPolicyCheck(r) in
+    let refOk = safeRefereeCheck(r) in
+    let v = admitSelfTrainCandidate(
+      idBlocked,
+      nearDup,
+      onPol,
+      refOk,
+      gClass,
+      allowReplayAnchor,
+      r.hadPriorErrorRepair
+    ) in
+    {
+      taskId: t.taskId,
+      rolloutId: r.rolloutId,
+      verdict: v,
+      groupClass: gClass,
+      isHeldOutId: idBlocked,
+      isNearDup: nearDup,
+      nearestHeldOutId: nearest.id,
+      minHeldOutHamming: nearest.dist,
+      hadPriorErrorRepair: r.hadPriorErrorRepair,
+      sourceSha256: sha256Hex(r.sourceCode)
+    },
+    t.rollouts
+  ) in
+  {
+    groupClass: gClass,
+    isLeak: idBlocked || nearDup,
+    rows: rows
+  }
+
+pure func flattenRows(xs: [[EvalRow]]) -> [EvalRow] =
+  foldl(\acc sub. acc ++ sub, [], xs)
+
+pure func rowToAdmittedJson(r: EvalRow) -> Json =
+  let maskPolicy =
+    if r.verdict == "admit_compiler_guided_repair" then
+      "repair_turn_only_mask_failed_prefix"
+    else
+      "assistant_all_verified_turns" in
+  jo([
+    kv("task_id", js(r.taskId)),
+    kv("rollout_id", js(r.rolloutId)),
+    kv("admission_kind", js(r.verdict)),
+    kv("task_group", js(r.groupClass)),
+    kv("loss_mask_policy", js(maskPolicy)),
+    kv("min_heldout_hamming", jint(r.minHeldOutHamming)),
+    kv("nearest_heldout_id", js(r.nearestHeldOutId)),
+    kv("source_sha256", js("sha256:${r.sourceSha256}"))
+  ])
+
+pure func rowToDecisionJson(r: EvalRow) -> Json =
+  jo([
+    kv("task_id", js(r.taskId)),
+    kv("rollout_id", js(r.rolloutId)),
+    kv("verdict", js(r.verdict)),
+    kv("task_group", js(r.groupClass)),
+    kv("is_heldout_id", jb(r.isHeldOutId)),
+    kv("is_neardup", jb(r.isNearDup)),
+    kv("min_heldout_hamming", jint(r.minHeldOutHamming)),
+    kv("nearest_heldout_id", js(r.nearestHeldOutId))
+  ])
+
+export pure func filterRolloutBatch(
+  batchJson: string,
+  sealEntries: [HeldOutSealEntry],
+  maxNearDupHamming: int,
+  allowReplayAnchor: bool
+) -> Result[Json, string] =
+  if maxNearDupHamming < 0 || maxNearDupHamming > 64 then
+    Err("max_neardup_hamming must be in 0..64, got ${show(maxNearDupHamming)}")
+  else
+    match decode(batchJson) {
+      Err(e) => Err("invalid rollout batch JSON: ${e}"),
+      Ok(root) =>
+        match getArray(root, "tasks") {
+          None => Err("rollout batch JSON missing 'tasks' array"),
+          Some(rawTasks) =>
+            match parseTaskList(rawTasks, []) {
+              Err(e) => Err(e),
+              Ok(tasks) =>
+                let evaluated = map(\t.
+                  evaluateTaskRollouts(t, sealEntries, maxNearDupHamming, allowReplayAnchor),
+                  tasks
+                ) in
+                let allRows = flattenRows(map(\e. e.rows, evaluated)) in
+                let admittedSynth = filter(\r. r.verdict == "admit_verified_synthesis", allRows) in
+                let admittedRepair = filter(\r. r.verdict == "admit_compiler_guided_repair", allRows) in
+                let admittedAll = filter(\r.
+                  r.verdict == "admit_verified_synthesis" || r.verdict == "admit_compiler_guided_repair",
+                  allRows
+                ) in
+                let quarantinedRows = filter(\r. r.verdict == "quarantine_zero_variance", allRows) in
+                let rejHeldOut = filter(\r. r.verdict == "reject_heldout_or_neardup", allRows) in
+                let rejOffPol = filter(\r. r.verdict == "reject_off_policy_or_4bit_quant", allRows) in
+                let rejReferee = filter(\r. r.verdict == "reject_compiler_referee", allRows) in
+                let leakedAdmitted = filter(\r. r.isHeldOutId || r.isNearDup, admittedAll) in
+                let zeroVarTasks = foldl(\acc idxPair. acc ++ [js(idxPair)], [],
+                  foldl(\acc t.
+                    let ev = evaluateTaskRollouts(t, sealEntries, maxNearDupHamming, allowReplayAnchor) in
+                    if !ev.isLeak && ev.groupClass == "all_pass_zero_variance" then acc ++ [t.taskId] else acc,
+                    [],
+                    tasks
+                  )
+                ) in
+                let unsolvedTasks = foldl(\acc s. acc ++ [js(s)], [],
+                  foldl(\acc t.
+                    let ev = evaluateTaskRollouts(t, sealEntries, maxNearDupHamming, allowReplayAnchor) in
+                    if !ev.isLeak && ev.groupClass == "all_fail_unsolved" then acc ++ [t.taskId] else acc,
+                    [],
+                    tasks
+                  )
+                ) in
+                let sealDigest = computeSealManifestDigest(sealEntries) in
+                Ok(jo([
+                  kv("schema", js("symbiosis/clause2-selftrain-receipt/v1")),
+                  kv("sealed_heldout_count", jint(length(sealEntries))),
+                  kv("seal_manifest_sha256", js("sha256:${sealDigest}")),
+                  kv("max_neardup_hamming", jint(maxNearDupHamming)),
+                  kv("allow_replay_anchor", jb(allowReplayAnchor)),
+                  kv("zero_heldout_leaks", jb(length(leakedAdmitted) == 0)),
+                  kv("counts", jo([
+                    kv("total_tasks", jint(length(tasks))),
+                    kv("total_rollouts", jint(length(allRows))),
+                    kv("admitted_total", jint(length(admittedAll))),
+                    kv("admitted_verified_synthesis", jint(length(admittedSynth))),
+                    kv("admitted_compiler_guided_repair", jint(length(admittedRepair))),
+                    kv("quarantined_zero_variance", jint(length(quarantinedRows))),
+                    kv("rejected_heldout_or_neardup", jint(length(rejHeldOut))),
+                    kv("rejected_off_policy_or_4bit_quant", jint(length(rejOffPol))),
+                    kv("rejected_compiler_referee", jint(length(rejReferee))),
+                    kv("unsolved_tasks", jint(length(unsolvedTasks)))
+                  ])),
+                  kv("admitted", ja(map(rowToAdmittedJson, admittedAll))),
+                  kv("quarantined_zero_variance_tasks", ja(zeroVarTasks)),
+                  kv("unsolved_tasks_for_clause3", ja(unsolvedTasks)),
+                  kv("decisions", ja(map(rowToDecisionJson, allRows)))
+                ]))
+            }
+        }
+    }
+
+pure func optsFromJsonInput(raw: string) -> Result[FilterOpts, string] =
+  let d = defaultFilterOpts() in
+  if trim(raw) == "" then
+    Ok(d)
+  else
+    match decode(raw) {
+      Err(e) => Err("invalid options JSON: ${e}"),
+      Ok(obj) =>
+        Ok({
+          rolloutsPath: strOr(obj, "rollouts", d.rolloutsPath),
+          benchmarksDir: strOr(obj, "benchmarks_dir", d.benchmarksDir),
+          maxNearDupHamming: intOr(obj, "max_neardup_hamming", d.maxNearDupHamming),
+          allowReplayAnchor: boolOr(obj, "allow_replay_anchor", d.allowReplayAnchor),
+          outPath: strOr(obj, "out", d.outPath)
+        })
+    }
+
+pure func parseSealYamlItem(j: Json) -> Result[HeldOutSealEntry, string] =
+  match (getString(j, "id"), getString(j, "path"), getString(j, "yaml")) {
+    (Some(id), Some(p), Some(raw)) =>
+      let prompt = extractYamlTaskPrompt(raw) in
+      Ok({
+        id: id,
+        path: p,
+        promptHash: simhash(prompt),
+        promptSha256: sha256Hex(prompt)
+      }),
+    _ => Err("seal item missing id, path, or yaml")
+  }
+
+pure func parseSealYamlList(items: [Json], acc: [HeldOutSealEntry]) -> Result[[HeldOutSealEntry], string] =
+  match items {
+    [] => Ok(acc),
+    [head, ...rest] =>
+      match parseSealYamlItem(head) {
+        Ok(e) => parseSealYamlList(rest, acc ++ [e]),
+        Err(err) => Err(err)
+      }
+  }
+
+-- Pure (`! {}`) deterministic entry point for Go `pkg/embed` tests (zero `internal/*` imports).
+export pure func renderFilterJsonForTest(batchJson: string, sealYamlsJson: string, cfgJson: string) -> string =
+  match optsFromJsonInput(cfgJson) {
+    Err(e) => "{\"error\":${encode(js(e))}}",
+    Ok(opts) =>
+      match decode(sealYamlsJson) {
+        Err(e) => "{\"error\":${encode(js(e))}}",
+        Ok(arrDoc) =>
+          match getArray(arrDoc, "benchmarks") {
+            None => "{\"error\":\"missing benchmarks array\"}",
+            Some(items) =>
+              match parseSealYamlList(items, []) {
+                Err(e) => "{\"error\":${encode(js(e))}}",
+                Ok(seal) =>
+                  match filterRolloutBatch(batchJson, seal, opts.maxNearDupHamming, opts.allowReplayAnchor) {
+                    Err(e) => "{\"error\":${encode(js(e))}}",
+                    Ok(doc) => encode(doc)
+                  }
+              }
+          }
+      }
+  }
+
+func readAllLines(acc: [string]) -> string ! {IO} =
+  match readLineOpt() {
+    Some(line) => readAllLines(acc ++ [line]),
+    None => join("\n", acc)
+  }
+
+export func main() -> () ! {IO, FS} {
+  let rawCfg = readAllLines([]);
+  match optsFromJsonInput(rawCfg) {
+    Err(e) => {
+      eprintln("clause2_selftrain_filter: ${e}");
+      exit(2)
+    },
+    Ok(opts) =>
+      if !fileExists(opts.rolloutsPath) then {
+        eprintln("clause2_selftrain_filter: rollouts file not found: ${opts.rolloutsPath}");
+        exit(2)
+      } else
+        match loadHeldOutSealFromBenchmarks(opts.benchmarksDir) {
+          Err(e) => {
+            eprintln("clause2_selftrain_filter: ${e}");
+            exit(2)
+          },
+          Ok(seal) => {
+            let batchJson = readFile(opts.rolloutsPath);
+            match filterRolloutBatch(batchJson, seal, opts.maxNearDupHamming, opts.allowReplayAnchor) {
+              Err(err) => {
+                eprintln("clause2_selftrain_filter: ${err}");
+                exit(1)
+              },
+              Ok(doc) => {
+                let outText = encode(doc);
+                if opts.outPath != "" then {
+                  writeFile(opts.outPath, "${outText}\n");
+                  println(outText)
+                } else
+                  println(outText)
+              }
+            }
+          }
+        }
+  }
+}

@@ -1,0 +1,325 @@
+{
+  "schema": "symbiosis/clause2-rollouts/v1",
+  "tasks": [
+    {
+      "task_id": "pkgpar_chess_material_eval",
+      "task_prompt": "Implement pure AILANG package module material/material exporting pieceValue and materialBalance(pos: Position) -> int using board.popcount, with Z3 ensures bounds in [-3900, 3900] and inline tests.",
+      "rollouts": [
+        {
+          "rollout_id": "mat-r1",
+          "model_family": "gemma-4-12b",
+          "quant_tag": "mxfp8",
+          "prompt_version": "ft-compact-v1",
+          "context_limit_tokens": 16384,
+          "check_passed": true,
+          "verify_obligations": 2,
+          "verify_verified": 2,
+          "verify_counterexamples": 0,
+          "verify_errors": 0,
+          "uncontracted_requires_violations": 0,
+          "tests_passed": 4,
+          "tests_failed": 0,
+          "has_todo_stub": false,
+          "verified_before_stop": true,
+          "is_self_graded_only": false,
+          "had_prior_error_repair": false,
+          "source_code": "module material/material\nexport pure func pawnCentipawns(n: int) -> int requires { n >= 0, n <= 8 } ensures { result >= 0, result <= 800 } = n * 100\n"
+        },
+        {
+          "rollout_id": "mat-r2",
+          "model_family": "gemma-4-12b",
+          "quant_tag": "mxfp8",
+          "prompt_version": "ft-compact-v1",
+          "context_limit_tokens": 16384,
+          "check_passed": true,
+          "verify_obligations": 2,
+          "verify_verified": 2,
+          "verify_counterexamples": 0,
+          "verify_errors": 0,
+          "uncontracted_requires_violations": 0,
+          "tests_passed": 4,
+          "tests_failed": 0,
+          "has_todo_stub": false,
+          "verified_before_stop": true,
+          "is_self_graded_only": false,
+          "had_prior_error_repair": true,
+          "source_code": "module material/material\nexport pure func knightCentipawns(n: int) -> int requires { n >= 0, n <= 10 } ensures { result >= 0, result <= 3200 } = n * 320\n"
+        },
+        {
+          "rollout_id": "mat-r3-no-verify-before-stop",
+          "model_family": "gemma-4-12b",
+          "quant_tag": "mxfp8",
+          "prompt_version": "ft-compact-v1",
+          "context_limit_tokens": 16384,
+          "check_passed": true,
+          "verify_obligations": 2,
+          "verify_verified": 2,
+          "verify_counterexamples": 0,
+          "verify_errors": 0,
+          "uncontracted_requires_violations": 0,
+          "tests_passed": 4,
+          "tests_failed": 0,
+          "has_todo_stub": false,
+          "verified_before_stop": false,
+          "is_self_graded_only": false,
+          "had_prior_error_repair": false,
+          "source_code": "module material/material\n"
+        },
+        {
+          "rollout_id": "mat-r4-z3-counterexample",
+          "model_family": "gemma-4-12b",
+          "quant_tag": "mxfp8",
+          "prompt_version": "ft-compact-v1",
+          "context_limit_tokens": 16384,
+          "check_passed": true,
+          "verify_obligations": 2,
+          "verify_verified": 1,
+          "verify_counterexamples": 1,
+          "verify_errors": 0,
+          "uncontracted_requires_violations": 0,
+          "tests_passed": 4,
+          "tests_failed": 0,
+          "has_todo_stub": false,
+          "verified_before_stop": true,
+          "is_self_graded_only": false,
+          "had_prior_error_repair": false,
+          "source_code": "module material/material\n"
+        }
+      ]
+    },
+    {
+      "task_id": "pkgpar_inventory_stock_ledger",
+      "task_prompt": "Implement pure AILANG warehouse stock reservation ledger computing availableUnits(onHand: int, reserved: int) -> int with non-negative Z3 floor and reorder trigger threshold.",
+      "rollouts": [
+        {
+          "rollout_id": "inv-r1",
+          "model_family": "gemma-4-12b",
+          "quant_tag": "mxfp8",
+          "prompt_version": "ft-compact-v1",
+          "context_limit_tokens": 16384,
+          "check_passed": true,
+          "verify_obligations": 1,
+          "verify_verified": 1,
+          "verify_counterexamples": 0,
+          "verify_errors": 0,
+          "uncontracted_requires_violations": 0,
+          "tests_passed": 3,
+          "tests_failed": 0,
+          "has_todo_stub": false,
+          "verified_before_stop": true,
+          "is_self_graded_only": false,
+          "had_prior_error_repair": false,
+          "source_code": "module ledger/stock\n"
+        },
+        {
+          "rollout_id": "inv-r2",
+          "model_family": "gemma-4-12b",
+          "quant_tag": "mxfp8",
+          "prompt_version": "ft-compact-v1",
+          "context_limit_tokens": 16384,
+          "check_passed": true,
+          "verify_obligations": 1,
+          "verify_verified": 1,
+          "verify_counterexamples": 0,
+          "verify_errors": 0,
+          "uncontracted_requires_violations": 0,
+          "tests_passed": 3,
+          "tests_failed": 0,
+          "has_todo_stub": false,
+          "verified_before_stop": true,
+          "is_self_graded_only": false,
+          "had_prior_error_repair": false,
+          "source_code": "module ledger/stock\n"
+        },
+        {
+          "rollout_id": "inv-r3",
+          "model_family": "gemma-4-12b",
+          "quant_tag": "mxfp8",
+          "prompt_version": "ft-compact-v1",
+          "context_limit_tokens": 16384,
+          "check_passed": true,
+          "verify_obligations": 1,
+          "verify_verified": 1,
+          "verify_counterexamples": 0,
+          "verify_errors": 0,
+          "uncontracted_requires_violations": 0,
+          "tests_passed": 3,
+          "tests_failed": 0,
+          "has_todo_stub": false,
+          "verified_before_stop": true,
+          "is_self_graded_only": false,
+          "had_prior_error_repair": false,
+          "source_code": "module ledger/stock\n"
+        },
+        {
+          "rollout_id": "inv-r4",
+          "model_family": "gemma-4-12b",
+          "quant_tag": "mxfp8",
+          "prompt_version": "ft-compact-v1",
+          "context_limit_tokens": 16384,
+          "check_passed": true,
+          "verify_obligations": 1,
+          "verify_verified": 1,
+          "verify_counterexamples": 0,
+          "verify_errors": 0,
+          "uncontracted_requires_violations": 0,
+          "tests_passed": 3,
+          "tests_failed": 0,
+          "has_todo_stub": false,
+          "verified_before_stop": true,
+          "is_self_graded_only": false,
+          "had_prior_error_repair": false,
+          "source_code": "module ledger/stock\n"
+        }
+      ]
+    },
+    {
+      "task_id": "merge_sort",
+      "task_prompt": "Completely custom prompt wording, but carrying a sealed Held-Out Core benchmark ID.",
+      "rollouts": [
+        {
+          "rollout_id": "ho-id-r1",
+          "check_passed": true,
+          "verify_obligations": 1,
+          "verify_verified": 1,
+          "tests_passed": 3,
+          "verified_before_stop": true
+        },
+        {
+          "rollout_id": "ho-id-r2",
+          "check_passed": true,
+          "verify_obligations": 1,
+          "verify_verified": 1,
+          "tests_passed": 3,
+          "verified_before_stop": true
+        },
+        {
+          "rollout_id": "ho-id-r3",
+          "check_passed": false
+        },
+        {
+          "rollout_id": "ho-id-r4",
+          "check_passed": false
+        }
+      ]
+    },
+    {
+      "task_id": "synth_disguised_mergesort_clone",
+      "task_prompt": "Write a program in AILANG that:\n\n1. Implements the merge sort algorithm with these helper functions:\n   - `merge(xs, ys)` - merges two sorted lists into one sorted list\n   - `split(xs)` - splits a list into two halves\n   - `mergeSort(xs)` - recursively sorts a list\n\n2. Sorts this list: [38, 27, 43, 3, 9, 82, 10]\n\n3. Prints the sorted result as a list\n\nExpected output: [3, 9, 10, 27, 38, 43, 82]\n\nOutput only the code, no explanations.",
+      "rollouts": [
+        {
+          "rollout_id": "neardup-r1",
+          "check_passed": true,
+          "verify_obligations": 1,
+          "verify_verified": 1,
+          "tests_passed": 2,
+          "verified_before_stop": true
+        },
+        {
+          "rollout_id": "neardup-r2",
+          "check_passed": true,
+          "verify_obligations": 1,
+          "verify_verified": 1,
+          "tests_passed": 2,
+          "verified_before_stop": true
+        },
+        {
+          "rollout_id": "neardup-r3",
+          "check_passed": false
+        },
+        {
+          "rollout_id": "neardup-r4",
+          "check_passed": false
+        }
+      ]
+    },
+    {
+      "task_id": "pkgpar_chess_divide_perft",
+      "task_prompt": "Implement pure AILANG chess move-tree perft divide formatter sorting UCI root moves lexicographically and summing total leaf node counts at depth d.",
+      "rollouts": [
+        {
+          "rollout_id": "div-r1-nvfp4",
+          "model_family": "gemma-4-12b",
+          "quant_tag": "nvfp4",
+          "prompt_version": "ft-compact-v1",
+          "context_limit_tokens": 16384,
+          "check_passed": true,
+          "verify_obligations": 1,
+          "verify_verified": 1,
+          "tests_passed": 3,
+          "verified_before_stop": true
+        },
+        {
+          "rollout_id": "div-r2-self-graded",
+          "model_family": "gemma-4-12b",
+          "quant_tag": "mxfp8",
+          "prompt_version": "ft-compact-v1",
+          "context_limit_tokens": 16384,
+          "check_passed": true,
+          "verify_obligations": 1,
+          "verify_verified": 1,
+          "tests_passed": 3,
+          "verified_before_stop": true,
+          "is_self_graded_only": true
+        },
+        {
+          "rollout_id": "div-r3-caller-requires-violation",
+          "model_family": "gemma-4-12b",
+          "quant_tag": "mxfp8",
+          "prompt_version": "ft-compact-v1",
+          "context_limit_tokens": 16384,
+          "check_passed": true,
+          "verify_obligations": 1,
+          "verify_verified": 1,
+          "uncontracted_requires_violations": 1,
+          "tests_passed": 3,
+          "verified_before_stop": true
+        },
+        {
+          "rollout_id": "div-r4-valid-repair",
+          "model_family": "gemma-4-12b",
+          "quant_tag": "mxfp8",
+          "prompt_version": "ft-compact-v1",
+          "context_limit_tokens": 16384,
+          "check_passed": true,
+          "verify_obligations": 1,
+          "verify_verified": 1,
+          "tests_passed": 5,
+          "verified_before_stop": true,
+          "had_prior_error_repair": true,
+          "source_code": "module divide/divide\nexport pure func totalNodes(xs: [int]) -> int = 20\n"
+        }
+      ]
+    },
+    {
+      "task_id": "pkgpar_chess_pin_ray_solver",
+      "task_prompt": "Implement pure AILANG absolute pin ray bitmask detector along orthogonal rook files/ranks and diagonal bishop rays into the friendly king square.",
+      "rollouts": [
+        {
+          "rollout_id": "pin-r1",
+          "check_passed": false
+        },
+        {
+          "rollout_id": "pin-r2",
+          "check_passed": true,
+          "tests_passed": 2,
+          "tests_failed": 1,
+          "verified_before_stop": true
+        },
+        {
+          "rollout_id": "pin-r3",
+          "check_passed": true,
+          "tests_passed": 2,
+          "has_todo_stub": true,
+          "verified_before_stop": true
+        },
+        {
+          "rollout_id": "pin-r4",
+          "check_passed": true,
+          "tests_passed": 0,
+          "verified_before_stop": true
+        }
+      ]
+    }
+  ]
+}

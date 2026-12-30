@@ -1,0 +1,144 @@
+-- Pure unit and negative-control tests for Symbiosis Queue Item 6 (Clause 2):
+-- `clause2_selftrain_rules.ail` + `clause2_selftrain_filter.ail`.
+--
+-- Run: ailang test tools/pkgpar_swarm/clause2_selftrain_test.ail
+
+module tools/pkgpar_swarm/clause2_selftrain_test
+
+import std/crypto (sha256Hex)
+import std/json (getString, getInt, getBool, getArray, get)
+import std/list (length, filter, all)
+import std/option (Some)
+import std/result (Ok, Err)
+import std/simhash (simhash)
+import std/string (contains, join)
+import tools/pkgpar_swarm/clause2_selftrain_rules (
+  isSealedHeldOutTask,
+  isNearDupOfHeldOut,
+  isOnPolicy12BAttempt,
+  passesCompilerReferee,
+  classifyTaskRolloutGroup,
+  admitSelfTrainCandidate,
+  evaluateClause2ReleaseGate
+)
+import tools/pkgpar_swarm/clause2_selftrain_filter (
+  HeldOutSealEntry,
+  sealedHeldOutIds,
+  extractYamlTaskPrompt,
+  filterRolloutBatch
+)
+
+pure func syntheticSealEntries() -> [HeldOutSealEntry] =
+  let p = "Write a program in AILANG that implements merge sort with merge, split, and mergeSort on [38, 27, 43, 3, 9, 82, 10]." in
+  [{
+    id: "merge_sort",
+    path: "benchmarks/merge_sort.yml",
+    promptHash: simhash(p),
+    promptSha256: sha256Hex(p)
+  }]
+
+test "all 25 sealed Held-Out + retired benchmark IDs are blocked by isSealedHeldOutTask" {
+  let ids = sealedHeldOutIds() in
+  length(ids) == 25 &&
+  all(\id. isSealedHeldOutTask(id), ids) &&
+  !isSealedHeldOutTask("pkgpar_chess_material") &&
+  !isSealedHeldOutTask("task_inventory_reorder")
+}
+
+test "extractYamlTaskPrompt strips YAML headers and normalizes <LANG> to AILANG" {
+  let sampleYaml = join("\n", [
+    "id: merge_sort",
+    "languages: [\"python\", \"ailang\"]",
+    "task_prompt: |",
+    "  Write a program in <LANG> that:",
+    "  Sorts [3, 1, 2].",
+    "expected_stdout: |",
+    "  [1, 2, 3]"
+  ]) in
+  let extracted = extractYamlTaskPrompt(sampleYaml) in
+  contains(extracted, "Write a program in AILANG that:") &&
+  contains(extracted, "Sorts [3, 1, 2].") &&
+  !contains(extracted, "expected_stdout")
+}
+
+test "isOnPolicy12BAttempt rejects 4-bit nvfp4/q4_k_m, foreign family, prompt swap, and 131k context" {
+  isOnPolicy12BAttempt("gemma-4-12b", "mxfp8", "ft-compact-v1", 16384) &&
+  isOnPolicy12BAttempt("gemma-4-12b", "q8_0", "ft-compact-v1", 16384) &&
+  !isOnPolicy12BAttempt("gemma-4-12b", "nvfp4", "ft-compact-v1", 16384) &&
+  !isOnPolicy12BAttempt("gemma-4-12b", "q4_k_m", "ft-compact-v1", 16384) &&
+  !isOnPolicy12BAttempt("qwen4-35b-a3b", "mxfp8", "ft-compact-v1", 16384) &&
+  !isOnPolicy12BAttempt("gemma-4-12b", "mxfp8", "v0.16.21", 16384) &&
+  !isOnPolicy12BAttempt("gemma-4-12b", "mxfp8", "ft-compact-v1", 131072)
+}
+
+test "passesCompilerReferee enforces Generator!=judge, Z3 full proof, zero caller violations, and verify-before-stop" {
+  passesCompilerReferee(true, 3, 3, 0, 0, 0, 5, 0, false, true, false) &&
+  !passesCompilerReferee(true, 3, 3, 0, 0, 0, 5, 0, false, true, true) &&
+  !passesCompilerReferee(true, 3, 2, 0, 0, 0, 5, 0, false, true, false) &&
+  !passesCompilerReferee(true, 3, 3, 0, 0, 1, 5, 0, false, true, false) &&
+  !passesCompilerReferee(true, 3, 3, 0, 0, 0, 0, 0, false, true, false) &&
+  !passesCompilerReferee(true, 3, 3, 0, 0, 0, 5, 0, true, true, false) &&
+  !passesCompilerReferee(true, 3, 3, 0, 0, 0, 5, 0, false, false, false)
+}
+
+test "filterRolloutBatch blocks SimHash near-duplicate of Held-Out prompt even under disguised task_id" {
+  let batch = join("", [
+    "{\"tasks\":[",
+    "{\"task_id\":\"disguised_sort_clone\",",
+    "\"task_prompt\":\"Write a program in AILANG that implements merge sort with merge, split, and mergeSort on [38, 27, 43, 3, 9, 82, 10]!\",",
+    "\"rollouts\":[",
+    "{\"rollout_id\":\"r1\",\"check_passed\":true,\"verify_obligations\":1,\"verify_verified\":1,\"tests_passed\":2,\"verified_before_stop\":true},",
+    "{\"rollout_id\":\"r2\",\"check_passed\":false}",
+    "]}",
+    "]}"
+  ]) in
+  match filterRolloutBatch(batch, syntheticSealEntries(), 6, false) {
+    Ok(doc) =>
+      getBool(doc, "zero_heldout_leaks") == Some(true) &&
+      (match get(doc, "counts") {
+        Some(c) =>
+          getInt(c, "admitted_total") == Some(0) &&
+          getInt(c, "rejected_heldout_or_neardup") == Some(2),
+        None => false
+      }),
+    Err(_) => false
+  }
+}
+
+test "filterRolloutBatch quarantines 4/4 zero-variance tasks by default and admits informative repairs" {
+  let batch = join("", [
+    "{\"tasks\":[",
+    "{\"task_id\":\"easy_all_pass\",\"task_prompt\":\"Compute chess centipawn delta between white and black rook counts.\",\"rollouts\":[",
+    "{\"rollout_id\":\"e1\",\"check_passed\":true,\"tests_passed\":3,\"verified_before_stop\":true},",
+    "{\"rollout_id\":\"e2\",\"check_passed\":true,\"tests_passed\":3,\"verified_before_stop\":true}",
+    "]},",
+    "{\"task_id\":\"frontier_repair\",\"task_prompt\":\"Verify inventory backorder queue FIFO invariants with Z3 requires and ensures.\",\"rollouts\":[",
+    "{\"rollout_id\":\"f1\",\"check_passed\":true,\"verify_obligations\":2,\"verify_verified\":2,\"tests_passed\":4,\"verified_before_stop\":true,\"had_prior_error_repair\":true},",
+    "{\"rollout_id\":\"f2\",\"check_passed\":false}",
+    "]}",
+    "]}"
+  ]) in
+  match filterRolloutBatch(batch, syntheticSealEntries(), 6, false) {
+    Ok(doc) =>
+      getString(doc, "schema") == Some("symbiosis/clause2-selftrain-receipt/v1") &&
+      getBool(doc, "zero_heldout_leaks") == Some(true) &&
+      (match get(doc, "counts") {
+        Some(c) =>
+          getInt(c, "admitted_total") == Some(1) &&
+          getInt(c, "admitted_compiler_guided_repair") == Some(1) &&
+          getInt(c, "quarantined_zero_variance") == Some(2),
+        None => false
+      }),
+    Err(_) => false
+  }
+}
+
+test "evaluateClause2ReleaseGate enforces zero leaks, strict paired gain (D-FT-K), and 2x latency cap" {
+  evaluateClause2ReleaseGate(5, 1, 1, 38000, 42400) == "invalid_heldout_leak" &&
+  evaluateClause2ReleaseGate(2, 2, 0, 38000, 42400) == "reject_no_paired_gain" &&
+  evaluateClause2ReleaseGate(5, 1, 0, 95000, 42400) == "reject_latency_bloat" &&
+  evaluateClause2ReleaseGate(5, 1, 0, 38000, 42400) == "pass_clause2_bar" &&
+  classifyTaskRolloutGroup(2, 4) == "informative_variance" &&
+  isNearDupOfHeldOut(2, 6) &&
+  admitSelfTrainCandidate(false, false, true, true, "informative_variance", false, true) == "admit_compiler_guided_repair"
+}

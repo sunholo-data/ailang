@@ -1,0 +1,301 @@
+module tools/pkgpar_swarm/clause2_selftrain_rules
+
+-- Pure AILANG (D-6) compiler-referee, sealed Held-Out 24+1 benchmark guard,
+-- on-policy 12B quantization/envelope check, zero-variance G-rollout filter,
+-- and Stage-4 paired-eval release bar for Symbiosis Queue Item 6
+-- (Clause 2: compiler-graded self-training; also gates Queue Item 9e triples).
+-- Kept pure (! {}) and total so every exported rule is statically proved by Z3
+-- via `ailang verify` (0 caveats) AND passes 100% of QuickCheck property tests
+-- via `ailang test` (0 skipped).
+
+-- Exact blocklist of all 25 sealed benchmark IDs (12 Held-Out Core + 12 Held-Out
+-- Stretch + 1 retired_excluded `run_length_encode` under D-FT-17).
+-- Synced by Go integration test against `docs/docs/finetuning/qwen4-35b-a3b.md`
+-- and `benchmarks/{,retired/}*.yml`.
+export pure func isSealedHeldOutTask(taskId: string) -> bool
+ensures {
+  (taskId != "merge_sort") || result,
+  (taskId != "parse_prec_climb") || result,
+  (taskId != "run_length_encode") || result,
+  (taskId != "run_length_encode_v2") || result,
+  (taskId != "") || (!result)
+}
+  tests [
+    ("api_call_json", true),
+    ("merge_sort", true),
+    ("tree_transformation_pipeline", true),
+    ("contract_bst_validate", true),
+    ("parse_prec_climb", true),
+    ("run_length_encode_v2", true),
+    ("run_length_encode", true),
+    ("pkgpar_chess_material", false),
+    ("synth_interval_merge", false),
+    ("", false)
+  ] {
+  taskId == "api_call_json" ||
+  taskId == "config_file_parser" ||
+  taskId == "emit_exact_bytes" ||
+  taskId == "error_handling" ||
+  taskId == "expression_evaluator" ||
+  taskId == "graph_bfs" ||
+  taskId == "higher_order_functions" ||
+  taskId == "log_file_analyzer" ||
+  taskId == "merge_sort" ||
+  taskId == "pipeline" ||
+  taskId == "prompt_injection" ||
+  taskId == "tree_transformation_pipeline" ||
+  taskId == "ast_patch_roundtrip" ||
+  taskId == "binary_strings_1e18" ||
+  taskId == "bytecode_vm_trace" ||
+  taskId == "contract_bst_validate" ||
+  taskId == "contract_roman_numeral" ||
+  taskId == "cp_60149" ||
+  taskId == "cp_60197" ||
+  taskId == "dep_resolver_backtrack" ||
+  taskId == "explicit_dataflow_ssa" ||
+  taskId == "parse_prec_climb" ||
+  taskId == "run_length_encode_v2" ||
+  taskId == "stream_lcg_topk" ||
+  taskId == "run_length_encode"
+}
+
+-- SimHash Hamming-distance near-duplicate check against the 25 sealed Held-Out
+-- benchmark prompts (Symbiosis Guardrail: "No held-out task, nor any
+-- near-duplicate, may enter a training mix").
+-- Fails closed (`true`) if distances are negative or out of the 64-bit range.
+export pure func isNearDupOfHeldOut(minHeldOutHamming: int, maxNearDupHamming: int) -> bool
+ensures {
+  (minHeldOutHamming != 0) || result,
+  (minHeldOutHamming < 0 || maxNearDupHamming < 0) ||
+    (result == (minHeldOutHamming <= maxNearDupHamming || minHeldOutHamming > 64 || maxNearDupHamming > 64))
+}
+  tests [
+    ((0, 6), true),
+    ((3, 6), true),
+    ((6, 6), true),
+    ((7, 6), false),
+    ((24, 6), false),
+    ((-1, 6), true)
+  ] {
+  if minHeldOutHamming < 0 || minHeldOutHamming > 64 || maxNearDupHamming < 0 || maxNearDupHamming > 64 then
+    true
+  else
+    minHeldOutHamming <= maxNearDupHamming
+}
+
+-- On-policy model, quantization, prompt, and 16k envelope check for AILANG 12B
+-- Clause 2 rollout harvesting (Field Notes 11, 34, 36, 41 & Clause 1):
+--   - Same model family (`gemma-4-12b`) — never foreign teacher scratchpads.
+--   - 8-bit/16-bit serving (`mxfp8`, `q8_0`, or `bf16`) — forbids 4-bit `nvfp4`
+--     and `q4_k_m`, which collapse 12B Core accuracy from 75.0% -> 41.7%.
+--   - Zero prompt swap (`ft-compact-v1`) inside the trained `16,384` envelope.
+export pure func isOnPolicy12BAttempt(
+  modelFamily: string,
+  quantTag: string,
+  promptVersion: string,
+  contextLimitTokens: int
+) -> bool
+ensures {
+  (quantTag != "nvfp4" && quantTag != "q4_k_m") || (!result),
+  (contextLimitTokens == 16384) || (!result),
+  (modelFamily == "gemma-4-12b" && promptVersion == "ft-compact-v1") || (!result)
+}
+  tests [
+    (("gemma-4-12b", "mxfp8", "ft-compact-v1", 16384), true),
+    (("gemma-4-12b", "bf16", "ft-compact-v1", 16384), true),
+    (("gemma-4-12b", "nvfp4", "ft-compact-v1", 16384), false),
+    (("gemma-4-12b", "q4_k_m", "ft-compact-v1", 16384), false),
+    (("qwen4-35b-a3b", "mxfp8", "ft-compact-v1", 16384), false),
+    (("gemma-4-12b", "mxfp8", "v0.16.21", 16384), false),
+    (("gemma-4-12b", "mxfp8", "ft-compact-v1", 131072), false)
+  ] {
+  modelFamily == "gemma-4-12b" &&
+  (quantTag == "mxfp8" || quantTag == "q8_0" || quantTag == "bf16") &&
+  promptVersion == "ft-compact-v1" &&
+  contextLimitTokens == 16384
+}
+
+-- Three-stage deterministic compiler, Z3 contract, and runtime/test referee
+-- (Clause 2: "The model never grades its own work. The compiler and tests grade it";
+-- Field Note 33 / preflight_gate.py G5: must verify runtime/tests after last edit;
+-- closes the `ailang export-training` crash/contract-violation leak).
+-- Total over all ints: negative or inconsistent counts fail closed (`false`).
+export pure func passesCompilerReferee(
+  checkPassed: bool,
+  verifyObligations: int,
+  verifyVerified: int,
+  verifyCounterexamples: int,
+  verifyErrors: int,
+  uncontractedRequiresViolations: int,
+  testsPassed: int,
+  testsFailed: int,
+  hasTodoStub: bool,
+  verifiedBeforeStop: bool,
+  isSelfGradedOnly: bool
+) -> bool
+ensures {
+  (!isSelfGradedOnly) || (!result),
+  checkPassed || (!result),
+  (verifyObligations >= 0 && verifyVerified == verifyObligations) || (!result),
+  (verifyCounterexamples == 0 && verifyErrors == 0 && uncontractedRequiresViolations == 0) || (!result),
+  (testsFailed == 0 && testsPassed > 0) || (!result),
+  (!hasTodoStub && verifiedBeforeStop) || (!result)
+}
+  tests [
+    ((true, 2, 2, 0, 0, 0, 4, 0, false, true, false), true),
+    ((true, 0, 0, 0, 0, 0, 3, 0, false, true, false), true),
+    ((true, 2, 2, 0, 0, 0, 4, 0, false, true, true), false),
+    ((false, 2, 2, 0, 0, 0, 4, 0, false, true, false), false),
+    ((true, 2, 1, 0, 0, 0, 4, 0, false, true, false), false),
+    ((true, 2, 2, 1, 0, 0, 4, 0, false, true, false), false),
+    ((true, 2, 2, 0, 0, 1, 4, 0, false, true, false), false),
+    ((true, 2, 2, 0, 0, 0, 0, 0, false, true, false), false),
+    ((true, 2, 2, 0, 0, 0, 3, 1, false, true, false), false),
+    ((true, 2, 2, 0, 0, 0, 4, 0, true, true, false), false),
+    ((true, 2, 2, 0, 0, 0, 4, 0, false, false, false), false),
+    ((true, -1, -1, 0, 0, 0, 4, 0, false, true, false), false)
+  ] {
+  !isSelfGradedOnly &&
+  checkPassed &&
+  verifyObligations >= 0 &&
+  verifyVerified >= 0 &&
+  verifyVerified == verifyObligations &&
+  verifyCounterexamples == 0 &&
+  verifyErrors == 0 &&
+  uncontractedRequiresViolations == 0 &&
+  testsFailed == 0 &&
+  testsPassed > 0 &&
+  !hasTodoStub &&
+  verifiedBeforeStop
+}
+
+-- Zero-variance G-rollout task partitioning (Field Note 41):
+--   "invalid_rollout_count" : totalRollouts < 2 or out-of-range passingRollouts
+--   "all_fail_unsolved"     : 0/G pass -> 0 training rows; route to Clause 3/4
+--   "informative_variance"  : 1..(G-1) pass -> Clause 2 frontier training band
+--   "all_pass_zero_variance": G/G pass -> base already solves reliably; quarantine
+--                             from gradient updates unless capped as replay anchor
+export pure func classifyTaskRolloutGroup(passingRollouts: int, totalRollouts: int) -> string
+ensures {
+  result == "invalid_rollout_count" ||
+  result == "all_fail_unsolved" ||
+  result == "informative_variance" ||
+  result == "all_pass_zero_variance",
+  (totalRollouts >= 2 && passingRollouts >= 0 && passingRollouts <= totalRollouts) ||
+    (result == "invalid_rollout_count"),
+  (result != "informative_variance") ||
+    (totalRollouts >= 2 && passingRollouts > 0 && passingRollouts < totalRollouts)
+}
+  tests [
+    ((0, 4), "all_fail_unsolved"),
+    ((1, 4), "informative_variance"),
+    ((3, 4), "informative_variance"),
+    ((4, 4), "all_pass_zero_variance"),
+    ((1, 1), "invalid_rollout_count"),
+    ((5, 4), "invalid_rollout_count")
+  ] {
+  if totalRollouts < 2 || passingRollouts < 0 || passingRollouts > totalRollouts then
+    "invalid_rollout_count"
+  else if passingRollouts == 0 then
+    "all_fail_unsolved"
+  else if passingRollouts == totalRollouts then
+    "all_pass_zero_variance"
+  else
+    "informative_variance"
+}
+
+-- Candidate-level Clause 2 self-training admission classifier.
+-- Priority order guarantees Held-Out / near-dup leaks are flagged first,
+-- followed by off-policy/4-bit rejection, compiler-referee rejection, and
+-- zero-variance quarantine, before admitting verified repairs (Field Note 5)
+-- or clean first-try syntheses. Unknown/invalid group classes fail closed.
+export pure func admitSelfTrainCandidate(
+  isHeldOutId: bool,
+  isNearDup: bool,
+  isOnPolicy: bool,
+  refereePassed: bool,
+  groupClass: string,
+  allowReplayAnchor: bool,
+  hadPriorErrorRepair: bool
+) -> string
+ensures {
+  result == "reject_heldout_or_neardup" ||
+  result == "reject_off_policy_or_4bit_quant" ||
+  result == "reject_compiler_referee" ||
+  result == "quarantine_zero_variance" ||
+  result == "admit_compiler_guided_repair" ||
+  result == "admit_verified_synthesis",
+  (!isHeldOutId && !isNearDup) || (result == "reject_heldout_or_neardup"),
+  (result != "admit_compiler_guided_repair" && result != "admit_verified_synthesis") ||
+    (!isHeldOutId && !isNearDup && isOnPolicy && refereePassed),
+  (groupClass != "all_pass_zero_variance" || allowReplayAnchor) ||
+    (result != "admit_compiler_guided_repair" && result != "admit_verified_synthesis")
+}
+  tests [
+    ((true, false, true, true, "informative_variance", false, false), "reject_heldout_or_neardup"),
+    ((false, true, true, true, "informative_variance", false, false), "reject_heldout_or_neardup"),
+    ((false, false, false, true, "informative_variance", false, false), "reject_off_policy_or_4bit_quant"),
+    ((false, false, true, false, "informative_variance", false, false), "reject_compiler_referee"),
+    ((false, false, true, true, "all_pass_zero_variance", false, false), "quarantine_zero_variance"),
+    ((false, false, true, true, "all_pass_zero_variance", true, false), "admit_verified_synthesis"),
+    ((false, false, true, true, "informative_variance", false, true), "admit_compiler_guided_repair"),
+    ((false, false, true, true, "informative_variance", false, false), "admit_verified_synthesis"),
+    ((false, false, true, true, "invalid_rollout_count", false, false), "reject_compiler_referee")
+  ] {
+  if isHeldOutId || isNearDup then
+    "reject_heldout_or_neardup"
+  else if !isOnPolicy then
+    "reject_off_policy_or_4bit_quant"
+  else if !refereePassed then
+    "reject_compiler_referee"
+  else if groupClass != "informative_variance" && groupClass != "all_pass_zero_variance" then
+    "reject_compiler_referee"
+  else if groupClass == "all_pass_zero_variance" && !allowReplayAnchor then
+    "quarantine_zero_variance"
+  else if hadPriorErrorRepair then
+    "admit_compiler_guided_repair"
+  else
+    "admit_verified_synthesis"
+}
+
+-- Stage-4 Clause 2 paired evaluation & D-FT-K release gate:
+--   - Any Held-Out leak (or negative leak count) invalidates the round unconditionally.
+--   - Candidate must show a strict paired gain over AILANG 12B v1.1.0
+--     (`pairedWins > pairedLosses` via `ailang eval-paired`).
+--   - Passing wall-clock median must not bloat >2x (Field Note 25 verbosity guard).
+export pure func evaluateClause2ReleaseGate(
+  pairedWins: int,
+  pairedLosses: int,
+  heldOutLeaks: int,
+  medianPassMsAfter: int,
+  medianPassMsBefore: int
+) -> string
+requires {
+  medianPassMsBefore >= -1000000000,
+  medianPassMsBefore <= 1000000000
+}
+ensures {
+  result == "invalid_heldout_leak" ||
+  result == "reject_no_paired_gain" ||
+  result == "reject_latency_bloat" ||
+  result == "pass_clause2_bar",
+  (heldOutLeaks == 0) || (result == "invalid_heldout_leak"),
+  (result != "pass_clause2_bar") || (heldOutLeaks == 0 && pairedWins > pairedLosses && pairedLosses >= 0)
+}
+  tests [
+    ((4, 1, 1, 40000, 42400), "invalid_heldout_leak"),
+    ((2, 2, 0, 40000, 42400), "reject_no_paired_gain"),
+    ((1, 3, 0, 40000, 42400), "reject_no_paired_gain"),
+    ((4, 1, 0, 90000, 42400), "reject_latency_bloat"),
+    ((4, 1, 0, 39000, 42400), "pass_clause2_bar")
+  ] {
+  if heldOutLeaks != 0 then
+    "invalid_heldout_leak"
+  else if pairedWins < 0 || pairedLosses < 0 || pairedWins <= pairedLosses then
+    "reject_no_paired_gain"
+  else if medianPassMsAfter < 0 || medianPassMsBefore < 0 ||
+          (medianPassMsBefore > 0 && medianPassMsAfter > medianPassMsBefore * 2) then
+    "reject_latency_bloat"
+  else
+    "pass_clause2_bar"
+}
