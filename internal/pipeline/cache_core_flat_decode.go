@@ -110,6 +110,9 @@ func (d *coreFlatDecoder) decodeExprMap(keys []string, kids []int32, flags uint8
 	}
 	out := make(map[string]core.CoreExpr, len(keys))
 	for i, k := range keys {
+		if _, exists := out[k]; exists {
+			return nil, fmt.Errorf("core flat duplicate record field %q", k)
+		}
 		expr, err := d.decodeExpr(kids[i])
 		if err != nil {
 			return nil, err
@@ -442,6 +445,9 @@ func (d *coreFlatDecoder) decodePattern(ref int32) (core.CorePattern, error) {
 		} else {
 			fields = make(map[string]core.CorePattern, len(n.Keys))
 			for i, k := range n.Keys {
+				if _, exists := fields[k]; exists {
+					return nil, fmt.Errorf("core flat duplicate record pattern field %q", k)
+				}
 				fp, err := d.decodePattern(n.Kids[i])
 				if err != nil {
 					return nil, err

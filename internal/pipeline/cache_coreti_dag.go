@@ -344,6 +344,9 @@ func decodeCoreTIDAG(data []byte) (types.CoreTypeInfo, error) {
 	}
 	info := make(types.CoreTypeInfo, len(blob.IDs))
 	for i, id := range blob.IDs {
+		if _, exists := info[id]; exists {
+			return nil, fmt.Errorf("coretypeinfo: duplicate node ID %d", id)
+		}
 		t, err := d.get(blob.Roots[i], int32(len(blob.Nodes)+1))
 		if err != nil {
 			return nil, fmt.Errorf("coretypeinfo root %d: %w", id, err)
@@ -396,6 +399,9 @@ func (d *coreTIDecoder) fields(n *coreTINode, self int32) (map[string]types.Type
 	}
 	out := make(map[string]types.Type, len(keys))
 	for i, k := range keys {
+		if _, exists := out[k]; exists {
+			return nil, fmt.Errorf("duplicate field or row label %q", k)
+		}
 		t, err := d.get(refs[i], self)
 		if err != nil {
 			return nil, err
