@@ -63,7 +63,8 @@ func TestListAccessor(t *testing.T) {
 			}
 		})
 	}
-	if EmptyList() == EmptyList() || EmptyList().Len() != 0 {
+	empty1, empty2 := EmptyList(), EmptyList()
+	if empty1 == empty2 || empty1.Len() != 0 {
 		t.Fatal("expected fresh empty list")
 	}
 }
