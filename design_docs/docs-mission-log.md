@@ -2265,3 +2265,16 @@ Long docs-sync passed. The sandbox denied mktemp during verify-examples
 suites lacked @babel/core. The Docusaurus server compiled but the client
 could not read the host checkout’s docs/package.json. World offers only
 episode checkpoints in this profile.
+
+## 51 — 2026-12-30 — roadmap release labels (World, partial verification)
+
+Replaced the pre-release v1.0 gate with links to the release and stability
+pages. The roadmap now groups 422 documents by 58 folders, including three
+topics previously counted as upcoming versions. All document links and
+heading IDs were retained. Bash parameter expansion removes two external
+commands per document so docs-sync can finish within the short timeout.
+
+docs-sync passed and reproduced the expected page exactly. All 29 benchmark
+tests passed. The site build timed out during compilation. The sandbox denied
+mktemp during verify-examples (39 failed, nine skipped). World provided no
+live PR access or branch commit command.
