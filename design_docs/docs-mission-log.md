@@ -2327,3 +2327,9 @@ Moved both flags before the module path. AILANG v1.10.0 registered seven
 exports from examples/web_api_demo/api with both commands and reported the
 frontend proxy target. The demo has no ui directory, so only server startup
 was verified. Open docs PRs #3141, #3105 and #3065 cover other pages.
+
+## 2026-12-30 — docs-18 serve-api capabilities
+
+Replaced the partial capability list with a scoped example and a pointer to
+the CLI list. Checked runner.CapsList and AILANG v1.10.0 help. The demo
+registered seven exports with --caps IO,Clock. Verified startup only.
