@@ -7,13 +7,15 @@ reviewBy: 2027-03-30
 
 # AI Prompts for AILANG
 
-Use `ailang prompt` to give a model the syntax and examples bundled with your installed compiler.
+By default, `ailang prompt` reads the teaching prompt bundled with your compiler (`--source embedded`).
 
 ## Current Prompt
 
-Without a local compiler, read the [Current Teaching Prompt](/docs/prompts/current) or call `prompt_get` through [Hosted Docs MCP](/docs/guides/agent-mcp). The website uses the active prompt at site build time. The hosted service and your local installation may carry different versions.
+Without a compiler, read the [site build’s teaching prompt](/docs/prompts/current) or call [`prompt_get`](/docs/guides/agent-mcp#language-reference-version-scoped). Use an AILANG release for `forVersion` and a prompt ID for the CLI’s `--version`.
 
 ## Using the CLI
+
+Use `--source mcp` to require a hosted copy or `--source auto` to fall back to the bundled prompt on failure. Both modes check the local MCP cache first.
 
 ```bash
 ailang prompt --version-active          # Show the active prompt ID
@@ -27,12 +29,9 @@ ailang prompt --version v0.16.20 --info # Show metadata and a hash prefix
 ## Example Request to AI
 
 ```text
-Using AILANG (see teaching prompt below), write a program that:
-- Reads a list of numbers from user input
-- Filters out even numbers
-- Returns the sum of remaining odd numbers
-
-[Paste output from: ailang prompt]
+[Paste the output of ailang prompt here.]
+Write an AILANG function that sums the odd numbers in a list.
+Test it with [1, 2, 3, 4]. The expected sum is 4.
 ```
 
 ## Historical Versions & Metadata

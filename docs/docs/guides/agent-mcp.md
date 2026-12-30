@@ -30,7 +30,7 @@ Use the one-click deeplinks on [the landing page](/) (Claude Desktop, Cursor, Cl
 
 ## Tool Catalog
 
-All tools return JSON. Version-scoped tools accept an optional `for_version` (`""` or `"latest"` resolves to the server's release) and wrap responses in `{served_for, data}` so clients can detect cross-version drift. Unknown versions return an explicit `unknown_version` error (`isError: true`) rather than downgrading silently.
+For `forVersion`, pass a release from `ailang_versions`. Both `""` and `"latest"` select the server’s current release. Check `served_for` alongside `data` in the response.
 
 ### Onboarding & setup (unscoped)
 
@@ -44,7 +44,7 @@ All tools return JSON. Version-scoped tools accept an optional `for_version` (`"
 | Tool | Purpose |
 |---|---|
 | `ailang_versions` | List all AILANG versions the server can answer for |
-| `prompt_get` | Fetch the canonical teaching prompt (`kind`: `""` for full, `"agent"`, or `"devtools"`) |
+| `prompt_get` | Both arguments are required. Use `{"forVersion":"","kind":"full"}` for the latest teaching prompt. Other kinds are `""` (also full), `"agent"` and `"devtools"`. An unknown release returns `unknown_version` with `isError: true`. |
 | `stdlib_modules` | All stdlib modules with one-line summaries and export counts |
 | `stdlib_module` | Full exports, type signatures, and docstrings for one module |
 | `stdlib_search` | Find stdlib functions by name, signature, or keyword (top 20) |
@@ -83,6 +83,6 @@ All tools return JSON. Version-scoped tools accept an optional `for_version` (`"
 
 ## Versioning, Caps & Source
 
-- **Snapshot + live hybrid**: Each Cloud Run image bakes a versioned JSON snapshot (`tools/build-snapshot/`) for prompts, stdlib, docs search, changelogs, and benchmarks. `examples_list`/`example_get` fetch `examples/` at the release tag, while `design_doc`/`roadmap` fetch `dev` from `raw.githubusercontent.com/sunholo-data/ailang` over validated `[A-Za-z0-9._/-]` paths (no `..`). Offline CLI commands (`ailang docs`, `ailang prompt`) never invoke live-fetch tools.
+- The server packages prompts, stdlib, docs search, changelogs and benchmarks in [versioned snapshots](https://github.com/sunholo-data/ailang/tree/dev/tools/build-snapshot). It fetches examples from the release tag and design docs and roadmap from `dev`.
 - **Runtime flags**: Runs `ailang serve-api --mcp-http --routes-only --caps FS,Env,Net`. `--routes-only` exposes only `@mcp_name`/`@route` exports plus the Go-side `submit_feedback` built-in (disable with `--no-feedback-tool` when self-hosting).
 - **Source**: All 21 read tools are written in AILANG under [`mcp_tools/`](https://github.com/sunholo-data/ailang/tree/dev/mcp_tools) on top of [`internal/apiserver/mcp.go`](https://github.com/sunholo-data/ailang/blob/dev/internal/apiserver/mcp.go).
