@@ -168,6 +168,40 @@ func TestXmlNamespace_DefaultAndShadowing(t *testing.T) {
 	}
 }
 
+func TestXmlNamespace_ShadowedAlias(t *testing.T) {
+	ctx := xmlTestCtx(t)
+	// Both aliases name urn:one at the root, but only b still does inside sub.
+	const doc = `<root xmlns:a="urn:one" xmlns:b="urn:one"><sub xmlns:a="urn:two"><b:item/></sub></root>`
+	root := parseTestXml(t, doc)
+	for _, tc := range []struct {
+		query string
+		want  int
+	}{
+		{"b:item", 1},
+		{"a:item", 0},
+		{"{urn:one}item", 1},
+		{"{urn:two}item", 0},
+	} {
+		query := &eval.StringValue{Value: tc.query}
+		tree, err := xmlFindAllImpl(ctx, []eval.Value{root, query})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(tree.(*eval.ListValue).Elements); got != tc.want {
+			t.Errorf("findAll(%q) = %d, want %d", tc.query, got, tc.want)
+		}
+		stream, err := xmlParseElementsImpl(ctx, []eval.Value{
+			&eval.StringValue{Value: doc}, query, &eval.IntValue{Value: 10},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(xmlAssertOk(t, stream).(*eval.ListValue).Elements); got != tc.want {
+			t.Errorf("parseElements(%q) = %d, want %d", tc.query, got, tc.want)
+		}
+	}
+}
+
 func TestXmlNamespace_StreamingAndRoundTrip(t *testing.T) {
 	ctx := xmlTestCtx(t)
 	doc := `<root xmlns:p="urn:pml"><p:sldId id="1"/><p:sldId id="2"/></root>`
