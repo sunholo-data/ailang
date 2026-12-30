@@ -2368,3 +2368,17 @@ The site body matched the active source. World allows only unflagged prompt runs
 Long docs-sync passed. The short build timed out in webpack and the long
 build start timed out. Sandbox mktemp errors blocked verify-examples
 (39 failed, 9 skipped). Checked the local log because live PRs were unavailable.
+
+## 2026-12-30 — docs-15 prompt link on the introduction page
+
+The introduction rendered `{ACTIVE_PROMPT}` literally inside a code span.
+Linked the teaching prompt directly to the current page and rendered the
+version as an MDX expression. Open PR #3141 changes separate lines on the
+same page. PR #3200 covers the Python prompt.
+
+Rendered the affected list item before and after with MDX 3.1.1. The link
+shows v0.16.21, matching the registry, generated page and AILANG v1.10.0
+`prompt --version-active`. The docs-sync version check saw no git tags and
+selected the compact filename, so the constants stayed unchanged. Both
+intro examples passed check and ran. The review date check passed with
+existing warnings. Verification covered the affected MDX without a full site build.
