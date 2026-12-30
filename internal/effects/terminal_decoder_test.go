@@ -439,3 +439,22 @@ func TestTerminalPasteFailureRecovery(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalAltRecoveryAcrossDelayedRead(t *testing.T) {
+	d := &terminalDecoder{}
+	now := time.Now()
+	for i, chunk := range []string{"\x1bé7", "r"} {
+		if err := d.feed([]byte(chunk), now.Add(time.Duration(i)*terminalEscapeDelay)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(terminalEscapeDelay)
+	if ev, err := d.next(now, false); err == nil || ev != nil {
+		t.Fatalf("expected one unsupported Alt key error, got %v, %v", ev, err)
+	}
+	for _, want := range []string{"Key(Text(7))", "Key(Text(r))"} {
+		if ev, err := d.next(now, false); err != nil || ev == nil || ev.String() != want {
+			t.Fatalf("want %s, got %v, %v", want, ev, err)
+		}
+	}
+}

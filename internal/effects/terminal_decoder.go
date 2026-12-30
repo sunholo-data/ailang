@@ -74,6 +74,10 @@ func (d *terminalDecoder) feed(data []byte, now time.Time) error {
 }
 
 func (d *terminalDecoder) hasFinal() bool {
+	// Alt keys end at the first complete rune. Only CSI and SS3 use final bytes.
+	if d.pending[1] != '[' && d.pending[1] != 'O' {
+		return utf8.FullRune(d.pending[1:])
+	}
 	for _, b := range d.pending[2:] {
 		if b >= 0x40 && b <= 0x7e {
 			return true
