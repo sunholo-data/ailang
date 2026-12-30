@@ -97,6 +97,8 @@ type QualityInputs struct {
 	// interrupted `ailang test` of an older binary left in the package
 	// (#1502), relative to the package dir (FindNamedTestBodyFiles). Any → PUB024.
 	NamedTestBodyFiles []string
+	// BinCapsErrors lists launcher capability failures measured by the publisher.
+	BinCapsErrors []string
 
 	// StdlibFloorViolations are stdlib imports incompatible with the package's
 	// declared [package] ailang floor (AuditStdlibFloor, #2685). Any → PUB027.
@@ -346,6 +348,9 @@ func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, 
 	r.Compile = CompileSection{Source: SourceServer, OK: in.CompileOK, Files: in.CompileFiles, Error: in.CompileError}
 	if !in.CompileOK {
 		r.gate("PUB000", "compile failed: "+firstLine(in.CompileError))
+	}
+	for _, msg := range in.BinCapsErrors {
+		r.gate("PUB043", msg)
 	}
 	// A leftover `ailang test` body copy (#1502) is a full copy of a test
 	// module. Tarball, hash and staging already skip it; refusing it here
