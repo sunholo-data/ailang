@@ -36,7 +36,7 @@ error: ApplyClosure: error applying arg 0: RT001: integer division by zero at ap
 > !apply app/cb.onQ [1]
 > :import app/cb
 Importing app/cb from registry...
-✓ Imported 6 export(s) from app/cb
+✓ Imported 8 export(s) from app/cb
 > twice(curried(1)(2), 3)
 243 :: Int
 > let keep = onP(5)

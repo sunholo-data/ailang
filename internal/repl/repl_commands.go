@@ -117,6 +117,9 @@ func (r *REPL) HandleCommand(cmd string, out io.Writer) {
 		r.effContext.BindWorkerScope()
 		r.registry.session.Reset()
 		r.sessionNames = nil
+		r.constructors = nil
+		r.typeDecls = nil
+		r.importedTypes = nil
 		r.importedFrom = nil
 		// Builtins and the prelude, as a new REPL starts with them (println
 		// was undefined after a reset).
@@ -381,6 +384,7 @@ func (r *REPL) importFromRegistrySymbols(regModule *RegisteredModule, symbols []
 		r.importedFrom = make(map[string]string)
 	}
 
+	ctors := r.registry.promptConstructors(regModule)
 	var names []string
 	if hasSymbols {
 		names = symbols
@@ -389,17 +393,17 @@ func (r *REPL) importFromRegistrySymbols(regModule *RegisteredModule, symbols []
 		for name := range regModule.Exports {
 			names = append(names, name)
 		}
+		for name := range ctors {
+			if _, exists := regModule.Exports[name]; !exists {
+				names = append(names, name)
+			}
+		}
 		sort.Strings(names)
 	}
 
 	importedCount := 0
 	var skipped []string
 	for _, name := range names {
-		export, ok := regModule.Exports[name]
-		if !ok {
-			fmt.Fprintf(out, "%s: symbol %s not exported by %s\n", red("Error"), name, regModule.Name)
-			continue
-		}
 		// Whole-module import must not silently clobber names already imported
 		// from a different module (e.g., std/option overwriting std/list's map/filter/flatMap).
 		// Explicit selective imports (:import std/option (map)) override intentionally.
@@ -410,6 +414,28 @@ func (r *REPL) importFromRegistrySymbols(regModule *RegisteredModule, symbols []
 			}
 		}
 
+		typeRef, isType := regModule.lookupTypeRef(name)
+		if isType {
+			if r.importedTypes == nil {
+				r.importedTypes = make(map[string]types.TypeRef)
+			}
+			r.importedTypes[name] = typeRef
+		}
+		if ctor := ctors[name]; ctor != nil {
+			r.bindConstructor(name, ctor)
+			r.importedFrom[name] = regModule.Name
+			importedCount++
+			continue
+		}
+		if isType {
+			importedCount++
+			continue
+		}
+		export, ok := regModule.Exports[name]
+		if !ok {
+			fmt.Fprintf(out, "%s: symbol %s not exported by %s\n", red("Error"), name, regModule.Name)
+			continue
+		}
 		ref := r.registry.resolveExportRef(regModule.Name, name)
 		if err := r.registry.session.Import(name, ref.Module, ref.Name); err != nil {
 			fmt.Fprintf(out, "%s: %v\n", red("Error"), err)

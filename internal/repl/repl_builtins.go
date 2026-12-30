@@ -1,6 +1,7 @@
 package repl
 
 import (
+	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/elaborate"
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/types"
@@ -27,6 +28,19 @@ func (r *REPL) newElaborator() *elaborate.Elaborator {
 	for name := range r.sessionNames {
 		elaborator.ShadowGlobal(name)
 	}
+	if len(r.importedTypes) > 0 || len(r.typeDecls) > 0 {
+		scope := types.NewTypeScope(elaborator.ModuleID())
+		for name, ref := range r.importedTypes {
+			scope.BindExplicit(name, ref)
+		}
+		for _, decl := range r.typeDecls {
+			scope.BindLocal(decl.(*ast.TypeDecl).Name)
+		}
+		elaborator.SetTypeScope(scope)
+	}
+	for name, c := range r.constructors {
+		elaborator.RegisterImportedConstructorAs(name, c.CtorName, c.Module, c.TypeName, c.Arity, c.TypeParamCount)
+	}
 	return elaborator
 }
 
@@ -36,6 +50,7 @@ func (r *REPL) newTypeChecker() *types.CoreTypeChecker {
 	typeChecker := types.NewCoreTypeCheckerWithInstances(r.instEnv)
 	typeChecker.EnableTraceDefaulting(r.config.TraceDefaulting)
 	pipeline.RegisterBuiltinGlobalTypes(typeChecker)
+	r.registerConstructorTypes(typeChecker)
 	return typeChecker
 }
 

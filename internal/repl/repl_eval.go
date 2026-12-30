@@ -30,6 +30,25 @@ func (r *REPL) ProcessExpression(input string, out io.Writer) {
 		return
 	}
 
+	// A standalone import uses the same session bindings as :import.
+	if file := program.File; file != nil && file.Module == nil && len(file.Statements) == 0 && len(file.Decls) == 0 {
+		imported := false
+		for _, imp := range file.Imports {
+			if imp.Implicit {
+				continue
+			}
+			if imp.ModuleAlias != "" || len(imp.SymbolAliases) > 0 {
+				fmt.Fprintln(out, red("Error: import aliases are unsupported at the prompt"))
+				return
+			}
+			r.importModuleSymbols(imp.Path, imp.Symbols, len(imp.Symbols) > 0, out)
+			imported = true
+		}
+		if imported {
+			return
+		}
+	}
+
 	// Track if syntactic sugar was used (for user feedback)
 	sugarUsed := p.SugarUsed()
 
@@ -43,6 +62,14 @@ func (r *REPL) ProcessExpression(input string, out io.Writer) {
 
 	// Extract the first declaration as an expression
 	if len(coreProg.Decls) == 0 {
+		if local := buildCachedCtors(elaborator.GetConstructors()); len(local) > 0 {
+			if err := r.declareConstructors(elaborator.ModuleID(), program.File, local); err != nil {
+				fmt.Fprintf(out, "%s: %v\n", red("Declaration error"), err)
+				return
+			}
+			fmt.Fprintln(out, strings.TrimSpace(input))
+			return
+		}
 		fmt.Fprintln(out, yellow("Empty expression"))
 		return
 	}
