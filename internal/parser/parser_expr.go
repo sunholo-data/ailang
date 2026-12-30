@@ -442,7 +442,7 @@ func (p *Parser) parseBlockOrExpression() ast.Expr {
 
 	// Check for record literal: {field: value, ...} or {"quoted-key": value, ...}
 	// This is detected by IDENT or STRING followed by COLON
-	if (p.curTokenIs(lexer.IDENT) || p.curTokenIs(lexer.STRING)) && p.peekTokenIs(lexer.COLON) {
+	if p.startsRecordField() {
 		p.traceDelimiterClose(delimCtxBlock) // Close the block trace since we're switching to record
 		return p.parseRecordLiteralContent(startPos)
 	}
