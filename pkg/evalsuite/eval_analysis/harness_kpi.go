@@ -109,6 +109,10 @@ type HarnessArmSummary struct {
 // HarnessKPIReport is the complete cross-harness paired KPI reading for one
 // cohort (local GPU rotation or cloud model).
 type HarnessKPIReport struct {
+	// ParseErrors covers all input files, before model and window filtering.
+	// Undecodable files cannot be attributed to a harness.
+	ParseErrors []string `json:"parse_errors,omitempty"`
+
 	Label                    string                       `json:"label,omitempty"`
 	Lang                     string                       `json:"lang"`
 	Since                    *time.Time                   `json:"since,omitempty"`
@@ -190,7 +194,12 @@ func LoadAndAnalyzeHarnessKPI(dirs []string, cfg HarnessKPIConfig) (*HarnessKPIR
 	for i := range rows {
 		results = append(results, annotate(rows[i]))
 	}
-	return AnalyzeHarnessKPI(results, cfg)
+	rep, err := AnalyzeHarnessKPI(results, cfg)
+	if err != nil {
+		return nil, err
+	}
+	rep.ParseErrors = stats.ParseErrors
+	return rep, nil
 }
 
 // AnalyzeHarnessKPI computes the 3-way paired cross-harness KPI (motoko vs pi
@@ -484,6 +493,15 @@ func FormatHarnessKPI(rep *HarnessKPIReport) string {
 		winParts = append(winParts, fmt.Sprintf("missing_timestamp_excluded=%d", rep.MissingTimestampExcluded))
 	}
 	b.WriteString("Scope: " + strings.Join(winParts, " · ") + "\n\n")
+
+	if len(rep.ParseErrors) > 0 {
+		fmt.Fprintf(&b, "### Skipped input files (%d)\n\n", len(rep.ParseErrors))
+		b.WriteString("These files could not be loaded before model and time filtering.\n\n")
+		for _, diagnostic := range rep.ParseErrors {
+			b.WriteString("    " + strings.ReplaceAll(diagnostic, "\n", "\n    ") + "\n")
+		}
+		b.WriteString("\n")
+	}
 
 	if rep.HeadroomWarning {
 		b.WriteString("### HEADROOM WARNING\n\n")

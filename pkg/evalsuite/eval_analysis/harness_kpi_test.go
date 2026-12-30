@@ -357,3 +357,57 @@ func TestLoadAndAnalyzeHarnessKPI_EndToEndFromDisk(t *testing.T) {
 		t.Fatalf("HeadlineKpis missing %q", HeadlineKpiMotokoHarnessComparison)
 	}
 }
+
+func TestLoadAndAnalyzeHarnessKPIReportsSkippedFiles(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := LocalQwen4HarnessKPIConfig(time.Time{})
+	write("broken.json", "{")
+	write("missing-model.json", `{"id":"test","lang":"ailang"}`)
+	write("summary.json", "{}")
+	if _, err := LoadAndAnalyzeHarnessKPI([]string{dir}, cfg); err == nil {
+		t.Fatal("expected an error when no files could be decoded")
+	}
+
+	row := makeKPIRow("test", cfg.MotokoModel, 1, time.Time{}, true, "", nil)
+	data, err := json.Marshal(row.RunMetrics)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("valid.json", string(data))
+	rep, err := LoadAndAnalyzeHarnessKPI([]string{dir}, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Harnesses[HarnessMotoko].Passed != 1 || len(rep.ExcludedDefects) != 0 {
+		t.Fatalf("skipped files changed scoring or defect counts: %+v", rep)
+	}
+	dash := &DashboardJSON{}
+	if err := AttachMotokoHarnessKpi(dash, rep); err != nil {
+		t.Fatal(err)
+	}
+	data, err = json.Marshal(dash.HeadlineKpis[HeadlineKpiMotokoHarnessComparison])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshot struct {
+		ParseErrors []string `json:"parse_errors"`
+	}
+	if err := json.Unmarshal(data, &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.ParseErrors) != 2 {
+		t.Errorf("expected two dashboard diagnostics, got %v", snapshot.ParseErrors)
+	}
+	md := FormatHarnessKPI(rep)
+	for _, name := range []string{"broken.json", "missing-model.json"} {
+		if !strings.Contains(md, name) || !strings.Contains(strings.Join(snapshot.ParseErrors, "\n"), name) {
+			t.Errorf("missing skipped file %q in Markdown or dashboard", name)
+		}
+	}
+}
