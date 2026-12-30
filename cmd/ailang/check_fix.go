@@ -2,10 +2,15 @@ package main
 
 import (
 	"crypto/sha256"
+	"fmt"
+	"io"
 	"os"
+	"strings"
 
 	"github.com/sunholo-data/ailang/internal/pipeline"
+	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/quickfix"
+	"github.com/sunholo-data/ailang/internal/stdlibhistory"
 )
 
 // maxCheckFixPasses bounds iterative quick-fix convergence so a file with many
@@ -132,4 +137,120 @@ func runFixLoop(filename string, maxPasses int, computePass func(src string) ([]
 		totalApplied += n
 	}
 	return totalApplied, nil
+}
+
+// floorFixOutcome records the result of raising one package's [package] ailang
+// floor during `ailang check --fix` (M-VER002-PACKAGE-FLOOR-SCOPE).
+type floorFixOutcome struct {
+	PkgDir   string
+	PkgName  string
+	Raised   bool
+	OldFloor string
+	NewFloor string
+	Residual []stdlibhistory.Violation
+	Err      error
+}
+
+// applyStdlibFloorFixes audits each distinct package touched by targets once,
+// raises [package] ailang atomically to the package-wide MaxSuggestedFloor when
+// needed, and re-audits to surface any violations a floor raise cannot fix (D6).
+func applyStdlibFloorFixes(targets []string) []floorFixOutcome {
+	groups := groupTargetsByPackage(targets)
+	var outcomes []floorFixOutcome
+	for _, g := range groups {
+		manifest, err := pkg.LoadManifest(g.pkgDir)
+		if err != nil {
+			outcomes = append(outcomes, floorFixOutcome{
+				PkgDir: g.pkgDir,
+				Err:    err,
+			})
+			continue
+		}
+		if strings.TrimSpace(manifest.Package.AILANG) == "" {
+			continue
+		}
+		allViols, err := pkg.AuditStdlibFloor(g.pkgDir, manifest.Package.AILANG)
+		if err != nil {
+			outcomes = append(outcomes, floorFixOutcome{
+				PkgDir:   g.pkgDir,
+				PkgName:  manifest.Package.Name,
+				OldFloor: manifest.Package.AILANG,
+				Err:      err,
+			})
+			continue
+		}
+		if len(allViols) == 0 {
+			continue
+		}
+		suggested := stdlibhistory.MaxSuggestedFloor(allViols)
+		if suggested == "" {
+			outcomes = append(outcomes, floorFixOutcome{
+				PkgDir:   g.pkgDir,
+				PkgName:  manifest.Package.Name,
+				OldFloor: manifest.Package.AILANG,
+				Residual: allViols,
+			})
+			continue
+		}
+		raised, oldFloor, raiseErr := pkg.RaisePackageFloor(g.pkgDir, suggested)
+		if raiseErr != nil {
+			outcomes = append(outcomes, floorFixOutcome{
+				PkgDir:   g.pkgDir,
+				PkgName:  manifest.Package.Name,
+				OldFloor: oldFloor,
+				NewFloor: suggested,
+				Err:      raiseErr,
+			})
+			continue
+		}
+		residual, reErr := pkg.AuditStdlibFloor(g.pkgDir, suggested)
+		outcomes = append(outcomes, floorFixOutcome{
+			PkgDir:   g.pkgDir,
+			PkgName:  manifest.Package.Name,
+			Raised:   raised,
+			OldFloor: oldFloor,
+			NewFloor: suggested,
+			Residual: residual,
+			Err:      reErr,
+		})
+	}
+	return outcomes
+}
+
+func renderStdlibFloorFixes(out, errOut io.Writer, outcomes []floorFixOutcome, humanOutput bool) {
+	if !humanOutput {
+		return
+	}
+	for _, o := range outcomes {
+		if o.Raised {
+			fmt.Fprintf(out, "%s Raised [package] ailang %q → %q in ailang.toml (VER002 stdlib floor, package-wide)\n",
+				green("✓"), o.OldFloor, o.NewFloor)
+		}
+		if o.Err != nil {
+			label := o.PkgName
+			if label == "" {
+				label = o.PkgDir
+			}
+			fmt.Fprintf(errOut, "WARNING VER002 (stdlib-floor): cannot update ailang.toml for %s: %v\n",
+				label, o.Err)
+			continue
+		}
+		if len(o.Residual) == 1 {
+			fmt.Fprintf(errOut, "%s 1 remaining violation a floor raise cannot fix: %s\n",
+				yellow("⚠"), stdlibhistory.FormatViolation(o.Residual[0]))
+		} else if len(o.Residual) > 1 {
+			fmt.Fprintf(errOut, "%s %d remaining violation(s) a floor raise cannot fix:\n",
+				yellow("⚠"), len(o.Residual))
+			for _, v := range o.Residual {
+				fmt.Fprintf(errOut, "  - %s\n", stdlibhistory.FormatViolation(v))
+			}
+		}
+	}
+}
+
+// fixStdlibFloors performs the once-per-invocation package floor fix pass for
+// `ailang check --fix`, printing human-readable results only when humanOutput is true.
+func fixStdlibFloors(targets []string, humanOutput bool) {
+	outcomes := applyStdlibFloorFixes(targets)
+	renderStdlibFloorFixes(os.Stdout, os.Stderr, outcomes, humanOutput)
 }

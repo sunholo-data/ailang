@@ -2,13 +2,14 @@ package main
 
 import (
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/strutil"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/stdlibhistory"
+	"github.com/sunholo-data/ailang/internal/strutil"
 )
 
 // semverCoreRe matches the vMAJOR.MINOR.PATCH release prefix of a version string,
@@ -136,55 +137,153 @@ func findManifestDir(start string) string {
 	}
 }
 
+type floorTargetGroup struct {
+	pkgDir      string
+	firstTarget string
+	allFiles    bool
+	fileTargets map[string]bool
+	dirPrefixes []string
+}
+
+func (g *floorTargetGroup) matches(relSlash string) bool {
+	if g.allFiles {
+		return true
+	}
+	if g.fileTargets[relSlash] {
+		return true
+	}
+	for _, prefix := range g.dirPrefixes {
+		if relSlash == prefix || strings.HasPrefix(relSlash, prefix+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// groupTargetsByPackage resolves each target to its enclosing package directory
+// (if any) and groups targets per distinct package in deterministic first-seen order.
+func groupTargetsByPackage(targets []string) []*floorTargetGroup {
+	var groups []*floorTargetGroup
+	byPkg := make(map[string]*floorTargetGroup)
+	for _, target := range targets {
+		abs, err := filepath.Abs(target)
+		if err != nil {
+			continue
+		}
+		info, statErr := os.Stat(abs)
+		if statErr != nil {
+			continue
+		}
+		if !info.IsDir() && !strings.HasSuffix(abs, ".ail") {
+			continue
+		}
+		searchDir := abs
+		if !info.IsDir() {
+			searchDir = filepath.Dir(abs)
+		}
+		pkgDir := findManifestDir(searchDir)
+		if pkgDir == "" {
+			continue
+		}
+		pkgDir = filepath.Clean(pkgDir)
+		g, ok := byPkg[pkgDir]
+		if !ok {
+			g = &floorTargetGroup{
+				pkgDir:      pkgDir,
+				firstTarget: target,
+				fileTargets: make(map[string]bool),
+			}
+			byPkg[pkgDir] = g
+			groups = append(groups, g)
+		}
+		rel, relErr := filepath.Rel(pkgDir, abs)
+		if relErr != nil || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		relSlash := filepath.ToSlash(rel)
+		if info.IsDir() {
+			if relSlash == "." {
+				g.allFiles = true
+			} else {
+				g.dirPrefixes = append(g.dirPrefixes, relSlash)
+			}
+		} else {
+			g.fileTargets[relSlash] = true
+		}
+	}
+	return groups
+}
+
+// floorWarningsForTargets returns one non-fatal VER002 warning per distinct
+// package whose checked targets violate its declared [package] ailang floor
+// (M-VER002-PACKAGE-FLOOR-SCOPE). The audit and Fix floor are computed at
+// package scope while the violation listing and fire-gate stay target-scoped.
+func floorWarningsForTargets(targets []string) []string {
+	groups := groupTargetsByPackage(targets)
+	var warnings []string
+	for _, g := range groups {
+		manifest, err := pkg.LoadManifest(g.pkgDir)
+		if err != nil || strings.TrimSpace(manifest.Package.AILANG) == "" {
+			continue
+		}
+		allViols, err := pkg.AuditStdlibFloor(g.pkgDir, manifest.Package.AILANG)
+		if err != nil || len(allViols) == 0 {
+			continue
+		}
+		var inScope []stdlibhistory.Violation
+		for _, v := range allViols {
+			if g.matches(filepath.ToSlash(v.File)) {
+				inScope = append(inScope, v)
+			}
+		}
+		if len(inScope) == 0 {
+			continue
+		}
+		var b strings.Builder
+		if len(inScope) == len(allViols) {
+			fmt.Fprintf(&b, "WARNING VER002 (stdlib-floor): %s declares ailang = %q, but %d stdlib import(s) exceed that floor:\n",
+				manifest.Package.Name, manifest.Package.AILANG, len(inScope))
+		} else {
+			fmt.Fprintf(&b, "WARNING VER002 (stdlib-floor): %s declares ailang = %q, but %d stdlib import(s) in the checked target(s) exceed that floor (%d package-wide):\n",
+				manifest.Package.Name, manifest.Package.AILANG, len(inScope), len(allViols))
+		}
+		for _, v := range inScope {
+			fmt.Fprintf(&b, "  - %s\n", stdlibhistory.FormatViolation(v))
+		}
+		if suggested := stdlibhistory.MaxSuggestedFloor(allViols); suggested != "" {
+			fmt.Fprintf(&b, "  Fix: raise [package] ailang to %q in ailang.toml — the floor over ALL modules of %s (or run: ailang check --fix %s).\n",
+				suggested, manifest.Package.Name, g.firstTarget)
+		}
+		warnings = append(warnings, b.String())
+	}
+	return warnings
+}
+
 // floorWarning returns a non-fatal VER002 warning when target belongs to a
 // package whose declared [package] ailang floor is violated by stdlib imports
 // in target (M-PKG-VERSION-FLOOR-CONTRACT, #2685). Pure helper for unit tests.
 func floorWarning(target string) string {
-	abs, err := filepath.Abs(target)
-	if err != nil {
+	msgs := floorWarningsForTargets([]string{target})
+	if len(msgs) == 0 {
 		return ""
 	}
-	info, statErr := os.Stat(abs)
-	if statErr != nil {
-		return ""
+	return strings.Join(msgs, "")
+}
+
+// warnStdlibFloorsTo prints non-fatal VER002 advisory warnings for targets to w.
+func warnStdlibFloorsTo(w io.Writer, targets []string) {
+	for _, msg := range floorWarningsForTargets(targets) {
+		fmt.Fprint(w, msg)
 	}
-	searchDir := abs
-	if !info.IsDir() {
-		searchDir = filepath.Dir(abs)
-	}
-	pkgDir := findManifestDir(searchDir)
-	if pkgDir == "" {
-		return ""
-	}
-	manifest, err := pkg.LoadManifest(pkgDir)
-	if err != nil || manifest.Package.AILANG == "" {
-		return ""
-	}
-	var viols []stdlibhistory.Violation
-	if info.IsDir() {
-		viols, err = pkg.AuditStdlibFloor(pkgDir, manifest.Package.AILANG)
-	} else if strings.HasSuffix(abs, ".ail") {
-		viols, err = pkg.AuditStdlibFloorFiles(pkgDir, manifest.Package.AILANG, []string{abs})
-	}
-	if err != nil || len(viols) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "WARNING VER002 (stdlib-floor): %s declares ailang = %q, but %d stdlib import(s) exceed that floor:\n",
-		manifest.Package.Name, manifest.Package.AILANG, len(viols))
-	for _, v := range viols {
-		fmt.Fprintf(&b, "  - %s\n", stdlibhistory.FormatViolation(v))
-	}
-	if suggested := stdlibhistory.MaxSuggestedFloor(viols); suggested != "" {
-		fmt.Fprintf(&b, "  Fix: raise [package] ailang to %q in ailang.toml.\n", suggested)
-	}
-	return b.String()
+}
+
+// warnStdlibFloors prints non-fatal VER002 advisory warnings for targets to stderr.
+func warnStdlibFloors(targets []string) {
+	warnStdlibFloorsTo(os.Stderr, targets)
 }
 
 // warnStdlibFloor prints a non-fatal VER002 advisory warning to stderr when
 // target has stdlib imports above its package's declared ailang floor.
 func warnStdlibFloor(target string) {
-	if msg := floorWarning(target); msg != "" {
-		fmt.Fprint(os.Stderr, msg)
-	}
+	warnStdlibFloors([]string{target})
 }
