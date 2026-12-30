@@ -1,28 +1,18 @@
 ---
 sidebar_position: 2
-reviewed: 2026-12-28
-reviewBy: 2027-03-28
+reviewed: 2026-12-30
+reviewBy: 2027-03-30
 ---
 
 import Icon from '@site/src/components/Icon';
 
 # AI Prompt Guide: Teaching AILANG to Language Models
 
-## <Icon name="book" inline /> Canonical Prompt
+## <Icon name="code" inline /> For AI Code Generation
 
-Run `ailang prompt` to get your compiler’s teaching prompt. The [online prompt](/docs/prompts/current) may differ from your installed copy. See [AI Prompts](/docs/prompts#using-the-cli) to check the active version, save the text, or retrieve a historical snapshot.
+[Choose a teaching prompt](/docs/prompts#using-the-cli) and paste it into the model’s context with a task and the expected output. See the [example request](/docs/prompts#example-request-to-ai).
 
-## <Icon name="info" inline /> Quick Reference
-
-Use `ailang prompt --compact` for a smaller context window. To check a specific snapshot, run `ailang prompt --version v0.16.20 --info`. For syntax and limitations, see the [Language Reference](/docs/reference/language-syntax) and [Implementation Status](/docs/reference/implementation-status).
-
-## <Icon name="code" inline /> Using the Prompt
-
-### For AI Code Generation
-
-Paste the prompt into the model’s context with a task and the expected output. See the [example request](/docs/prompts#example-request-to-ai).
-
-### For Eval Benchmarks
+## For Eval Benchmarks
 
 The teaching prompt explains AILANG. A benchmark’s `task_prompt` describes the problem for each language. See [fizzbuzz.yml](https://github.com/sunholo-data/ailang/blob/dev/benchmarks/fizzbuzz.yml) for a complete example with the `IO` capability and the exact lines to compare against in `expected_stdout`.
 
@@ -41,5 +31,6 @@ Use the [Benchmark Dashboard](/docs/benchmarks/performance) to compare models. T
 
 ## See Also
 
+- [Language Reference](/docs/reference/language-syntax) and [Implementation Status](/docs/reference/implementation-status)
 - [Working examples](https://github.com/sunholo-data/ailang/tree/dev/examples/runnable)
 - [Benchmark suite](https://github.com/sunholo-data/ailang/tree/dev/benchmarks)
