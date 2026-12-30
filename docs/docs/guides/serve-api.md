@@ -40,36 +40,28 @@ cd myproject && (cd ui && npm install) && make dev
 
 ## Endpoints & Request/Response Format
 
-Given `api/math.ail` and `api/greet.ail` in `examples/web_api_demo/`:
+Start the [web API demo](https://github.com/sunholo-data/ailang/tree/dev/examples/web_api_demo) from the repository root:
 
-```ailang
--- api/math.ail
-module api/math
-
-export pure func add(x: int, y: int) -> int = x + y
-export pure func multiply(x: int, y: int) -> int = x * y
-export pure func factorial(n: int) -> int =
-  if n <= 1 then 1 else n * factorial(n - 1)
-export pure func fibonacci(n: int) -> int =
-  if n <= 0 then 0 else if n == 1 then 1 else fibonacci(n - 1) + fibonacci(n - 2)
+```bash
+ailang serve-api --port 8080 examples/web_api_demo/api/
 ```
 
-```ailang
--- api/greet.ail
-module api/greet
+In another terminal, try both ways to call `add`. Each response has `"result":7`. The first `/api` is the server prefix. The module name `api/math` supplies the next two path segments.
 
-import std/json (encode, jo, kv, js)
-
-export pure func hello(name: string) -> string = "Hello, ${name}!"
-export pure func welcome(name: string) -> string =
-  encode(jo([kv("message", js("Welcome, ${name}!")), kv("name", js(name))]))
+```bash
+curl 'http://localhost:8080/api/api/math/add?args=3&args=4'
+curl -H 'Content-Type: application/json' -d '{"args":[3,4]}' http://localhost:8080/api/api/math/add
 ```
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/{module-path}/{func}` | Call exported function |
-| `GET /api/_meta/modules` (`/_meta/modules/{path}`) | Module & export metadata |
-| `GET /api/_meta/openapi.json` / `/docs` / `/redoc` | OpenAPI 3.1 spec, Swagger UI, ReDoc |
+| `GET /api/{module-path}/{func}` | Pass positional arguments as repeated `args` query parameters |
+| `POST /api/{module-path}/{func}` | Call an export with a request body |
+| `GET /api/_meta/modules` | List registered modules |
+| `GET /api/_meta/modules/{module-path}` | Inspect exports, e.g. `/api/_meta/modules/api/math` |
+| `GET /api/_meta/openapi.json` | OpenAPI 3.1 spec |
+| `GET /api/_meta/docs` | Swagger UI |
+| `GET /api/_meta/redoc` | ReDoc |
 | `GET /api/_health` | Health check (`status`: `ok` \| `degraded`) |
 | `GET /.well-known/agent-card.json` & `POST /a2a/` | A2A Agent Card & JSON-RPC (`--a2a`) |
 
