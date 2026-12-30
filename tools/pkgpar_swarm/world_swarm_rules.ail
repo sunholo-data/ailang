@@ -1,0 +1,218 @@
+module tools/pkgpar_swarm/world_swarm_rules
+
+-- Pure AILANG (D-6) routing, 16k context-envelope, Clause 1 provenance, and
+-- paired worker-swap replay invariants for Symbiosis Queue Item 8
+-- (12B package swarm on AILANG World host/swarm, Clause 4 + Clause 1).
+-- Kept pure (! {}) so every exported rule is statically proved by Z3 via
+-- `ailang verify` and exercised by inline `tests [...]`.
+
+import std/string (length)
+
+-- Conservative UTF-8 byte-to-token ceiling ((byteCount + 3) / 4) for preflight
+-- context-budget checks when no Hugging Face tokenizer is invoked (zero-Python D-6).
+export pure func estimateTokensFromBytes(byteCount: int) -> int
+requires { byteCount >= 0, byteCount <= 100000000 }
+ensures {
+  result >= 0,
+  result <= 25000001,
+  (byteCount == 0 && result == 0) || (byteCount > 0 && result >= 1)
+}
+  tests [
+    (0, 0),
+    (1, 1),
+    (4, 1),
+    (6406, 1602),
+    (124736, 31184)
+  ] {
+  if byteCount == 0 then 0 else (byteCount + 3) / 4
+}
+
+-- Complexity router for World host/swarm package workers (Queue Item 8):
+-- packages at or below thresholdElo (default 1350 ELO; up to 1650 ELO when
+-- upstream contracts + compact ifaces are pre-injected) route to tier0_12b;
+-- harder packages route to frontier (agy or claude under D-4).
+export pure func routePackageTier(estimatedElo: int, thresholdElo: int) -> string
+requires { estimatedElo >= 0, thresholdElo > 0 }
+ensures {
+  (estimatedElo <= thresholdElo && result == "tier0_12b") ||
+  (estimatedElo > thresholdElo && result == "frontier")
+}
+  tests [
+    ((1150, 1350), "tier0_12b"),
+    ((1350, 1350), "tier0_12b"),
+    ((1351, 1350), "frontier"),
+    ((1750, 1350), "frontier")
+  ] {
+  if estimatedElo <= thresholdElo then "tier0_12b" else "frontier"
+}
+
+-- Enforces Mark's D-4 ruling (2026-12-15): frontier/lead work in Symbiosis
+-- runs on agy or claude only — never codex, gpt, or openrouter.
+export pure func isD4AllowedFrontierHarness(harness: string) -> bool
+ensures { result == (harness == "claude" || harness == "agy") }
+  tests [
+    ("claude", true),
+    ("agy", true),
+    ("codex", false),
+    ("gpt", false),
+    ("openrouter", false),
+    ("", false)
+  ] {
+  harness == "claude" || harness == "agy"
+}
+
+-- Guards AILANG 12B v1.1.0's mandatory 16,384-token trained & served envelope
+-- (prompts/ft-compact-v1.md ~1.8k tok, OLLAMA_CONTEXT_LENGTH=16384).
+-- Catches two real cross-layer traps before spending GPU hours:
+--   1. Standard `opencode` (~100,000-token framework prompt) overflowing 16,384
+--      (pkg/modelreg/models.yml:5159).
+--   2. Calling World MCP `ailang-cli {op: "prompt"}` (124,736 bytes ~31,184 tok,
+--      which admits neither --compact nor --version) inside a 16,384 window.
+--   3. Uncapping Ollama above 16,384 (e.g. 131,072), which pushes 12B v1.1.0 out
+--      of its trained 16k distribution and balloons VRAM from 29 GB -> 57-78 GB.
+export pure func check12BContextEnvelope(
+  frameworkPromptTokens: int,
+  briefTokens: int,
+  contextLimitTokens: int,
+  minGenReserveTokens: int
+) -> string
+requires {
+  frameworkPromptTokens >= 0,
+  frameworkPromptTokens <= 1000000,
+  briefTokens >= 0,
+  briefTokens <= 1000000,
+  contextLimitTokens > 0,
+  contextLimitTokens <= 1048576,
+  minGenReserveTokens >= 0,
+  minGenReserveTokens <= 1048576
+}
+ensures {
+  result == "out_of_trained_16k_envelope" ||
+  result == "overflow_context_window" ||
+  result == "insufficient_generation_headroom" ||
+  result == "ok_16k_envelope",
+  (contextLimitTokens <= 16384) || (result == "out_of_trained_16k_envelope"),
+  (frameworkPromptTokens + briefTokens < contextLimitTokens) ||
+    (result == "out_of_trained_16k_envelope" || result == "overflow_context_window"),
+  (result != "ok_16k_envelope") ||
+    (contextLimitTokens <= 16384 &&
+     frameworkPromptTokens + briefTokens + minGenReserveTokens <= contextLimitTokens)
+}
+  tests [
+    ((1800, 3200, 16384, 4096), "ok_16k_envelope"),
+    ((100000, 3200, 16384, 4096), "overflow_context_window"),
+    ((1800, 31184, 16384, 4096), "overflow_context_window"),
+    ((9500, 3500, 16384, 4096), "insufficient_generation_headroom"),
+    ((100000, 3200, 131072, 4096), "out_of_trained_16k_envelope")
+  ] {
+  let totalTurn1 = frameworkPromptTokens + briefTokens in
+  if contextLimitTokens > 16384 then
+    "out_of_trained_16k_envelope"
+  else if totalTurn1 >= contextLimitTokens then
+    "overflow_context_window"
+  else if totalTurn1 + minGenReserveTokens > contextLimitTokens then
+    "insufficient_generation_headroom"
+  else
+    "ok_16k_envelope"
+}
+
+-- Symbiosis Clause 1 three-version provenance completeness guard for World
+-- swarm runs: language_version (interpreter), prompt_version + 64-char hex
+-- SHA-256, harness_version, and worker model_tag must all be present.
+export pure func isValidClause1Pin(
+  languageVersion: string,
+  promptVersion: string,
+  promptSha256: string,
+  harnessVersion: string,
+  modelTag: string
+) -> bool
+ensures {
+  (!result) || (
+    languageVersion != "" &&
+    promptVersion != "" &&
+    length(promptSha256) == 64 &&
+    harnessVersion != "" &&
+    modelTag != ""
+  )
+}
+  tests [
+    (("v1.8.0", "ft-compact-v1", "8452d11df9ee263effa20dce37d75cb6c77caf9faac1ea1958004c20c21dc87b", "motoko-acp:ollama_12b", "marked/ailang-gemma-4-12b:v1.1.0"), true),
+    (("", "ft-compact-v1", "8452d11df9ee263effa20dce37d75cb6c77caf9faac1ea1958004c20c21dc87b", "motoko-acp:ollama_12b", "marked/ailang-gemma-4-12b:v1.1.0"), false),
+    (("v1.8.0", "ft-compact-v1", "short", "motoko-acp:ollama_12b", "marked/ailang-gemma-4-12b:v1.1.0"), false),
+    (("v1.8.0", "ft-compact-v1", "8452d11df9ee263effa20dce37d75cb6c77caf9faac1ea1958004c20c21dc87b", "", "marked/ailang-gemma-4-12b:v1.1.0"), false)
+  ] {
+  languageVersion != "" &&
+  promptVersion != "" &&
+  length(promptSha256) == 64 &&
+  harnessVersion != "" &&
+  modelTag != ""
+}
+
+-- World -> experiments paired worker-swap replay invariant (Queue Item 8):
+-- Arm A and Arm B form a valid paired comparison without re-planning iff they
+-- share the exact same canonical plan digest, positive matching disjoint
+-- `package:<dir>` scope counts, identical frontier model on hard packages,
+-- complete Clause 1 pins on both arms, and strictly different tier-0 worker models.
+export pure func isValidPairedReplay(
+  planDigestMatch: bool,
+  scopeCountA: int,
+  scopeCountB: int,
+  frontierModelMatch: bool,
+  workerModelDiffer: bool,
+  clause1CompleteBoth: bool
+) -> bool
+requires { scopeCountA >= 0, scopeCountB >= 0 }
+ensures {
+  (!result) || (
+    planDigestMatch &&
+    scopeCountA > 0 &&
+    scopeCountA == scopeCountB &&
+    frontierModelMatch &&
+    workerModelDiffer &&
+    clause1CompleteBoth
+  )
+}
+  tests [
+    ((true, 7, 7, true, true, true), true),
+    ((false, 7, 7, true, true, true), false),
+    ((true, 0, 0, true, true, true), false),
+    ((true, 7, 6, true, true, true), false),
+    ((true, 7, 7, false, true, true), false),
+    ((true, 7, 7, true, false, true), false),
+    ((true, 7, 7, true, true, false), false)
+  ] {
+  planDigestMatch &&
+  scopeCountA > 0 &&
+  scopeCountA == scopeCountB &&
+  frontierModelMatch &&
+  workerModelDiffer &&
+  clause1CompleteBoth
+}
+
+-- Signed basis-point pass-rate delta (Arm B - Arm A, in [-10000, +10000]) across
+-- the shared tier-0 package set of a paired World swarm replay.
+export pure func pairedWorkerDeltaBps(passA: int, passB: int, totalTier0Pkgs: int) -> int
+requires {
+  totalTier0Pkgs > 0,
+  totalTier0Pkgs <= 1000000,
+  passA >= 0,
+  passA <= totalTier0Pkgs,
+  passB >= 0,
+  passB <= totalTier0Pkgs
+}
+ensures {
+  result >= -10000,
+  result <= 10000,
+  (passA == passB && result == 0) ||
+  (passB > passA && result >= 0) ||
+  (passB < passA && result <= 0)
+}
+  tests [
+    ((3, 3, 3), 0),
+    ((2, 3, 3), 3333),
+    ((3, 1, 3), -6666),
+    ((0, 3, 3), 10000),
+    ((3, 0, 3), -10000)
+  ] {
+  ((passB - passA) * 10000) / totalTier0Pkgs
+}

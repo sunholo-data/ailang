@@ -1,0 +1,543 @@
+-- Symbiosis Queue Item 8 (Clause 4 + Clause 1): Declarative `world/swarm/v1`
+-- plan generator, 16k context-envelope preflight, Clause 1 three-version pinner,
+-- and paired worker-swap replay builder (100% pure-core AILANG under D-6).
+--
+-- Run from the repository root (strictly `! {IO, FS}` — zero `Env` cap needed,
+-- so it runs identically under confined World `ailang-run` policy `["FS","IO"]`
+-- and on the host):
+--   ailang run --caps IO,FS --entry main tools/pkgpar_swarm/world_swarm_plan.ail \
+--     <<< '{"manifest":"tools/pkgpar_swarm/testdata/chess_r4_world_swarm_manifest.json","out":"/tmp/arm_a.json","replay_harness":"claude","replay_model":"claude-haiku-5-5","replay_out":"/tmp/arm_b.json"}'
+
+module tools/pkgpar_swarm/world_swarm_plan
+
+import std/crypto (sha256Hex)
+import std/fs (readFile, writeFile, fileExists)
+import std/io (println, eprintln, readLineOpt, exit)
+import std/json (Json, JString, decode, encode, jo, ja, js, jint, jb, kv, getString, getInt, getBool, getArray)
+import std/list (map, filter, foldl, length, dedup, maximumInt)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (join, length as strLen, trim)
+import tools/pkgpar_swarm/world_swarm_rules (
+  estimateTokensFromBytes,
+  routePackageTier,
+  isD4AllowedFrontierHarness,
+  check12BContextEnvelope,
+  isValidClause1Pin,
+  isValidPairedReplay
+)
+
+export type PlanOpts = {
+  manifestPath: string,
+  promptFile: string,
+  promptVersion: string,
+  languageVersion: string,
+  thresholdElo: int,
+  frontierHarness: string,
+  frontierModel: string,
+  tier0Harness: string,
+  tier0HarnessVersion: string,
+  tier0Model: string,
+  tier0AcpCmd: string,
+  tier0FrameworkTokens: int,
+  contextLimitTokens: int,
+  minGenReserveTokens: int,
+  allowBlockedEnvelope: bool,
+  outPath: string,
+  replayHarness: string,
+  replayHarnessVersion: string,
+  replayModel: string,
+  replayAcpCmd: string,
+  replayFrameworkTokens: int,
+  replayOutPath: string
+}
+
+export type PkgSpec = {
+  name: string,
+  wave: int,
+  estimatedElo: int,
+  deps: [string],
+  depIfacesCompact: string,
+  brief: string
+}
+
+export type WorkerSpec = {
+  id: string,
+  pkg: string,
+  writeScope: string,
+  wave: int,
+  estimatedElo: int,
+  tier: string,
+  harness: string,
+  acpCommand: string,
+  model: string,
+  forbidFullPromptOp: bool,
+  briefText: string,
+  canonicalBriefSha256: string,
+  briefTokens: int,
+  turn1TotalTokens: int,
+  envelopeStatus: string
+}
+
+export pure func defaultPlanOpts() -> PlanOpts = {
+  manifestPath: "tools/pkgpar_swarm/testdata/chess_r4_world_swarm_manifest.json",
+  promptFile: "prompts/ft-compact-v1.md",
+  promptVersion: "ft-compact-v1",
+  languageVersion: "v1.8.0",
+  thresholdElo: 1350,
+  frontierHarness: "claude",
+  frontierModel: "claude-opus-5-5",
+  tier0Harness: "opencode-acp",
+  tier0HarnessVersion: "opencode-acp:lean-16k",
+  tier0Model: "ollama/marked/ailang-gemma-4-12b:v1.1.0",
+  tier0AcpCmd: "opencode acp --model ollama/marked/ailang-gemma-4-12b:v1.1.0",
+  tier0FrameworkTokens: 1800,
+  contextLimitTokens: 16384,
+  minGenReserveTokens: 4096,
+  allowBlockedEnvelope: false,
+  outPath: "",
+  replayHarness: "",
+  replayHarnessVersion: "claude-acp:default",
+  replayModel: "",
+  replayAcpCmd: "",
+  replayFrameworkTokens: 2500,
+  replayOutPath: ""
+}
+
+pure func stringArrayFromJson(xs: [Json]) -> [string] =
+  foldl(\acc j. match j {
+    JString(s) => acc ++ [s],
+    _ => acc
+  }, [], xs)
+
+pure func parsePkgItem(j: Json) -> Result[PkgSpec, string] =
+  match (getString(j, "name"), getInt(j, "wave"), getInt(j, "estimated_elo"), getString(j, "brief")) {
+    (Some(name), Some(wave), Some(elo), Some(brief)) =>
+      if trim(name) == "" then Err("package name must not be empty")
+      else if wave < 1 then Err("package ${name}: wave must be >= 1")
+      else if elo < 0 then Err("package ${name}: estimated_elo must be >= 0")
+      else
+        let deps = match getArray(j, "deps") {
+          Some(arr) => stringArrayFromJson(arr),
+          None => []
+        } in
+        let ifaces = match getString(j, "dep_ifaces_compact") {
+          Some(s) => s,
+          None => ""
+        } in
+        Ok({
+          name: trim(name),
+          wave: wave,
+          estimatedElo: elo,
+          deps: deps,
+          depIfacesCompact: ifaces,
+          brief: brief
+        }),
+    _ => Err("package entry missing required fields (name, wave, estimated_elo, brief)")
+  }
+
+pure func parsePkgList(items: [Json], acc: [PkgSpec]) -> Result[[PkgSpec], string] =
+  match items {
+    [] => Ok(acc),
+    [head, ...rest] =>
+      match parsePkgItem(head) {
+        Ok(p) => parsePkgList(rest, acc ++ [p]),
+        Err(e) => Err(e)
+      }
+  }
+
+-- Canonical worker task brief (model-independent portion hashed into plan_digest,
+-- plus model-tier prompt header so tier0_12b workers get ft-compact-v1 inline and
+-- NEVER invoke World's `ailang-cli {op: "prompt"}` 124.7KB active prompt).
+pure func canonicalTaskBrief(taskName: string, p: PkgSpec) -> string =
+  let depStr = join(", ", p.deps) in
+  join("\n", [
+    "TASK: ${taskName}",
+    "PACKAGE: ${p.name} (write scope: package:${p.name}, wave ${show(p.wave)})",
+    "DIRECT_DEPS: ${depStr}",
+    "UPSTREAM_COMPACT_IFACES_AND_CONTRACTS:",
+    p.depIfacesCompact,
+    "PACKAGE_BRIEF:",
+    p.brief
+  ])
+
+pure func renderWorkerPrompt(tier: string, promptContent: string, canonical: string, pkgName: string) -> string =
+  if tier == "tier0_12b" then
+    join("\n\n", [
+      "You are a confined AILANG World package worker owning ONLY `package:${pkgName}`.",
+      "CRITICAL 16K CONTEXT RULE: Do NOT call `ailang-cli` with `op: \"prompt\"` (World's `op: \"prompt\"` admits neither `--compact` nor `--version` and returns 124.7 KB / ~31k tokens, overflowing your 16,384-token window). The complete `ft-compact-v1` language card and your upstream dependency signatures + Z3 contracts are pre-injected below.",
+      "Verify your edits inside `${pkgName}/` using `ailang-check`, `ailang-verify`, and `ailang-cli` (`op: \"test\"`).",
+      "--- AILANG COMPACT CARD (ft-compact-v1) ---\n${promptContent}",
+      canonical
+    ])
+  else
+    join("\n\n", [
+      "You are a confined AILANG World frontier package worker owning ONLY `package:${pkgName}`.",
+      "Act only through World's MCP tools within your `package:${pkgName}` write scope (`ailang-read`, `ailang-edit`, `ailang-write`, `ailang-check`, `ailang-verify`, `ailang-cli` `op: \"test\"`, `ailang-run`). Note: World `ailang-cli` does not admit `lock` or `pkg`; package dependencies are pre-locked on the host.",
+      canonical
+    ])
+
+pure func buildWorker(taskName: string, promptContent: string, opts: PlanOpts, p: PkgSpec) -> WorkerSpec = {
+  let tier = routePackageTier(p.estimatedElo, opts.thresholdElo);
+  let canonical = canonicalTaskBrief(taskName, p);
+  let canonSha = sha256Hex(canonical);
+  let fullPrompt = renderWorkerPrompt(tier, promptContent, canonical, p.name);
+  let briefTok = estimateTokensFromBytes(strLen(fullPrompt));
+  let isTier0 = tier == "tier0_12b";
+  let harness = if isTier0 then opts.tier0Harness else opts.frontierHarness;
+  let acpCmd = if isTier0 then opts.tier0AcpCmd else "";
+  let model = if isTier0 then opts.tier0Model else opts.frontierModel;
+  let fwTok = if isTier0 then opts.tier0FrameworkTokens else 0;
+  let envStatus =
+    if isTier0 then
+      check12BContextEnvelope(fwTok, briefTok, opts.contextLimitTokens, opts.minGenReserveTokens)
+    else
+      "frontier_window";
+  {
+    id: "worker-${p.name}",
+    pkg: p.name,
+    writeScope: "package:${p.name}",
+    wave: p.wave,
+    estimatedElo: p.estimatedElo,
+    tier: tier,
+    harness: harness,
+    acpCommand: acpCmd,
+    model: model,
+    forbidFullPromptOp: isTier0,
+    briefText: fullPrompt,
+    canonicalBriefSha256: canonSha,
+    briefTokens: briefTok,
+    turn1TotalTokens: fwTok + briefTok,
+    envelopeStatus: envStatus
+  }
+}
+
+pure func workerToJson(w: WorkerSpec) -> Json =
+  jo([
+    kv("id", js(w.id)),
+    kv("package", js(w.pkg)),
+    kv("write_scope", js(w.writeScope)),
+    kv("wave", jint(w.wave)),
+    kv("estimated_elo", jint(w.estimatedElo)),
+    kv("tier", js(w.tier)),
+    kv("harness", js(w.harness)),
+    kv("acp_command", js(w.acpCommand)),
+    kv("model", js(w.model)),
+    kv("forbid_full_prompt_op", jb(w.forbidFullPromptOp)),
+    kv("canonical_brief_sha256", js(w.canonicalBriefSha256)),
+    kv("brief_estimated_tokens", jint(w.briefTokens)),
+    kv("turn1_estimated_tokens", jint(w.turn1TotalTokens)),
+    kv("context_envelope_status", js(w.envelopeStatus)),
+    kv("prompt", js(w.briefText))
+  ])
+
+-- Canonical plan fingerprint across task, threshold, wave order, disjoint write scopes,
+-- routed tiers, and canonical package briefs — invariant across paired worker-model swaps!
+pure func computePlanDigest(taskName: string, thresholdElo: int, workers: [WorkerSpec]) -> string = {
+  let rows = map(\w. "${show(w.wave)}|${w.writeScope}|${w.tier}|${show(w.estimatedElo)}|${w.canonicalBriefSha256}", workers);
+  let body = join("\n", rows);
+  sha256Hex("world/swarm/v1|${taskName}|elo<=${show(thresholdElo)}\n${body}")
+}
+
+export type BuiltPlan = {
+  planDigest: string,
+  scopeCount: int,
+  tier0Count: int,
+  frontierCount: int,
+  frontierModel: string,
+  tier0Model: string,
+  clause1Valid: bool,
+  envelopeReady: bool,
+  json: Json
+}
+
+export pure func buildWorldSwarmPlan(
+  manifestJson: string,
+  promptContent: string,
+  opts: PlanOpts
+) -> Result[BuiltPlan, string] =
+  if !isD4AllowedFrontierHarness(opts.frontierHarness) then
+    Err("D-4 violation: frontier harness '${opts.frontierHarness}' refused (allowed: claude, agy)")
+  else if opts.thresholdElo <= 0 then
+    Err("threshold_elo must be > 0")
+  else
+    match decode(manifestJson) {
+      Err(e) => Err("invalid manifest JSON: ${e}"),
+      Ok(root) =>
+        match (getString(root, "task"), getArray(root, "packages")) {
+          (Some(taskName), Some(pkgArr)) =>
+            match parsePkgList(pkgArr, []) {
+              Err(e) => Err(e),
+              Ok(pkgs) =>
+                if length(pkgs) == 0 then
+                  Err("manifest contains zero packages")
+                else
+                  let scopes = map(\p. "package:${p.name}", pkgs) in
+                  if length(dedup(scopes)) != length(scopes) then
+                    Err("D-WORLD-145 violation: duplicate package:<dir> write scope in manifest")
+                  else
+                    let promptSha = sha256Hex(promptContent) in
+                    let c1Ok = isValidClause1Pin(
+                      opts.languageVersion,
+                      opts.promptVersion,
+                      promptSha,
+                      opts.tier0HarnessVersion,
+                      opts.tier0Model
+                    ) in
+                    if !c1Ok then
+                      Err("Clause 1 violation: incomplete three-version provenance pin")
+                    else
+                      let workers = map(\p. buildWorker(taskName, promptContent, opts, p), pkgs) in
+                      let tier0Workers = filter(\w. w.tier == "tier0_12b", workers) in
+                      let frontierWorkers = filter(\w. w.tier == "frontier", workers) in
+                      let badEnv = filter(\w. w.envelopeStatus != "ok_16k_envelope", tier0Workers) in
+                      let envReady = length(badEnv) == 0 in
+                      if !envReady && !opts.allowBlockedEnvelope then
+                        let firstBad = match badEnv {
+                          [b, ..._] => "${b.pkg}: ${b.envelopeStatus} (turn1=${show(b.turn1TotalTokens)} vs limit=${show(opts.contextLimitTokens)})",
+                          [] => "unknown"
+                        } in
+                        Err("12B 16k context preflight refused (${firstBad}); use a lean ACP harness/config or --allow-blocked-envelope to emit a diagnostic record")
+                      else
+                        let digest = computePlanDigest(taskName, opts.thresholdElo, workers) in
+                        let maxTurn1 = match maximumInt(map(\w. w.turn1TotalTokens, tier0Workers)) {
+                          Some(m) => m,
+                          None => 0
+                        } in
+                        let planJson = jo([
+                          kv("schema", js("world/swarm/v1")),
+                          kv("task", js(taskName)),
+                          kv("plan_digest", js("sha256:${digest}")),
+                          kv("elo_routing_threshold", jint(opts.thresholdElo)),
+                          kv("shared_worktree_isolation", js("disjoint_package_write_scopes_d_world_145_a")),
+                          kv("clause1_provenance", jo([
+                            kv("language_version", js(opts.languageVersion)),
+                            kv("prompt_version", js(opts.promptVersion)),
+                            kv("prompt_sha256", js(promptSha)),
+                            kv("prompt_chars", jint(strLen(promptContent))),
+                            kv("tier0_harness", js(opts.tier0Harness)),
+                            kv("tier0_harness_version", js(opts.tier0HarnessVersion)),
+                            kv("tier0_model_tag", js(opts.tier0Model)),
+                            kv("frontier_harness", js(opts.frontierHarness)),
+                            kv("frontier_model", js(opts.frontierModel)),
+                            kv("clause1_complete", jb(c1Ok))
+                          ])),
+                          kv("context_preflight", jo([
+                            kv("context_limit_tokens", jint(opts.contextLimitTokens)),
+                            kv("min_generation_reserve_tokens", jint(opts.minGenReserveTokens)),
+                            kv("tier0_framework_prompt_tokens", jint(opts.tier0FrameworkTokens)),
+                            kv("max_tier0_turn1_tokens", jint(maxTurn1)),
+                            kv("forbid_world_full_prompt_op", jb(true)),
+                            kv("ready_for_gpu", jb(envReady))
+                          ])),
+                          kv("counts", jo([
+                            kv("total_packages", jint(length(workers))),
+                            kv("tier0_12b_packages", jint(length(tier0Workers))),
+                            kv("frontier_packages", jint(length(frontierWorkers)))
+                          ])),
+                          kv("workers", ja(map(workerToJson, workers)))
+                        ]) in
+                        Ok({
+                          planDigest: digest,
+                          scopeCount: length(workers),
+                          tier0Count: length(tier0Workers),
+                          frontierCount: length(frontierWorkers),
+                          frontierModel: opts.frontierModel,
+                          tier0Model: opts.tier0Model,
+                          clause1Valid: c1Ok,
+                          envelopeReady: envReady,
+                          json: planJson
+                        })
+            },
+          _ => Err("manifest missing required top-level fields (task, packages)")
+        }
+    }
+
+export pure func buildPairedReplayPlans(
+  manifestJson: string,
+  promptContent: string,
+  optsA: PlanOpts,
+  replayHarness: string,
+  replayHarnessVersion: string,
+  replayModel: string,
+  replayAcpCmd: string,
+  replayFrameworkTokens: int
+) -> Result[{ armA: BuiltPlan, armB: BuiltPlan, summary: Json }, string] =
+  match buildWorldSwarmPlan(manifestJson, promptContent, optsA) {
+    Err(e) => Err("Arm A failed: ${e}"),
+    Ok(planA) =>
+      let optsB = {
+        optsA |
+        tier0Harness: replayHarness,
+        tier0HarnessVersion: replayHarnessVersion,
+        tier0Model: replayModel,
+        tier0AcpCmd: replayAcpCmd,
+        tier0FrameworkTokens: replayFrameworkTokens
+      } in
+      match buildWorldSwarmPlan(manifestJson, promptContent, optsB) {
+        Err(e) => Err("Arm B replay failed: ${e}"),
+        Ok(planB) =>
+          let validPair = isValidPairedReplay(
+            planA.planDigest == planB.planDigest,
+            planA.scopeCount,
+            planB.scopeCount,
+            planA.frontierModel == planB.frontierModel,
+            planA.tier0Model != planB.tier0Model,
+            planA.clause1Valid && planB.clause1Valid
+          ) in
+          if !validPair then
+            Err("Paired replay invariant failed: Arm A and Arm B must share plan_digest/scopes/frontier and differ on tier0_model")
+          else
+            let pairSummary = jo([
+              kv("schema", js("world/symbiosis-swarm-paired-plan/v1")),
+              kv("plan_digest", js("sha256:${planA.planDigest}")),
+              kv("paired_replay_valid", jb(validPair)),
+              kv("total_packages", jint(planA.scopeCount)),
+              kv("tier0_swapped_packages", jint(planA.tier0Count)),
+              kv("frontier_fixed_packages", jint(planA.frontierCount)),
+              kv("arm_a_tier0_model", js(planA.tier0Model)),
+              kv("arm_b_tier0_model", js(planB.tier0Model)),
+              kv("shared_frontier_model", js(planA.frontierModel))
+            ]) in
+            Ok({ armA: planA, armB: planB, summary: pairSummary })
+      }
+  }
+
+-- Pure JSON-in / JSON-out entry point for pkg/embed Go integration tests.
+export pure func renderPlanJsonForTest(
+  manifestJson: string,
+  promptContent: string,
+  configJson: string
+) -> string =
+  match optsFromJsonInput(configJson) {
+    Err(e) => encode(jo([kv("ok", jb(false)), kv("error", js(e))])),
+    Ok(opts) =>
+      match buildWorldSwarmPlan(manifestJson, promptContent, opts) {
+        Err(e) => encode(jo([kv("ok", jb(false)), kv("error", js(e))])),
+        Ok(built) => encode(built.json)
+      }
+  }
+
+pure func strOr(obj: Json, key: string, fallback: string) -> string =
+  match getString(obj, key) {
+    Some(s) => s,
+    None => fallback
+  }
+
+pure func intOr(obj: Json, key: string, fallback: int) -> int =
+  match getInt(obj, key) {
+    Some(v) => v,
+    None => fallback
+  }
+
+pure func boolOr(obj: Json, key: string, fallback: bool) -> bool =
+  match getBool(obj, key) {
+    Some(b) => b,
+    None => fallback
+  }
+
+export pure func optsFromJsonInput(rawStdin: string) -> Result[PlanOpts, string] = {
+  let trimmed = trim(rawStdin);
+  let d = defaultPlanOpts();
+  if trimmed == "" then
+    Ok(d)
+  else
+    match decode(trimmed) {
+      Err(e) => Err("invalid stdin config JSON: ${e}"),
+      Ok(obj) =>
+        Ok({
+          manifestPath: strOr(obj, "manifest", d.manifestPath),
+          promptFile: strOr(obj, "prompt_file", d.promptFile),
+          promptVersion: strOr(obj, "prompt_version", d.promptVersion),
+          languageVersion: strOr(obj, "language_version", d.languageVersion),
+          thresholdElo: intOr(obj, "threshold_elo", d.thresholdElo),
+          frontierHarness: strOr(obj, "frontier_harness", d.frontierHarness),
+          frontierModel: strOr(obj, "frontier_model", d.frontierModel),
+          tier0Harness: strOr(obj, "tier0_harness", d.tier0Harness),
+          tier0HarnessVersion: strOr(obj, "tier0_harness_version", d.tier0HarnessVersion),
+          tier0Model: strOr(obj, "tier0_model", d.tier0Model),
+          tier0AcpCmd: strOr(obj, "tier0_acp_cmd", d.tier0AcpCmd),
+          tier0FrameworkTokens: intOr(obj, "tier0_framework_tokens", d.tier0FrameworkTokens),
+          contextLimitTokens: intOr(obj, "context_limit", d.contextLimitTokens),
+          minGenReserveTokens: intOr(obj, "min_gen_reserve", d.minGenReserveTokens),
+          allowBlockedEnvelope: boolOr(obj, "allow_blocked_envelope", d.allowBlockedEnvelope),
+          outPath: strOr(obj, "out", d.outPath),
+          replayHarness: strOr(obj, "replay_harness", d.replayHarness),
+          replayHarnessVersion: strOr(obj, "replay_harness_version", d.replayHarnessVersion),
+          replayModel: strOr(obj, "replay_model", d.replayModel),
+          replayAcpCmd: strOr(obj, "replay_acp_cmd", d.replayAcpCmd),
+          replayFrameworkTokens: intOr(obj, "replay_framework_tokens", d.replayFrameworkTokens),
+          replayOutPath: strOr(obj, "replay_out", d.replayOutPath)
+        })
+    }
+}
+
+func readAllLines(acc: [string]) -> string ! {IO} =
+  match readLineOpt() {
+    Some(line) => readAllLines(acc ++ [line]),
+    None => join("\n", acc)
+  }
+
+export func main() -> () ! {IO, FS} {
+  let rawCfg = readAllLines([]);
+  match optsFromJsonInput(rawCfg) {
+    Err(e) => {
+      eprintln("world_swarm_plan: ${e}");
+      exit(2)
+    },
+    Ok(opts) =>
+      if !fileExists(opts.manifestPath) then {
+        eprintln("world_swarm_plan: manifest not found: ${opts.manifestPath}");
+        exit(2)
+      } else if !fileExists(opts.promptFile) then {
+        eprintln("world_swarm_plan: prompt file not found: ${opts.promptFile}");
+        exit(2)
+      } else {
+        let manifestJson = readFile(opts.manifestPath);
+        let promptContent = readFile(opts.promptFile);
+        if opts.replayModel != "" then
+          let rHarness = if opts.replayHarness != "" then opts.replayHarness else opts.frontierHarness in
+          match buildPairedReplayPlans(
+            manifestJson,
+            promptContent,
+            opts,
+            rHarness,
+            opts.replayHarnessVersion,
+            opts.replayModel,
+            opts.replayAcpCmd,
+            opts.replayFrameworkTokens
+          ) {
+            Err(err) => {
+              eprintln("world_swarm_plan: ${err}");
+              exit(1)
+            },
+            Ok(bundle) => {
+              let outA = encode(bundle.armA.json);
+              let outB = encode(bundle.armB.json);
+              if opts.outPath != "" then
+                writeFile(opts.outPath, "${outA}\n")
+              else ();
+              if opts.replayOutPath != "" then
+                writeFile(opts.replayOutPath, "${outB}\n")
+              else ();
+              println(encode(bundle.summary))
+            }
+          }
+        else
+          match buildWorldSwarmPlan(manifestJson, promptContent, opts) {
+            Err(err) => {
+              eprintln("world_swarm_plan: ${err}");
+              exit(1)
+            },
+            Ok(built) => {
+              let outText = encode(built.json);
+              if opts.outPath != "" then {
+                writeFile(opts.outPath, "${outText}\n");
+                println("{\"ok\":true,\"plan_digest\":\"sha256:${built.planDigest}\",\"tier0_packages\":${show(built.tier0Count)},\"frontier_packages\":${show(built.frontierCount)},\"ready_for_gpu\":${show(built.envelopeReady)}}")
+              } else
+                println(outText)
+            }
+          }
+      }
+  }
+}
