@@ -45,7 +45,7 @@ auto_approve_handoffs: false
 |---|---|---|
 | `id` / `inbox` / `workspace` | string | Unique agent ID, inbox name, and repo path (cloud registry: `ailang-multivac/config/config.cloud.yaml`; inspect via `ailang coordinator agents`) |
 | `provider` / `executor_variant` / `model` | string | Executor (`claude`, `codex`, `motoko`, `opencode`, `pi`, `managed_agents`), Cloud Run job variant, and model override |
-| `tool_policy` / `policy_path` | string | `ailang_only` disables shell and limits tools to read/edit/write + `ailang_check`/`ailang_run` under operator policy TOML (see [Agent tool policy](./agent-tool-policy.md)) |
+| `tool_policy` / `policy_path` | string | `ailang_only` removes shell access. The [agent tool policy](./agent-tool-policy.md) controls sandbox access, CLI operations and program execution. |
 | `inputs_allow` | list | Allow cloud task inputs from exact, case-sensitive `owner/repo` names. An empty list denies all inputs. |
 | `invoke` | object | [Choose how the agent handles a task](#invocation-modes) |
 | `trigger_on_complete` / `output_markers` | list | Downstream agents to trigger and markers to capture from output |

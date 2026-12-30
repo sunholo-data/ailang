@@ -24,8 +24,8 @@ flowchart LR
 | Piece | Mechanism | Source |
 |---|---|---|
 | **Gate** | `ailang run --policy <toml> prog.ail` arms `timeout_ms` + allowlisted env, verifies program `! {Effects}` ⊆ `allowed_caps`, refuses widening flags (`--caps`, `--entry`, `--ai*`, `--net-*`), exits `2` on denial or `3` on timeout/output cap | `cmd/ailang/run_policy.go`, `run_policy_supervise.go` |
-| **Tools** | `ailang policy-tool` serves `ailang_read` (ranged `offset`/`limit` ≤2000), `ailang_write`, `ailang_edit`, `delete` (refuses dirs/`.git/`), and schema-validated `ailang_cli` (`run`/`exec`/`repl` unreachable); default-deny if policy unset | `internal/policytool`, `.pi/extensions/ailang-exec.ts` |
-| **Profile** | `ailang pi tool-profile ailang_only` emits `--no-builtin-tools --tools ailang_read,ailang_edit,ailang_write,ailang_check,ailang_run,builtins_search,examples_search,ailang_cli` | `internal/executor/toolpolicy.go` |
+| **Tools** | `ailang policy-tool` handles file requests and validates `ailang_cli` operations. The endpoint supports `delete`, but the Pi extension exposes only `ailang_read`, `ailang_write` and `ailang_edit` for files. | `pkg/policytool`, `.pi/extensions/ailang-exec.ts` |
+| **Profile** | Run `ailang pi tool-profile ailang_only` to inspect the tool selection. Pi extensions also register `ailang_check`, `builtins_search` and `examples_search`. | `.pi/extensions/ailang-lsp-lite.ts`, `.pi/extensions/examples-search.ts` |
 
 ## Policy TOML Schema
 
@@ -56,7 +56,7 @@ entry         = "main"
 | `net_allow` | Required if `Net` or `Stream` | `host` or `host:PORT` (checked on dial and every redirect hop); strips auth cross-origin; blocks private/metadata IPs and bare loopback; port-qualified literal loopback (`127.0.0.1:7655`) never follows redirects. |
 | `net_allow_http` | `false` | Allows `http`/`ws` in addition to `https`/`wss`. |
 | `process_allow` | `[]` | Only `git:status`, `git:diff`, `git:log` admitted in `restricted` mode (`GIT_CEILING_DIRECTORIES` bounded at `fs_sandbox`; hooks/pagers/ext-diff disabled; `spawnProcess` refused). |
-| `cli_allow` | Read-only safe set | Typed schemas in `internal/policytool/cli_ops.go`; `run`, `exec`, `repl`, `replay`, `watch`, `select-best` never reachable. |
+| `cli_allow` | Built-in allowlist | The default includes `fmt --write`, which can rewrite sandbox files subject to `fs_deny_write`. To allow only interface lookup and docs search, uncomment `cli_allow` in the example. Only operations defined in `pkg/policytool/cli_ops.go` are available. |
 | `ai_provider` + `[budgets] AI` | Both required for `AI` | Pins provider & injects only that provider's credential; `--ai`/`--ai-stub` refused. `std/web` requires `Net` + `net_allow = ["ollama.com"]`. |
 | `timeout_ms` & byte caps | `1 MiB` src / `16 MiB` graph / `8 MiB` out & xfer | Supervisor kills worker process group at `timeout_ms` or `max_output_bytes` (exit `3`); `[budgets]` caps aggregate ops (`0` = none). |
 
@@ -72,7 +72,15 @@ entry         = "main"
 | Surface | How Policy Is Supplied |
 |---|---|
 | **Coordinator** | `tool_policy: ailang_only` + `policy_path` (`AILANG_AGENT_POLICY` locally; `AILANG_AGENT_POLICY_TOML` materialized read-only under `~/.ailang/agent-policy/` on Cloud Run) |
-| **Local `pi` session** | `AILANG_AGENT_POLICY=/tmp/dev-policy.toml pi $(ailang pi tool-profile ailang_only)` (`messages`/`publish`/`install` stay refused) |
-| **Eval suite / Manual** | `ailang eval-suite --agent --tool-policy ailang_only --policy-file ...` or `echo '{"op":"summary"}' \| ailang policy-tool --policy p.toml` |
+| **Local `pi` session** | With [ailang-ops installed](./coordinator-setup.md#configure-the-agent), inspect the profile above. Pass its flags to Pi with `AILANG_AGENT_POLICY` set to the absolute policy path. |
+| **Eval suite** | `ailang eval-suite --agent --tool-policy ailang_only --policy-file p.toml` requires `ailang-ops`. |
+
+Inspect the policy with the core CLI before starting the agent.
+
+```bash
+echo '{"op":"summary"}' | ailang policy-tool --policy p.toml
+```
+
+Check the JSON response for `"ok": true` and review the allowed CLI operations. A refusal can return exit code zero with `"ok": false`.
 
 Every agent run banks `tool_policy`, `policy_digest`, `env_names_digest` (from `executor.BuildEnvironment`'s default-deny allowlist that withholds `*_KEY`/`*_TOKEN`/`*SECRET*` except the active inference credential), and `module_graph`. Denials bank as `error_category: policy_violation`; supervisor limits exit `3` with `policy-result: {"version":1,"stage",...}`.

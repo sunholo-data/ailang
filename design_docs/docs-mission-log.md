@@ -2278,3 +2278,16 @@ docs-sync passed and reproduced the expected page exactly. All 29 benchmark
 tests passed. The site build timed out during compilation. The sandbox denied
 mktemp during verify-examples (39 failed, nine skipped). World provided no
 live PR access or branch commit command.
+
+## 52 — 2026-12-30 — docs-16 coordinator tool policy (World, partial verification)
+
+Corrected the coordinator’s tool list and the linked policy guide. The
+default CLI allowlist includes `fmt --write`. Checked the protected-path
+behavior in `pkg/policytool/cli_ops.go` and its denial tests, compared Pi
+registrations with the endpoint, and checked the summary request and
+refusal handling against `cmd/ailang/policy_tool.go`.
+
+Docs-sync passed. Excluded an unrelated generated roadmap update. The
+Docusaurus server compiled, but the sandbox denied the client access to
+the host checkout’s docs/package.json. Nine benchmark tests passed and two
+render suites lacked @babel/core. World offered no live PR or Git access.
