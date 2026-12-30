@@ -1353,10 +1353,19 @@
       "description": "Teaching prompt fixing the 6 audited v0.16.20 contradictions (library-module Option/Result imports, no deprecated stdlib names, braced match / no `= {` with `;`, canonical `\\acc x.` lambdas, std/xml wrappers + `ailang pkg` spellings + sunholo/gcp_auth), and adding ! {IO @limit=N} effect budgets, `import ./sibling`, multi-arg inline tests, the `_` pipe placeholder, std/result mapResult/collect and std/math minInt/maxInt/clampInt",
       "created": "2026-11-27",
       "tags": [
-        "production",
-        "latest"
+        "production"
       ],
       "notes": "Teaching prompt fixing the 6 audited v0.16.20 contradictions (library-module Option/Result imports, no deprecated stdlib names, braced match / no `= {` with `;`, canonical `\\acc x.` lambdas, std/xml wrappers + `ailang pkg` spellings + sunholo/gcp_auth), and adding ! {IO @limit=N} effect budgets, `import ./sibling`, multi-arg inline tests, the `_` pipe placeholder, std/result mapResult/collect and std/math minInt/maxInt/clampInt"
+    },
+    "v0.16.22": {
+      "file": "prompts/v0.16.22.md",
+      "hash": "5a7d5b6604d4c5841aa0d4a3bdd8fa324918db67fabd66f3761e4d3b83ff2d3f",
+      "description": "Correct hash map and set costs in the teaching prompt",
+      "created": "2026-12-30",
+      "tags": [
+        "production"
+      ],
+      "notes": "Document average costs for the newest version and sorting on first traversal."
     },
     "v0.16.21-compact": {
       "file": "prompts/v0.16.21-compact.md",
@@ -1376,7 +1385,7 @@
       }
     }
   },
-  "active": "v0.16.21",
+  "active": "v0.16.22",
   "notes": [
     "Hash is SHA256 of the prompt file contents",
     "Use 'active' field to specify default prompt version",
