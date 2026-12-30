@@ -113,30 +113,29 @@ func TestIface_EmitsExactlyOneTrailingNewline(t *testing.T) {
 	}
 }
 
-// TestIface_CompactFlagRendersCompactView pins the --compact branch of
-// outputInterface, which the library-level tests bypass entirely.
-//
-// Kills: neutering the `if compact { printCompactInterface(...); return }` arm,
-// which otherwise falls through to the JSON view with no test noticing.
+// TestIface_CompactFlagRendersCompactView checks that the CLI renders the
+// requested module's entire interface. TestCompactInterface separately pins
+// the formatter's signature syntax. Two modules rule out a canned response.
 func TestIface_CompactFlagRendersCompactView(t *testing.T) {
 	bin := buildAilang(t)
-	compact, stderr, exit := runAilangBin(t, bin, "iface", "--compact", "examples/docs/module_greet.ail")
-	if exit != 0 {
-		t.Fatalf("iface --compact exited %d\nstderr:\n%s", exit, stderr)
-	}
-	full, _, fullExit := runAilangBin(t, bin, "iface", "examples/docs/module_greet.ail")
-	if fullExit != 0 {
-		t.Fatalf("iface exited %d", fullExit)
-	}
-	if compact == full {
-		t.Fatal("--compact produced byte-identical output to the JSON view; the compact branch is not being taken")
-	}
-	// The compact view is signatures, not JSON: it must not open with a brace.
-	if strings.HasPrefix(strings.TrimSpace(compact), "{") {
-		t.Fatalf("--compact rendered JSON rather than a compact view:\n%s", compact)
-	}
-	if strings.TrimSpace(compact) == "" {
-		t.Fatal("--compact produced no output")
+	for _, fixture := range ifaceFixtures {
+		t.Run(fixture.name, func(t *testing.T) {
+			full, stderr, exit := runAilangBin(t, bin, "iface", fixture.filePath)
+			if exit != 0 {
+				t.Fatalf("iface exited %d\nstderr:\n%s", exit, stderr)
+			}
+			want, err := compactInterface([]byte(full))
+			if err != nil {
+				t.Fatalf("render public interface JSON: %v", err)
+			}
+			got, stderr, exit := runAilangBin(t, bin, "iface", "--compact", fixture.filePath)
+			if exit != 0 {
+				t.Fatalf("iface --compact exited %d\nstderr:\n%s", exit, stderr)
+			}
+			if got != want {
+				t.Fatalf("iface --compact output = %q, want %q", got, want)
+			}
+		})
 	}
 }
 
