@@ -2320,3 +2320,10 @@ denial (39 failed, 9 skipped). Reverted incidental verification outputs via
 `.claude/settings.json` and a deleted `session_end_speak.sh`, whereas
 `.claude/settings.json` now wraps hook forwarding through
 `scripts/hooks/coordinator_hook.sh`.
+
+## 2026-12-30 — docs-18 · serve-api quick start
+
+Moved both flags before the module path. AILANG v1.10.0 registered seven
+exports from examples/web_api_demo/api with both commands and reported the
+frontend proxy target. The demo has no ui directory, so only server startup
+was verified. Open docs PRs #3141, #3105 and #3065 cover other pages.

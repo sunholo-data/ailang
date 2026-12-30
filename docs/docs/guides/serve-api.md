@@ -21,8 +21,8 @@ flowchart LR
 
 | Command | Purpose |
 |---|---|
-| `ailang serve-api ./api/ --port 8080` | Serve exported functions from all `.ail` modules under `./api/` |
-| `ailang serve-api ./api/ --frontend ./ui` | Serve API and proxy non-`/api/` routes to Vite dev server |
+| `ailang serve-api --port 8080 ./api/` | Serve exported functions from all `.ail` modules under `./api/` |
+| `ailang serve-api --frontend ./ui ./api/` | Serve API and proxy non-`/api/` routes to Vite dev server |
 | `ailang init web-app myproject` | Scaffold AILANG API + React/Vite/TypeScript full-stack project |
 
 ```bash
