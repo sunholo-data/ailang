@@ -93,6 +93,7 @@ func TestTerminalDecoderGoesOnAfterAnUnsupportedKey(t *testing.T) {
 		"Ctrl-O":            {"\x0f", []string{bad}},
 		"Alt-Enter":         {"\x1b\r", []string{bad}},
 		"Alt-é":             {"\x1bé", []string{bad}},
+		"Alt interrupted":   {"\x1b\xf0\x9f\x98", []string{bad}},
 		"Alt-Up":            {"\x1b\x1b[A", []string{bad, "Key(Up)"}},
 		"Shift-Enter":       {"\x1b[13;2u", []string{"Reply([13;2u)"}},
 		"Shift-Tab":         {"\x1b[Z", []string{"Reply([Z)"}},
@@ -475,5 +476,67 @@ func TestTerminalExpiredSequencePreservesLaterReads(t *testing.T) {
 	event, err := d.next(now, false)
 	if err != nil || event == nil || event.String() != terminalText("1").String() {
 		t.Fatalf("following digit lost: %v, %v", event, err)
+	}
+}
+
+func TestTerminalMalformedControlPreservesKeysAcrossDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{"CSI before Enter", "\x1b[1\r", "Key(Enter)"},
+		{"SS3 before interrupt", "\x1bO\x03", "Interrupted"},
+		{"CSI before UTF-8", "\x1b[1界", "Key(Text(界))"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var d terminalDecoder
+			now := time.Now()
+			later := now.Add(terminalEscapeDelay)
+			// A second read arrives before the first one has been decoded.
+			if err := d.feed([]byte(tc.input), now); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.feed([]byte("7"), later); err != nil {
+				t.Fatal(err)
+			}
+			if ev, err := d.next(later, false); err == nil || ev != nil {
+				t.Fatalf("expected one malformed control error, got %v, %v", ev, err)
+			}
+			for _, want := range []string{tc.want, "Key(Text(7))"} {
+				if ev, err := d.next(later, false); err != nil || ev == nil || ev.String() != want {
+					t.Fatalf("want %s, got %v, %v", want, ev, err)
+				}
+			}
+		})
+	}
+}
+
+func TestTerminalTruncatedAltKeyReportedOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		eof  bool
+	}{
+		{"deadline", false},
+		{"EOF", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var d terminalDecoder
+			now := time.Now()
+			// Escape followed by the first three bytes of a four-byte rune.
+			if err := d.feed([]byte("\x1b\xf0\x9f\x98"), now); err != nil {
+				t.Fatal(err)
+			}
+			if ev, err := d.next(now, false); ev != nil || err != nil {
+				t.Fatalf("decided before deadline: %v, %v", ev, err)
+			}
+			if !tc.eof {
+				now = now.Add(terminalEscapeDelay)
+			}
+			if ev, err := d.next(now, tc.eof); ev != nil || err == nil {
+				t.Fatalf("expected incomplete Alt key error, got %v, %v", ev, err)
+			}
+			if ev, err := d.next(now, tc.eof); ev != nil || err != nil {
+				t.Fatalf("reported truncated Alt key twice: %v, %v", ev, err)
+			}
+		})
 	}
 }
