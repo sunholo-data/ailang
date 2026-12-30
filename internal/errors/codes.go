@@ -148,6 +148,9 @@ const (
 	// that would resolve live; a checkpoint pins its whole closure immutably.
 	MOD021 = "MOD021"
 
+	// MOD022 indicates multiple result expressions in one script.
+	MOD022 = "MOD022"
+
 	// ============================================================================
 	// Extern Errors (EXT###)
 	// ============================================================================
@@ -368,6 +371,7 @@ var ErrorRegistry = map[string]ErrorInfo{
 	MOD019: {MOD019, "module", "package", "Package checkpoint missing from the store"},
 	MOD020: {MOD020, "module", "package", "Package checkpoint corrupt (altered, no metadata, or a pinned dependency gone)"},
 	MOD021: {MOD021, "module", "package", "pkg checkpoint: a path dependency would resolve live"},
+	MOD022: {MOD022, "module", "structure", "Multiple top-level expressions in a script"},
 
 	// Extern errors
 	EXT004: {EXT004, "elaborate", "removed", "extern func is not supported (the Go emitter that implemented it was removed)"},

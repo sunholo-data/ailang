@@ -19,37 +19,50 @@ import (
 // for a module binding and dropped its body unchecked; the runtime bound the
 // names of any let it met at module level (so `{ let secret = …; 0 }` or
 // `let secret = … in 0` silently replaced `func secret`), and crashed on an
-// `if`, a call or a pattern let it cannot bind. A file that is only
-// expressions (and module-level lets) declares nothing and is not affected:
-// its expressions are checked and evaluated as before.
-//
-// ElaborateFile calls it on every path, so `check`, `run`, `test` and the
-// REPL/WASM registry decide with this one test of the file's shape.
+// `if`, a call or a pattern let it cannot bind. A script may have bindings and one result expression.
+// Reject a second expression before the runtime silently ignores it (#3109).
 func checkTopLevelExprs(file *ast.File) error {
-	decl, declPos, ok := firstDeclaration(file)
-	if !ok {
+	first, second := topLevelExprs(file)
+	if first == nil {
 		return nil
 	}
-	if expr := firstTopLevelExpr(file); expr != nil {
-		return topLevelExprError(file, expr, decl, declPos)
+	if decl, declPos, ok := firstDeclaration(file); ok {
+		return topLevelExprError(file, first, decl, declPos)
+	}
+	if second != nil {
+		pos := second.Position()
+		if pos.File == "" {
+			pos.File = file.Path
+		}
+		return fmt.Errorf("Error %s at %s:%d:%d: a script can evaluate only one top-level expression (first at %d:%d). "+
+			"Combine the expressions in a block `{ expr1; expr2 }`",
+			errors.MOD022, pos.File, pos.Line, pos.Column, first.Position().Line, first.Position().Column)
 	}
 	return nil
 }
 
-// firstTopLevelExpr is the first top-level expression of a file that is not a
-// module binding, or nil.
-func firstTopLevelExpr(file *ast.File) ast.Expr {
+// topLevelExprs finds up to two non-binding expressions. The parser mirrors
+// statements in Decls, so count expressions within each list independently.
+func topLevelExprs(file *ast.File) (first, second ast.Expr) {
 	if file == nil {
-		return nil
+		return nil, nil
 	}
 	for _, list := range [][]ast.Node{file.Decls, file.Statements} {
 		for _, node := range list {
-			if expr, isExpr := node.(ast.Expr); isExpr && !IsModuleBinding(expr) {
-				return expr
+			expr, ok := node.(ast.Expr)
+			if !ok || IsModuleBinding(expr) {
+				continue
 			}
+			if first != nil {
+				return first, expr
+			}
+			first = expr
+		}
+		if first != nil {
+			break
 		}
 	}
-	return nil
+	return first, nil
 }
 
 // IsModuleBinding reports whether a top-level expression is a binding the

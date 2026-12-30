@@ -20,7 +20,8 @@ func ScriptExpr(file *ast.File) ast.Expr {
 	if _, _, isModule := firstDeclaration(file); isModule {
 		return nil
 	}
-	return firstTopLevelExpr(file)
+	first, _ := topLevelExprs(file)
+	return first
 }
 
 // ImportScriptError is MOD018: imp, in the importing file importer, names
