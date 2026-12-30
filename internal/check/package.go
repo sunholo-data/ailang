@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/elaborate"
+	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/pkg"
 )
@@ -58,6 +59,8 @@ type PackageOptions struct {
 	// OnFile, when set, is called after each file is checked, in sorted
 	// path order — the CLI's per-file progress line.
 	OnFile func(FileResult)
+	// OnInterface lets package checks inspect exports without a second compile.
+	OnInterface func(path string, module *iface.Iface)
 }
 
 // PackageReport is the outcome of CheckPackageFiles.
@@ -229,6 +232,9 @@ func CheckPackageFiles(absDir string, manifest *pkg.PackageManifest, sourceFiles
 		}
 
 		fr.Status = FilePassed
+		if opts.OnInterface != nil {
+			opts.OnInterface(file, result.Interface)
+		}
 		record(fr)
 
 		// Track compiled module for export validation

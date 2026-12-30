@@ -143,3 +143,66 @@ func TestPkgQuality_NoRunSmokeIsNotRunNotFailed(t *testing.T) {
 		t.Errorf("exit = %d, want 0 (the smoke was never evaluated)\ngates: %v", exit, r.Gates)
 	}
 }
+
+// #3030: an installed shim must be able to start its declared entry.
+// Two commands share the file but require different grants.
+func TestPkgQuality_BinEntryCaps(t *testing.T) {
+	dir := copyFlatFixture(t)
+	path := filepath.Join(dir, "ailang.toml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := strings.Replace(string(raw), "max = []", `max = ["IO", "FS"]`, 1) + `
+[bin]
+hello = { module = "test/flatself/cli", caps = "IO" }
+save = { module = "test/flatself/cli", entry = "saveFile", caps = "IO" }
+`
+	const source = `module test/flatself/cli
+import std/io (println)
+import std/fs (writeFile)
+export func main() -> () ! {IO} = println("hello")
+export func saveFile() -> () ! {FS} = writeFile("output", "hello")
+`
+	if err := os.WriteFile(filepath.Join(dir, "cli.ail"), []byte(source), 0644); err != nil {
+		t.Fatal(err)
+	}
+	bin := buildAilang(t)
+	check := func(manifest string, wantError string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(manifest), 0644); err != nil {
+			t.Fatal(err)
+		}
+		out, stderr, exit := runAilangBin(t, bin, "pkg", "quality", "--json", "--no-run", dir)
+		var report pkg.QualityReport
+		if err := json.Unmarshal([]byte(out), &report); err != nil || !report.Compile.OK {
+			t.Fatalf("quality: %v\n%s\n%s", err, out, stderr)
+		}
+		var failures []string
+		for _, g := range report.Gates {
+			if g.Code == "PUB043" {
+				failures = append(failures, g.Msg)
+			}
+		}
+		if wantError != "" {
+			if exit != 2 || len(failures) != 1 || !strings.Contains(failures[0], "[bin].save") ||
+				!strings.Contains(failures[0], wantError) {
+				t.Errorf("quality exit %d, want one %q gate for save, got %v", exit, wantError, report.Gates)
+			}
+		} else if len(failures) != 0 {
+			t.Errorf("unexpected bin gates: %v", failures)
+		}
+	}
+	check(manifest, "missing FS")
+	out, stderr, exit := testutil.RunBounded(t, dir, 90*time.Second, bin, "publish", "--dry-run")
+	if exit == 0 || !strings.Contains(out+stderr, "E_CAPS_MISSING") || !strings.Contains(out+stderr, "PUB043") || !strings.Contains(out+stderr, "[bin].save") {
+		t.Errorf("publish exit %d, want bin gate\n%s%s", exit, out, stderr)
+	}
+	saveCaps := func(caps string) string {
+		return strings.Replace(manifest, `entry = "saveFile", caps = "IO"`, `entry = "saveFile", caps = "`+caps+`"`, 1)
+	}
+	check(saveCaps("none"), "missing FS")
+	check(saveCaps("IO,FSS"), "unknown capability")
+	check(saveCaps("IO,FS[mode=write]"), "")
+	check(strings.ReplaceAll(manifest, `, caps = "IO"`, ""), "")
+}

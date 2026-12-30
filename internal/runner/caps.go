@@ -161,12 +161,9 @@ func parseCapSpec(raw string) (CapSpec, error) {
 	return spec, nil
 }
 
-// GrantCapabilities parses the --caps string and grants each name to the effect
-// context. An unknown name or invalid/conflicting parameter is an error and
-// NOTHING is granted: --caps is a security boundary (a script's `IO,FS` is the
-// reason it cannot reach the network), and a typo used to run silently with the
-// capability missing (#1116).
-func GrantCapabilities(effCtx *effects.EffContext, caps string) error {
+// ParseCapabilities validates a resolved --caps list without granting anything.
+// Package quality checks use the same syntax and conflict rules as the runtime.
+func ParseCapabilities(caps string) ([]CapSpec, error) {
 	var specs []CapSpec
 	seenModes := map[string]string{} // cap name -> effective mode ("read" or "write")
 	for _, capTok := range strings.Split(caps, ",") {
@@ -176,7 +173,7 @@ func GrantCapabilities(effCtx *effects.EffContext, caps string) error {
 		}
 		spec, err := parseCapSpec(capTok)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		effectiveMode := spec.Mode
 		if effectiveMode == "" && spec.Name == "FS" {
@@ -184,11 +181,24 @@ func GrantCapabilities(effCtx *effects.EffContext, caps string) error {
 		}
 		if spec.Name == "FS" {
 			if prev, exists := seenModes["FS"]; exists && prev != effectiveMode {
-				return fmt.Errorf("conflicting FS capabilities in --caps: cannot combine %q with mode=%s (use either FS[mode=read] or FS)", capTok, prev)
+				return nil, fmt.Errorf("conflicting FS capabilities in --caps: cannot combine %q with mode=%s (use either FS[mode=read] or FS)", capTok, prev)
 			}
 			seenModes["FS"] = effectiveMode
 		}
 		specs = append(specs, spec)
+	}
+	return specs, nil
+}
+
+// GrantCapabilities parses the --caps string and grants each name to the effect
+// context. An unknown name or invalid/conflicting parameter is an error and
+// NOTHING is granted: --caps is a security boundary (a script's `IO,FS` is the
+// reason it cannot reach the network), and a typo used to run silently with the
+// capability missing (#1116).
+func GrantCapabilities(effCtx *effects.EffContext, caps string) error {
+	specs, err := ParseCapabilities(caps)
+	if err != nil {
+		return err
 	}
 	for _, spec := range specs {
 		c := effects.NewCapability(spec.Name)

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/check"
+	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/runner"
@@ -122,7 +123,15 @@ func measurePackageQuality(dir string, opts qualityMeasureOptions) (*pkg.Package
 			in.StdlibFloorViolations = viols
 		}
 	}
-	cr := check.CheckPackageFiles(absDir, manifest, sourceFiles, check.PackageOptions{Timeout: 60 * time.Second})
+	checkOpts := check.PackageOptions{Timeout: 60 * time.Second}
+	var modules map[string]*iface.Iface
+	if len(manifest.Bin) > 0 {
+		modules = make(map[string]*iface.Iface)
+		checkOpts.OnInterface = func(path string, module *iface.Iface) {
+			modules[path] = module
+		}
+	}
+	cr := check.CheckPackageFiles(absDir, manifest, sourceFiles, checkOpts)
 	in.CompileOK = cr.Failed == 0
 	in.CompileFiles = cr.Passed + cr.Failed
 	if len(cr.Errors) > 0 {
@@ -131,6 +140,7 @@ func measurePackageQuality(dir string, opts qualityMeasureOptions) (*pkg.Package
 
 	// contracts — the same `verify --package` report the validator decodes.
 	if in.CompileOK {
+		in.BinCapsErrors = checkBinCaps(absDir, manifest, modules)
 		if !smt.Z3Available() {
 			in.VerifyErr = "z3 not available"
 		} else if report, vErr := verifyPackage(absDir, verifyPackageOptions{Timeout: opts.Z3Timeout, RecursiveDepth: 2, WallCap: 120 * time.Second}); vErr != nil {
@@ -183,6 +193,51 @@ func measurePackageQuality(dir string, opts qualityMeasureOptions) (*pkg.Package
 		in.Attested = discoverAttestedChecks(absDir)
 	}
 	return manifest, in, nil
+}
+
+// checkBinCaps applies the installed shim's strict preflight to each entry,
+// including commands that share a module but select different functions.
+func checkBinCaps(dir string, manifest *pkg.PackageManifest, modules map[string]*iface.Iface) []string {
+	names := make([]string, 0, len(manifest.Bin))
+	for name := range manifest.Bin {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var failures []string
+	for _, name := range names {
+		spec := manifest.Bin[name]
+		path, err := pkg.ResolveBinFile(dir, manifest, name, spec)
+		if err == nil {
+			err = checkBinEntryCaps(modules[path], spec)
+		}
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("[bin].%s (%s): %v", name, spec.Module, err))
+		}
+	}
+	return failures
+}
+
+func checkBinEntryCaps(module *iface.Iface, spec pkg.BinSpec) error {
+	entry := spec.EffectiveEntry()
+	if module == nil {
+		return fmt.Errorf("no compiled interface for entry %q", entry)
+	}
+	if _, ok := module.GetExport(entry); !ok {
+		return fmt.Errorf("entry %q is not exported", entry)
+	}
+	raw := spec.EffectiveCaps()
+	if raw == "none" {
+		raw = "" // shimBody omits --caps for this spelling.
+	}
+	caps, _, err := runner.ExpandCapsFlag(module, entry, raw)
+	if err != nil {
+		return err
+	}
+	// CheckMissingEntryCaps deliberately leaves typos to GrantCapabilities.
+	if _, err := runner.ParseCapabilities(caps); err != nil {
+		return err
+	}
+	return runner.CheckMissingEntryCaps(module, entry, caps)
 }
 
 // discoverAttestedChecks counts test files and the smoke file without
