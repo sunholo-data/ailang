@@ -335,6 +335,7 @@ func RunAgentBenchmarkWithExecutor(spec *BenchmarkSpec, config MultiExecutorConf
 
 	resolvedProfile, _ := result.ProviderData["resolved_profile"].(string)
 	resolvedExtensions, _ := result.ProviderData["resolved_extensions"].(string)
+	resolvedContextLimit, resolvedContextLimitSource := resolvedContextLimitFromResult(result)
 
 	// Treatment-integrity capture for the fmt experiment.
 	//
@@ -431,6 +432,10 @@ func RunAgentBenchmarkWithExecutor(spec *BenchmarkSpec, config MultiExecutorConf
 		CompactionCount:     result.CompactionCount,
 		CompactionFirstStep: result.CompactionFirstStep,
 		CompactionMaxLevel:  result.CompactionMaxLevel,
+
+		// Motoko Mission Row 22a: step-0 context-window resolution telemetry.
+		ResolvedContextLimit:       resolvedContextLimit,
+		ResolvedContextLimitSource: resolvedContextLimitSource,
 
 		// Fmt-hook A/B (M-EVAL-FMT-WEAKMODEL-AB): resolved arm + hook reality read
 		// from the out-of-band file sink (M2b). Empty on the OFF arm (never read).

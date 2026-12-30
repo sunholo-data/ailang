@@ -143,6 +143,33 @@ func tokenUsageFromResult(result *executor.Result) TokenUsage {
 	}
 }
 
+// resolvedContextLimitFromResult extracts step-0 context-limit telemetry from
+// executor.Result.ProviderData. Returns (nil, "") when the executor did not
+// report a context_limit_resolved event so absence is never confused with an
+// observed 0 (Motoko Mission Row 22a).
+func resolvedContextLimitFromResult(res *executor.Result) (*int, string) {
+	if res == nil || res.ProviderData == nil {
+		return nil, ""
+	}
+	raw, ok := res.ProviderData["context_limit"]
+	if !ok {
+		return nil, ""
+	}
+	var limit int
+	switch v := raw.(type) {
+	case int:
+		limit = v
+	case int64:
+		limit = int(v)
+	case float64:
+		limit = int(v)
+	default:
+		return nil, ""
+	}
+	src, _ := res.ProviderData["context_limit_source"].(string)
+	return &limit, src
+}
+
 // withProvenance copies the fields that say WHICH harness and lane a run
 // happened on — executor version, effective tool policy, policy digest — onto
 // a row. Provenance is not a measurement, so it belongs on failed and
@@ -165,6 +192,21 @@ func withProvenance(row *AgentBenchmarkResult, res *executor.Result) *AgentBench
 	row.PolicyDigest = res.PolicyDigest
 	row.EnvNamesDigest = res.EnvNamesDigest
 	row.EvalExtras = res.EvalExtras
+	if res.ProviderData != nil {
+		if p, ok := res.ProviderData["resolved_profile"].(string); ok && p != "" && row.ResolvedProfile == "" {
+			row.ResolvedProfile = p
+		}
+		if ext, ok := res.ProviderData["resolved_extensions"].(string); ok && ext != "" && row.ResolvedExtensions == "" {
+			row.ResolvedExtensions = ext
+		}
+		if row.ResolvedContextLimit == nil {
+			limit, src := resolvedContextLimitFromResult(res)
+			row.ResolvedContextLimit = limit
+			if src != "" && row.ResolvedContextLimitSource == "" {
+				row.ResolvedContextLimitSource = src
+			}
+		}
+	}
 	return row
 }
 

@@ -3,6 +3,7 @@ package eval_harness
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/pkg/executor"
@@ -38,4 +39,60 @@ func TestWithProvenance_FailedRowKeepsFinishReasonForCategoriser(t *testing.T) {
 	if got := CategorizeAgentError(err, row.FinishReason); got != ErrorCategoryThrashAborted {
 		t.Fatalf("CategorizeAgentError = %q, want %q", got, ErrorCategoryThrashAborted)
 	}
+}
+
+// TestWithProvenance_MotokoStep0AndContextLimit pins the boundary between
+// executor.Result.ProviderData and AgentBenchmarkResult so motoko main's step-0
+// profile, extensions, and context_limit (including observed 0 vs absent nil)
+// survive onto both normal and failed/diagnostic rows (Motoko Mission Row 22a).
+func TestWithProvenance_MotokoStep0AndContextLimit(t *testing.T) {
+	t.Run("observed zero context_limit stays non-nil 0", func(t *testing.T) {
+		res := &executor.Result{
+			Success: false,
+			Error:   "compaction failed",
+			ProviderData: map[string]any{
+				"resolved_profile":     "cloud",
+				"resolved_extensions":  "empty_stop_guard,compaction_ai",
+				"context_limit":        0,
+				"context_limit_source": "unknown (profile_miss=profile_key_absent, catalogue_miss=catalogue_absent)",
+			},
+		}
+		row := withProvenance(&AgentBenchmarkResult{BenchmarkID: "b1", Executor: "motoko"}, res)
+		if row.ResolvedProfile != "cloud" {
+			t.Errorf("ResolvedProfile = %q, want %q", row.ResolvedProfile, "cloud")
+		}
+		if row.ResolvedExtensions != "empty_stop_guard,compaction_ai" {
+			t.Errorf("ResolvedExtensions = %q, want %q", row.ResolvedExtensions, "empty_stop_guard,compaction_ai")
+		}
+		if row.ResolvedContextLimit == nil || *row.ResolvedContextLimit != 0 {
+			t.Fatalf("ResolvedContextLimit = %v, want non-nil 0", row.ResolvedContextLimit)
+		}
+		if !strings.Contains(row.ResolvedContextLimitSource, "profile_key_absent") {
+			t.Errorf("ResolvedContextLimitSource = %q, want profile_key_absent", row.ResolvedContextLimitSource)
+		}
+	})
+
+	t.Run("positive context_limit propagated cleanly", func(t *testing.T) {
+		res := &executor.Result{
+			ProviderData: map[string]any{
+				"context_limit":        262144,
+				"context_limit_source": "profile (origin=ollama_microrag)",
+			},
+		}
+		limit, src := resolvedContextLimitFromResult(res)
+		if limit == nil || *limit != 262144 {
+			t.Fatalf("resolvedContextLimitFromResult limit = %v, want 262144", limit)
+		}
+		if src != "profile (origin=ollama_microrag)" {
+			t.Errorf("resolvedContextLimitFromResult source = %q", src)
+		}
+	})
+
+	t.Run("absent context_limit stays nil", func(t *testing.T) {
+		res := &executor.Result{ProviderData: map[string]any{"system_md": "set"}}
+		limit, src := resolvedContextLimitFromResult(res)
+		if limit != nil || src != "" {
+			t.Fatalf("resolvedContextLimitFromResult = (%v, %q), want (nil, \"\")", limit, src)
+		}
+	})
 }

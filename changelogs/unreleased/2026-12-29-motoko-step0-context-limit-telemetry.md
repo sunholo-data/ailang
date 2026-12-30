@@ -1,0 +1,10 @@
+### Fixed — Motoko main step-0 config & `context_limit_resolved` telemetry and assertions (2026-12-29)
+
+Closed the `sunholo-data/ailang` harness telemetry and assertion gap for Motoko Mission Queue Row 22a (`context_limit` resolving to `0` in eval workspaces) and motoko main (ABI 8.0) step-0 reality checks:
+
+- **Motoko session parser (`pkg/executor/motoko/parser.go`)**:
+  - Captured `session_start.config_profile` and `session_start.loaded_extensions` into `ProviderData["resolved_profile"]` and `ProviderData["resolved_extensions"]` when `runtime_config_resolved` is absent (motoko main ABI 8.0 never emits `runtime_config_resolved`, which previously left both fields empty and silently disabled `AssertResolvedProfile` and `ResolveFmtArm`). Preserves launcher values across motoko main's dual `session_start` events (including `motoko_commit` and `motoko_model`) while keeping `runtime_config_resolved` precedence on older fork streams.
+  - Decoded `context_limit_resolved` (`ContextLimit` and `ContextLimitSource`) into `ProviderData["context_limit"]`, `ProviderData["context_limit_resolved"]`, `ProviderData["context_limit_source"]`, and structured arm/origin/miss fields, keeping observed `0` strictly distinct from an absent event.
+- **Eval harness telemetry & assertions (`pkg/evalsuite/eval_harness`)**:
+  - Added `ResolvedContextLimit *int` (`resolved_context_limit`) and `ResolvedContextLimitSource string` (`resolved_context_limit_source`) to `AgentBenchmarkResult` and `RunMetrics` (inherited by `eval_analysis.BenchmarkResult`), propagated via `resolvedContextLimitFromResult` and `withProvenance` on both normal and failed/diagnostic rows.
+  - Added `AssertResolvedContextLimit(limit *int, source string) *Validity` in `config_assert.go` to quarantine runs where `context_limit <= 0` or the resolution arm is `unknown` / `*_absent` as `ReasonConfigMismatch`, while staying permissive when absent (`nil`) and allowing catalogue hits that carry a diagnostic `profile_miss=profile_key_absent`.
