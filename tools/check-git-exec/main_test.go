@@ -133,3 +133,28 @@ func TestEnumerator_LookPathIsASTBased(t *testing.T) {
 		})
 	}
 }
+
+// TestRepo_ZeroBareGitExecSites pins M-GIT-BINARY-RESOLUTION-SWEEP M4:
+// every non-test Go file under cmd/, internal/, and pkg/ routes git execution
+// through internal/gitexec, scripts/git_exec_baseline.txt is empty, and
+// internal/gitexec/gitexec.go holds the sole LookPath("git") call.
+func TestRepo_ZeroBareGitExecSites(t *testing.T) {
+	root := filepath.Join("..", "..")
+	cmds, lookPaths, err := enumerate(root, []string{"cmd", "internal", "pkg"})
+	if err != nil {
+		t.Fatalf("enumerate repo: %v", err)
+	}
+	if len(cmds) != 0 {
+		t.Errorf("expected 0 bare-name git exec sites across cmd/, internal/, pkg/, got %d: %v", len(cmds), cmds)
+	}
+	if len(lookPaths) != 1 || lookPaths[0].File != "internal/gitexec/gitexec.go" {
+		t.Errorf("expected sole LookPath(\"git\") in internal/gitexec/gitexec.go, got %v", lookPaths)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "scripts", "git_exec_baseline.txt"))
+	if err != nil {
+		t.Fatalf("read scripts/git_exec_baseline.txt: %v", err)
+	}
+	if trimmed := strings.TrimSpace(string(data)); trimmed != "" {
+		t.Errorf("expected empty scripts/git_exec_baseline.txt after M4 sweep, got:\n%s", trimmed)
+	}
+}
