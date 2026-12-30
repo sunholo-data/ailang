@@ -2396,3 +2396,20 @@ Ran all six commands with AILANG v1.10.0. The active ID matched the registry
 metadata showed the first 16 hex digits of its SHA-256. Checked both guide
 anchors. The doc sample gate passed across 446 blocks with one known failure.
 The review check passed with existing warnings. No full site build.
+
+## 2026-12-30 — docs-15 teaching prompt sources and MCP arguments
+
+Corrected the required `prompt_get` arguments and distinguished release
+selection from prompt IDs. Documented the CLI defaults, cache and fallback.
+PR #3200 covers the Python prompt separately. The two pages shrank from
+136 to 135 lines. Navigation stayed at 6 navbar items and 5 sidebar sections
+with 16 categories, 150 entries and depth 3.
+
+Tested the published JSON against a local AILANG v1.10.0 MCP server with
+a fixture snapshot. Checked the schema, both full prompt spellings and
+the unknown release error. With an empty cache and unreachable endpoint,
+default, embedded and auto produced identical output and mcp exited 1.
+The doc sample gate passed with one existing baseline failure. Review dates
+passed with warnings. The docs-sync example script lacked bin/ailang and
+stopped at yaml_roundtrip. That example checked and ran with the installed
+CLI. No full site build because docs dependencies were absent.
