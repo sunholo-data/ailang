@@ -613,6 +613,7 @@ func checkPathsWithContext(ctx context.Context, roots []string, strictSyntax boo
 		// different ailang release than the running binary (toolchain skew).
 		warnToolchainSkew(roots[0])
 		warnStdlibFloor(roots[0])
+		warnDeprecatedDeps(roots[0])
 	}
 
 	// Track results

@@ -212,7 +212,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 - **Stable contract behaviour:** `check --verify` exit codes follow [Contracts Guide](/docs/guides/contracts#exit-codes); `ailang run` checks contracts only with `--verify-contracts`.
 - **Deprecated flag:** `--evaluator` on `run`, `test` and `serve-api`. It writes a notice to stderr. A later release removes the evaluator from the program, and the flag then exits with an explanation.
 
-### Experimental CLI (27)
+### Experimental CLI (28)
 
 | Command | Listed in | Also accepted | Why Experimental |
 |---------|-----------|---------------|------------------|
@@ -223,6 +223,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 | `pkg quality` | pkg | — | the quality ladder is still growing gates |
 | `pkg unpublish` | pkg | `unpublish` | the policy on immutable versions is still settling |
 | `pkg history` | pkg | — | the provenance timeline is new |
+| `pkg migrate` | pkg | — | namespace migration consumer rewriter is new (M-PKG-NAMESPACE-MIGRATION) |
 | `pkg provenance` | pkg | — | the provenance chain is new |
 | `pkg stats` | pkg | — | ecosystem statistics |
 | `pkg affected-by` | pkg | — | package coordination over the message plane (which is Experimental) |

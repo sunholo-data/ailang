@@ -188,3 +188,35 @@ func warnStdlibFloor(target string) {
 		fmt.Fprint(os.Stderr, msg)
 	}
 }
+
+// deprecatedDepsWarning returns DEP001 warnings for any locked local or cached
+// dependencies whose manifest declares [stability] level = "deprecated"
+// (M-PKG-NAMESPACE-MIGRATION). Offline and non-fatal: never fails `ailang check`.
+func deprecatedDepsWarning(target string) string {
+	abs, err := filepath.Abs(target)
+	if err != nil {
+		return ""
+	}
+	if info, statErr := os.Stat(abs); statErr == nil && !info.IsDir() {
+		abs = filepath.Dir(abs)
+	}
+	lockPath := findLockFile(abs)
+	if lockPath == "" {
+		return ""
+	}
+	lf, err := pkg.LoadLockFileFromPath(lockPath)
+	if err != nil || lf == nil || len(lf.Packages) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	pkg.WarnDeprecatedLocalDeps(filepath.Dir(lockPath), &b, lf.Packages)
+	return b.String()
+}
+
+// warnDeprecatedDeps prints non-fatal DEP001 deprecation warnings to stderr
+// when target's lockfile depends on a locally-visible deprecated package.
+func warnDeprecatedDeps(target string) {
+	if msg := deprecatedDepsWarning(target); msg != "" {
+		fmt.Fprint(os.Stderr, msg)
+	}
+}

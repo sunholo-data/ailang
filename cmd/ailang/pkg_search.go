@@ -11,6 +11,7 @@ import (
 func pkgSearchCommand(args []string) error {
 	flagSet := flag.NewFlagSet("search", flag.ExitOnError)
 	tagFlag := flagSet.String("tag", "", "Filter by tag")
+	includeDeprecatedFlag := flagSet.Bool("include-deprecated", false, "Include deprecated/moved packages")
 	helpFlag := flagSet.Bool("help", false, "Show help")
 
 	if err := parseNormalizedFlags(flagSet, args); err != nil {
@@ -18,17 +19,19 @@ func pkgSearchCommand(args []string) error {
 	}
 
 	if *helpFlag {
-		fmt.Println("Usage: ailang search [query] [--tag TAG]")
+		fmt.Println("Usage: ailang search [query] [--tag TAG] [--include-deprecated]")
 		fmt.Println()
 		fmt.Println("Search the AILANG package registry.")
 		fmt.Println()
 		fmt.Println("Flags:")
-		fmt.Println("  --tag TAG    Filter by tag (e.g., gcp, auth, logging)")
+		fmt.Println("  --tag TAG              Filter by tag (e.g., gcp, auth, domain:ml)")
+		fmt.Println("  --include-deprecated   Include deprecated/moved packages in results")
 		fmt.Println()
 		fmt.Println("Examples:")
 		fmt.Println("  ailang search auth")
-		fmt.Println("  ailang search --tag gcp")
-		fmt.Println("  ailang search                    # list all packages")
+		fmt.Println("  ailang search --tag domain:ml")
+		fmt.Println("  ailang search --include-deprecated")
+		fmt.Println("  ailang search                    # list all active packages")
 		return nil
 	}
 
@@ -39,7 +42,7 @@ func pkgSearchCommand(args []string) error {
 
 	client := pkg.NewRegistryClient()
 
-	results, err := client.SearchPackages(query, *tagFlag)
+	results, err := client.SearchPackagesWithOptions(query, *tagFlag, *includeDeprecatedFlag)
 	if err != nil {
 		return fmt.Errorf("search failed: %w", err)
 	}
@@ -54,14 +57,26 @@ func pkgSearchCommand(args []string) error {
 	}
 
 	for _, p := range results {
-		effects := "Pure"
-		if len(p.Effects) > 0 {
-			effects = strings.Join(p.Effects, ", ")
-		}
-		fmt.Printf("%s@%s — %s [%s]\n", cyan(p.Name), p.Latest, p.AISummary, effects)
+		fmt.Println(formatSearchEntry(p))
 	}
 
 	fmt.Printf("\n%d package(s) found. Install with: %s\n", len(results), bold("ailang install vendor/name@version"))
 
 	return nil
+}
+
+func formatSearchEntry(p pkg.IndexEntry) string {
+	effects := "Pure"
+	if len(p.Effects) > 0 {
+		effects = strings.Join(p.Effects, ", ")
+	}
+	depTag := ""
+	if p.Stability == "deprecated" {
+		if p.MovedTo != "" {
+			depTag = " " + yellow(fmt.Sprintf("[deprecated → %s]", p.MovedTo))
+		} else {
+			depTag = " " + yellow("[deprecated]")
+		}
+	}
+	return fmt.Sprintf("%s@%s — %s [%s]%s", cyan(p.Name), p.Latest, p.AISummary, effects, depTag)
 }

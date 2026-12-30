@@ -1,6 +1,6 @@
 # M-PKG-NAMESPACE-MIGRATION: Multi-Namespace Package Governance, Deprecation (`moved_to`), and Consumer Migration
 
-- **Status**: Planned
+- **Status**: Phases 1–3 Implemented (2026-12-29); Phase 4 docs follow-up remaining
 - **Target**: `v1.8.0`
 - **Priority**: P1 (Medium-High — unblocks post-v1.x namespace split after licensing review)
 - **Estimated**: 3–4 engineering days
@@ -201,9 +201,9 @@ For each family (`stapledon/`, `daneel/`, `harness/`):
 
 ## Success Criteria
 
-- [ ] `ailang.toml` accepts `[stability] level = "deprecated"`, `moved_to`, `deprecation_note` and rejects invalid/self-redirect configs.
-- [ ] `index.json` and `metadata.json` surface `moved_to` and `deprecation_note` with backward-compatible `omitempty`.
-- [ ] `ailang pkg search` hides deprecated packages by default and shows them with `--include-deprecated`.
-- [ ] `ailang lock` emits `DEP001` naming `moved_to` and `ailang pkg migrate`.
-- [ ] `ailang pkg migrate <old> <new>` rewrites consumer `ailang.toml` and `.ail` imports (all import forms) without corrupting strings/comments, and passes `ailang check --package .`.
-- [ ] All Go tests, `make lint`, and `make check-file-sizes` pass.
+- [x] `ailang.toml` accepts `[stability] level = "deprecated"`, `moved_to`, `deprecation_note` and rejects invalid/self-redirect configs.
+- [x] `index.json` and `metadata.json` surface `moved_to` and `deprecation_note` with backward-compatible `omitempty`.
+- [x] `ailang pkg search` hides deprecated packages by default and shows them with `--include-deprecated`.
+- [x] `ailang lock` emits `DEP001` naming `moved_to` and `ailang pkg migrate`.
+- [x] `ailang pkg migrate <old> <new>` rewrites consumer `ailang.toml` and `.ail` imports (all import forms) without corrupting strings/comments, and passes `ailang check --package .`.
+- [x] All Go tests, `make lint`, and `make check-file-sizes` pass.

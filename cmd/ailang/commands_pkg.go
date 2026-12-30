@@ -39,6 +39,11 @@ func pkgSubcommands() []Command {
 			Run:     pkgLockCommand,
 		},
 		{
+			Name:    "migrate",
+			Summary: "Rewrite a consumer workspace from a deprecated package to its replacement",
+			Run:     pkgMigrateCommand,
+		},
+		{
 			Name:    "tree",
 			Summary: "Show the dependency tree",
 			Run:     pkgTreeCommand,

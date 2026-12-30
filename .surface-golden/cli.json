@@ -370,6 +370,15 @@
       }
     },
     {
+      "name": "pkg migrate",
+      "tier": "experimental",
+      "kept": {
+        "spellings": [
+          "pkg migrate"
+        ]
+      }
+    },
+    {
       "name": "pkg notify-upgrade",
       "tier": "experimental",
       "kept": {

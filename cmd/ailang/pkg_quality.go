@@ -168,6 +168,9 @@ func measurePackageQuality(dir string, opts qualityMeasureOptions) (*pkg.Package
 	} else {
 		in.Overlap = pkg.ExportOverlap(index, manifest.Package.Name, manifest.Exports.Modules)
 		in.MeasuredChangeClass, in.MeasuredAgainst = measureAgainstPrevious(client, index, manifest, in.Signatures)
+		if manifest.Stability.MovedTo != "" && index.FindEntry(manifest.Stability.MovedTo) == nil {
+			in.MovedToTargetMissing = true
+		}
 	}
 	in.ChangelogNotes, in.HasChangelogSection = pkg.ChangelogSection(absDir, manifest.Package.Version)
 	in.ReleaseGatesHard = pkg.ReleaseGatesHard(Version)
