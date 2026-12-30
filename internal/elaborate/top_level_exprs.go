@@ -19,15 +19,26 @@ import (
 // for a module binding and dropped its body unchecked; the runtime bound the
 // names of any let it met at module level (so `{ let secret = …; 0 }` or
 // `let secret = … in 0` silently replaced `func secret`), and crashed on an
-// `if`, a call or a pattern let it cannot bind. A file that is only
-// expressions (and module-level lets) declares nothing and is not affected:
-// its expressions are checked and evaluated as before.
+// `if`, a call or a pattern let it cannot bind. A script may have bindings and one
+// expression, since the runner evaluates only one result (#3109).
 //
 // ElaborateFile calls it on every path, so `check`, `run`, `test` and the
 // REPL/WASM registry decide with this one test of the file's shape.
 func checkTopLevelExprs(file *ast.File) error {
 	decl, declPos, ok := firstDeclaration(file)
 	if !ok {
+		var first ast.Expr
+		for _, node := range file.Statements {
+			expr, isExpr := node.(ast.Expr)
+			if !isExpr || IsModuleBinding(expr) {
+				continue
+			}
+			if first != nil {
+				at := expr.Position()
+				return fmt.Errorf("Error %s at %s:%d:%d: a script accepts only one top-level expression (first on line %d). Combine expressions in a single block { …; … }", errors.MOD017, at.File, at.Line, at.Column, first.Position().Line)
+			}
+			first = expr
+		}
 		return nil
 	}
 	if expr := firstTopLevelExpr(file); expr != nil {

@@ -166,6 +166,7 @@ func unboundTypeCases() []tnCase {
 			"module u/main\nimport lib/facade (name)\nexport pure func f(c: Colour) -> string = name(c)\n"),
 			unknown("Colour")...),
 
+		c("3109: multiple script expressions", with("1 + 1\n2 + 2\n"), "MOD017", "2:3", "one top-level expression"),
 		// ---- #2372: a top-level let…in is an expression; in a module with
 		// functions or imports it is MOD017, before anything is bound ----
 		c("2372 repro: top-level let…in with an import", with(
