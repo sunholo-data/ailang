@@ -734,6 +734,10 @@ func TestLoadManifest_VersionMustBeAVersion(t *testing.T) {
 	for version, ok := range map[string]bool{
 		"0.1.0": true, "1.2.3-rc1": true, "1.2.3+build.5": true, "1.2.3-rc.1+b": true,
 		"one": false, "1": false, "1.x.0": false, "latest": false, "dev": false,
+		"1.2": false, "01.2.3": false, "1.-2.3": false, "1.2.03": false,
+		"1.2.3-": false, "1.2.3-01": false, "1.2.3-a..b": false,
+		"1.2.3+": false, "1.2.3+build_1": false, "1.2.3+a+b": false,
+		"0.0.0": true, "1.2.3-01a.rc-2+build.007": true,
 	} {
 		dir := t.TempDir()
 		body := "[package]\nname = \"t/p\"\nversion = \"" + version + "\"\nedition = \"1\"\n"
@@ -744,8 +748,8 @@ func TestLoadManifest_VersionMustBeAVersion(t *testing.T) {
 		if (err == nil) != ok {
 			t.Errorf("version %q: err = %v, want ok=%v", version, err, ok)
 		}
-		if !ok && err != nil && !strings.Contains(err.Error(), version) {
-			t.Errorf("version %q not named in %v", version, err)
+		if !ok && err != nil && (!strings.Contains(err.Error(), "[package].version") || !strings.Contains(err.Error(), version)) {
+			t.Errorf("expected field and version %q in %v", version, err)
 		}
 	}
 }
