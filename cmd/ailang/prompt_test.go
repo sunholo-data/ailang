@@ -448,3 +448,22 @@ func TestMain(m *testing.M) {
 	}
 	os.Exit(code)
 }
+
+func TestPromptMapCosts(t *testing.T) {
+	for _, path := range []string{"../../prompts/v0.16.21.md", "prompts/v0.16.21.md", "../../docs/docs/prompts/current.md"} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, line := range strings.Split(string(data), "\n") {
+			if strings.HasPrefix(line, "| `M.lookup`") && strings.Contains(line, "O(1) on average") {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("%s missing average constant-time map operations", path)
+		}
+	}
+}
