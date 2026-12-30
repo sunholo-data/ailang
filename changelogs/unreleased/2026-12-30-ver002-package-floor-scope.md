@@ -1,0 +1,5 @@
+### Fixed — VER002 stdlib-floor computes package-wide floor across all check surfaces and supports `ailang check --fix` (2026-12-30)
+
+- **Package-scoped VER002 floor calculation (`M-VER002-PACKAGE-FLOOR-SCOPE`)**: `ailang check <file.ail>`, multi-target `ailang check a.ail b.ail`, `ailang check --package-dir <dir>`, and `ailang lock` now audit the enclosing package's full module set when computing the VER002 `Fix:` floor while keeping the violation listing and fire-gate scoped to checked targets.
+- **Atomic raise-only manifest floor fix (`ailang check --fix`)**: `ailang check --fix` now raises `[package] ailang` in `ailang.toml` atomically via surgical key rewrite (preserving comments, ordering, and non-key bytes), refuses lowering or unsupported constraint spellings loudly, and re-audits to report any remaining violations a floor raise cannot resolve (such as removed/renamed stdlib symbols).
+- **`ailang lock` advisory**: `ailang lock` emits the root package's VER002 stdlib-floor advisory in human output without modifying `ailang.toml`.

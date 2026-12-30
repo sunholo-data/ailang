@@ -535,6 +535,9 @@ func pkgLockCommand(args []string) error {
 		if err := lf.Save(cwd); err != nil {
 			return fmt.Errorf("failed to write lock file: %w", err)
 		}
+		if !*jsonFlag {
+			warnStdlibFloor(".")
+		}
 		fmt.Printf("%s Generated %s (0 packages)\n", green("✓"), pkg.LockFileName)
 		if refreshedSkew {
 			fmt.Printf("%s Refreshed %s toolchain stamp %s → %s\n", cyan("→"), pkg.LockFileName, releaseCore(prevLF.AILANGVersion), releaseCore(Version))
@@ -574,6 +577,9 @@ func pkgLockCommand(args []string) error {
 	pkg.NewRegistryClient().WarnWithdrawnPackages(os.Stderr, lf.Packages)
 	warnShadowedPathDeps(os.Stderr, manifest, resolved)
 	warnLockPackageFloors(os.Stderr, lf.Packages, Version)
+	if !*jsonFlag {
+		warnStdlibFloor(".")
+	}
 
 	// Warn when a path dep's version changed without a corresponding
 	// upgrade-available message — this is the "silent ratchet" failure mode.
@@ -616,6 +622,7 @@ func pkgLockCheck(dir string) error {
 	if lf, lfErr := pkg.LoadLockFile(dir); lfErr == nil && lf != nil {
 		warnLockPackageFloors(os.Stderr, lf.Packages, Version)
 	}
+	warnStdlibFloor(dir)
 	fmt.Printf("%s %s is current\n", green("✓"), pkg.LockFileName)
 	return nil
 }

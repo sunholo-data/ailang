@@ -68,6 +68,7 @@ func checkPackageWithContext(dir string, strictSyntax bool, relaxModules bool, t
 	if !jsonFlag && !quietFlag {
 		fmt.Printf("%s Checking package %s (%d exported modules)...\n\n",
 			cyan("→"), manifest.Package.Name, len(manifest.Exports.Modules))
+		warnStdlibFloors([]string{dir})
 	}
 
 	// Discover all .ail source files in the package directory
