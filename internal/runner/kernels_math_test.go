@@ -1,0 +1,51 @@
+package runner
+
+import (
+	"math"
+	"testing"
+
+	"github.com/sunholo-data/ailang/internal/bytecode"
+)
+
+// TestKernelMathInModuleParity verifies VM-vs-WASM parity for the Phase 1
+// in-module transcendentals (sin, cos, tan, exp) alongside unported host math
+// (pow, lgamma) in one compiled module (M-KERNEL-MATH-IN-MODULE).
+func TestKernelMathInModuleParity(t *testing.T) {
+	e := kernelProgram(t, "mathwasm", `import std/math (sin, cos, tan, exp, pow, lgamma)
+pure func k_sin(x: float) -> float = sin(x)
+export pure func go_sin(x: float) -> float = k_sin(x)
+pure func k_cos(x: float) -> float = cos(x)
+export pure func go_cos(x: float) -> float = k_cos(x)
+pure func k_tan(x: float) -> float = tan(x)
+export pure func go_tan(x: float) -> float = k_tan(x)
+pure func k_exp(x: float) -> float = exp(x)
+export pure func go_exp(x: float) -> float = k_exp(x)
+pure func k_mix(x: float) -> float = sin(x) + cos(x) + tan(x) + exp(0.0 - x) + pow(2.0, x) + lgamma(x)
+export pure func go_mix(x: float) -> float = k_mix(x)
+pure func k_loop(i: int, x: float) -> float =
+  if i <= 0 then x else k_loop(i - 1, sin(x) * 0.5 + cos(x) * 0.25 + exp(0.0 - x) * 0.1)
+export pure func go_loop(i: int, x: float) -> float = k_loop(i, x)
+`)
+	mustCompile(t, e, "k_sin", "k_cos", "k_tan", "k_exp", "k_mix", "k_loop")
+	on := bothEngines(t, e)
+
+	xs := []float64{
+		0, math.Copysign(0, -1), 1, -1, 0.5, -0.5,
+		math.Pi, -math.Pi, math.Pi / 2, math.Pi / 4,
+		1.0 / (1 << 28), -1.0 / (1 << 28),
+		-745.1332191019411, -745.14, 709.7827128933839, 710.0,
+		1 << 29, math.Ldexp(1.2345678901234567, 55), 1e22,
+		math.Inf(1), math.Inf(-1), math.NaN(),
+	}
+	for _, x := range xs {
+		v := bytecode.NewFloat(x)
+		sameOnBoth(t, on, "go_sin", v)
+		sameOnBoth(t, on, "go_cos", v)
+		sameOnBoth(t, on, "go_tan", v)
+		sameOnBoth(t, on, "go_exp", v)
+	}
+	for _, x := range []float64{0.5, 1.25, 2.5, 4.0} {
+		sameOnBoth(t, on, "go_mix", bytecode.NewFloat(x))
+	}
+	sameOnBoth(t, on, "go_loop", bytecode.NewInt(500), bytecode.NewFloat(1.0))
+}

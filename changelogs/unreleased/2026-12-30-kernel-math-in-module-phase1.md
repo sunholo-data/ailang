@@ -1,0 +1,3 @@
+### Changed — in-module `sin`, `cos`, `tan`, and `exp` in compiled numeric kernels (2026-12-30)
+
+Compiled numeric code (`internal/kernel`, M-KERNEL-MATH-IN-MODULE Phase 1, #3057) now emits `std/math.sin`, `cos`, `tan`, and `exp` (including Payne-Hanek range reduction) as lazy WebAssembly module helpers instead of crossing the wazero host-function boundary on every call. Results match `internal/mathx` bit for bit across the full 20,000-input + specials sweep corpus and pinned SHA-256 golden digests; math-free modules emit zero extra helpers, and the module host-import surface shrinks by four functions.
