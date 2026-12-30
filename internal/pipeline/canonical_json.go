@@ -36,7 +36,12 @@ func BuildCanonicalJSONRelaxed(ctx context.Context, packageDir, modulePath strin
 	inPackage := false
 	resolved := ""
 	if packageDir != "" {
-		if manifest, mErr := pkg.LoadManifest(packageDir); mErr == nil {
+		manifest, err := pkg.LoadManifest(packageDir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			// A broken manifest can hide a flat module behind a missing canonical path.
+			return nil, err
+		}
+		if err == nil {
 			inPackage = true
 			resolved = pkg.ResolveModuleToFile(packageDir, manifest.Package.Name, strings.TrimSuffix(modulePath, ".ail"))
 		}
