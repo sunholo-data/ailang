@@ -2382,3 +2382,17 @@ shows v0.16.21, matching the registry, generated page and AILANG v1.10.0
 selected the compact filename, so the constants stayed unchanged. Both
 intro examples passed check and ran. The review date check passed with
 existing warnings. Verification covered the affected MDX without a full site build.
+
+## 2026-12-30 — docs-15 prompt CLI reference
+
+Consolidated snapshot and compact prompt commands in AI Prompts. The guide
+links there and keeps the model and benchmark workflow. Open PR #3200
+covers the Python prompt separately. The two pages shrank from 91 to 84
+lines. Navigation stayed at 6 navbar items and 5 sidebar sections with
+16 categories, 150 entries and depth 3.
+
+Ran all six commands with AILANG v1.10.0. The active ID matched the registry
+(v0.16.21). The v0.16.20 output matched its source byte for byte and the
+metadata showed the first 16 hex digits of its SHA-256. Checked both guide
+anchors. The doc sample gate passed across 446 blocks with one known failure.
+The review check passed with existing warnings. No full site build.
