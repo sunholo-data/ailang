@@ -436,8 +436,9 @@ func runExecCommand(
 	}
 
 	// Attach inherited runtime lifetime transport for same-binary `ailang run`
-	// children (no-op for arbitrary commands).
-	lifetime, err := runlife.Prepare(cmd, nil)
+	// children (no-op for arbitrary commands). Propagate group containment only
+	// when this process itself is inside a supervisor-owned process group.
+	lifetime, err := runlife.PrepareContained(cmd, proctree.InOwnerGroup())
 	if err != nil {
 		admission.Abort()
 		return makeProcessResultErr("SpawnFailed", fmt.Sprintf("prepare runtime lifetime: %v", err)), nil
@@ -451,6 +452,19 @@ func runExecCommand(
 
 	cmd.Stdout = stdoutLimited
 	cmd.Stderr = stderrLimited
+
+	worker := newSyncExecWorker(cmd, cancel, lifetime)
+	if lifetime != nil {
+		// Same-runtime children stop cooperatively over runlife so they can
+		// tear down their own process-group workers and emit a clean receipt
+		// before exiting (falling back to forceKill if they stall).
+		cmd.Cancel = func() error {
+			if execCtx.Err() == context.DeadlineExceeded {
+				worker.MarkTimedOut()
+			}
+			return worker.RequestStop()
+		}
+	}
 
 	// Step 4: Execute using explicit Start + Wait split so pre-start arms
 	// (NotFound, PermissionDenied, SpawnFailed) are classified strictly from
@@ -484,7 +498,6 @@ func runExecCommand(
 		lifetime.AfterStart()
 	}
 
-	worker := newSyncExecWorker(cmd, cancel, lifetime)
 	go worker.waitLoop()
 	if err := admission.Complete(worker); err != nil {
 		if debugProcess {
@@ -510,6 +523,12 @@ func runExecCommand(
 	// Step 5 & 6: Classify post-start outcomes.
 	// Once cmd.Start() succeeded, no path here may return NotFound,
 	// PermissionDenied, or SpawnFailed (#1878, #1879, #1880).
+	// Check cooperative timeout before err != nil: a same-runtime child stopped
+	// via runlife exits 0 after cleaning up its own workers, so cmd.Wait() can
+	// return nil even though execCtx's deadline cancelled it (#3094, #3008).
+	if worker.TimedOut() {
+		return makeProcessResultErrTimeout(durationMs, stdoutBytes, stderrBytes), nil
+	}
 	if err != nil {
 		// Timeout? Preserve captured partial stdout/stderr (#1878).
 		if execCtx.Err() == context.DeadlineExceeded {

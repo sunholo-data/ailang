@@ -35,6 +35,19 @@ type Child struct {
 // old/different runtime files retain the ordinary process-group boundary.
 // A policy supervisor may pass a separate lifeline read end, never its writer.
 func Prepare(cmd *exec.Cmd, lifeline *os.File) (*Child, error) {
+	return prepare(cmd, lifeline, lifeline != nil)
+}
+
+// PrepareContained registers a same-runtime child and records whether the
+// caller kept it inside a supervisor-owned process group (proctree.InOwnerGroup).
+// When contained is false the child leads its own process group and may isolate
+// its own subprocesses; when true it must keep its subprocesses inside that
+// owner group so a supervisor group kill reaches every descendant.
+func PrepareContained(cmd *exec.Cmd, contained bool) (*Child, error) {
+	return prepare(cmd, nil, contained)
+}
+
+func prepare(cmd *exec.Cmd, lifeline *os.File, contained bool) (*Child, error) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		return nil, nil
 	}
@@ -74,6 +87,8 @@ func Prepare(cmd *exec.Cmd, lifeline *os.File) (*Child, error) {
 		cmd.ExtraFiles = append(cmd.ExtraFiles, lifeline)
 		c.childEnds = append(c.childEnds, lifeline)
 		meta += "," + strconv.Itoa(fd+2)
+	} else if contained {
+		meta += ",group"
 	}
 	env := cmd.Env
 	if env == nil {

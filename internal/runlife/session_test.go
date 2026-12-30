@@ -260,3 +260,78 @@ func TestSessionPolicyStopWatchdogRetainsOriginalDeadline(t *testing.T) {
 	close(release)
 	<-done
 }
+
+func TestBootstrapGroupContainedModes(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("supported private descriptor platform")
+	}
+	for _, tc := range []struct {
+		name          string
+		third         string
+		wantContained bool
+		wantLifeline  bool
+		wantErr       bool
+	}{
+		{"plain-nested", "", false, false, false},
+		{"contained-nested", "group", true, false, false},
+		{"policy-lifeline", "lifeline", true, true, false},
+		{"invalid-tag", "bogus", false, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requestR, requestW, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			receiptR, receiptW, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			lifelineR, lifelineW, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer requestR.Close()
+			defer requestW.Close()
+			defer receiptR.Close()
+			defer receiptW.Close()
+			defer lifelineR.Close()
+			defer lifelineW.Close()
+
+			active.Lock()
+			previous := active.s
+			active.Unlock()
+			defer func() { active.Lock(); active.s = previous; active.Unlock() }()
+
+			meta := fmt.Sprintf("%d,%d", requestR.Fd(), receiptW.Fd())
+			switch tc.third {
+			case "group":
+				meta += ",group"
+			case "lifeline":
+				meta += fmt.Sprintf(",%d", lifelineR.Fd())
+			case "bogus":
+				meta += ",bogus"
+			}
+
+			s, err := Bootstrap(meta, func(int) {}, nil)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error for %q, got nil", meta)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Bootstrap(%q): %v", meta, err)
+			}
+			defer s.Complete(nil)
+			if _, err := readFrame(receiptR); err != nil {
+				t.Fatalf("read ready: %v", err)
+			}
+			if got := s.GroupContained(); got != tc.wantContained {
+				t.Errorf("GroupContained() = %v, want %v", got, tc.wantContained)
+			}
+			if got := s.lifeline != nil; got != tc.wantLifeline {
+				t.Errorf("has lifeline = %v, want %v", got, tc.wantLifeline)
+			}
+		})
+	}
+}

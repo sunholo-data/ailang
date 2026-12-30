@@ -58,4 +58,34 @@ func TestPrepareOnlySameExecutableRun(t *testing.T) {
 	if err != nil || child != nil {
 		t.Fatalf("other exe registered: %v %v", child, err)
 	}
+
+	plainCmd := exec.Command(exe, "run")
+	plainChild, err := PrepareContained(plainCmd, false)
+	if err != nil || plainChild == nil {
+		t.Fatalf("PrepareContained(false): %v %v", plainChild, err)
+	}
+	plainChild.Abort()
+	if got := metaFromEnv(plainCmd.Env); strings.HasSuffix(got, ",group") || len(strings.Split(got, ",")) != 2 {
+		t.Fatalf("PrepareContained(false) meta = %q, want 2 fd parts", got)
+	}
+
+	containedCmd := exec.Command(exe, "run")
+	containedChild, err := PrepareContained(containedCmd, true)
+	if err != nil || containedChild == nil {
+		t.Fatalf("PrepareContained(true): %v %v", containedChild, err)
+	}
+	containedChild.Abort()
+	if got := metaFromEnv(containedCmd.Env); !strings.HasSuffix(got, ",group") || len(strings.Split(got, ",")) != 3 {
+		t.Fatalf("PrepareContained(true) meta = %q, want <req>,<rec>,group", got)
+	}
+}
+
+func metaFromEnv(env []string) string {
+	prefix := MetadataEnv + "="
+	for _, entry := range env {
+		if strings.HasPrefix(entry, prefix) {
+			return strings.TrimPrefix(entry, prefix)
+		}
+	}
+	return ""
 }
