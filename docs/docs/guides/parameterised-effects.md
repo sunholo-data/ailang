@@ -86,7 +86,7 @@ Separately, closed-row **call validation** allows `Rand[mode=seeded]` and `Rand[
 
 ## `Net[scope=public]` {#net-scope-public}
 
-`!{Net[scope=public]}` blocks loopback (`127.0.0.0/8`, `::1`, `localhost`) and cloud metadata (`169.254.169.254`) even when `--net-allow-localhost` or `--net-allow-metadata` is enabled, pinning the dial after DNS resolution (`E_NET_IP_BLOCKED` / `E_NET_DNS_REBINDING`). HTTP redirects never target loopback/private IPs for any `Net` or `Stream` call, and `--bytecode` dispatches `Net[scope=public]` on the evaluator so the guard holds on both engines.
+`!{Net[scope=public]}` blocks loopback (`127.0.0.0/8`, `::1`, `localhost`) and cloud metadata (`169.254.169.254`) even when `--net-allow-localhost` or `--net-allow-metadata` is enabled, pinning the dial after DNS resolution (`E_NET_IP_BLOCKED` / `E_NET_DNS_REBINDING`). HTTP redirects never target loopback/private IPs for any `Net` or `Stream` call, and the guard holds on both engines.
 
 ```ailang
 import std/net (httpGet)

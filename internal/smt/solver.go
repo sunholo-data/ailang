@@ -312,7 +312,7 @@ func parseModelSExpr(output string) ([]ModelBinding, bool) {
 				continue // a function, not a counterexample input/result
 			}
 			bindings = append(bindings, ModelBinding{
-				Name:  def.List[1].String(),
+				Name:  modelSymbol(def.List[1].String()),
 				Sort:  def.List[3].String(),
 				Value: def.List[4].String(),
 				Term:  def.List[4],
@@ -401,7 +401,7 @@ func parseDefineFun(firstLine string, scanner *bufio.Scanner) *ModelBinding {
 		return nil
 	}
 
-	name := parts[0]
+	name := modelSymbol(parts[0])
 	// Only nullary values describe counterexample inputs/results.
 	if parts[1] != "()" {
 		return nil

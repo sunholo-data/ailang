@@ -63,6 +63,9 @@ func (s *Server) LoadProject(ctx context.Context, basePath string) error {
 		if resolved, err := filepath.EvalSymlinks(absPath); err == nil {
 			absPath = resolved
 		}
+		// Record every requested file even when an earlier import already
+		// compiled it. Both watch mode and MCP discovery need the full set.
+		s.watchPaths = append(s.watchPaths, absPath)
 		if seenPhysical[absPath] {
 			continue
 		}
@@ -96,9 +99,6 @@ func (s *Server) LoadProject(ctx context.Context, basePath string) error {
 				}
 			}
 		}
-
-		// Track this file for watch-mode hot reload.
-		s.watchPaths = append(s.watchPaths, absPath)
 	}
 
 	// Eager-load every registered module exactly once. Unlike the old

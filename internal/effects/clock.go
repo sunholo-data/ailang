@@ -13,6 +13,31 @@ func init() {
 	RegisterOp("Clock", "sleep", clockSleep)
 }
 
+// EnableVirtualTime switches this run to virtual time (`ailang run
+// --virtual-time`): now() starts at 0 and only sleep() moves it, without waiting.
+func (ctx *EffContext) EnableVirtualTime() {
+	ctx.Clock.pinned.Store(true)
+}
+
+// VirtualNow returns the virtual time in milliseconds, and false when the run
+// uses real time.
+func (ctx *EffContext) VirtualNow() (int64, bool) {
+	if ctx.Clock == nil || !ctx.Clock.pinned.Load() {
+		return 0, false
+	}
+	return ctx.Clock.virtual.Load(), true
+}
+
+// VirtualSleep moves virtual time forward by ms and reports whether it did;
+// false means the run uses real time and the caller has to wait.
+func (ctx *EffContext) VirtualSleep(ms int64) bool {
+	if ctx.Clock == nil || !ctx.Clock.pinned.Load() {
+		return false
+	}
+	ctx.Clock.virtual.Add(ms)
+	return true
+}
+
 // clockNow implements Clock.now() -> Int
 //
 // Returns the current Unix timestamp in milliseconds.
@@ -44,8 +69,8 @@ func clockNow(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	}
 
 	// Deterministic mode: use virtual time (starts at epoch 0)
-	if ctx.Env.Seed != 0 {
-		return &eval.IntValue{Value: int(ctx.Clock.virtual)}, nil
+	if ctx.Env.Seed != 0 || ctx.Clock.pinned.Load() {
+		return &eval.IntValue{Value: int(ctx.Clock.virtual.Load())}, nil
 	}
 
 	// Production mode: monotonic time (epoch + elapsed)
@@ -93,8 +118,8 @@ func clockSleep(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	}
 
 	// Deterministic mode: advance virtual time (no actual sleep)
-	if ctx.Env.Seed != 0 {
-		ctx.Clock.virtual += int64(ms.Value)
+	if ctx.Env.Seed != 0 || ctx.Clock.pinned.Load() {
+		ctx.Clock.virtual.Add(int64(ms.Value))
 		return &eval.UnitValue{}, nil
 	}
 

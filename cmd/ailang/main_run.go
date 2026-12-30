@@ -26,8 +26,8 @@ func runCommand() {
 	var semanticFlags semanticStoreFlags
 	semanticFlags.register(fs)
 	traceFlag := fs.Bool("trace", false, "Enable execution tracing")
-	seedFlag := fs.Int("seed", 0, "Random seed for deterministic execution")
-	virtualTime := fs.Bool("virtual-time", false, "Use virtual time for deterministic execution")
+	seedFlag := fs.Int("seed", 0, "Seed std/rand so a run is repeatable (beats AILANG_SEED for Rand[mode=seeded]; uuid4 and Rand[mode=crypto] stay random)")
+	virtualTime := fs.Bool("virtual-time", false, "Run std/clock on virtual time: now() starts at 0 and only sleep() advances it, without waiting")
 	jsonFlag := fs.Bool("json", false, "Output errors in structured JSON format")
 	compactFlag := fs.Bool("compact", false, "Use compact JSON output")
 	// Quiet is the default: stdout carries only the program's output, so a
@@ -176,10 +176,13 @@ func runCommand() {
 		fmt.Fprintf(os.Stderr, "%s: --evaluator and --bytecode/--strict-bytecode name different engines; pass one\n", red("Error"))
 		exitRunLifetime(2)
 	}
-	explicitQuiet := false
+	explicitQuiet, seedSet := false, false
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "quiet" {
+		switch f.Name {
+		case "quiet":
 			explicitQuiet = true
+		case "seed":
+			seedSet = true // --seed 0 is a seed too
 		}
 	})
 	if *verboseFlag {
@@ -351,6 +354,6 @@ func runCommand() {
 		exitRunLifetime(1)
 		return
 	}
-	semanticOpts.Evaluator = *evaluatorFlag
+	semanticOpts.Evaluator, semanticOpts.SeedSet = *evaluatorFlag, seedSet
 	runFile(filename, programArgs, *traceFlag, *seedFlag, *virtualTime, *jsonFlag, *compactFlag, *quietFlag, *binopShimFlag, *failOnShimFlag, *requireLoweringFlag, *trackInstantiationsFlag, *noMonoFlag, *debugCompileFlag, *strictSyntaxFlagRun, *entryFlag, *argsJSONFlag, *printFlag, *noPrintFlag, *batchFlag, *capsFlag, *maxRecursionDepthFlag, *stdlibPathFlag, *traceLoaderFlag, *strictVersionFlag, *allowEnvFlag, *allowEnvFileFlag, *envFlag, *envSnapshotFlag, *writeEnvSnapshotFlag, aiSetup{Stub: *aiStubFlag, StubFixtures: *aiStubFixturesFlag, Model: *aiModelFlag, NoADC: *aiNoADCFlag, KeyFile: *aiKeyFileFlag, Host: *aiHostFlag, MaxTokens: *aiMaxTokensFlag, ReasoningEffort: *aiReasoningEffortFlag, AllowUnverifiedEffort: *aiAllowUnverifiedEffortFlag, Timeout: *aiTimeoutFlag, Routes: []string(aiRoutesFlag)}, routingValues, *debugFlag, *relaxModulesFlag, *debugTypesFlag, *debugTypesNodeFlag, *noBudgetsFlag, *budgetReportFlag, *verifyContractsFlag, *emitTraceFlag, *traceTierFlag, *netAllowHTTPFlag, *netAllowDomainsFlag, *netAllowLocalhostFlag, *netAllowMetadataFlag, *netAllowPrivateCIDRsFlag, *netAllowPrivateHostsFlag, *netTimeoutFlag, *streamAllowHTTPFlag, *streamAllowDomainsFlag, *streamAllowLocalhostFlag, *streamMaxMessageFlag, *streamIdleTimeoutFlag, *streamMaxDurationFlag, *processTimeoutFlag, *processAllowlistFlag, *processMaxOutputFlag, *releaseFlag, *bytecodeFlag, *strictBytecodeFlag, *orRefererFlag, *orTitleFlag, *orCategoriesFlag, *fsMaxBytesFlag, *packageDirFlag, *netMaxBytesFlag, semanticOpts)
 }

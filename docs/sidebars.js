@@ -104,7 +104,6 @@ const sidebars = {
       label: 'For AI Agents',
       collapsed: true,
       items: [
-        'guides/agent-integration',
         {
           type: 'category',
           label: 'Local Open-Weight Models',
@@ -119,7 +118,6 @@ const sidebars = {
         'prompts/index',
         'guides/ai-prompt-guide',
         'guides/agent-mcp',
-        'guides/claude-code-integration',
         'guides/hooks-setup',
         'guides/ai-stdlib-discovery',
         'guides/examples-search',

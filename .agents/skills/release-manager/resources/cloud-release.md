@@ -72,6 +72,30 @@ Sets: `core`, `agents`, `agent`, `agent-pi`, `coordinator`, `dashboard`, `mcp`, 
 Terraform and config travel by branch (`dev → test → prod`), never by promote. If a release needs new
 terraform or config, push that branch first: `git log --oneline origin/prod..origin/dev`.
 
+## Executor pin (after every `core` promote)
+
+Promote rolls `ailang-executor-mcp-oauth` to the new image, but Terraform pins it by version. In
+ailang-multivac, set `executor_mcp_image_tag` in `terraform/environments/prod/terraform.tfvars` to the
+**`ailang-ops`** version you promoted (`vA.B.C`). Branch from `origin/prod`, never from `dev`, which
+carries commits that are not released to prod.
+
+```bash
+git fetch origin && git worktree add --detach <dir> origin/prod && cd <dir>
+# edit the one line, then check that `git diff` shows only that line
+git commit -am "prod: pin executor-mcp to vA.B.C, the running image"
+git push origin HEAD:refs/heads/prod-executor-vA.B.C
+gh pr create --base prod --head prod-executor-vA.B.C --fill
+```
+
+Merging the PR **applies Terraform to prod** (`ailang-multivac-config-prod`). Make the same one-line
+commit on `dev`. The build's plan must say `0 to add, 1 to change, 0 to destroy`, and the service must
+then run the pinned tag, not `:latest`:
+
+```bash
+gcloud run services describe ailang-executor-mcp-oauth --project=ailang-multivac \
+  --region=europe-west1 --format='value(spec.template.spec.containers[0].image)'
+```
+
 ## Verifying a version is live
 
 Cloud Run reports the linux/amd64 **child** digest of a buildx image, not the OCI index

@@ -25,7 +25,8 @@ func functionSymbol(name string) string {
 // mean two things is an error, never a verdict; one that uses a symbol it does not
 // declare is beyond the encoder, which solverVerifyResult reports as a skip.
 func solveChecked(script string, cfg SolverConfig) (*SolverResult, error) {
-	switch err := checkScript(script); {
+	input, err := checkedScript(script)
+	switch {
 	case errors.Is(err, errUndeclared):
 		return &SolverResult{Status: StatusError, ReasonCode: verification.UnsupportedEncoding, SMTLib: script,
 			Error: fmt.Sprintf("the encoder could not express everything this contract needs: %v", err)}, nil
@@ -33,7 +34,7 @@ func solveChecked(script string, cfg SolverConfig) (*SolverResult, error) {
 		return &SolverResult{Status: StatusError, ReasonCode: verification.VerifierError, SMTLib: script,
 			Error: fmt.Sprintf("the encoder built a script in which %v; this is a bug in ailang verify", err)}, nil
 	}
-	return Solve(script, cfg)
+	return Solve(input, cfg)
 }
 
 // emittedOperators are the Z3 symbols the encoder writes. An operator missing here
@@ -73,30 +74,41 @@ const (
 
 // scriptChecker holds what a script declares. Sorts are a namespace of their own in Z3.
 type scriptChecker struct {
-	kinds map[string]scriptKind
-	sorts map[string]bool
+	kinds  map[string]scriptKind
+	sorts  map[string]bool
+	fields map[fieldKey]bool
 }
 
 // checkScript refuses a script in which a name is unmarked, declared twice, hidden
 // by a variable, or used without a declaration. It reads the finished text and does
 // not know how a name was chosen, so it does not repeat an encoder's mistake.
 func checkScript(script string) error {
-	exprs, err := ParseSExprs(script)
+	_, err := checkedScript(script)
+	return err
+}
+
+func checkedScript(script string) (string, error) {
+	symbols := symbolQuoter{src: script}
+	exprs, err := parseSExprs(script, symbols.visit)
 	if err != nil {
-		return err
+		return "", err
 	}
-	c := scriptChecker{kinds: map[string]scriptKind{}, sorts: map[string]bool{}}
+	c := scriptChecker{
+		kinds:  map[string]scriptKind{},
+		sorts:  map[string]bool{},
+		fields: map[fieldKey]bool{},
+	}
 	for _, e := range exprs {
 		if err := c.declare(e); err != nil {
-			return err
+			return "", err
 		}
 	}
 	for _, e := range exprs {
 		if err := c.checkCommand(e); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return nil
+	return symbols.script()
 }
 
 var (
@@ -115,13 +127,31 @@ func (c *scriptChecker) add(name string, kind scriptKind) error {
 	if !markedName(name) {
 		return fmt.Errorf("the %s %s has no mark", kind, name)
 	}
-	// Two datatypes may share a field name, and a newtype has accessor functions
-	// for its record's fields (newtypeRecordAccessors): Z3 tells them apart by the
-	// argument's sort. Only the encoder makes a name with fieldMark.
-	if other, ok := c.kinds[name]; ok && !strings.HasPrefix(name, fieldMark) {
+	if other, ok := c.kinds[name]; ok {
 		return fmt.Errorf("%s is both a %s and a %s", name, other, kind)
 	}
 	c.kinds[name] = kind
+	return nil
+}
+
+type fieldKey struct {
+	name, receiver string
+}
+
+// Z3 distinguishes selectors by the input sort, never by the result sort.
+// Only marked fields and the projections from newtypeRecordAccessors share
+// this namespace. A constant or constructor with the same mark still clashes.
+func (c *scriptChecker) addField(name, receiver string) error {
+	if c.kinds[name] != kindField || !strings.HasPrefix(name, fieldMark) {
+		if err := c.add(name, kindField); err != nil {
+			return err
+		}
+	}
+	key := fieldKey{name, receiver}
+	if c.fields[key] {
+		return fmt.Errorf("field %s is declared twice for %s", name, receiver)
+	}
+	c.fields[key] = true
 	return nil
 }
 
@@ -131,7 +161,14 @@ func (c *scriptChecker) declare(e *SExpr) error {
 		if len(e.List) < 3 {
 			return errMalformedScript
 		}
-		return c.add(e.List[1].Atom, kindFunction)
+		name := e.List[1].Atom
+		if e.Head() == "define-fun" && strings.HasPrefix(name, fieldMark) && len(e.List[2].List) == 1 {
+			param := e.List[2].List[0]
+			if param.Head() == newtypeAccessorParam && len(param.List) == 2 {
+				return c.addField(name, param.List[1].Atom)
+			}
+		}
+		return c.add(name, kindFunction)
 	case "declare-datatype":
 		if len(e.List) != 3 {
 			return errMalformedScript
@@ -139,7 +176,7 @@ func (c *scriptChecker) declare(e *SExpr) error {
 		if err := c.add(e.List[1].Atom, kindSort); err != nil {
 			return err
 		}
-		return c.addConstructors(e.List[2])
+		return c.addConstructors(e.List[1].Atom, e.List[2])
 	case "declare-datatypes":
 		if len(e.List) != 3 {
 			return errMalformedScript
@@ -149,8 +186,11 @@ func (c *scriptChecker) declare(e *SExpr) error {
 				return err
 			}
 		}
-		for _, body := range e.List[2].List {
-			if err := c.addConstructors(body); err != nil {
+		if len(e.List[1].List) != len(e.List[2].List) {
+			return errMalformedScript
+		}
+		for i, body := range e.List[2].List {
+			if err := c.addConstructors(e.List[1].List[i].Head(), body); err != nil {
 				return err
 			}
 		}
@@ -158,7 +198,7 @@ func (c *scriptChecker) declare(e *SExpr) error {
 	return nil
 }
 
-func (c *scriptChecker) addConstructors(body *SExpr) error {
+func (c *scriptChecker) addConstructors(receiver string, body *SExpr) error {
 	if body.Head() == "par" && len(body.List) == 3 {
 		body = body.List[2]
 	}
@@ -176,7 +216,7 @@ func (c *scriptChecker) addConstructors(body *SExpr) error {
 			return err
 		}
 		for _, field := range ctor.List[1:] {
-			if err := c.add(field.Head(), kindField); err != nil {
+			if err := c.addField(field.Head(), receiver); err != nil {
 				return err
 			}
 		}

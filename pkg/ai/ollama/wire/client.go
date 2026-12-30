@@ -214,14 +214,20 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 // one, not an empty answer.
 var ErrEmptyStream = errors.New("ollama: empty streaming reply: no response lines before the body ended")
 
+// ErrTruncatedStream is a 2xx streaming reply that ended before its done
+// chunk, for example because the runner died mid-answer. It wraps
+// io.ErrUnexpectedEOF, so callers classify it as a connection failure.
+var ErrTruncatedStream = fmt.Errorf("ollama: truncated streaming reply: the body ended before the done chunk: %w", io.ErrUnexpectedEOF)
+
 // stream POSTs in and calls fn with each NDJSON line of the reply. Every line
 // is first checked for an {"error": ...} object; on a status >= 400 the first
 // line becomes the error.
 //
-// A reply with no lines at all is an error at every status. This is the one
+// A reply with no lines at all is an error at every status. This is a
 // deliberate departure from the SDK, which returned nil: its caller then saw a
 // successful call with empty text and zero tokens, so an HTTP 500 with an empty
-// body was banked as "the model said nothing".
+// body was banked as "the model said nothing". Generate and Chat depart from it
+// once more, for a reply that stops before its done chunk (streamEnd).
 func (c *Client) stream(ctx context.Context, path string, in any, fn func([]byte) error) error {
 	body, err := json.Marshal(in)
 	if err != nil {
@@ -281,26 +287,54 @@ func (c *Client) stream(ctx context.Context, path string, in any, fn func([]byte
 	return nil
 }
 
-// Generate streams POST /api/generate, calling fn per chunk.
+// streamEnd is the result of a stream that ended without an error of its own.
+// Without a done chunk the reply is incomplete, whatever its chunks said. When
+// the context ended the stream, its error is the cause and is returned instead.
+func streamEnd(ctx context.Context, done bool) error {
+	if done {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return ErrTruncatedStream
+}
+
+// Generate streams POST /api/generate, calling fn per chunk. A reply that ends
+// before its done chunk is ErrTruncatedStream; fn has then already seen the
+// partial answer.
 func (c *Client) Generate(ctx context.Context, req *GenerateRequest, fn func(GenerateResponse) error) error {
-	return c.stream(ctx, "/api/generate", req, func(line []byte) error {
+	done := false
+	err := c.stream(ctx, "/api/generate", req, func(line []byte) error {
 		var r GenerateResponse
 		if err := json.Unmarshal(line, &r); err != nil {
 			return err
 		}
+		done = done || r.Done
 		return fn(r)
 	})
+	if err != nil {
+		return err
+	}
+	return streamEnd(ctx, done)
 }
 
-// Chat streams POST /api/chat, calling fn per chunk.
+// Chat streams POST /api/chat, calling fn per chunk. A reply that ends before
+// its done chunk is ErrTruncatedStream, as in Generate.
 func (c *Client) Chat(ctx context.Context, req *ChatRequest, fn func(ChatResponse) error) error {
-	return c.stream(ctx, "/api/chat", req, func(line []byte) error {
+	done := false
+	err := c.stream(ctx, "/api/chat", req, func(line []byte) error {
 		var r ChatResponse
 		if err := json.Unmarshal(line, &r); err != nil {
 			return err
 		}
+		done = done || r.Done
 		return fn(r)
 	})
+	if err != nil {
+		return err
+	}
+	return streamEnd(ctx, done)
 }
 
 // Embed calls POST /api/embed.

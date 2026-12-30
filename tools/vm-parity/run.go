@@ -33,8 +33,9 @@ type setup struct {
 	tier        string // trace tier; "" records no trace
 	hideValues  bool   // AILANG_TRACE_VALUES=off
 	// steady seeds the random source, so that a trace can be compared with
-	// another run and with a saved result. The clock stays real, whatever
-	// --virtual-time says; readTrace takes its values out.
+	// another run and with a saved result. The clock stays real, because
+	// a program that polls now() would never end on --virtual-time; readTrace
+	// takes its values out.
 	steady    bool
 	contracts bool // --verify-contracts
 }
@@ -65,7 +66,7 @@ func (s setup) args(engine string) []string {
 		args = append(args, "--emit-trace", "jsonl", "--trace-tier", s.tier)
 	}
 	if s.steady {
-		args = append(args, "--virtual-time", "--seed", "7")
+		args = append(args, "--seed", "7")
 	}
 	if s.contracts {
 		args = append(args, "--verify-contracts")

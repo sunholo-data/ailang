@@ -264,6 +264,9 @@ func encodePatternWithSort(pat core.CorePattern, expectedSort string) (string, e
 		return "", fmt.Errorf("%w: literal pattern nested inside a constructor or record pattern", ErrUnsupportedConstruct)
 	case *core.RecordPattern:
 		return encodeRecordPatternWithSort(p, expectedSort)
+	case *core.TuplePattern:
+		// Record fields bypass the tuple-to-constructor rewrite.
+		return "", fmt.Errorf("%w: tuple pattern nested inside a record pattern", ErrUnsupportedConstruct)
 	default:
 		// Wrap the sentinel so errors.Is survives the %w wrapping chain up
 		// through the unroller — the verifier classifies this as a SKIP.

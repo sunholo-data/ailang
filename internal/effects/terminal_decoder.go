@@ -12,6 +12,7 @@ const terminalControlLimit = 64
 const terminalReplyLimit = 262144
 
 type terminalDecoder struct {
+	paste          *terminalPaste
 	discardControl bool
 	inString       bool
 	stringEscape   bool
@@ -56,7 +57,7 @@ func isTerminalStringIntroducer(b byte) bool {
 }
 
 func (d *terminalDecoder) feed(data []byte, now time.Time) error {
-	if !d.inString && len(d.pending) > 0 && d.pending[0] == 27 && !d.escapeAt.IsZero() && now.Sub(d.escapeAt) >= terminalEscapeDelay {
+	if d.expiredEscape == 0 && !d.inString && len(d.pending) > 0 && d.pending[0] == 27 && !d.escapeAt.IsZero() && now.Sub(d.escapeAt) >= terminalEscapeDelay {
 		isString := len(d.pending) >= 2 && isTerminalStringIntroducer(d.pending[1])
 		if !isString && (len(d.pending) == 1 || !d.hasFinal()) {
 			d.expiredEscape = len(d.pending)
@@ -73,6 +74,10 @@ func (d *terminalDecoder) feed(data []byte, now time.Time) error {
 }
 
 func (d *terminalDecoder) hasFinal() bool {
+	// Alt keys end at the first complete rune. Only CSI and SS3 use final bytes.
+	if d.pending[1] != '[' && d.pending[1] != 'O' {
+		return utf8.FullRune(d.pending[1:])
+	}
 	for _, b := range d.pending[2:] {
 		if b >= 0x40 && b <= 0x7e {
 			return true
@@ -100,6 +105,9 @@ func (d *terminalDecoder) consume(n int, now time.Time) {
 	}
 }
 func (d *terminalDecoder) next(now time.Time, eof bool) (eval.Value, error) {
+	if d.paste != nil {
+		return d.readPaste(now, eof)
+	}
 	if d.discardControl {
 		d.skipControlTail(0, now, eof)
 	}
@@ -209,6 +217,12 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 	if !ok {
 		if d.pending[1] == '[' {
 			payload := string(d.pending[1:end])
+			if payload == "[200~" {
+				d.paste = &terminalPaste{}
+				d.consume(end, now)
+				d.escapeAt = time.Time{}
+				return d.readPaste(now, eof)
+			}
 			d.consume(end, now)
 			return terminalReply(payload), nil
 		}

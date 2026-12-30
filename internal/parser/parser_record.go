@@ -23,8 +23,11 @@ func (p *Parser) parseRecordLiteralContent(startPos ast.Pos) ast.Expr {
 			Pos: p.curPos(),
 		}
 
-		if p.curTokenIs(lexer.IDENT) || p.curTokenIs(lexer.STRING) {
+		if p.curIsFieldName() || p.curTokenIs(lexer.STRING) {
 			field.Name = p.curToken.Literal
+		} else if p.peekTokenIs(lexer.COLON) && lexer.IsReservedKeyword(p.curToken.Literal) {
+			p.errors = append(p.errors, reservedKeywordError(p.curToken, "PAR_RESERVED_KEYWORD"))
+			return nil
 		} else {
 			p.errors = append(p.errors, fmt.Errorf("expected field name (identifier or quoted string), got %s", p.curToken.Type))
 			return nil
@@ -133,4 +136,9 @@ func isBlockLetStatement(expr ast.Expr) bool {
 	default:
 		return false
 	}
+}
+
+// A colon disambiguates a field from a block starting with a keyword.
+func (p *Parser) startsRecordField() bool {
+	return p.peekTokenIs(lexer.COLON) && (p.curIsFieldName() || p.curTokenIs(lexer.STRING) || lexer.IsReservedKeyword(p.curToken.Literal))
 }

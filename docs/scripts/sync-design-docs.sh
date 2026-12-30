@@ -19,7 +19,8 @@ ROADMAP_OUTPUT="$DOCS_DIR/docs/roadmap/index.md"
 extract_title() {
     local file="$1"
     local title
-    title=$(grep -m1 "^# " "$file" 2>/dev/null | sed 's/^# //')
+    title=$(grep -m1 "^# " "$file" 2>/dev/null || true)
+    title=${title#\# }
     if [ -z "$title" ]; then
         # Fallback to filename
         title=$(basename "$file" .md | tr '_-' ' ')
@@ -80,7 +81,7 @@ EOF
 
         for doc in $docs; do
             local filename
-            filename=$(basename "$doc")
+            filename=${doc##*/}
             local title
             title=$(extract_title "$doc")
             local github_link="$GITHUB_BASE/implemented/$version_dir/$filename"
@@ -111,22 +112,22 @@ sidebar_position: 1
 
 # AILANG Roadmap
 
-This page is automatically generated from the [design_docs/planned](https://github.com/sunholo-data/ailang/tree/dev/design_docs/planned) directory. Each item represents a planned feature or improvement with a detailed design document.
+Browse proposals and issue reports by folder in [design_docs/planned](https://github.com/sunholo-data/ailang/tree/dev/design_docs/planned). Some folders use a version number, others a topic. A version label records where the document was filed and may refer to a release that already shipped.
 
-For completed features, see [Design Documents](/docs/design-docs).
+For completed work, see [Design Documents](/docs/design-docs).
 
-## What gates v1.0
+## AILANG 1.0 {#what-gates-v10}
 
-v1.0.0 is gated on a promise, not on the features below: the [Stability Promise](/docs/reference/stability) ratified against today's surface, zero open `priority:P0` issues, packages and the cloud executor MCP tools written into that promise, and the simplification metrics published in the release notes. Benchmark pass rates and cost-per-verified-success are published at release, not gated. There is no date; the authoritative gate list is the [v1 mission charter](https://github.com/sunholo-data/ailang/blob/dev/design_docs/v1-mission.md) ("The v1.0 bar — v3"). Most of the language and platform work that was once filed under v1.0 now sits under v1.1.
+AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) for release details and the [Stability Promise](/docs/reference/stability) for compatibility guarantees.
 
 EOF
 
-    # Get all planned version directories sorted
+    # Include both version and topic directories
     local versions
     versions=$(ls -1 "$DESIGN_DOCS_DIR/planned" 2>/dev/null | sort_versions)
 
     local total_docs=0
-    local version_count=0
+    local folder_count=0
 
     for version_dir in $versions; do
         local version_path="$DESIGN_DOCS_DIR/planned/$version_dir"
@@ -140,15 +141,16 @@ EOF
         docs=$(ls -1 "$version_path"/*.md 2>/dev/null || true)
         [ -z "$docs" ] && continue
 
-        version_count=$((version_count + 1))
+        folder_count=$((folder_count + 1))
 
         echo "" >> "$ROADMAP_OUTPUT"
-        echo "## Planned for $display_version" >> "$ROADMAP_OUTPUT"
+        # Preserve links to the old "Planned for ..." headings.
+        echo "## $display_version {#planned-for-${display_version//./}}" >> "$ROADMAP_OUTPUT"
         echo "" >> "$ROADMAP_OUTPUT"
 
         for doc in $docs; do
             local filename
-            filename=$(basename "$doc")
+            filename=${doc##*/}
             local title
             title=$(extract_title "$doc")
             local github_link="$GITHUB_BASE/planned/$version_dir/$filename"
@@ -178,10 +180,10 @@ EOF
     cat >> "$ROADMAP_OUTPUT" << EOF
 ---
 
-*Generated at build time. $total_docs planned features across $version_count upcoming versions.*
+*Generated at build time. $total_docs documents across $folder_count folders.*
 EOF
 
-    echo "Generated $ROADMAP_OUTPUT ($total_docs docs, $version_count versions)"
+    echo "Generated $ROADMAP_OUTPUT ($total_docs docs, $folder_count folders)"
 }
 
 # Main

@@ -40,14 +40,14 @@ cat > "$DOCS_OUTPUT" << EOF
 
 | Agent Task | Local CLI Command | Hosted MCP Tool (\`mcp.ailang.sunholo.com/mcp/\`) | Reference / Example |
 |---|---|---|---|
-| **1. Load current syntax before coding** | \`ailang prompt\` | \`prompt_get(part="core")\` + \`prompt_get(part="reference")\` | https://ailang.sunholo.com/docs/prompts/current |
+| **1. Load current syntax before coding** | \`ailang prompt\` | \`prompt_get\` (\`kind="agent"\` or \`""\` full) | https://ailang.sunholo.com/docs/prompts/current |
 | **2. X-ray an existing \`.ail\` file/dir (\`<100ms\`)** | \`ailang inspect --format=agent <path>\` | — (local CLI) | https://ailang.sunholo.com/docs/guides/debugging |
 | **3. Type + effect check (compact agent output)** | \`ailang check --format=agent <file.ail>\` | \`ailang_check\` (executor MCP) | https://ailang.sunholo.com/docs/reference/language-syntax |
 | **4. Auto-repair missing \`! {Effects}\`, \`++\`, \`TC_MATCH_002\`** | \`ailang check --fix <file.ail>\` | — (local CLI / \`ailang lsp\`) | https://ailang.sunholo.com/docs/guides/lsp |
 | **5. Query expected type & bindings at expression** | Put \`_?\` or \`?goal\` in code -> \`ailang check --format=agent\` | \`ailang_check\` | https://ailang.sunholo.com/docs/guides/lsp |
 | **6. Prove \`requires\`/\`ensures\` contracts via Z3** | \`ailang verify --json <file.ail>\` (add \`--int-model=int64\` for overflow) | — (local CLI) | https://ailang.sunholo.com/docs/guides/contracts |
 | **7. Run inline \`tests [...]\` & property checks** | \`ailang test <file.ail>\` (or \`--package\`) | — (local CLI) | https://ailang.sunholo.com/docs/guides/testing |
-| **8. Execute deterministically (interpreter or VM)** | \`ailang run --caps IO,FS --bytecode <file.ail>\` | \`ailang_run\` (sandboxed) | https://ailang.sunholo.com/docs/reference/effects |
+| **8. Execute deterministically** | \`ailang run --caps IO,FS <file.ail>\` | \`ailang_run\` (sandboxed) | https://ailang.sunholo.com/docs/reference/effects |
 | **9. Look up stdlib module exports & signatures** | \`ailang docs --list\` / \`ailang docs std/json\` | \`stdlib_modules\`, \`stdlib_module\` | https://ailang.sunholo.com/docs/reference/stdlib |
 | **10. Find working runnable \`.ail\` examples** | \`ailang examples search "<query>"\` | \`example_for_concept\`, \`example_get\` | https://ailang.sunholo.com/docs/examples |
 | **11. Inspect JSON module interface & lock packages** | \`ailang iface <mod>\` / \`ailang pkg docs <pkg>\` | \`docs_search\` | https://ailang.sunholo.com/docs/guides/packages |
@@ -79,9 +79,8 @@ cat > "$DOCS_OUTPUT" << EOF
 ## For AI Agents
 
 - [Current Teaching Prompt (${ACTIVE_VERSION})](https://ailang.sunholo.com/docs/prompts/current): Verbatim canonical prompt used in evals
-- [Agent Integration](https://ailang.sunholo.com/docs/guides/agent-integration): Pre-flight checklist for coding agents
-- [Hosted Docs MCP](https://ailang.sunholo.com/docs/guides/agent-mcp): Connect \`https://mcp.ailang.sunholo.com/mcp/\`
-- [Claude Code Integration](https://ailang.sunholo.com/docs/guides/claude-code-integration): Plugin skills, hooks, and local MCP
+- [Hosted Docs MCP](https://ailang.sunholo.com/docs/guides/agent-mcp): Connect \`https://mcp.ailang.sunholo.com/mcp/\` (22 versioned tools)
+- [Agent Workflows](https://ailang.sunholo.com/docs/guides/agent-workflows): Interactive-to-coordinator handoffs and chains
 - [Three camps](https://ailang.sunholo.com/docs/#three-camps): Where AILANG fits among AI-native languages
 
 ## Normative Reference

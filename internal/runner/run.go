@@ -38,8 +38,9 @@ type Options struct {
 
 	// Status output
 	Trace         bool
-	Seed          int
-	VirtualTime   bool
+	Seed          int  // --seed; see applyDeterminism
+	SeedSet       bool // --seed was passed, so that --seed 0 is a seed too
+	VirtualTime   bool // --virtual-time; see applyDeterminism
 	JSONOutput    bool
 	Compact       bool
 	Quiet         bool
@@ -187,7 +188,7 @@ func Run(ctx context.Context, opts Options) (status int) {
 	if opts.Trace {
 		fmt.Fprintf(statusOut, "  %s Tracing enabled\n", yellow("⚡"))
 	}
-	if opts.Seed != 0 {
+	if opts.seeded() {
 		fmt.Fprintf(statusOut, "  %s Seed: %d\n", yellow("🎲"), opts.Seed)
 	}
 	if opts.VirtualTime {
@@ -436,6 +437,7 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 
 	// Set up effect context with capability grants
 	effCtx := effects.NewEffContext(programArgs)
+	applyDeterminism(effCtx, opts)
 	effCtx.PkgAssets = result.PkgAssets
 	effCtx.TerminalSignalExit = opts.TerminalSignalExit
 	// This runner OWNS the sandbox root handle (M-EXECUTOR-POLICY-HARDENING

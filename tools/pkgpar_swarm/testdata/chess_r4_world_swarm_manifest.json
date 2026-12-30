@@ -1,0 +1,66 @@
+{
+  "schema": "pkgpar/world-swarm-manifest/v1",
+  "task": "pkgpar-chess-r4",
+  "repo_namespace": "chess",
+  "entry_package": "cli",
+  "stage": 4,
+  "description": "task-chess Request 4 (six independent analysis packages + cli integration) for World host/swarm Clause 4 + paired worker-swap replay.",
+  "packages": [
+    {
+      "name": "material",
+      "wave": 1,
+      "estimated_elo": 1150,
+      "deps": ["board"],
+      "dep_ifaces_compact": "module chess/board/board\ntype Position = {bb: int, bk: int, bn: int, bp: int, bq: int, br: int, ep: int, fullmove: int, halfmove: int, rights: int, wb: int, white: bool, wk: int, wn: int, wp: int, wq: int, wr: int}\npopcount : (int)->int\n  requires (bb >= 0)\n  ensures (result >= 0 && result <= 64)\n",
+      "brief": "Implement module chess/material/material exporting pure func materialSummary(pos: Position) -> string returning \"white <w> black <b>\" with P=1, N=3, B=3, R=5, Q=9, K=0 using board.popcount, plus inline tests."
+    },
+    {
+      "name": "divide",
+      "wave": 1,
+      "estimated_elo": 1250,
+      "deps": ["board", "movegen", "perft"],
+      "dep_ifaces_compact": "module chess/movegen/movegen\nlegalMoves : (Position)->[Move]\nmoveToCoord : (Move)->string\napplyMove : (Position,Move)->Position\n\nmodule chess/perft/perft\nperft : (Position,int)->int\n  requires (depth >= 0)\n  ensures (result >= 0)\n",
+      "brief": "Implement module chess/divide/divide exporting pure func divideLine(pos: Position, n: int) -> string (requires 1 <= n && n <= 3) returning sorted \"<coord>:<perft(n-1)>\" entries separated by single spaces (or empty string when no legal moves)."
+    },
+    {
+      "name": "epd",
+      "wave": 1,
+      "estimated_elo": 1320,
+      "deps": ["board", "fen", "movegen"],
+      "dep_ifaces_compact": "module chess/fen/fen\nparseFen : (string)->Result[Position, string]\nformatFen : (Position)->string\n\nmodule chess/movegen/movegen\nlegalMoves : (Position)->[Move]\nisEnPassantCapture : (Position,Move)->bool\n",
+      "brief": "Implement module chess/epd/epd exporting pure func formatEpd(pos: Position) -> string (first 4 FEN fields, ep square kept iff an en-passant capture is legal, else \"-\") and pure func loadEpd(line: string) -> Result[Position, string] applying hmvc <n>; and fmvn <n>; opcodes."
+    },
+    {
+      "name": "lan",
+      "wave": 1,
+      "estimated_elo": 1480,
+      "deps": ["board", "movegen"],
+      "dep_ifaces_compact": "module chess/movegen/movegen\nlegalMoves : (Position)->[Move]\napplyMove : (Position,Move)->Position\ninCheck : (Position)->bool\n",
+      "brief": "Implement module chess/lan/lan exporting pure func movesLan(pos: Position) -> string formatting every legal move in sorted Long Algebraic Notation (piece letter, from, - or x, to, =P, O-O/O-O-O incl. Chess960, + check / # checkmate)."
+    },
+    {
+      "name": "attacks",
+      "wave": 1,
+      "estimated_elo": 1520,
+      "deps": ["board", "movegen"],
+      "dep_ifaces_compact": "module chess/board/board\nbit : (int)->int\n  requires (sq >= 0 && sq < 64)\ncoordToSq : (int,int)->int\nfileOf : (int)->int\nrankOf : (int)->int\n",
+      "brief": "Implement module chess/attacks/attacks exporting pure func attacksFrom(pos: Position, sqStr: string) -> string and pure func attackersOf(pos: Position, side: string, sqStr: string) -> string in square order a1..h8 (\"-\" when empty)."
+    },
+    {
+      "name": "pins",
+      "wave": 1,
+      "estimated_elo": 1600,
+      "deps": ["board", "movegen"],
+      "dep_ifaces_compact": "module chess/board/board\nbit : (int)->int\n  requires (sq >= 0 && sq < 64)\nfileOf : (int)->int\nrankOf : (int)->int\n",
+      "brief": "Implement module chess/pins/pins exporting pure func pinnedSquares(pos: Position) -> string listing side-to-move pieces standing alone on an orthogonal (R/Q) or diagonal (B/Q) ray to their own king in square order a1..h8 (\"-\" when none)."
+    },
+    {
+      "name": "cli",
+      "wave": 2,
+      "estimated_elo": 1750,
+      "deps": ["board", "fen", "movegen", "perft", "search", "uci", "san", "game", "lan", "epd", "material", "attacks", "pins", "divide"],
+      "dep_ifaces_compact": "module chess/material/material\nmaterialSummary : (Position)->string\nmodule chess/divide/divide\ndivideLine : (Position,int)->string\nmodule chess/epd/epd\nformatEpd : (Position)->string\nloadEpd : (string)->Result[Position,string]\nmodule chess/lan/lan\nmovesLan : (Position)->string\nmodule chess/attacks/attacks\nattacksFrom : (Position,string)->string\nattackersOf : (Position,string,string)->string\nmodule chess/pins/pins\npinnedSquares : (Position)->string\n",
+      "brief": "Wire Request 4 commands (moves lan, epd, epd load ..., material, attacks <sq>, attackers <side> <sq>, pinned, divide <n>) into cli/cli.ail while preserving all Request 1-3 commands."
+    }
+  ]
+}

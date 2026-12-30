@@ -40,5 +40,5 @@ To reproduce an earlier run, use its prompt ID with `ailang prompt --version`. I
 ## Learn More
 
 - **[AI Prompt Guide](/docs/guides/ai-prompt-guide)** — Detailed usage instructions and eval workflow
-- **[Agent Integration Guide](/docs/guides/agent-integration)** — CLI + MCP routing table and repair loop
+- **[For AI Agents](/docs/start-here/for-ai-agents)** — CLI + MCP routing table and repair loop
 - **[AI Effect System](/docs/guides/ai-effect)** — Calling LLMs from inside AILANG via `std/ai`

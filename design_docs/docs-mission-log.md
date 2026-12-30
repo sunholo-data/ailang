@@ -2229,6 +2229,28 @@ could not load @babel/core. The Docusaurus server compiled, but the sandbox
 blocked the client from reading the host checkout’s docs/package.json.
 World exposes checkpoints only in this profile.
 
+## 50 — 2026-12-29 — docs-18 engine and status claims (World, partial verification)
+
+Six pages, the shared engine diagram and llms.txt still described the evaluator
+as the default engine, or the VM as opt-in. The VM has been the default since
+v1.6.0. Rewrote Implementation Status, which named v1.0.1, prompt v0.16.20 and a
+make target that does not exist (`gate-all-packages`), and dropped its CI section.
+Removed two effect gaps from What 1.0 Means after both v1.1.0 regression programs
+were rejected by `ailang check` (binary v1.8.0).
+
+A short docs-sync timed out and left the generated roadmap truncated. Finished it
+from the design docs with the generator's rules, so the three generated pages are
+refreshed in this change. Take a checkpoint before running docs-sync.
+
+All 29 benchmark tests passed once the build had linked dependencies. The site
+build timed out while compiling. The sandbox denied mktemp during example
+verification (39 failed, nine skipped). Long starts returned no run IDs. Open PRs
+were not checked (no network), and World has no branch commit command.
+
+Follow-ups: `cmd/ailang/commands.go` still says "--bytecode for the VM" (V1). The
+roadmap generator publishes `ailang-core-triage`, `issue-sweep` and
+`docparse-billing` as planned versions. docs-15 and docs-22 need a status review.
+
 ## 49 — 2026-12-29 — docs-16 local service startup (World, partial verification)
 
 Checked make/services.mk, make/build.mk and cmd/ailang/ops_absent.go.
@@ -2243,3 +2265,71 @@ Long docs-sync passed. The sandbox denied mktemp during verify-examples
 suites lacked @babel/core. The Docusaurus server compiled but the client
 could not read the host checkout’s docs/package.json. World offers only
 episode checkpoints in this profile.
+
+## 51 — 2026-12-30 — roadmap release labels (World, partial verification)
+
+Replaced the pre-release v1.0 gate with links to the release and stability
+pages. The roadmap now groups 422 documents by 58 folders, including three
+topics previously counted as upcoming versions. All document links and
+heading IDs were retained. Bash parameter expansion removes two external
+commands per document so docs-sync can finish within the short timeout.
+
+docs-sync passed and reproduced the expected page exactly. All 29 benchmark
+tests passed. The site build timed out during compilation. The sandbox denied
+mktemp during verify-examples (39 failed, nine skipped). World provided no
+live PR access or branch commit command.
+
+## 52 — 2026-12-30 — docs-16 coordinator tool policy (World, partial verification)
+
+Corrected the coordinator’s tool list and the linked policy guide. The
+default CLI allowlist includes `fmt --write`. Checked the protected-path
+behavior in `pkg/policytool/cli_ops.go` and its denial tests, compared Pi
+registrations with the endpoint, and checked the summary request and
+refusal handling against `cmd/ailang/policy_tool.go`.
+
+Docs-sync passed. Excluded an unrelated generated roadmap update. The
+Docusaurus server compiled, but the sandbox denied the client access to
+the host checkout’s docs/package.json. Nine benchmark tests passed and two
+render suites lacked @babel/core. World offered no live PR or Git access.
+
+## 53 — 2026-12-30 — docs-17 agent pages consolidation & MCP catalog accuracy (World, partial verification)
+
+Consolidated the agent cluster to six distinct-reader pages. Merged
+`guides/agent-integration.mdx` (48 lines) into `start-here/for-ai-agents.mdx`
+(28 → 50 lines, preserving `#agent-task-routing-table` and `#agent-repair-loop`),
+and merged `guides/claude-code-integration.mdx` (106 lines) into
+`guides/agent-workflows.mdx` (92 → 100 lines). Added client redirects in
+`docs/docusaurus.config.js`, retargeted all inbound links, and removed both
+duplicate sidebar entries (navbar 6 items; offline sidebar 5 top sections,
+16 categories, 151 → 149 entries, depth 3). Updated `guides/agent-mcp.md`
+(143 → 88 lines) to document all 22 tools verified against `mcp_tools/*.ail`
+(adding `onboarding_guide` and `install_guide`), tightened
+`guides/ailang-vs-agents.mdx` (102 → 56 lines), and fixed the invalid
+`prompt_get(part=...)` signature in `tools/generate-llms-txt.sh`, `llms.txt`,
+and `docs/static/llms-full.txt` (`kind="agent"` or `""` full). Net across the
+six touched pages: 519 → 294 lines (−225 lines, −2 published pages).
+
+`docs-sync` passed (0 exit), all 29 benchmark tests in `docs-test-benchmarks`
+passed, and direct World `ailang-check`/`ailang-run` passed on
+`examples/runnable/hello.ail` and `mcp_tools/{language,onboarding,install}.ail`.
+`docusaurus-build` loaded config, sidebars, and MDX cleanly before hitting the
+9s sandbox webpack timeout; `verify-examples` hit the known sandbox `mktemp`
+denial (39 failed, 9 skipped). Reverted incidental verification outputs via
+`workspace-restore` before taking the final checkpoint. Follow-up:
+`guides/hooks-setup.mdx` still describes native `type: "http"` hooks in
+`.claude/settings.json` and a deleted `session_end_speak.sh`, whereas
+`.claude/settings.json` now wraps hook forwarding through
+`scripts/hooks/coordinator_hook.sh`.
+
+## 2026-12-30 — docs-18 · serve-api quick start
+
+Moved both flags before the module path. AILANG v1.10.0 registered seven
+exports from examples/web_api_demo/api with both commands and reported the
+frontend proxy target. The demo has no ui directory, so only server startup
+was verified. Open docs PRs #3141, #3105 and #3065 cover other pages.
+
+## 2026-12-30 — docs-18 serve-api capabilities
+
+Replaced the partial capability list with a scoped example and a pointer to
+the CLI list. Checked runner.CapsList and AILANG v1.10.0 help. The demo
+registered seven exports with --caps IO,Clock. Verified startup only.

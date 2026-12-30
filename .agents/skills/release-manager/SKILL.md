@@ -454,30 +454,8 @@ curl -s -X POST -H "Content-Type: application/json" -d '{}' \
 ```
 
 ### 7.8. Update the executor pin (REQUIRED after every promote)
-
-Promote rolls `ailang-executor-mcp-oauth` to the new image, but Terraform pins it by version. Until the
-pin is updated, the next prod config apply **puts the older image back**, with its bugs. In
-ailang-multivac, set `executor_mcp_image_tag` in `terraform/environments/prod/terraform.tfvars` to the
-**`ailang-ops`** version you promoted (`vA.B.C`).
-
-Branch from `origin/prod`, never from `dev`: `dev` carries commits that are not released to prod.
-
-```bash
-git fetch origin && git worktree add --detach <dir> origin/prod && cd <dir>
-# edit the one line, then check that `git diff` shows only that line
-git commit -am "prod: pin executor-mcp to vA.B.C, the running image"
-git push origin HEAD:refs/heads/prod-executor-vA.B.C
-gh pr create --base prod --head prod-executor-vA.B.C --fill
-```
-
-Merging the PR **applies Terraform to prod** (`ailang-multivac-config-prod`), so include this step when
-you ask for approval to release. Make the same one-line commit on `dev`. Then check the build: its plan
-must say `0 to add, 1 to change, 0 to destroy`, and the service must run the pinned tag, not `:latest`:
-
-```bash
-gcloud run services describe ailang-executor-mcp-oauth --project=ailang-multivac \
-  --region=europe-west1 --format='value(spec.template.spec.containers[0].image)'
-```
+Until `executor_mcp_image_tag` names the version you promoted, the next prod config apply **puts the older
+executor back**. Steps: `resources/cloud-release.md`, "Executor pin". It changes prod: include it in the approval.
 
 ### 8. Collect and Close Related Issues
 

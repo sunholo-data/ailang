@@ -89,7 +89,7 @@ Rust 1.0 and Go 1 made the same reservation. The rule is in the
 - **Conservative network defaults:** `std/net` enforces HTTPS-only and blocks localhost, private IP
   ranges and cloud-metadata endpoints (`169.254.169.254`) unless you explicitly widen them.
 - **Deterministic execution across two aligned engines:** Given the same program and inputs (with
-  seeded `Rand` / virtual `Clock`), the reference evaluator and the bytecode VM (`--bytecode`) produce
+  seeded `Rand` / virtual `Clock`), the bytecode VM (the default) and the reference evaluator produce
   byte-identical output.
 - **Signed, provenance-backed releases and no default phone-home:** Release binaries carry keyless
   Sigstore cosign signatures and SLSA Build Level 3 provenance (the installer verifies the signature
@@ -127,11 +127,9 @@ We document what AILANG does **not** guarantee as clearly as what it does:
   `AILANG_FS_SANDBOX`), `Process` grants host command execution, and `Env` exposes every environment
   variable. For untrusted code, run under `--policy` (Experimental) or an OS-level sandbox. See the
   [Security Model](/docs/reference/security-model).
-- **Two static effect gaps ship in 1.0.0:** a callback forwarded through a list, or returned from
-  another callback, can carry effects the checker does not see. The runtime capability gate still
-  stops an ungranted effect, and writing a concrete effect row on the callback type closes the gap
-  today. Both are scheduled for `1.0.x`; see
-  [Known Limitations](/docs/reference/limitations).
+- **`1.0.x` misses some callback effects:** `ailang check` in `1.0.x` accepts a callback that hides
+  its effects by passing through a list or record, or by being returned from another callback.
+  `v1.1.0` and later reject it. The runtime capability gate stops an ungranted effect in every version.
 - **IFC is Experimental and explicit-flow only:** information-flow labels (`T<label>`,
   `T{not LABEL}`) track explicit data flow across modules at zero runtime cost, but do **not** track
   implicit control-flow channels (branches) or survive `FS`/`Net`/`IO` round-trips.
@@ -147,10 +145,7 @@ See [Known Limitations](/docs/reference/limitations) for the full, probe-checked
 
 ## What Comes Next
 
-- **`1.0.x`:** bug and soundness fixes. Scheduled: the two static effect gaps above, two false
-  rejections that now report `TC_CALLBACK_ROW_001`, and two `ailang verify` encoding errors that fail
-  loudly rather than verify wrongly.
-- **`1.x` minors:** additive stdlib and tooling improvements; Experimental surfaces (`std/net`,
+- **`1.x` minors:** bug and soundness fixes, additive stdlib and tooling improvements; Experimental surfaces (`std/net`,
   `std/ai`, `std/process`, `--policy`, `ailang fmt`, `ailang verify`, `ailang lsp`) graduate to Stable
   once their contracts settle, announced in the changelog.
 - **Internal tooling moves out:** during `1.x` the Internal commands are intended to move behind a

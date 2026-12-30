@@ -515,6 +515,19 @@ leaves as a fleet ticket (Guardrails), never as a row.
     paired comparison is run on one weak and one strong model through the same harnesses and the result
     is recorded against the north star's claim, whichever way it falls · 2 iterations
 
+28. [PARKED — routed from `symbiosis-mission.md` item 8 (2026-12-30); after row 25] **ACP worker mode for AILANG World `host/swarm` preserving the `16k` `ollama_12b` envelope** ·
+    clauses 3+6 · World's `host/swarm` (`world/swarm/v1`) drives package workers over ACP (`session/prompt`
+    + `session/update`) with disjoint `package:<dir>` write scopes (`D-WORLD-145 = A`). Today `motoko` has
+    no ACP server mode, forcing Symbiosis Queue Item 8 to fall back to `opencode acp` — whose standard
+    `~100k`-token framework prompt overflows `AILANG 12B v1.1.0`'s mandatory `16,384`-token serving window
+    by `~6×` (`pkg/modelreg/models.yml:5159`: *"opencode is intentionally omitted (its ~100k framework
+    prompt overflows 16k)"*; `.agents/skills/local-ollama-eval/SKILL.md:188`), whereas `motoko`
+    `ollama_12b` stays inside `16k` and reaches `18/24 = 75.0%` Held-Out Core. **Done when**: `motoko`
+    exposes an ACP worker entrypoint (or MCP-only `host/swarm` adapter) selectable with `--profile
+    ollama_12b`, a Turn-1 session transcript shows `input_tokens <= 8192` under `OLLAMA_CONTEXT_LENGTH=16384`,
+    and one real `package:<dir>` World swarm worker episode completes with its `<episode>.transcript.jsonl`
+    and `motoko` session receipt banked · 1–2 iterations
+
 **Moved out at the 2026-10-01 grooming (`D-MOTOKO-GROOM-1`)** — the fork-era loop-health rows are
 harness work, which Gate 2 keeps out of product loops. They left as fleet tickets (`ailang mission
 ticket open`), not as rows here:

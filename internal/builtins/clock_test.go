@@ -148,6 +148,36 @@ func TestClockSleepWithBudget(t *testing.T) {
 	assert.Contains(t, err2.Error(), "budget exhausted")
 }
 
+// Under --virtual-time the clock starts at 0 and only sleep moves it. A budget
+// scope shares the clock, and another context keeps real time.
+func TestVirtualTime(t *testing.T) {
+	ctx := testctx.NewMockEffContext()
+	ctx.GrantAll("Clock")
+	ctx.EnableVirtualTime()
+	now := func() int {
+		t.Helper()
+		result, err := clockNowImpl(ctx.EffContext, []eval.Value{&eval.UnitValue{}})
+		assert.NoError(t, err)
+		return testctx.GetInt(result)
+	}
+	assert.Equal(t, 0, now())
+
+	start := time.Now()
+	for _, ms := range []int{3000, 0, -5, 500} {
+		_, err := clockSleepImpl(ctx.EffContext, []eval.Value{testctx.MakeInt(ms)})
+		assert.NoError(t, err)
+	}
+	assert.Less(t, time.Since(start), 3*time.Second, "a virtual sleep must not wait")
+	assert.Equal(t, 3500, now())
+
+	_, err := clockSleepImpl(ctx.WithBudget(nil), []eval.Value{testctx.MakeInt(1)})
+	assert.NoError(t, err)
+	assert.Equal(t, 3501, now(), "a budget scope shares the clock")
+
+	_, pinned := testctx.NewMockEffContext().VirtualNow()
+	assert.False(t, pinned, "virtual time is per run")
+}
+
 func intPtr(i int) *int {
 	return &i
 }

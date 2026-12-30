@@ -1,28 +1,50 @@
 ---
-title: AI agents
-description: Choose a teaching prompt, connect an agent to AILANG tools, or call a model from AILANG.
-reviewed: 2026-12-14
-reviewBy: 2027-03-14
+title: For AI Agents
+description: Load the teaching prompt, route tasks across CLI and MCP tools, repair programs with compiler feedback, and configure agent harnesses.
+reviewed: 2026-12-30
+reviewBy: 2027-03-30
 ---
 
-# AI agents
+# For AI Agents
 
-## Write AILANG with a coding agent
+## Quick Start
 
-Start with `ailang prompt` for the syntax supported by your installed compiler.
-The [agent integration guide](/docs/guides/agent-integration) walks through a working example,
-maps tasks to CLI and MCP tools, and shows how to repair a failed check.
+[Install AILANG](/docs/guides/getting-started) and load `ailang prompt` so your coding agent uses the exact syntax supported by your installed compiler. Then check and run [hello.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/hello.ail):
+
+```bash
+ailang --version
+ailang prompt
+ailang check examples/runnable/hello.ail
+ailang run --caps IO --entry main examples/runnable/hello.ail
+```
+
+`hello.ail` prints `Hello, AILANG!`. Its `main` function declares `! {IO}`, so the command grants only `IO` (see [Effects](/docs/reference/effects)).
 
 - **Without a local compiler**, read the [current teaching prompt](/docs/prompts/current) or connect the [hosted docs MCP server](/docs/guides/agent-mcp).
-- **For retrieval**, use [llms.txt](https://ailang.sunholo.com/llms.txt) as an index or [llms-full.txt](https://ailang.sunholo.com/llms-full.txt) for the full reference.
+- **For single-file retrieval**, fetch [llms.txt](https://ailang.sunholo.com/llms.txt) (routing index) or [llms-full.txt](https://ailang.sunholo.com/llms-full.txt) (reference corpus + active prompt).
 
-## Configure an agent
+## Agent Task Routing Table
 
-- [Claude Code integration](/docs/guides/claude-code-integration) and [hooks](/docs/guides/hooks-setup) cover inbox handoffs and telemetry.
-- [Agent tool policy](/docs/guides/agent-tool-policy) explains how to restrict file access and capabilities in an `ailang_only` harness.
-- [Brain Cache](/docs/guides/brain-cache) and [μRAG](/docs/guides/microrag) help agents retrieve relevant context.
+The [hosted docs MCP server](/docs/guides/agent-mcp) serves read-only reference data (`mcp.ailang.sunholo.com`). For typechecking and execution, use the local CLI or attach a local execution MCP server (`ailang_check`, `ailang_run`).
 
-## Call a model from AILANG
+| Task | Local CLI | Hosted Docs MCP |
+|---|---|---|
+| Onboarding & install steps | `ailang --help` | `onboarding_guide`, `install_guide` |
+| Load the [teaching prompt](/docs/prompts/current) | `ailang prompt` | `prompt_get` |
+| Look up [stdlib signatures](/docs/reference/stdlib) | `ailang docs --all-functions`, `ailang docs std/json` | `stdlib_search`, `stdlib_modules`, `stdlib_module` |
+| Find [working examples](/docs/examples) | `ailang examples search "<query>"` | `example_for_concept`, `example_get` |
+| Read [package & guide docs](/docs/guides/packages) | `ailang pkg docs <pkg>` | `docs_search`, `docs_nav` |
 
-See [AILANG and agent frameworks](/docs/guides/ailang-vs-agents) to decide where to put orchestration logic.
-Use the [AI effect](/docs/guides/ai-effect) for typed model calls and tool loops.
+## Agent Repair Loop
+
+1. Inspect existing signatures with `ailang inspect --format=agent <path>` before editing.
+2. Run `ailang check --format=agent <file.ail>` for compact type and effect diagnostics (use a [typed hole](/docs/guides/lsp) like `?goal` to query an expected type).
+3. Run `ailang check --fix <file.ail>` to apply deterministic quick-fixes, then re-check remaining diagnostics.
+4. If the module declares [contracts](/docs/guides/contracts), run `ailang verify --json <file.ail>` (requires Z3) and turn counterexamples into regression tests.
+5. Run [inline tests](/docs/guides/testing) with `ailang test <file.ail>`, then execute with `ailang run` (add `--emit-trace jsonl` to capture an [execution trace](/docs/guides/traces)).
+
+## Harness Setup & Orchestration
+
+- **Handoffs & telemetry**: [Agent Workflows](/docs/guides/agent-workflows) and [Hooks Setup](/docs/guides/hooks-setup) cover interactive-to-coordinator task handoffs and session hooks.
+- **Confinement & context**: [Agent Tool Policy](/docs/guides/agent-tool-policy) configures no-shell `ailang_only` sandboxes; [Brain Cache](/docs/guides/brain-cache) and [μRAG](/docs/guides/microrag) handle local retrieval.
+- **Calling models from AILANG**: See [AILANG vs Agent Frameworks](/docs/guides/ailang-vs-agents) for architecture boundaries and the [AI Effect](/docs/guides/ai-effect) (`std/ai`) for typed model calls.

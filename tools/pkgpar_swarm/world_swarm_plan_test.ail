@@ -1,0 +1,141 @@
+-- Pure unit and negative-control tests for tools/pkgpar_swarm/world_swarm_plan.ail
+-- (Symbiosis Queue Item 8: 12B package swarm on World host/swarm, Clause 4 + Clause 1).
+--
+-- Run: ailang test tools/pkgpar_swarm/world_swarm_plan_test.ail
+
+module tools/pkgpar_swarm/world_swarm_plan_test
+
+import std/json (getString, getInt, getBool, getArray)
+import std/list (length, filter)
+import std/option (Some)
+import std/result (Ok, Err)
+import std/string (contains, join)
+import tools/pkgpar_swarm/world_swarm_plan (
+  defaultPlanOpts,
+  buildWorldSwarmPlan,
+  buildPairedReplayPlans
+)
+
+pure func samplePrompt() -> string =
+  "## Required Program Structure\nmodule myproject/mymodule\nexport pure func f(x: int) -> int = x + 1\n"
+
+pure func sampleManifest() -> string =
+  join("", [
+    "{\"schema\":\"pkgpar/world-swarm-manifest/v1\",\"task\":\"pkgpar-chess-r4\",\"packages\":[",
+    "{\"name\":\"material\",\"wave\":1,\"estimated_elo\":1150,\"deps\":[\"board\"],\"dep_ifaces_compact\":\"popcount : (int)->int\",\"brief\":\"sum piece values\"},",
+    "{\"name\":\"divide\",\"wave\":1,\"estimated_elo\":1250,\"deps\":[\"board\",\"perft\"],\"dep_ifaces_compact\":\"perft : (Position,int)->int\",\"brief\":\"perft divide\"},",
+    "{\"name\":\"epd\",\"wave\":1,\"estimated_elo\":1320,\"deps\":[\"board\",\"fen\"],\"dep_ifaces_compact\":\"formatFen : (Position)->string\",\"brief\":\"epd format and load\"},",
+    "{\"name\":\"lan\",\"wave\":1,\"estimated_elo\":1480,\"deps\":[\"board\",\"movegen\"],\"dep_ifaces_compact\":\"legalMoves : (Position)->[Move]\",\"brief\":\"long algebraic notation\"},",
+    "{\"name\":\"cli\",\"wave\":2,\"estimated_elo\":1750,\"deps\":[\"material\",\"divide\",\"epd\",\"lan\"],\"dep_ifaces_compact\":\"\",\"brief\":\"wire cli commands\"}",
+    "]}"
+  ])
+
+test "routes <=1350 ELO packages to tier0_12b and >1350 to D-4 frontier with Clause 1 pin" {
+  match buildWorldSwarmPlan(sampleManifest(), samplePrompt(), defaultPlanOpts()) {
+    Ok(p) =>
+      p.scopeCount == 5 &&
+      p.tier0Count == 3 &&
+      p.frontierCount == 2 &&
+      p.clause1Valid &&
+      p.envelopeReady &&
+      getString(p.json, "schema") == Some("world/swarm/v1"),
+    Err(_) => false
+  }
+}
+
+test "refuses non-D4 frontier harness (codex/gpt/openrouter)" {
+  let bad = { defaultPlanOpts() | frontierHarness: "codex" } in
+  match buildWorldSwarmPlan(sampleManifest(), samplePrompt(), bad) {
+    Ok(_) => false,
+    Err(msg) => contains(msg, "D-4 violation")
+  }
+}
+
+test "refuses duplicate package:<dir> write scope (D-WORLD-145 = A)" {
+  let dupManifest = join("", [
+    "{\"task\":\"dup-test\",\"packages\":[",
+    "{\"name\":\"material\",\"wave\":1,\"estimated_elo\":1150,\"deps\":[],\"brief\":\"a\"},",
+    "{\"name\":\"material\",\"wave\":1,\"estimated_elo\":1200,\"deps\":[],\"brief\":\"b\"}",
+    "]}"
+  ]) in
+  match buildWorldSwarmPlan(dupManifest, samplePrompt(), defaultPlanOpts()) {
+    Ok(_) => false,
+    Err(msg) => contains(msg, "D-WORLD-145 violation")
+  }
+}
+
+test "catches standard opencode ~100k framework prompt overflowing 16k Ollama context" {
+  let opencodeFull = { defaultPlanOpts() | tier0FrameworkTokens: 100000 } in
+  match buildWorldSwarmPlan(sampleManifest(), samplePrompt(), opencodeFull) {
+    Ok(_) => false,
+    Err(msg) => contains(msg, "overflow_context_window")
+  }
+}
+
+test "catches uncapped 131k Ollama context leaving 12B trained 16k envelope" {
+  let uncapped = { defaultPlanOpts() | contextLimitTokens: 131072 } in
+  match buildWorldSwarmPlan(sampleManifest(), samplePrompt(), uncapped) {
+    Ok(_) => false,
+    Err(msg) => contains(msg, "out_of_trained_16k_envelope")
+  }
+}
+
+test "paired worker-swap replay preserves identical plan_digest while swapping tier-0 worker model" {
+  match buildPairedReplayPlans(
+    sampleManifest(),
+    samplePrompt(),
+    defaultPlanOpts(),
+    "claude",
+    "claude-acp:default",
+    "claude-haiku-5-5",
+    "",
+    2500
+  ) {
+    Ok(bundle) =>
+      bundle.armA.planDigest == bundle.armB.planDigest &&
+      bundle.armA.tier0Model != bundle.armB.tier0Model &&
+      bundle.armA.frontierModel == bundle.armB.frontierModel &&
+      getBool(bundle.summary, "paired_replay_valid") == Some(true) &&
+      getInt(bundle.summary, "tier0_swapped_packages") == Some(3),
+    Err(_) => false
+  }
+}
+
+test "paired worker-swap replay refuses identical worker model on both arms" {
+  let d = defaultPlanOpts() in
+  match buildPairedReplayPlans(
+    sampleManifest(),
+    samplePrompt(),
+    d,
+    d.tier0Harness,
+    d.tier0HarnessVersion,
+    d.tier0Model,
+    d.tier0AcpCmd,
+    d.tier0FrameworkTokens
+  ) {
+    Ok(_) => false,
+    Err(msg) => contains(msg, "Paired replay invariant failed")
+  }
+}
+
+test "tier0_12b worker prompt pre-injects compact card and forbids World full op:prompt" {
+  match buildWorldSwarmPlan(sampleManifest(), samplePrompt(), defaultPlanOpts()) {
+    Ok(p) =>
+      match getArray(p.json, "workers") {
+        Some(ws) =>
+          let t0 = filter(\w. getString(w, "tier") == Some("tier0_12b"), ws) in
+          length(t0) == 3 &&
+          (match t0 {
+            [first, ..._] =>
+              getBool(first, "forbid_full_prompt_op") == Some(true) &&
+              (match getString(first, "prompt") {
+                Some(txt) => contains(txt, "Do NOT call `ailang-cli` with `op: \"prompt\"`") && contains(txt, "ft-compact-v1"),
+                None => false
+              }),
+            [] => false
+          }),
+        None => false
+      },
+    Err(_) => false
+  }
+}

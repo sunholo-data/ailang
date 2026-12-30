@@ -90,11 +90,11 @@ Constraints found while checking:
 
 ---
 
+## STATUS 2026-12-30 — Iteration 9: Completed zero-GPU Clause 4 & Clause 1 design, `D-6` pure-AILANG `world/swarm/v1` planner/replay tooling, and cross-layer join audit for Queue Item 8 in public `tools/pkgpar_swarm/` (ADR-003 Bucket 2, `D-8`-independent; `D-8` remains `OPEN`). Auditing Queue Item 8 against `pkg/modelreg/models.yml:5159`, `.agents/skills/local-ollama-eval/SKILL.md:188`, `tools/pkgpar_swarm/world_pilot.py:217`, and the live World daemon (`AILANG v1.8.0` `0779af9`; worktree `std/VERSION` `v1.10.0`) uncovered three silent traps: (1) standard `opencode` injects a `~100k`-token framework prompt that overflows `AILANG 12B v1.1.0`'s mandatory `16,384`-token `ft-compact-v1` envelope by `~6×` (`models.yml:5159` explicitly omits `opencode` for `12B`); (2) World's `ailang-cli {op: "prompt"}` refuses both `--compact` and `--version` and returns the full `124.7 KB` (`~31k`-token) active prompt, which would blow `12B`'s `16k` window on Turn 1; and (3) `motoko` (`ollama_12b`, `18/24 = 75.0%` Core) had no ACP worker row in `motoko-mission.md` — routed Row 28 (`[PARKED — after row 25]`) to [motoko-mission.md](motoko-mission.md) per the Boundaries table. Landed [m-symbiosis-world-host-swarm-12b-pilot.md](planned/v1_1_0/m-symbiosis-world-host-swarm-12b-pilot.md), Z3-verified `tools/pkgpar_swarm/world_swarm_rules.ail` (`7/7` Z3-proved, `0` caveats), narrow-cap `! {IO, FS}` `tools/pkgpar_swarm/world_swarm_plan.ail` + `world_swarm_plan_test.ail` (`8/8` passing) + `world_swarm_test.go` + committed `task-chess` Stage 4 fixture (`go test ./tools/pkgpar_swarm/... ./internal/diag/...` passing; live `ailang-run` `paired_replay_valid: true` across Arm A `12B` and Arm B `claude-haiku-5-5` sharing `plan_digest` `sha256:2362e4f2b96ab79b962e1ec69195c0fabca272b97a7811fdb5ee8ec3f482a59c`), and exact `[GPU-NEEDED]` attended rig command under Queue Item 8. Live `opencode acp` Turn-1 token count and World `host/swarm` pass rates remain UNMEASURED in World (`[GPU-NEEDED]`).
+
 ## STATUS 2026-12-29 — Iteration 8: Completed zero-GPU Clause 4 harness & measurement prep for Queue Item 5 in public `tools/pkgpar_swarm/` (ADR-003 Bucket 2, `D-8`-independent; `D-8` remains `OPEN`). Live inspection of `ailang iface --compact tools/pkgpar_swarm/task-chess/base/board/board.ail` (`AILANG v1.6.3`) uncovered that `compactInterface()` (`cmd/ailang/check.go:447-503`) silently omits exported `requires`/`ensures` contracts even though `InterfaceJSON` (`internal/iface/json.go:67`) already emits `"contracts": [...]`; filed [iface-compact-omits-contracts.md](planned/ailang-core-triage/iface-compact-omits-contracts.md) to `ailang-core-triage` per the Boundaries table. Landed Z3-verified `D-6` AILANG Clause 4 rules (`tools/pkgpar_swarm/clause4_rules.ail`: `5/5` Z3-proved, `0` caveats, `54` AILANG tests passing), opt-in `PILOT_INLINE_IFACE=1` (compact signatures + `requires`/`ensures` contracts rendered from `ailang iface` JSON), `PILOT_INLINE_SELF=1`, `PILOT_BEST_OF_N=N` independent tier-0 local retries before escalation, Clause 1 three-version `run_provenance.json` + durable `motoko_sessions/` archival, and Clause 4 `summary.json` metrics (`tier0_fill_rate`, `escalation_rate`, `best_of_n_*`, `lead_cost_usd`) in `tools/pkgpar_swarm/{pilot.sh,pilotlib.py}` (`6/6` offline tests passing via `py-test-file`; `TestNoOpsTreesInPublicRepo` passing). Live 12B tier-0 fill rate, escalation rate, wall-clock time, and lead cost remain UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run (exact D-4 command added under Queue Item 5) and Mark's ruling on `D-8`.
 
 ## STATUS 2026-12-28 — Iteration 7: Completed Queue Item 9(d) `$0` Cloud Run GPU vs. Mac Studio Executor paper cost/latency audit ([m-symbiosis-ai-contract-linter-cost-audit.md](planned/v1_1_0/m-symbiosis-ai-contract-linter-cost-audit.md)), grounding `/publish` deterministic CPU caps in `cmd/registry-validator/` and PoC yields (`7/12 = 58.3%`, `10.6–36 s`/fn, `8.5 GB` Metal RAM) while flagging Cloud Run `1× L4` SKU/cold-start numbers as UNMEASURED/modeled. Reality check on Queue Item 9(a) (`D-6` port of `ai_contract_linter.py`) uncovered a post-ADR-003 Stage 3C-2 (`2026-12-24`, `v1.6.0`) repo boundary block: `tools/finetune/` (all Python reference oracles), `tools/symbiosis_*`, and `internal/ops/` were pruned from public `sunholo-data/ailang` into private `sunholo-data/ailang-ops` (`TestNoOpsTreesInPublicRepo` passes and forbids `tools/finetune/`; `workspace-exec py-test-finetune` fails with `No such file or directory`). Opened `[DECISION]` **`D-8`** in the decision ledger for Mark to rule on migrating `symbiosis-mission` (schedule, charter, `D-6` AILANG ports) to `sunholo-data/ailang-ops` (Option A, recommended per ADR-003 Bucket 4) vs. splitting public contract-lint tooling here (Option B). Next: await `D-8` (and `[ATTENDED-RUN]` / `[GPU-NEEDED]` runs from `sunholo-data/ailang-ops`).
-
-## STATUS 2026-12-23 — Iteration 6: Landed Queue Item 7 World episode labelled-data spec (`m-symbiosis-world-episode-data-source.md`, Clauses 2 & 3), Z3-verified `D-6` AILANG row-eligibility/privacy/held-out module (`tools/symbiosis_world_data/*.ail`, `1/1` Z3 proved, `15/15` AILANG + Go tests passing), and uniform World ACP `session/update` transcript support in `tools/finetune/error_recovery_rate.py` (`--acp-glob`, streaming `tool_call_update` coalescing, attended `launch-*` quarantine, and fix for World `ailang-check` `ok:true` vs `passed:false`/`errors` JSON unpacking; `17/17` Python tests passing). Verified live in World that PR #1024 tools (`episode-summary`, `workspace-checkpoint*`) and `AILANG v1.5.0` interpreter are now active on the daemon. Host ACP transcript recovery rates UNMEASURED in World (`D-5`) — awaiting `[ATTENDED-RUN]` (or `mission-world` preset-scoped `Workspace.Read` in `episodes:preset=...`). Next: queue item 9a (`[NEXT]` — port `ai_contract_linter.py` to AILANG under `D-6` against committed fixtures).
 
 ## Background: what has been measured (2026-12-15)
 
@@ -228,7 +228,7 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 
 ## Queue (top = next)
 
-> **Post-ADR-003 Stage 3C-2 note (2026-12-28 Iteration 7; updated 2026-12-29 Iteration 8):** `tools/finetune/` (and `internal/ops/`, `cmd/ailang-ops/`, `tools/symbiosis_*`) were extracted from public `sunholo-data/ailang` to private `sunholo-data/ailang-ops` in `v1.6.0` (`2026-12-24`; enforced by `TestNoOpsTreesInPublicRepo`). Attended host/rig commands below that invoke `tools/finetune/*` now run from the `sunholo-data/ailang-ops` checkout; `tools/pkgpar_swarm/` remains public in `sunholo-data/ailang` (ADR-003 Bucket 2), and its Clause 4 zero-GPU prep (item 5) landed in Iteration 8. All remaining unattended coding items (`2`, `9a`, `9c`) are blocked on **`D-8`** (and all other queue items are `[GPU-NEEDED]` or `[ATTENDED-RUN]`); no further unattended coding sprint can land in `sunholo-data/ailang` until Mark resolves `D-8` (or pauses/migrates the `symbiosis-mission` World schedule).
+> **Post-ADR-003 Stage 3C-2 note (2026-12-28 Iteration 7; updated 2026-12-30 Iteration 9):** `tools/finetune/` (and `internal/ops/`, `cmd/ailang-ops/`, `tools/symbiosis_*`) were extracted from public `sunholo-data/ailang` to private `sunholo-data/ailang-ops` in `v1.6.0` (`2026-12-24`; enforced by `TestNoOpsTreesInPublicRepo`). Attended host/rig commands below that invoke `tools/finetune/*` now run from the `sunholo-data/ailang-ops` checkout; `tools/pkgpar_swarm/` remains public in `sunholo-data/ailang` (ADR-003 Bucket 2), and its Clause 4 zero-GPU prep for both outside-World `pilot.sh` (item 5, Iteration 8) and World `host/swarm` `world/swarm/v1` paired replay (item 8, Iteration 9) has now landed. All remaining unattended coding items (`2`, `9a`, `9c`, and SFT training in `6`) are blocked on **`D-8`** (and all other queue items are `[GPU-NEEDED]` or `[ATTENDED-RUN]`); await Mark's ruling on `D-8` (or attended host/rig runs).
 
 1. `[ATTENDED-RUN]` `[GPU-NEEDED]` **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
    Opus eval transcripts (`ailang chains`, motoko session JSONL). Output: a ranked table, and the
@@ -586,6 +586,80 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
    harness versions with each result (clause 1). Then replay the same plan with a second worker model
    for a paired comparison. Starting the swarm on the live daemon is attended *(2026-12-23 note:
    daemon upgrade to `v1.5.0` + PR #1024 tools confirmed live in `sched-20261223t132318z-ae284306`)*.
+   - *2026-12-30 (Iteration 9)*: Completed zero-GPU cross-layer join audit, spec, and pure-AILANG (`D-6`)
+     `world/swarm/v1` planner & paired-replay tooling in public `tools/pkgpar_swarm/` (ADR-003 Bucket 2):
+     1. **Three cross-layer join traps caught & mitigated before spending GPU time** (documented in
+        [m-symbiosis-world-host-swarm-12b-pilot.md](planned/v1_1_0/m-symbiosis-world-host-swarm-12b-pilot.md)):
+        - *`opencode` `~100k` framework prompt vs `AILANG 12B` `16k` envelope*: `pkg/modelreg/models.yml:5159`
+          explicitly omits `opencode` for `AILANG 12B v1.1.0` (*"its ~100k framework prompt overflows 16k"*),
+          and `.agents/skills/local-ollama-eval/SKILL.md:188` measures `~100k` `opencode` framework tokens/request
+          (`~6.1×` over `OLLAMA_CONTEXT_LENGTH=16384`; uncapping to `131k` inflates VRAM `13 GB → 57–78 GB` and
+          leaves `12B`'s trained `16k` `ft-compact-v1` envelope). Routed **Row 28** (`[PARKED — after row 25]`,
+          `motoko` ACP worker mode preserving `--profile ollama_12b`) to [motoko-mission.md](motoko-mission.md)
+          per the Boundaries table, and gated the `opencode acp` experiment behind an explicit Step-0 Turn-1
+          token-count preflight (`<= 12,288` tokens inside `16,384`, recording `blocked_acp_context_overflow`
+          if lean MCP-only `opencode acp` still exceeds `12,288` rather than misattributing truncation to `12B`).
+        - *World MCP `ailang-cli {op: "prompt"}` overflows `16k`*: verified live on World daemon (`AILANG v1.8.0`
+          `0779af9`; note `dev` `std/VERSION` is `v1.10.0`) that `ailang-cli {op: "prompt"}` refuses both
+          `--compact` and `--version` (`admitted: none`) and returns `prompts/v0.16.21.md` (`124,736` bytes /
+          `~31,184` tokens = `1.9×` `12B`'s entire `16,384` context window), while `op: "lock"` and `op: "pkg"`
+          remain omitted. Every `tier0_12b` worker brief therefore pre-injects `prompts/ft-compact-v1.md`
+          (`6,406` bytes / `6,381` chars, `sha256:8452d11df9ee263effa20dce37d75cb6c77caf9faac1ea1958004c20c21dc87b`,
+          `~1.8k` tokens) + upstream compact+contract `iface`s (`turn1_estimated_tokens <= 3,920`) and sets
+          `forbid_full_prompt_op: true`.
+     2. **Z3-verified `D-6` AILANG rules & narrow-cap `! {IO, FS}` planner**:
+        `tools/pkgpar_swarm/world_swarm_rules.ail` (`7/7` Z3-proved via `ailang-verify`, `0` caveats, `0`
+        uncontracted) + `tools/pkgpar_swarm/world_swarm_plan.ail` (`! {IO, FS}` — zero `Env` cap, verified live
+        under confined World `ailang-run` policy `["FS", "IO"]`, `world_swarm_plan_test.ail` `8/8` passing, and
+        `world_swarm_test.go` passing via `go test ./tools/pkgpar_swarm/...`) + committed `task-chess` Stage 4
+        7-package fixture `tools/pkgpar_swarm/testdata/chess_r4_world_swarm_manifest.json` (`3` Wave-1 packages
+        `<= 1,350` ELO → `tier0_12b`: `material`, `divide`, `epd`; `4` `> 1,350` ELO → `D-4` `claude`/`agy`:
+        `lan`, `attacks`, `pins`, Wave-2 `cli`; canonical `plan_digest`
+        `sha256:2362e4f2b96ab79b962e1ec69195c0fabca272b97a7811fdb5ee8ec3f482a59c` invariant across paired
+        `claude-haiku-5-5` worker-swap replay). **Live `opencode acp` Turn-1 token count and World `host/swarm`
+        outcomes remain UNMEASURED in World.**
+   - **Exact attended rig command (`[GPU-NEEDED]`, D-4 compliant: Step-0 `16k` `opencode acp` token preflight → paired `world/swarm/v1` plan generation → attended `ailang-worldd` Arm `WF-12b` vs Arm `WF-haiku` replay on `task-chess` Stage 4)**:
+     ```bash
+     OUT_DIR="${PKGPAR_WORLD_OUT:-$HOME/.ailang/state/pkgpar-world/runs/wf-c4-r4-$(date -u +%Y%m%d)}"
+     OLLAMA_URL="${PILOT_OLLAMA_URL:-http://127.0.0.1:11436}"
+     mkdir -p "$OUT_DIR"
+
+     # Step 0 (mandatory 16k envelope preflight on :11436 before spending swarm GPU time):
+     # Measure actual Turn-1 prompt_eval_count emitted by Ollama for MCP-only `opencode acp` (or `motoko` once Row 28 lands).
+     FW_TOKENS=$(python3 -I - "$OLLAMA_URL" <<'PYEOF'
+     import json, os, sys, urllib.request
+     # Replace with measured prompt_eval_count from 1-turn MCP-only `opencode acp` smoke on :11436
+     # (override via OPENCODE_ACP_FW_TOKENS after measuring once; defaults to 100000 if unmeasured in standard mode):
+     print(int(os.environ.get("OPENCODE_ACP_FW_TOKENS", "100000")))
+     PYEOF
+     )
+
+     # Step 1 (pure D-6 AILANG `! {IO, FS}` planner): emits Arm A (`12B`) + Arm B (`claude-haiku-5-5`) `world/swarm/v1`
+     # specs with identical canonical `plan_digest`, disjoint `package:<dir>` write scopes, and Clause 1 three-version pins.
+     # Exits 1 with `overflow_context_window` if `FW_TOKENS + brief_tokens > 12288` inside `16384`:
+     ailang run --caps IO,FS --entry main tools/pkgpar_swarm/world_swarm_plan.ail <<EOF
+     {"manifest":"tools/pkgpar_swarm/testdata/chess_r4_world_swarm_manifest.json","tier0_framework_tokens":${FW_TOKENS},"out":"${OUT_DIR}/arm_a_12b.world_swarm.json","replay_harness":"claude","replay_harness_version":"claude-acp:default","replay_model":"claude-haiku-5-5","replay_out":"${OUT_DIR}/arm_b_haiku.world_swarm.json"}
+     EOF
+
+     # Step 2 (attended `ailang-worldd` swarm execution & paired replay against host-prelocked chess-repo at Stage 3 HEAD):
+     # Ensure `$HOME/.ailang/state/pkgpar-world/chess-repo` is initialized (`AILANG_BIN=$(command -v ailang) python3 tools/pkgpar_swarm/world_pilot.py init`)
+     # and advanced through Stage 3, with Request 4 new package dirs (`lan epd material attacks pins divide`) pre-locked on host.
+     ailang-worldd swarm run --spec "$OUT_DIR/arm_a_12b.world_swarm.json" --out "$OUT_DIR/arm_a_12b_report.json"
+     AILANG_BIN="$(command -v ailang)" python3 tools/pkgpar_swarm/task-chess/oracle.py grade 4 \
+       "$HOME/.ailang/state/pkgpar-world/chess-repo/cli" > "$OUT_DIR/arm_a_12b_hidden_r4.json"
+
+     # Reset shared task repo to the identical pre-Stage-4 commit and replay the exact same plan_digest with Arm B (`claude-haiku-5-5`):
+     ailang-worldd swarm run --spec "$OUT_DIR/arm_b_haiku.world_swarm.json" --out "$OUT_DIR/arm_b_haiku_report.json"
+     AILANG_BIN="$(command -v ailang)" python3 tools/pkgpar_swarm/task-chess/oracle.py grade 4 \
+       "$HOME/.ailang/state/pkgpar-world/chess-repo/cli" > "$OUT_DIR/arm_b_haiku_hidden_r4.json"
+     ```
+     Expected output: Step 1 either refuses early with `12B 16k context preflight refused (... overflow_context_window)` if
+     `opencode acp` cannot strip its `~100k` framework prompt below `12,288` tokens (recording a clean harness-fit block
+     pointing to `motoko-mission.md` Row 28), or writes `arm_a_12b.world_swarm.json` and `arm_b_haiku.world_swarm.json`
+     sharing `plan_digest: "sha256:2362e4f2b96ab79b962e1ec69195c0fabca272b97a7811fdb5ee8ec3f482a59c"` and complete
+     Clause 1 provenance; Step 2 banks uniform `<sessions>/<episode>.transcript.jsonl` files, hidden Stage-4 oracle grades
+     (`79` cases), wall-clock time, and paired tier-0 fill delta (`3` `<= 1,350` ELO packages: `material`, `divide`, `epd`)
+     against World solo baseline Arm `WA` (`304 s`, `$1.12`).
 9. `[BLOCKED: D-8]` `[GPU-NEEDED]` **Compiler- & Z3-refereed semantic contract linter (`ai_contract_linter`)**: clauses 2 and 4,
    medium *(sub-item `(d)` DONE 2026-12-28 Iteration 7; sub-items `(a)` and `(c)` `[BLOCKED: D-8]` — `tools/finetune/ai_contract_linter.py` and executor runtime moved to private `sunholo-data/ailang-ops` in ADR-003 Stage 3C-2; live `:nvfp4` eval uplift `(b)` is `[GPU-NEEDED]`)*. `AILANG 12B` (`marked/ailang-gemma-4-12b:nvfp4`, `Best-of-2`) proposes `requires`/`ensures`
    contracts and boundary `tests [...]` for uncontracted exported pure functions; `ailang check --verify`
