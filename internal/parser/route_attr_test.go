@@ -500,6 +500,66 @@ export func getKeyUsage(x: int) -> string ! {} { "ok" }`
 	}
 }
 
+// TestMCPAnnotation_Basic tests @mcp standalone parses as a parameterless
+// annotation (M-SERVEAPI-ENTRY-SURFACE D3).
+func TestMCPAnnotation_Basic(t *testing.T) {
+	input := `
+@mcp
+export func signHook(secret: string, payload: string) -> string ! {} { "sig" }`
+
+	l := lexer.New(input, "test.ail")
+	p := New(l)
+	file := p.ParseFile()
+
+	if len(p.Errors()) > 0 {
+		for _, err := range p.Errors() {
+			t.Errorf("parser error: %v", err)
+		}
+		t.FailNow()
+	}
+
+	if len(file.Funcs) != 1 {
+		t.Fatalf("expected 1 function, got %d", len(file.Funcs))
+	}
+
+	fn := file.Funcs[0]
+	ann := fn.GetAnnotation("mcp")
+	if ann == nil {
+		t.Fatal("expected @mcp annotation")
+	}
+	if len(ann.Args) != 0 {
+		t.Errorf("expected @mcp to have no args, got %d", len(ann.Args))
+	}
+}
+
+// TestMCPAnnotation_WithMCPName verifies bare @mcp composes cleanly with
+// parameterized @mcp_* annotations without prefix collision.
+func TestMCPAnnotation_WithMCPName(t *testing.T) {
+	input := `
+@mcp
+@mcp_name("sign_hook")
+export func signHook(secret: string) -> string ! {} { "sig" }`
+
+	l := lexer.New(input, "test.ail")
+	p := New(l)
+	file := p.ParseFile()
+
+	if len(p.Errors()) > 0 {
+		for _, err := range p.Errors() {
+			t.Errorf("parser error: %v", err)
+		}
+		t.FailNow()
+	}
+
+	fn := file.Funcs[0]
+	if fn.GetAnnotation("mcp") == nil {
+		t.Error("expected @mcp annotation")
+	}
+	if fn.GetAnnotation("mcp_name") == nil {
+		t.Error("expected @mcp_name annotation")
+	}
+}
+
 // TestUnknownAnnotation_HardErrors verifies that an unknown annotation (e.g.
 // @nope) still hard-errors with PAR_UNKNOWN_ATTRIBUTE — the @nomcp addition
 // did not loosen the allowlist.

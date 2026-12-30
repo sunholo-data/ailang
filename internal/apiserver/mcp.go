@@ -139,6 +139,11 @@ func (ms *MCPServer) registerTools() {
 	}
 	ms.verifier = verifier
 
+	mcpIncluded, incErr := ms.server.resolveMCPInclude()
+	if incErr != nil {
+		log.Printf("  ERROR: %v", incErr)
+	}
+
 	// Phase 1: dedup by name+type across modules (handles package-loaded duplicates).
 	type toolCandidate struct {
 		modPath string
@@ -149,6 +154,12 @@ func (ms *MCPServer) registerTools() {
 	for modPath, modInfo := range modules {
 		for _, export := range modInfo.Exports {
 			if export.Arity < 0 {
+				continue
+			}
+			// M-SERVEAPI-ENTRY-SURFACE D2/D3/D4/D5: dependency modules stay off
+			// MCP unless opted in via @mcp, --mcp-include, or --include-imports.
+			inMCP := ms.server.includeImports || modInfo.Entry || export.IsMCP || mcpIncluded[modInfo.Path]
+			if !inMCP {
 				continue
 			}
 			if !loadedExportMember(ms.server.routesOnly, export) {

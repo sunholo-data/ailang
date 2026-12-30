@@ -16,6 +16,7 @@ type ExportInfo struct {
 	IsNowrap     bool          `json:"is_nowrap,omitempty"`    // @nowrap annotation: skip FunctionCallResponse envelope
 	IsNoExpose   bool          `json:"is_no_expose,omitempty"` // @noexpose annotation: hide from HTTP endpoints
 	IsNoMCP      bool          `json:"is_no_mcp,omitempty"`    // @nomcp annotation: hide from the MCP tool surface only (HTTP/OpenAPI/A2A unaffected)
+	IsMCP        bool          `json:"-"`                      // @mcp annotation: opt a dependency export into the MCP tool surface (M-SERVEAPI-ENTRY-SURFACE D3)
 	MCPName      string        `json:"mcp_name,omitempty"`     // @mcp_name annotation: explicit MCP tool name override
 	MCPTitle     string        `json:"mcp_title,omitempty"`    // @mcp_title annotation: MCP display title
 	MCPHints     []string      `json:"mcp_hints,omitempty"`    // @mcp_hints annotation: MCP behaviour hints (validated at registration)

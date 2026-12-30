@@ -153,7 +153,7 @@ func (s *Server) exposedView(m *ModuleInfo) *ModuleInfo {
 	view := *m
 	view.Exports = make([]ExportInfo, 0, len(m.Exports))
 	for _, e := range m.Exports {
-		if s.isExposed(e) {
+		if s.isModuleExportExposed(m, e) {
 			view.Exports = append(view.Exports, e)
 		}
 	}

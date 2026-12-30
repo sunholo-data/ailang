@@ -121,6 +121,7 @@ func (s *Server) registerModule(loaded *loader.LoadedModule) (string, bool, erro
 	info.CanonicalID = loaded.Path
 	info.DeclaredPath = declaredPath
 	info.Path = rel // backwards-compat: Path is the RelPath projection
+	info.Entry = s.isEntryPath(physicalPath)
 	info.File = loaded.File
 	info.Iface = loaded.Iface
 
@@ -136,6 +137,9 @@ func (s *Server) registerModule(loaded *loader.LoadedModule) (string, bool, erro
 	extractMCPToolMetaAnnotations(info, loaded.File)
 	extractOptionalAnnotations(info, loaded.File)
 	extractNoMCPAnnotations(info, loaded.File)
+	if err := extractMCPOptInAnnotations(info, loaded.File); err != nil {
+		return "", false, fmt.Errorf("%s: %w", absFile, err)
+	}
 	extractDocComments(info, loaded.File, absFile)
 	if err := extractMCPFileAnnotations(info, loaded.File); err != nil {
 		return "", false, fmt.Errorf("%s: %w", absFile, err)
@@ -159,7 +163,11 @@ func (s *Server) registerModule(loaded *loader.LoadedModule) (string, bool, erro
 	s.modules[physicalPath] = info
 	s.mu.Unlock()
 
-	log.Printf("  Registered: %s (%d exports)", rel, len(info.Exports))
+	role := "dependency"
+	if info.Entry {
+		role = "entry"
+	}
+	log.Printf("  Registered: %s (%d exports) [%s]", rel, len(info.Exports), role)
 	return physicalPath, true, nil
 }
 

@@ -87,6 +87,7 @@ export func main() -> () ! {IO} = println("docx, pptx, xlsx, pdf")
 
 - `@mcp_token_verifier` **fails closed**: `false` → `401`; error, panic, >5 s timeout, or >32 in-flight → `503` + `Retry-After`.
 - Missing `--oauth-issuer` or verifier with `@mcp_auth("oauth2")` is a startup/registration error.
+- **Entry-only surface by default**: `serve-api --mcp wrapper.ail` exposes only `wrapper.ail`'s exports (not local libraries it imports), so secret-taking library helpers no longer leak into `tools/list` or HTTP endpoints and do not need `@nomcp` on every helper. Opt specific dependency exports back into MCP with `@mcp`, whole dependency modules with `--mcp-include <module>`, or restore full import-closure projection with `--include-imports`. (`@mcp_token_verifier` and `@route` declarations inside dependencies continue to work.)
 - Use `--no-feedback-tool` to suppress the built-in `submit_feedback` tool from directory listings.
 
 ## 3. Built-in OAuth (`sunholo/mcp_oauth`) & File Input (`sunholo/mcp_files`)

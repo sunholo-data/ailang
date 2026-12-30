@@ -100,6 +100,12 @@ type Server struct {
 	staticCache     string         // --static-cache: the Cache-Control value for --static 2xx/304 ("" = none)
 	identity        ServerIdentity // --server-info (empty fields = DefaultServerInfo)
 	subjectLimit    subjectLimit   // --mcp-subject-rpm/--mcp-subject-burst (mcp_identity.go)
+
+	// M-SERVEAPI-ENTRY-SURFACE
+	namedFiles     map[string]bool // symlink-resolved abs paths of named .ail file args
+	namedDirs      []string        // symlink-resolved abs paths of named dir args (trailing sep)
+	mcpIncludeArgs []string        // --mcp-include targets (validated at startup)
+	includeImports bool            // --include-imports: expose dependency modules on all surfaces
 }
 
 // ModuleInfo holds metadata about a loaded AILANG module.
@@ -136,6 +142,11 @@ type ModuleInfo struct {
 	// to resolve imports from other local modules. Usually matches
 	// CanonicalID; differs under `module_prefix` aliasing.
 	DeclaredPath string `json:"-"`
+
+	// Entry is true when this module's file was named on the command line or
+	// lives under a named directory; false for local modules reached only via
+	// import (M-SERVEAPI-ENTRY-SURFACE D1).
+	Entry bool `json:"-"`
 
 	// File is the parsed AST for the source file. Used for doc comment
 	// extraction and by the extract* helpers during registration.
@@ -193,6 +204,12 @@ type Config struct {
 	// They need an identity verifier. M-MCP-OAUTH-CLIENT-MODELS D6.
 	MCPSubjectRPM   int
 	MCPSubjectBurst int
+	// MCPInclude promotes named dependency modules to the MCP tool surface
+	// (--mcp-include; repeatable). M-SERVEAPI-ENTRY-SURFACE D4.
+	MCPInclude []string
+	// IncludeImports restores the pre-v1.6 import-closure projection across all
+	// auto-generated surfaces with a startup WARN (--include-imports; D5).
+	IncludeImports bool
 }
 
 // New creates a new API server.
@@ -283,6 +300,8 @@ func New(basePath string, cfg Config) *Server {
 		subjectLimit:       subjectLimit{rpm: cfg.MCPSubjectRPM, burst: cfg.MCPSubjectBurst},
 		staticCache:        cfg.StaticCache,
 		staticHeaders:      cfg.StaticHeaders,
+		mcpIncludeArgs:     append([]string(nil), cfg.MCPInclude...),
+		includeImports:     cfg.IncludeImports,
 	}
 }
 
@@ -317,6 +336,9 @@ func (s *Server) flushDebugOutput() {
 // loop — drift between projection key derivations is structurally
 // impossible.
 func (s *Server) LoadModules(paths []string) error {
+	if err := s.recordEntryPaths(paths); err != nil {
+		return err
+	}
 	for _, p := range paths {
 		info, err := os.Stat(p)
 		if err != nil {
@@ -456,6 +478,10 @@ func countFunctionArity(typeStr string) int {
 
 // StartMCP runs the server as an MCP stdio server (no HTTP). Blocks until done.
 func (s *Server) StartMCP() error {
+	if err := s.ValidateMCPInclude(); err != nil {
+		return err
+	}
+	s.logEntrySurfaceSummary()
 	mcpSrv := NewMCPServer(s)
 	return mcpSrv.RunStdio(context.Background())
 }
@@ -471,6 +497,9 @@ func (s *Server) Start() error {
 		return err
 	}
 	if err := s.ValidateWSRoutes(); err != nil {
+		return err
+	}
+	if err := s.ValidateMCPInclude(); err != nil {
 		return err
 	}
 	if err := s.ValidateMCPConnectOnly(); err != nil {
@@ -646,7 +675,7 @@ func (s *Server) printStartupBanner(addr string) {
 			if exp.Arity < 0 {
 				continue
 			}
-			if !s.isExposed(exp) {
+			if !s.isModuleExportExposed(mod, exp) {
 				filtered++
 				continue
 			}
@@ -663,6 +692,7 @@ func (s *Server) printStartupBanner(addr string) {
 	if filtered > 0 {
 		log.Printf("  (%d endpoints exposed, %d filtered)", exposed, filtered)
 	}
+	s.logEntrySurfaceSummary()
 
 	if hint := s.routesOnlyHint(); hint != "" {
 		log.Println(hint)

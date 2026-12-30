@@ -109,6 +109,7 @@ Fractional/out-of-range ints, non-finite floats, and mismatched record/list fiel
 | `@nowrap` | Return raw JSON without envelope; auto-unwraps JSON object/array strings; strips `_headers` field into HTTP headers |
 | `@noexpose` | Hide from HTTP/OpenAPI/A2A/MCP (re-exposed if `@route` is present) |
 | `@nomcp` | Hide from MCP `tools/list` & `tools/call` only (survives `@route`) |
+| `@mcp` | Opt a single export from an imported dependency module into MCP `tools/list` & `tools/call` (combining `@mcp` + `@nomcp` is a startup error) |
 | `@verify(depth: N)` | Enable runtime contract checks (`requires`/`ensures`) |
 
 ```ailang
@@ -178,6 +179,8 @@ ailang serve-api --mcp-http --server-info "name=parse,title=AILANG Parse,version
 | `@mcp_token_verifier` | `(token: string) -> bool` or `-> Option[{subject: string, client_id: string, scopes: [string]}]`; 5 s / 32 in-flight fail-closed (`503`) |
 | `@mcp_secret("p")` / `@mcp_agent_only` | Hide param or whole tool from `/mcp/connect/` while keeping `/mcp/` intact |
 | `--mcp-connect-only` | Disables `/mcp/`, gates every `/mcp/connect/` tool unless `@mcp_auth("noauth")`, restricts HTTP to `@nomcp` |
+| `--mcp-include MOD` | Promotes an imported dependency module onto the MCP tool surface (repeatable; unmatched module fails startup) |
+| `--include-imports` | Restores legacy import-closure projection on all auto-generated surfaces (MCP, HTTP, OpenAPI, A2A) with a startup `WARN` |
 | `_auth` parameter | `{subject, client_id, scopes}` bound from verified identity; exposes tool **only** on `/mcp/connect/` (use with `--mcp-subject-rpm N`) |
 | `@mcp_file("file")` | Binds ChatGPT host files (`OpenAIFile` 4-string record) via `_meta["openai/fileParams"]` |
 | `@mcp_ui_resource` / `@mcp_ui` / `@mcp_app_only` | Serves `ui://` MCP Apps HTML widgets (`mimeType: "text/html;profile=mcp-app"`, CSP `connectDomains`) |
@@ -270,6 +273,8 @@ Usage: ailang serve-api [flags] <path...>   (flags must precede paths)
   --no-introspection       Disable /api/_meta/* and /api/_health (404)
   --mcp / --mcp-http       MCP stdio or HTTP (/mcp/ & /mcp/connect/)
   --mcp-connect-only       Disable /mcp/, require Bearer on /mcp/connect/ & /a2a/
+  --mcp-include MOD        Promote a dependency module to MCP tools (repeatable)
+  --include-imports        Expose imported dependencies on all surfaces (logs WARN)
   --oauth-issuer URL       OAuth AS issuer URL for /mcp/connect/
   --mcp-subject-rpm N      Per-subject rate limit on /mcp/connect/
   --a2a / --a2a-message    A2A v0.3 endpoint and text agent handler

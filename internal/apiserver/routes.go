@@ -360,6 +360,28 @@ func extractNoMCPAnnotations(modInfo *ModuleInfo, file *ast.File) {
 	}
 }
 
+// extractMCPOptInAnnotations marks exported functions with @mcp as opted into
+// the MCP tool surface even when their module is loaded as a dependency
+// (M-SERVEAPI-ENTRY-SURFACE D3). Combining @mcp and @nomcp on the same export
+// is a hard registration error.
+func extractMCPOptInAnnotations(modInfo *ModuleInfo, file *ast.File) error {
+	for _, fn := range file.Funcs {
+		if fn.GetAnnotation("mcp") == nil {
+			continue
+		}
+		for i := range modInfo.Exports {
+			if modInfo.Exports[i].Name == fn.Name {
+				if modInfo.Exports[i].IsNoMCP {
+					return fmt.Errorf("%s.%s: @mcp and @nomcp cannot be combined on the same export", modInfo.Path, fn.Name)
+				}
+				modInfo.Exports[i].IsMCP = true
+				break
+			}
+		}
+	}
+	return nil
+}
+
 // isValidJSONObjectOrArray checks if a string is a valid JSON object ({...}) or array ([...]).
 // Only these compound types are unwrapped — bare strings, numbers, and booleans are NOT.
 func isValidJSONObjectOrArray(s string) bool {

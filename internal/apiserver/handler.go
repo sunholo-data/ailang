@@ -70,8 +70,14 @@ func (s *Server) handleFunctionCall(w http.ResponseWriter, r *http.Request) {
 
 	// Validate module exists. s.modules is keyed by PhysicalPath; look
 	// up by the URL-shaped RelPath projection instead.
+	// M-SERVEAPI-ENTRY-SURFACE D2: auto-generated /api/{module}/{func} endpoints
+	// project entry modules only (unless --include-imports is set). Dependency
+	// modules' @route exports remain served by registerCustomRoutes / findRouteByPath.
 	s.mu.RLock()
 	modInfo, ok := s.findModuleByRelPath(modulePath)
+	if ok && !s.includeImports && !modInfo.Entry {
+		ok = false
+	}
 	s.mu.RUnlock()
 
 	if !ok {
