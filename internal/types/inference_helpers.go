@@ -265,7 +265,7 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 	}
 
 	var sub Substitution
-	needWork := ctx.solvedIdx < len(ctx.constraints) || (ctx.settleFieldAccesses && len(ctx.solvedPending) > 0)
+	needWork := ctx.solvedIdx < len(ctx.constraints) || ((ctx.settleFieldAccesses || ctx.settleUpdates) && len(ctx.solvedPending) > 0)
 	if !needWork {
 		sub = ctx.solvedSub
 		ctx.pendingAccesses = ctx.solvedPending
