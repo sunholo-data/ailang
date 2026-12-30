@@ -10,6 +10,8 @@ import (
 
 // ContractSpec holds the SMT-encodable contracts for a callee function.
 type ContractSpec struct {
+	// Module is the normalized module path of the callee ("" for the checked module).
+	Module string
 	// FuncName is the callee function name.
 	FuncName string
 	// Params are the callee's surface parameters (for substitution).
@@ -20,6 +22,10 @@ type ContractSpec struct {
 	Requires []*core.Contract
 	// Ensures are the post-condition contracts (must be non-empty to be useful).
 	Ensures []*core.Contract
+}
+
+func (s ContractSpec) key() funcKey {
+	return funcKey{Module: s.Module, Name: s.FuncName}
 }
 
 // ContractCalleeDecl holds the SMT-LIB declarations for a contract-based callee.
@@ -57,7 +63,9 @@ func EncodeCalleeByContract(spec ContractSpec, args []core.CoreExpr, _ int) (*Co
 	return &ContractCalleeDecl{Name: spec.FuncName, ResultConst: result, SMTLib: declaration}, nil
 }
 
-func contractSymbol(spec ContractSpec) string { return "$spec_" + spec.FuncName }
+func contractSymbol(spec ContractSpec) string {
+	return specSymbol(spec.Module, spec.FuncName).String()
+}
 
 func declareContractFunction(spec ContractSpec) (string, error) {
 	var sorts []string
@@ -77,6 +85,7 @@ func declareContractFunction(spec ContractSpec) (string, error) {
 // Unknown requires invalidates the entire implication. Unknown ensures can
 // safely contribute no clause. The caller retains an unconstrained UF value.
 func instantiateContract(spec ContractSpec, subs map[string]string, result string) string {
+	defer inCurrentModule(spec.Module)()
 	var requires, requiresFacts, ensures []string
 	for _, c := range spec.Requires {
 		encoded, facts, err := captureCallFacts(func() (string, error) { return encodeContractWithSubs(c, subs, result) })
@@ -122,6 +131,15 @@ func BuildContractSpec(
 	params []FunctionParam,
 	returnSort string,
 ) ContractSpec {
+	return buildContractSpecKey(funcKey{Name: funcName}, meta, params, returnSort)
+}
+
+func buildContractSpecKey(
+	key funcKey,
+	meta *core.DeclMeta,
+	params []FunctionParam,
+	returnSort string,
+) ContractSpec {
 	var requires, ensures []*core.Contract
 	for _, c := range meta.Contracts {
 		switch c.Kind {
@@ -135,7 +153,8 @@ func BuildContractSpec(
 		returnSort = "Int"
 	}
 	return ContractSpec{
-		FuncName:   funcName,
+		Module:     key.Module,
+		FuncName:   key.Name,
 		Params:     params,
 		ReturnSort: returnSort,
 		Requires:   requires,

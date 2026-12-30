@@ -128,6 +128,8 @@ func contractCallObligation(spec *ContractSpec, subs map[string]string) error {
 	if !obligationsOn || len(spec.Requires) == 0 {
 		return nil
 	}
+	defer inCurrentModule(spec.Module)()
+	calleeKey := spec.key().String()
 	parts := make([]string, 0, len(spec.Requires))
 	for _, c := range spec.Requires {
 		// No result binding: a requires cannot name it, and binding the call
@@ -135,11 +137,11 @@ func contractCallObligation(spec *ContractSpec, subs map[string]string) error {
 		// its uninterpreted value (obligationDependsOn), hiding a violation.
 		encoded, err := withoutObligations(func() (string, error) { return encodeContractWithSubs(c, subs, "") })
 		if err != nil {
-			return uncheckableCall(spec.FuncName, err.Error())
+			return uncheckableCall(calleeKey, err.Error())
 		}
 		parts = append(parts, encoded)
 	}
-	addObligation(spec.FuncName, conjoinFacts(parts...))
+	addObligation(calleeKey, conjoinFacts(parts...))
 	return nil
 }
 

@@ -142,15 +142,16 @@ func encodeApp(app *core.App) (string, error) {
 	}
 
 	// Cross-function call: App(VarGlobal(module.funcName), args)
-	// where funcName has been resolved as a define-fun callee
-	if vg, ok := app.Func.(*core.VarGlobal); ok && vg.Ref.Module != "$builtin" && vg.Ref.Module != "std/list" && vg.Ref.Module != "std/string" {
-		if activeResolvedCallees != nil && activeResolvedCallees[vg.Ref.Name] {
-			return encodeResolvedApplication(vg.Ref.Name, app.Args)
+	// where (module, funcName) has been resolved as a define-fun or contract callee.
+	if vg, ok := app.Func.(*core.VarGlobal); ok && vg.Ref.Module != "$builtin" {
+		symKey := normalizeCallKey(vg.Ref.Module, vg.Ref.Name, activeRootModule, activeImportedModules).String()
+		if activeResolvedCallees != nil && activeResolvedCallees[symKey] {
+			return encodeResolvedApplication(symKey, app.Args)
 		}
 		// Contract-based callee: retain actual arguments and their finite facts.
 		if activeContractCallees != nil {
-			if _, ok := activeContractCallees[vg.Ref.Name]; ok {
-				return encodeContractApplication(vg.Ref.Name, app.Args)
+			if _, ok := activeContractCallees[symKey]; ok {
+				return encodeContractApplication(symKey, app.Args)
 			}
 		}
 		// Leak guard: an unresolved call to a KNOWN user function (as opposed to an
@@ -158,32 +159,36 @@ func encodeApp(app *core.App) (string, error) {
 		// hard-error with "unknown constant". Skip the whole function gracefully
 		// instead. Covers record/enum-returning callees and user functions called
 		// inside requires/ensures predicates. See M-SMT-CALLEE-SORT-GATE.
-		if activeUserFunctions[vg.Ref.Name] {
-			return "", unencodableUserCallError(vg.Ref.Name)
+		if activeUserFunctions[symKey] {
+			return "", unencodableUserCallError(symKey)
 		}
-		// ADT constructor application
-		name := stripConstructorPrefix(vg.Ref.Name)
-		return encodeCheckedConstructor(app, name, app.Args)
+		if vg.Ref.Module != "std/list" && vg.Ref.Module != "std/string" {
+			// ADT constructor application
+			name := stripConstructorPrefix(vg.Ref.Name)
+			return encodeCheckedConstructor(app, name, app.Args)
+		}
 	}
 
-	// Plain variable application — check if it's a resolved callee (same-module function call)
+	// Plain variable application — check if it's a resolved callee (current-module function call)
 	if v, ok := app.Func.(*core.Var); ok {
 		// A local variable hides a function of its name.
 		if _, local := activeParamRenames[v.Name]; local {
 			return "", fmt.Errorf("%w: call of the local function value %s", ErrUnsupportedConstruct, v.Name)
 		}
-		if activeResolvedCallees != nil && activeResolvedCallees[v.Name] {
-			return encodeResolvedApplication(v.Name, app.Args)
+		key, _ := currentCallKey(v)
+		symKey := key.String()
+		if activeResolvedCallees != nil && activeResolvedCallees[symKey] {
+			return encodeResolvedApplication(symKey, app.Args)
 		}
 		if activeContractCallees != nil {
-			if _, ok := activeContractCallees[v.Name]; ok {
-				return encodeContractApplication(v.Name, app.Args)
+			if _, ok := activeContractCallees[symKey]; ok {
+				return encodeContractApplication(symKey, app.Args)
 			}
 		}
 		// Leak guard (see VarGlobal branch above): unresolved call to a known user
 		// function → skip gracefully rather than leak a raw "unknown constant".
-		if activeUserFunctions[v.Name] {
-			return "", unencodableUserCallError(v.Name)
+		if activeUserFunctions[symKey] {
+			return "", unencodableUserCallError(symKey)
 		}
 		// Otherwise treat as constructor reference
 		name := stripConstructorPrefix(v.Name)

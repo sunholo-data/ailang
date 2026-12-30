@@ -119,6 +119,8 @@ type EncodeFunctionOpts struct {
 	ADTTypeParams  map[string][]string
 	// SurfaceDeclarations preserves declaration provenance for SMT admission, keyed by metadata identity.
 	SurfaceDeclarations map[*core.DeclMeta]*ast.FuncDecl
+	// ModulePath is the canonical module path of Program ("" for unnamed/unit tests).
+	ModulePath string
 	// Program is the full Core program (needed for resolving cross-function calls).
 	Program *core.Program
 	// SurfaceParams maps function names to their parameter info.
@@ -205,13 +207,14 @@ func EncodeFunction(
 	}
 	result := &EncodeResult{intEncoding: currentIntEncoding()}
 
-	// Record every user-defined function name visible to this encoding so encodeApp
-	// can tell a real ADT constructor from a call to a user function that wasn't
-	// resolved (which would otherwise leak a raw "unknown constant" symbol into Z3).
-	// It must be set BEFORE callee resolution: helper bodies are encoded there,
-	// and with the guard off a helper calling std/math.sqrt emitted a raw
-	// `(sqrt s)` and Z3 hard-errored (stapledons report, 2026-11-02).
 	defer beginUserFunctionScope()()
+	owner := ""
+	var imported map[string]*core.Program
+	if len(opts) > 0 {
+		owner = opts[0].ModulePath
+		imported = opts[0].ImportedPrograms
+	}
+	defer beginModuleScope(owner, imported)()
 	activeUninterpreted = make(map[string]string)
 	defer func() { activeUninterpreted = nil }()
 	if len(opts) > 0 {
@@ -221,14 +224,7 @@ func EncodeFunction(
 		defer func() { activeUnencodableSignatures = previousBad }()
 	}
 	if len(opts) > 0 && opts[0].Program != nil {
-		for _, name := range collectFunctionNames(opts[0].Program) {
-			activeUserFunctions[name] = true
-		}
-		for _, imp := range opts[0].ImportedPrograms {
-			for _, name := range collectFunctionNames(imp) {
-				activeUserFunctions[name] = true
-			}
-		}
+		registerVisibleUserFunctions(opts[0].Program, opts[0].ImportedPrograms, owner)
 	}
 
 	// Runtime code carries obligations; contracts are encoded with them off.
@@ -254,8 +250,8 @@ func EncodeFunction(
 				roots = append(roots, c.Expr)
 			}
 		}
-		calleeDefs, err = resolveCalleesFromRoots(
-			funcName, roots, opts[0].Program,
+		calleeDefs, err = resolveCalleesFromRootsInModule(
+			funcName, owner, roots, opts[0].Program,
 			opts[0].SurfaceParams, opts[0].SurfaceReturnSorts, adtTypes,
 			opts[0].SurfaceDeclarations, opts[0].ImportedPrograms,
 		)
@@ -266,7 +262,7 @@ func EncodeFunction(
 		// Contract-based callees use the separate finite-spec application path.
 		for _, def := range calleeDefs {
 			if !def.IsContract {
-				ctx.ResolvedCallees[def.Name] = true
+				ctx.ResolvedCallees[def.key().String()] = true
 			}
 		}
 	}
@@ -291,23 +287,24 @@ func EncodeFunction(
 		activeCalleeRequires, activeUncheckableRequires = previousReqs, previousUncheckable
 	}()
 	for _, def := range calleeDefs {
+		symKey := def.key().String()
 		if def.ConditionName != "" {
-			activeHelperConditions[def.Name] = def.ConditionName
+			activeHelperConditions[symKey] = def.ConditionName
 		}
 		if def.RequiresName != "" {
-			activeCalleeRequires[def.Name] = def.RequiresName
+			activeCalleeRequires[symKey] = def.RequiresName
 		}
 		if def.UncheckableRequires != "" {
-			activeUncheckableRequires[def.Name] = def.UncheckableRequires
+			activeUncheckableRequires[symKey] = def.UncheckableRequires
 		}
 		if def.Unrolled {
-			result.UnrolledCallees = append(result.UnrolledCallees, def.Name)
+			result.UnrolledCallees = append(result.UnrolledCallees, symKey)
 		}
 		if def.Opaque != "" {
-			result.OpaqueHelpers = append(result.OpaqueHelpers, OpaqueHelper{Name: def.Name, Reason: def.Opaque})
+			result.OpaqueHelpers = append(result.OpaqueHelpers, OpaqueHelper{Module: def.Module, Name: def.Name, Reason: def.Opaque})
 		}
 		if def.Contract != nil {
-			activeContractSpecs[def.Name] = def.Contract
+			activeContractSpecs[symKey] = def.Contract
 		}
 	}
 
@@ -316,7 +313,7 @@ func EncodeFunction(
 	defer func() { activeContractCallees = nil }()
 	for _, def := range calleeDefs {
 		if def.IsContract && def.ResultConst != "" {
-			activeContractCallees[def.Name] = def.ResultConst
+			activeContractCallees[def.key().String()] = def.ResultConst
 		}
 	}
 
@@ -350,7 +347,9 @@ func EncodeFunction(
 			collectRecordType(p.Type, ctx, result)
 		}
 		if len(opts) > 0 {
-			collectRecordType(opts[0].SurfaceReturnTypes[def.Name], ctx, result)
+			if rt, ok := lookupSurfaceEntry(opts[0].SurfaceReturnTypes, def.key(), opts[0].Program); ok {
+				collectRecordType(rt, ctx, result)
+			}
 		}
 	}
 	recordDecls := append([]string(nil), result.Declarations[firstRecordDecl:]...)
@@ -526,17 +525,18 @@ func EncodeFunction(
 			return nil, err
 		}
 		defer restoreInduction()
-	} else if recursiveDepth > 0 && isRecursive(body, funcName) {
+	} else if recursiveDepth > 0 && isRecursiveInModule(body, "", funcName, owner) {
 		// Recursive calls must meet the function's own requires (induction).
 		selfReq, inductive := selfCallRequires(funcName, meta, params, recursiveDepth, result)
 		defer selfReq()
 		unrollResult, err := UnrollRecursiveFunction(UnrollConfig{
-			FuncName:   funcName,
-			Params:     params,
-			Body:       body,
-			ReturnSort: returnSort,
-			Depth:      recursiveDepth,
-			Inductive:  inductive,
+			OwnerModule: owner,
+			FuncName:    funcName,
+			Params:      params,
+			Body:        body,
+			ReturnSort:  returnSort,
+			Depth:       recursiveDepth,
+			Inductive:   inductive,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("unrolling recursive function: %w", err)

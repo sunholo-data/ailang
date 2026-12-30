@@ -43,9 +43,28 @@ func (q *symbolQuoter) script() (string, error) {
 }
 
 func needsSymbolQuotes(atom string) bool {
-	return strings.HasPrefix(atom, "$") && strings.IndexFunc(atom, func(r rune) bool {
-		return r >= utf8.RuneSelf
-	}) >= 0
+	if !strings.HasPrefix(atom, "$") {
+		return false
+	}
+	for i := 0; i < len(atom); i++ {
+		if atom[i] >= utf8.RuneSelf || !isSMTSimpleSymbolByte(atom[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// isSMTSimpleSymbolByte reports whether b is allowed in an unquoted SMT-LIB 2.6
+// simple symbol (letters, digits, and ~ ! @ $ % ^ & * _ - + = < > . ? /).
+func isSMTSimpleSymbolByte(b byte) bool {
+	if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') {
+		return true
+	}
+	switch b {
+	case '~', '!', '@', '$', '%', '^', '&', '*', '_', '-', '+', '=', '<', '>', '.', '?', '/':
+		return true
+	}
+	return false
 }
 
 // Z3 prints the bars in model definitions. Replay looks up the original name.

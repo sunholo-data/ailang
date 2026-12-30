@@ -428,16 +428,11 @@ func isEqualityBuiltinApp(fn core.CoreExpr) bool {
 }
 
 func userCallArgAnySort(app *core.App, name string) string {
-	var head string
-	switch f := app.Func.(type) {
-	case *core.Var:
-		head = f.Name
-	case *core.VarGlobal:
-		head = f.Ref.Name
-	default:
+	key, ok := currentCallKey(app.Func)
+	if !ok {
 		return ""
 	}
-	sorts, ok := activeUserParamSorts[head]
+	sorts, ok := activeUserParamSorts[key.String()]
 	if !ok || len(sorts) != len(app.Args) {
 		return ""
 	}
@@ -642,16 +637,11 @@ func setUserParamSorts(params map[string][]FunctionParam) func() {
 // whose [] ANF hoisted into lets that defaulted to (Seq Int), a Z3 ERROR
 // against the callee's (Seq (Seq TableCell)).
 func userCallArgSeqSort(app *core.App, name string) string {
-	var head string
-	switch f := app.Func.(type) {
-	case *core.Var:
-		head = f.Name
-	case *core.VarGlobal:
-		head = f.Ref.Name
-	default:
+	key, ok := currentCallKey(app.Func)
+	if !ok {
 		return ""
 	}
-	sorts, ok := activeUserParamSorts[head]
+	sorts, ok := activeUserParamSorts[key.String()]
 	if !ok || len(sorts) != len(app.Args) {
 		return ""
 	}

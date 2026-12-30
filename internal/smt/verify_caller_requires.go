@@ -63,7 +63,7 @@ func (e *verifyEnv) callerRequires(funcName string, meta *core.DeclMeta, row Ver
 	if body == nil {
 		return row
 	}
-	callees := requiresCallees([]core.CoreExpr{body}, funcName, e.prog, e.imported)
+	callees := requiresCallees([]core.CoreExpr{body}, funcName, e.owner, e.prog, e.imported)
 	if len(callees) == 0 {
 		return row // nothing to check: no new solver work and no new output
 	}
@@ -72,7 +72,7 @@ func (e *verifyEnv) callerRequires(funcName string, meta *core.DeclMeta, row Ver
 		return withUnchecked(row, callees, skip.Reason)
 	}
 	boundedDepth := 0
-	if ef.depth > 0 && IsRecursiveFunc(ef.innerBody, funcName) {
+	if ef.depth > 0 && isRecursiveInModule(ef.innerBody, "", funcName, e.owner) {
 		boundedDepth = ef.depth
 	}
 	if ef.enc.HOFBoundedDepth > boundedDepth {

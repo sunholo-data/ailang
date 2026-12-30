@@ -16,7 +16,7 @@ import (
 // annotateRequiresCallees fills RequiresCallees on every result whose function
 // reaches (through its body or its contracts, as the encoder inlines them) a
 // callee with at least one requires clause.
-func annotateRequiresCallees(report *VerifyReport, prog *core.Program, imported map[string]*core.Program) {
+func annotateRequiresCallees(report *VerifyReport, owner string, prog *core.Program, imported map[string]*core.Program) {
 	for i := range report.Results {
 		r := &report.Results[i]
 		meta := prog.Meta[r.Function]
@@ -25,22 +25,22 @@ func annotateRequiresCallees(report *VerifyReport, prog *core.Program, imported 
 		}
 		_, body := unwrapLambda(findFuncBody(prog, r.Function))
 		roots := append([]core.CoreExpr{body}, contractExprs(meta.Contracts)...)
-		r.RequiresCallees = requiresCallees(roots, r.Function, prog, imported)
+		r.RequiresCallees = requiresCallees(roots, r.Function, owner, prog, imported)
 	}
 }
 
 // requiresCallees returns, sorted, the callees reachable from roots whose
 // declaration has a requires clause.
-func requiresCallees(roots []core.CoreExpr, selfName string, prog *core.Program, imported map[string]*core.Program) []string {
-	names := collectCalleeCallsFromRoots(roots, selfName, prog, imported)
-	sort.Strings(names)
+func requiresCallees(roots []core.CoreExpr, selfName, owner string, prog *core.Program, imported map[string]*core.Program) []string {
+	keys := collectCalleeKeysFromRoots(roots, funcKey{Name: selfName}, owner, prog, imported)
 	var out []string
-	for _, name := range names {
-		_, owner := findFuncBodyInAnyProg(name, prog, imported)
-		if owner != nil && hasRequires(owner.Meta[name]) {
-			out = append(out, name)
+	for _, key := range keys {
+		_, calleeProg := findFuncBodyByKey(key, prog, imported)
+		if calleeProg != nil && hasRequires(calleeProg.Meta[key.Name]) {
+			out = append(out, key.String())
 		}
 	}
+	sort.Strings(out)
 	return out
 }
 
@@ -54,4 +54,14 @@ func hasRequires(meta *core.DeclMeta) bool {
 		}
 	}
 	return false
+}
+
+func contractExprs(contracts []*core.Contract) []core.CoreExpr {
+	var out []core.CoreExpr
+	for _, c := range contracts {
+		if c != nil && c.Expr != nil {
+			out = append(out, c.Expr)
+		}
+	}
+	return out
 }

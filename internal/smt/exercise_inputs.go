@@ -65,13 +65,11 @@ func newVerifyEnv(coreProg *core.Program, surfaceAST *ast.File, modules map[stri
 		}
 		if mod.File != nil {
 			for _, fd := range mod.File.Funcs {
-				if _, exists := allSurfaceParams[fd.Name]; exists {
-					continue
-				}
 				resolvedFD := resolveFuncDeclAliases(fd, vt.astAliases)
-				allSurfaceParams[fd.Name] = SurfaceFunctionParams(resolvedFD)
+				key := normalizeFuncKey(modPath, fd.Name, owner).String()
+				allSurfaceParams[key] = SurfaceFunctionParams(resolvedFD)
 				if resolvedFD.ReturnType != nil {
-					allSurfaceReturnSorts[fd.Name] = ASTTypeToSMTSort(resolvedFD.ReturnType)
+					allSurfaceReturnSorts[key] = ASTTypeToSMTSort(resolvedFD.ReturnType)
 				}
 			}
 		}
@@ -82,6 +80,7 @@ func newVerifyEnv(coreProg *core.Program, surfaceAST *ast.File, modules map[stri
 		importedTI[path] = mod.CoreTI
 	}
 	encOpts := EncodeFunctionOpts{
+		ModulePath:          owner,
 		CoreTI:              opts.CoreTI,
 		ImportedCoreTI:      importedTI,
 		ADTTypeParams:       adtParams,
@@ -106,9 +105,8 @@ func newVerifyEnv(coreProg *core.Program, surfaceAST *ast.File, modules map[stri
 		}
 		allTypeFiles = append(allTypeFiles, mod.File)
 		for _, fd := range mod.File.Funcs {
-			if _, exists := calleeASTFuncs[fd.Name]; !exists {
-				calleeASTFuncs[fd.Name] = resolveFuncDeclAliases(fd, vt.astAliases)
-			}
+			key := normalizeFuncKey(modPath, fd.Name, owner).String()
+			calleeASTFuncs[key] = resolveFuncDeclAliases(fd, vt.astAliases)
 		}
 	}
 	declarableADTs := CollectDeclarableTypes(allTypeFiles)
@@ -171,13 +169,13 @@ func SatisfyingInputs(
 	trivialBody := &core.Lit{Kind: core.BoolLit, Value: true}
 
 	for _, root := range append([]core.CoreExpr(nil), extraRoots...) {
-		for _, callee := range CollectCalleeNames(root, funcName, env.prog, env.imported) {
-			calleeBody, _ := findFuncBodyInAnyProg(callee, env.prog, env.imported)
+		for _, callee := range collectCalleeKeys(root, funcKey{Name: funcName}, env.owner, env.prog, env.imported, 0) {
+			calleeBody, _ := findFuncBodyByKey(callee, env.prog, env.imported)
 			extraRoots = append(extraRoots, calleeBody)
 		}
 	}
 
-	_, rejections := IsSMTEncodable(funcName, &reqMeta, trivialBody, env.surfaceFuncs[funcName])
+	_, rejections := smtEncodableInModule(encodeInt, env.owner, funcName, &reqMeta, trivialBody, env.surfaceFuncs[funcName])
 	mode := bodyBV64Mode(rejections)
 
 	funcEncOpts := env.encOpts

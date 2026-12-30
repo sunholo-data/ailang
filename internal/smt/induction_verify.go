@@ -36,7 +36,7 @@ func tryInductiveProof(vr VerifyResult, mode, funcName string, params []Function
 	if !inductionEligible(vr) {
 		return vr
 	}
-	plan := recogniseInduction(mode, funcName, params, body, meta, encOpts.Program, encOpts.ImportedPrograms)
+	plan := recogniseInductionInModule(mode, funcName, encOpts.ModulePath, params, body, meta, encOpts.Program, encOpts.ImportedPrograms)
 	if plan == nil {
 		return vr
 	}

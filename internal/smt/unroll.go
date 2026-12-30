@@ -10,11 +10,13 @@ import (
 
 // UnrollConfig holds parameters for bounded recursive function unrolling.
 type UnrollConfig struct {
-	FuncName   string          // Name of the recursive function
-	Params     []FunctionParam // Function parameters
-	Body       core.CoreExpr   // Original function body
-	ReturnSort string          // SMT-LIB return sort
-	Depth      int             // Unrolling depth (1-10)
+	FuncModule  string          // Normalized module of the recursive function ("" for checked module)
+	OwnerModule string          // Checked module path (used to match VarGlobal self-references)
+	FuncName    string          // Name of the recursive function
+	Params      []FunctionParam // Function parameters
+	Body        core.CoreExpr   // Original function body
+	ReturnSort  string          // SMT-LIB return sort
+	Depth       int             // Unrolling depth (1-10)
 	// Frontier, when set, replaces the bare `(declare-fun f_0 …)` stub with
 	// declarations that define f_0 in a shape the REAL function has for every
 	// input — e.g. a map specialisation's frontier is (seq.map g xs) for an
@@ -53,8 +55,13 @@ func UnrollRecursiveFunction(cfg UnrollConfig) (*UnrollResult, error) {
 
 	result := &UnrollResult{}
 
+	levelPrefix := cfg.FuncName
+	if cfg.FuncModule != "" {
+		levelPrefix = funcSymbol(cfg.FuncModule, cfg.FuncName).String()
+	}
+
 	// Level 0: uninterpreted function (declare-fun)
-	level0Name := fmt.Sprintf("%s_0", cfg.FuncName)
+	level0Name := fmt.Sprintf("%s_0", levelPrefix)
 	var paramSorts []string
 	for _, p := range cfg.Params {
 		sort, err := MapType(p.Type)
@@ -93,7 +100,7 @@ func UnrollRecursiveFunction(cfg UnrollConfig) (*UnrollResult, error) {
 		localResolved[k] = v
 	}
 	for k := 0; k < cfg.Depth; k++ {
-		lvl := fmt.Sprintf("%s_%d", cfg.FuncName, k)
+		lvl := fmt.Sprintf("%s_%d", levelPrefix, k)
 		localSorts[lvl] = levelParamSorts
 		localResolved[lvl] = true
 	}
@@ -106,11 +113,11 @@ func UnrollRecursiveFunction(cfg UnrollConfig) (*UnrollResult, error) {
 
 	// Levels 1..N: define-fun with self-calls replaced
 	for k := 1; k <= cfg.Depth; k++ {
-		levelName := fmt.Sprintf("%s_%d", cfg.FuncName, k)
-		prevName := fmt.Sprintf("%s_%d", cfg.FuncName, k-1)
+		levelName := fmt.Sprintf("%s_%d", levelPrefix, k)
+		prevName := fmt.Sprintf("%s_%d", levelPrefix, k-1)
 
 		// Rewrite body: replace self-calls with previous level
-		rewrittenBody := ReplaceSelfCalls(cfg.Body, cfg.FuncName, prevName)
+		rewrittenBody := replaceSelfCallsInModule(cfg.Body, cfg.FuncModule, cfg.FuncName, cfg.OwnerModule, prevName)
 
 		// Encode the rewritten body. The declared return sort types any empty
 		// list literal the body returns: a map/filter specialisation's base case
@@ -145,7 +152,7 @@ func UnrollRecursiveFunction(cfg UnrollConfig) (*UnrollResult, error) {
 		result.Declarations = append(result.Declarations, obDecls...)
 	}
 
-	result.TopLevelName = fmt.Sprintf("%s_%d", cfg.FuncName, cfg.Depth)
+	result.TopLevelName = fmt.Sprintf("%s_%d", levelPrefix, cfg.Depth)
 	return result, nil
 }
 
@@ -153,8 +160,22 @@ func UnrollRecursiveFunction(cfg UnrollConfig) (*UnrollResult, error) {
 // with replacement. Returns a new AST (does not mutate the original).
 // Respects Lambda/Let/LetRec shadowing.
 func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.CoreExpr {
+	return replaceSelfCallsInModule(expr, "", funcName, "", replacement)
+}
+
+func replaceSelfCallsInModule(expr core.CoreExpr, module, funcName, owner, replacement string) core.CoreExpr {
 	if expr == nil {
 		return nil
+	}
+	r := func(e core.CoreExpr) core.CoreExpr {
+		return replaceSelfCallsInModule(e, module, funcName, owner, replacement)
+	}
+	rSlice := func(es []core.CoreExpr) []core.CoreExpr {
+		result := make([]core.CoreExpr, len(es))
+		for i, e := range es {
+			result[i] = r(e)
+		}
+		return result
 	}
 	switch e := expr.(type) {
 	case *core.Var:
@@ -165,7 +186,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		}
 		return e
 	case *core.VarGlobal:
-		if refersToFunction(e.Ref, funcName) {
+		if refersToFuncInModule(e.Ref, module, funcName, owner) {
 			n := *e
 			n.Ref = core.GlobalRef{
 				Module: e.Ref.Module,
@@ -183,7 +204,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 				return e
 			}
 		}
-		newBody := ReplaceSelfCalls(e.Body, funcName, replacement)
+		newBody := r(e.Body)
 		if newBody == e.Body {
 			return e
 		}
@@ -191,8 +212,8 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Body = newBody
 		return &n
 	case *core.App:
-		newFunc := ReplaceSelfCalls(e.Func, funcName, replacement)
-		newArgs := replaceSelfCallsSlice(e.Args, funcName, replacement)
+		newFunc := r(e.Func)
+		newArgs := rSlice(e.Args)
 		if newFunc == e.Func && sliceUnchanged(newArgs, e.Args) {
 			return e
 		}
@@ -207,9 +228,9 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Func, n.Args = newFunc, newArgs
 		return &n
 	case *core.If:
-		newCond := ReplaceSelfCalls(e.Cond, funcName, replacement)
-		newThen := ReplaceSelfCalls(e.Then, funcName, replacement)
-		newElse := ReplaceSelfCalls(e.Else, funcName, replacement)
+		newCond := r(e.Cond)
+		newThen := r(e.Then)
+		newElse := r(e.Else)
 		if newCond == e.Cond && newThen == e.Then && newElse == e.Else {
 			return e
 		}
@@ -217,7 +238,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Cond, n.Then, n.Else = newCond, newThen, newElse
 		return &n
 	case *core.Let:
-		newValue := ReplaceSelfCalls(e.Value, funcName, replacement)
+		newValue := r(e.Value)
 		// If let re-binds the name, stop replacing in body
 		if e.Name == funcName {
 			if newValue == e.Value {
@@ -227,7 +248,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 			n.Value = newValue
 			return &n
 		}
-		newBody := ReplaceSelfCalls(e.Body, funcName, replacement)
+		newBody := r(e.Body)
 		if newValue == e.Value && newBody == e.Body {
 			return e
 		}
@@ -249,13 +270,13 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		newBindings := make([]core.RecBinding, len(e.Bindings))
 		changed := false
 		for i, b := range e.Bindings {
-			newVal := ReplaceSelfCalls(b.Value, funcName, replacement)
+			newVal := r(b.Value)
 			newBindings[i] = core.RecBinding{Name: b.Name, Value: newVal}
 			if newVal != b.Value {
 				changed = true
 			}
 		}
-		newBody := ReplaceSelfCalls(e.Body, funcName, replacement)
+		newBody := r(e.Body)
 		if !changed && newBody == e.Body {
 			return e
 		}
@@ -263,7 +284,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Bindings, n.Body = newBindings, newBody
 		return &n
 	case *core.Match:
-		newScrutinee := ReplaceSelfCalls(e.Scrutinee, funcName, replacement)
+		newScrutinee := r(e.Scrutinee)
 		newArms := make([]core.MatchArm, len(e.Arms))
 		changed := newScrutinee != e.Scrutinee
 		for i, arm := range e.Arms {
@@ -271,10 +292,10 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 				newArms[i] = arm // the pattern variable shadows the function
 				continue
 			}
-			newArmBody := ReplaceSelfCalls(arm.Body, funcName, replacement)
+			newArmBody := r(arm.Body)
 			var newGuard core.CoreExpr
 			if arm.Guard != nil {
-				newGuard = ReplaceSelfCalls(arm.Guard, funcName, replacement)
+				newGuard = r(arm.Guard)
 			}
 			newArms[i] = core.MatchArm{
 				Pattern: arm.Pattern,
@@ -292,8 +313,8 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Scrutinee, n.Arms = newScrutinee, newArms
 		return &n
 	case *core.BinOp:
-		newLeft := ReplaceSelfCalls(e.Left, funcName, replacement)
-		newRight := ReplaceSelfCalls(e.Right, funcName, replacement)
+		newLeft := r(e.Left)
+		newRight := r(e.Right)
 		if newLeft == e.Left && newRight == e.Right {
 			return e
 		}
@@ -301,7 +322,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Left, n.Right = newLeft, newRight
 		return &n
 	case *core.UnOp:
-		newOperand := ReplaceSelfCalls(e.Operand, funcName, replacement)
+		newOperand := r(e.Operand)
 		if newOperand == e.Operand {
 			return e
 		}
@@ -309,7 +330,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Operand = newOperand
 		return &n
 	case *core.Intrinsic:
-		newArgs := replaceSelfCallsSlice(e.Args, funcName, replacement)
+		newArgs := rSlice(e.Args)
 		if sliceUnchanged(newArgs, e.Args) {
 			return e
 		}
@@ -320,7 +341,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		newFields := make(map[string]core.CoreExpr, len(e.Fields))
 		changed := false
 		for k, v := range e.Fields {
-			newV := ReplaceSelfCalls(v, funcName, replacement)
+			newV := r(v)
 			newFields[k] = newV
 			if newV != v {
 				changed = true
@@ -333,7 +354,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Fields = newFields
 		return &n
 	case *core.RecordAccess:
-		newRecord := ReplaceSelfCalls(e.Record, funcName, replacement)
+		newRecord := r(e.Record)
 		if newRecord == e.Record {
 			return e
 		}
@@ -341,11 +362,11 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Record = newRecord
 		return &n
 	case *core.RecordUpdate:
-		newBase := ReplaceSelfCalls(e.Base, funcName, replacement)
+		newBase := r(e.Base)
 		newUpdates := make(map[string]core.CoreExpr, len(e.Updates))
 		changed := newBase != e.Base
 		for k, v := range e.Updates {
-			newV := ReplaceSelfCalls(v, funcName, replacement)
+			newV := r(v)
 			newUpdates[k] = newV
 			if newV != v {
 				changed = true
@@ -358,7 +379,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Base, n.Updates = newBase, newUpdates
 		return &n
 	case *core.List:
-		newElems := replaceSelfCallsSlice(e.Elements, funcName, replacement)
+		newElems := rSlice(e.Elements)
 		if sliceUnchanged(newElems, e.Elements) {
 			return e
 		}
@@ -366,7 +387,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Elements = newElems
 		return &n
 	case *core.Tuple:
-		newElems := replaceSelfCallsSlice(e.Elements, funcName, replacement)
+		newElems := rSlice(e.Elements)
 		if sliceUnchanged(newElems, e.Elements) {
 			return e
 		}
@@ -374,8 +395,8 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Elements = newElems
 		return &n
 	case *core.DictApp:
-		newDict := ReplaceSelfCalls(e.Dict, funcName, replacement)
-		newArgs := replaceSelfCallsSlice(e.Args, funcName, replacement)
+		newDict := r(e.Dict)
+		newArgs := rSlice(e.Args)
 		if newDict == e.Dict && sliceUnchanged(newArgs, e.Args) {
 			return e
 		}
@@ -383,7 +404,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Dict, n.Args = newDict, newArgs
 		return &n
 	case *core.DictAbs:
-		newBody := ReplaceSelfCalls(e.Body, funcName, replacement)
+		newBody := r(e.Body)
 		if newBody == e.Body {
 			return e
 		}
@@ -391,8 +412,8 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		n.Body = newBody
 		return &n
 	case *core.Forall:
-		newLo := ReplaceSelfCalls(e.Lo, funcName, replacement)
-		newHi := ReplaceSelfCalls(e.Hi, funcName, replacement)
+		newLo := r(e.Lo)
+		newHi := r(e.Hi)
 		// If the forall variable shadows funcName, don't replace in body
 		if e.Var == funcName {
 			if newLo == e.Lo && newHi == e.Hi {
@@ -402,7 +423,7 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 			n.Lo, n.Hi = newLo, newHi
 			return &n
 		}
-		newBody := ReplaceSelfCalls(e.Body, funcName, replacement)
+		newBody := r(e.Body)
 		if newLo == e.Lo && newHi == e.Hi && newBody == e.Body {
 			return e
 		}
@@ -414,14 +435,6 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 	default:
 		return e
 	}
-}
-
-func replaceSelfCallsSlice(exprs []core.CoreExpr, funcName, replacement string) []core.CoreExpr {
-	result := make([]core.CoreExpr, len(exprs))
-	for i, e := range exprs {
-		result[i] = ReplaceSelfCalls(e, funcName, replacement)
-	}
-	return result
 }
 
 func sliceUnchanged(newSlice, oldSlice []core.CoreExpr) bool {

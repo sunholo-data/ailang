@@ -286,7 +286,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		// The obligation is bounded-unrolled when the function recurses and
 		// unrolling is on: its self-calls bottom out in an uninterpreted stub.
 		boundedDepth := 0
-		if effectiveDepth > 0 && IsRecursiveFunc(innerBody, funcName) {
+		if effectiveDepth > 0 && isRecursiveInModule(innerBody, "", funcName, env.owner) {
 			boundedDepth = effectiveDepth
 		}
 		if encResult.HOFBoundedDepth > boundedDepth {
@@ -319,7 +319,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		}
 
 		vr := solverVerifyResult(funcName, solveResult, boundedDepth, opts.Verbose)
-		if vr.ReasonCode == verification.BoundedInconclusive && !IsRecursiveFunc(innerBody, funcName) {
+		if vr.ReasonCode == verification.BoundedInconclusive && !isRecursiveInModule(innerBody, "", funcName, env.owner) {
 			// The bound is in a recursive helper or a map/filter/foldl it calls,
 			// not in a frontier of funcName itself.
 			vr.Reason = boundedCalleeInconclusiveReason(boundedDepth)
@@ -394,7 +394,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		report.NumericModel.IntSort = intSort
 	}
 
-	annotateRequiresCallees(report, coreProg, importedPrograms)
+	annotateRequiresCallees(report, env.owner, coreProg, importedPrograms)
 	return report
 }
 

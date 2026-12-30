@@ -37,8 +37,13 @@ const CaveatOpaqueHelpers = "helpers_not_checked"
 
 // OpaqueHelper is a helper called as an uninterpreted function, and why.
 type OpaqueHelper struct {
+	Module string
 	Name   string
 	Reason string
+}
+
+func (h OpaqueHelper) displayName() string {
+	return funcKey{Module: h.Module, Name: h.Name}.String()
 }
 
 // appendSpecOrOpaque stands in for a callee that is not defined: by its
@@ -46,20 +51,21 @@ type OpaqueHelper struct {
 // induction hypothesis when the callee is the verified function reached back
 // through a helper), else as an opaque helper. It records why the callee was
 // not defined when neither works (the reason a caller that reaches it reports).
-func appendSpecOrOpaque(defs []CalleeDef, name string, meta *core.DeclMeta, params []FunctionParam, returnSort, reason string) []CalleeDef {
-	if spec := BuildContractSpec(name, meta, params, returnSort); returnSort != "" && len(spec.Ensures) > 0 {
+func appendSpecOrOpaque(defs []CalleeDef, key funcKey, meta *core.DeclMeta, params []FunctionParam, returnSort, reason string) []CalleeDef {
+	symKey := key.String()
+	if spec := buildContractSpecKey(key, meta, params, returnSort); returnSort != "" && len(spec.Ensures) > 0 {
 		declaration, err := declareContractFunction(spec)
 		if err != nil {
-			recordCalleeFailure(name, reason)
+			recordCalleeFailure(symKey, reason)
 			return defs
 		}
-		activeContractSpecs[name] = &spec
-		activeContractCallees[name] = contractSymbol(spec)
-		return append(defs, CalleeDef{Name: name, SMTLib: declaration, IsContract: true, ResultConst: contractSymbol(spec), Contract: &spec})
+		activeContractSpecs[symKey] = &spec
+		activeContractCallees[symKey] = contractSymbol(spec)
+		return append(defs, CalleeDef{Module: key.Module, Name: key.Name, SMTLib: declaration, IsContract: true, ResultConst: contractSymbol(spec), Contract: &spec})
 	}
-	def, err := declareOpaqueHelper(name, meta, params, returnSort, reason)
+	def, err := declareOpaqueHelper(key, meta, params, returnSort, reason)
 	if err != nil {
-		recordCalleeFailure(name, reason)
+		recordCalleeFailure(symKey, reason)
 		return defs
 	}
 	return append(defs, def)
@@ -67,28 +73,30 @@ func appendSpecOrOpaque(defs []CalleeDef, name string, meta *core.DeclMeta, para
 
 // declareOpaqueHelper is the contract path with no ensures: a typed UF and the
 // requires template (checked at each call), with no fact about the result.
-func declareOpaqueHelper(name string, meta *core.DeclMeta, params []FunctionParam, returnSort, reason string) (CalleeDef, error) {
+func declareOpaqueHelper(key funcKey, meta *core.DeclMeta, params []FunctionParam, returnSort, reason string) (CalleeDef, error) {
+	symKey := key.String()
 	if returnSort == "" {
-		return CalleeDef{}, fmt.Errorf("%w: %s has no known return sort", ErrUnresolvableTypes, name)
+		return CalleeDef{}, fmt.Errorf("%w: %s has no known return sort", ErrUnresolvableTypes, symKey)
 	}
 	for _, p := range params {
 		if p.Type == nil && !isUnitFunctionParam(p) {
-			return CalleeDef{}, fmt.Errorf("%w: parameter %q of %s has no type", ErrUnresolvableTypes, p.Name, name)
+			return CalleeDef{}, fmt.Errorf("%w: parameter %q of %s has no type", ErrUnresolvableTypes, p.Name, symKey)
 		}
 	}
-	spec := BuildContractSpec(name, meta, params, returnSort)
+	spec := buildContractSpecKey(key, meta, params, returnSort)
 	spec.Ensures = nil
 	declaration, err := declareContractFunction(spec)
 	if err != nil {
 		return CalleeDef{}, err
 	}
-	activeContractSpecs[name] = &spec
-	activeContractCallees[name] = contractSymbol(spec)
+	activeContractSpecs[symKey] = &spec
+	activeContractCallees[symKey] = contractSymbol(spec)
 	if reason == "" {
 		reason = "its body could not be encoded"
 	}
 	return CalleeDef{
-		Name:        name,
+		Module:      key.Module,
+		Name:        key.Name,
 		SMTLib:      declaration,
 		IsContract:  true,
 		ResultConst: contractSymbol(spec),
@@ -101,7 +109,7 @@ func declareOpaqueHelper(name string, meta *core.DeclMeta, params []FunctionPara
 func opaqueSymbols(hs []OpaqueHelper) []string {
 	out := make([]string, len(hs))
 	for i, h := range hs {
-		out[i] = contractSymbol(ContractSpec{FuncName: h.Name})
+		out[i] = specSymbol(h.Module, h.Name).String()
 	}
 	return out
 }
@@ -112,7 +120,7 @@ func opaqueSymbols(hs []OpaqueHelper) []string {
 func referencedOpaqueHelpers(hs []OpaqueHelper, decls, assertions []string) []OpaqueHelper {
 	var out []OpaqueHelper
 	for _, h := range hs {
-		symbol := contractSymbol(ContractSpec{FuncName: h.Name})
+		symbol := specSymbol(h.Module, h.Name).String()
 		own := "(declare-fun " + symbol + " "
 		for _, line := range append(append([]string(nil), decls...), assertions...) {
 			if !strings.HasPrefix(line, own) && mentionsSymbol(line, symbol) {
@@ -151,7 +159,7 @@ func opaqueHelpersCaveat(vr VerifyResult, hs []OpaqueHelper) VerifyResult {
 	}
 	parts := make([]string, len(hs))
 	for i, h := range hs {
-		parts[i] = fmt.Sprintf("%s (%s)", h.Name, h.Reason)
+		parts[i] = fmt.Sprintf("%s (%s)", h.displayName(), h.Reason)
 	}
 	vr.Caveats = append(vr.Caveats, Caveat{
 		Kind:   CaveatOpaqueHelpers,
