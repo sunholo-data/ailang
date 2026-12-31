@@ -49,6 +49,14 @@ description: The active AILANG teaching prompt ($ACTIVE_VERSION) - auto-synced f
 
 EOF
 
+# Keep the frozen prompt intact for replay. Retire this note with the snapshot.
+if [ "$ACTIVE_VERSION" = "v0.16.21" ]; then
+    cat >> "$OUTPUT_FILE" <<'NOTE'
+> **Keyword correction for v0.16.21.** The [lexer recognizes 41 keywords](/docs/reference/reserved-keywords). The [table below](#reserved-keywords) omits `as` and `invariant`, both reserved. You can use `test`, `tests`, `property` and `properties` as parameter names.
+
+NOTE
+fi
+
 # Append the prompt content (skip any existing frontmatter)
 if head -1 "$SOURCE_PATH" | grep -q "^---"; then
     # Has frontmatter - skip it

@@ -9,6 +9,8 @@ description: The active AILANG teaching prompt (v0.16.21) - auto-synced from sou
 <!-- Source: prompts/v0.16.21.md -->
 <!-- Active Version: v0.16.21 -->
 
+> **Keyword correction for v0.16.21.** The [lexer recognizes 41 keywords](/docs/reference/reserved-keywords). The [table below](#reserved-keywords) omits `as` and `invariant`, both reserved. You can use `test`, `tests`, `property` and `properties` as parameter names.
+
 # AILANG v0.16.21 - AI Teaching Prompt (with IFC Labels + Output Discipline)
 
 AILANG is a **pure functional language** with Hindley-Milner type inference and algebraic effects. Write code using **recursion** (no loops), **pattern matching**, and **explicit effect declarations**.
@@ -2704,7 +2706,7 @@ AILANG reserves 43 keywords. You **cannot** use these as variable or function na
 | Type System | `type`, `class`, `instance`, `forall`, `exists`, `deriving` |
 | Modules | `module`, `import`, `export`, `extern` |
 | Testing | `test`, `tests`, `property`, `properties`, `assert` |
-| Verification | `requires`, `ensures`, `invariant` |
+| Verification | `requires`, `ensures` |
 | Concurrency | `spawn`, `parallel`, `channel`, `send`, `recv` |
 | Boolean | `true`, `false`, `and`, `or`, `not` |
 
