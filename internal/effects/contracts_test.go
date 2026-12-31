@@ -101,22 +101,6 @@ func TestCheckEnsures_ReportMode(t *testing.T) {
 	}
 }
 
-func TestCheckInvariant_OffMode(t *testing.T) {
-	ctx := NewContractContextWithMode(ContractModeOff)
-	ctx.SetFunction("invariant_check")
-
-	// In Off mode, nothing is recorded
-	err := ctx.CheckInvariant(false, "invariant violated", "test.ail:30")
-	if err != nil {
-		t.Error("Off mode should not return errors")
-	}
-
-	output := ctx.Collect()
-	if output.TotalCount != 0 {
-		t.Errorf("expected 0 checks in Off mode, got %d", output.TotalCount)
-	}
-}
-
 func TestHasViolations(t *testing.T) {
 	ctx := NewContractContextWithMode(ContractModeReport)
 	ctx.SetFunction("test")
@@ -166,7 +150,6 @@ func TestViolationsByKind(t *testing.T) {
 	ctx.CheckRequires(false, "req1", "test.ail:1")
 	ctx.CheckRequires(false, "req2", "test.ail:2")
 	ctx.CheckEnsures(false, "ens1", "test.ail:3")
-	ctx.CheckInvariant(false, "inv1", "test.ail:4")
 
 	reqViolations := ctx.ViolationsByKind(ast.RequiresKind)
 	if len(reqViolations) != 2 {
@@ -176,11 +159,6 @@ func TestViolationsByKind(t *testing.T) {
 	ensViolations := ctx.ViolationsByKind(ast.EnsuresKind)
 	if len(ensViolations) != 1 {
 		t.Errorf("expected 1 ensures violation, got %d", len(ensViolations))
-	}
-
-	invViolations := ctx.ViolationsByKind(ast.InvariantKind)
-	if len(invViolations) != 1 {
-		t.Errorf("expected 1 invariant violation, got %d", len(invViolations))
 	}
 }
 

@@ -500,9 +500,8 @@ type ShowResidueNote struct {
 type ContractKind int
 
 const (
-	RequiresKind  ContractKind = iota // Precondition - checked at function entry
-	EnsuresKind                       // Postcondition - checked before return
-	InvariantKind                     // Type/module invariant
+	RequiresKind ContractKind = iota // Precondition - checked at function entry
+	EnsuresKind                      // Postcondition - checked before return
 )
 
 // String returns the string representation of ContractKind
@@ -512,8 +511,6 @@ func (k ContractKind) String() string {
 		return "requires"
 	case EnsuresKind:
 		return "ensures"
-	case InvariantKind:
-		return "invariant"
 	default:
 		return "unknown"
 	}
@@ -522,7 +519,7 @@ func (k ContractKind) String() string {
 // Contract represents a single contract clause (requires/ensures).
 // M-VERIFY: Contracts are predicates that get compiled to runtime checks.
 type Contract struct {
-	Kind     ContractKind // requires, ensures, or invariant
+	Kind     ContractKind // requires or ensures
 	Expr     CoreExpr     // The predicate expression (elaborated to Core)
 	Message  string       // User-provided or auto-generated message
 	Location string       // Source location "file.ail:42"

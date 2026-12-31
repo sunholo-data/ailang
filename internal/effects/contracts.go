@@ -40,7 +40,7 @@ func (m ContractMode) String() string {
 // contract violations, including the contract kind, whether it
 // passed, the function it was in, and source location.
 type ContractCheck struct {
-	Kind     ast.ContractKind // requires, ensures, or invariant
+	Kind     ast.ContractKind // requires or ensures
 	Passed   bool             // Whether the contract held
 	Message  string           // User-provided or auto-generated message
 	Location string           // "file.ail:42" (auto-injected by compiler)
@@ -153,14 +153,6 @@ func (c *ContractContext) CheckEnsuresIn(function string, cond bool, msg, locati
 // Behavior follows same pattern as CheckRequires.
 func (c *ContractContext) CheckEnsures(cond bool, msg, location string) error {
 	return c.check(ast.EnsuresKind, c.function, cond, msg, location)
-}
-
-// CheckInvariant records an invariant check result
-//
-// This is called by generated code at module/type boundaries.
-// Behavior follows same pattern as CheckRequires.
-func (c *ContractContext) CheckInvariant(cond bool, msg, location string) error {
-	return c.check(ast.InvariantKind, c.function, cond, msg, location)
 }
 
 // check is the internal implementation for all contract checks

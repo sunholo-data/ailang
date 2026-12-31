@@ -20,6 +20,8 @@ import (
 // Contracts appear after effects annotation, before body/tests/properties.
 // This follows the pattern of tests/properties parsing in parser_func.go.
 func (p *Parser) parseContractBlocks() (requires, ensures []*ast.Property) {
+	p.consumeReservedInvariants()
+
 	// Parse requires block if present
 	if p.peekTokenIs(lexer.REQUIRES) {
 		p.nextToken() // consume 'requires'
@@ -37,6 +39,8 @@ func (p *Parser) parseContractBlocks() (requires, ensures []*ast.Property) {
 		requires = append(requires, extra...)
 	}
 
+	p.consumeReservedInvariants()
+
 	// Parse ensures block if present
 	if p.peekTokenIs(lexer.ENSURES) {
 		p.nextToken() // consume 'ensures'
@@ -53,7 +57,25 @@ func (p *Parser) parseContractBlocks() (requires, ensures []*ast.Property) {
 		ensures = append(ensures, extra...)
 	}
 
+	p.consumeReservedInvariants()
+
 	return requires, ensures
+}
+
+// consumeReservedInvariants intercepts `invariant` in contract position (#2298).
+// `invariant` is reserved in the lexer but no contract grammar consumes it;
+// report PAR_INVARIANT_RESERVED at the keyword and skip any following `{ ... }`
+// block for recovery so the function body parses without cascade errors.
+func (p *Parser) consumeReservedInvariants() {
+	for p.peekTokenIs(lexer.INVARIANT) {
+		p.nextToken() // consume 'invariant'
+		p.report("PAR_INVARIANT_RESERVED",
+			"'invariant' is reserved and not implemented: AILANG has no invariant contracts",
+			"Use 'requires { ... }' for entry conditions and 'ensures { ... }' for exit conditions")
+		if p.peekTokenIs(lexer.LBRACE) {
+			_ = p.parseContractBlock(ast.RequiresKind) // recovery only: result dropped
+		}
+	}
 }
 
 // parseContractBlock parses a single contract block: { pred1, pred2, ... }

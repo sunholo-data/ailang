@@ -14,13 +14,12 @@ func gtZero(name string) ast.Expr {
 }
 
 // FuncContracts keeps requires/ensures in source order, renders them without
-// positions, and ignores property tests and invariants.
+// positions, and ignores property tests.
 func TestFuncContracts_NormalisedAndFiltered(t *testing.T) {
 	fd := &ast.FuncDecl{Properties: []*ast.Property{
 		{Kind: ast.EnsuresKind, Expr: gtZero("result"), Pos: ast.Pos{Line: 9}},
 		{Kind: ast.PropertyKind, Name: "p", Expr: gtZero("x")},
 		{Kind: ast.RequiresKind, Expr: gtZero("n"), Pos: ast.Pos{Line: 3}},
-		{Kind: ast.InvariantKind, Expr: gtZero("y")},
 		nil,
 		{Kind: ast.RequiresKind},
 	}}

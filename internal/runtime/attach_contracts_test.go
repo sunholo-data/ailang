@@ -15,10 +15,9 @@ func TestAttachContracts_CarriesTheFunctionName(t *testing.T) {
 	attachContracts(fn, "half", []*core.Contract{
 		{Kind: core.RequiresKind, Message: "x >= 0"},
 		{Kind: core.EnsuresKind, Message: "result >= 0"},
-		{Kind: core.InvariantKind, Message: "inv"},
 	})
-	if len(fn.Preconditions) != 2 || len(fn.Postconditions) != 2 {
-		t.Fatalf("pre/post = %d/%d, want 2/2 (an invariant is both)", len(fn.Preconditions), len(fn.Postconditions))
+	if len(fn.Preconditions) != 1 || len(fn.Postconditions) != 1 {
+		t.Fatalf("pre/post = %d/%d, want 1/1", len(fn.Preconditions), len(fn.Postconditions))
 	}
 	for _, s := range append(fn.Preconditions, fn.Postconditions...) {
 		if s.Function != "half" {

@@ -1349,7 +1349,7 @@
     },
     "v0.16.21": {
       "file": "prompts/v0.16.21.md",
-      "hash": "59a39d685040199cf35b0d61d9c9be13a954ea96f35f2bf4c35d032542b807bd",
+      "hash": "e409035ea8a25bc8a41ad05037445147cd335e3f00b8c1403acab61e6d4498d7",
       "description": "Teaching prompt fixing the 6 audited v0.16.20 contradictions (library-module Option/Result imports, no deprecated stdlib names, braced match / no `= {` with `;`, canonical `\\acc x.` lambdas, std/xml wrappers + `ailang pkg` spellings + sunholo/gcp_auth), and adding ! {IO @limit=N} effect budgets, `import ./sibling`, multi-arg inline tests, the `_` pipe placeholder, std/result mapResult/collect and std/math minInt/maxInt/clampInt",
       "created": "2026-11-27",
       "tags": [

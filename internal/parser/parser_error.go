@@ -414,6 +414,10 @@ func reservedKeywordError(token lexer.Token, code string) *ParserError {
 		suggestions = append(suggestions, "Reserved for the planned concurrency lane", "Try: chan, fork, concurrent, or pick")
 	case lexer.ASSERT:
 		suggestions = append(suggestions, "Reserved for the planned assertion builtin", "Try: check or verify")
+	case lexer.INVARIANT:
+		suggestions = append(suggestions,
+			"'invariant' is reserved and not implemented",
+			"For contracts, use requires (entry) or ensures (exit) instead")
 	}
 	pos := ast.Pos{Line: token.Line, Column: token.Column, File: token.File}
 	return NewSuggestionError(code, pos, token,
