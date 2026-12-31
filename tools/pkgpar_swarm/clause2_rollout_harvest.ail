@@ -1,0 +1,760 @@
+-- Symbiosis Queue Item 6 (Clause 2: Compiler-graded self-training):
+-- Narrow-cap (`! {IO, FS}`, zero `Env` cap) on-policy rollout harvester (`D-6`).
+--
+-- Bridges Step 1 (`tools/pkgpar_swarm/pilot.sh` with `PILOT_SAMPLE_ALL_G=1`
+-- writing `<run_out>/rollouts_index.jsonl`, per-candidate `verify_strict.json`,
+-- `test.json`, `source.ail`, and Motoko v2 / pi session JSONL logs) to Step 2
+-- (`tools/pkgpar_swarm/clause2_selftrain_filter.ail`), emitting a deterministic
+-- `symbiosis/clause2-rollouts/v1` (`rollouts_raw.json`) document.
+--
+-- Run from repository root (works identically inside confined World `ailang-run`
+-- with `caps: ["IO", "FS"]` and on the host):
+--   ailang run --caps IO,FS --entry main tools/pkgpar_swarm/clause2_rollout_harvest.ail \
+--     <<< '{"run_dir":"tools/pkgpar_swarm/testdata/pilot_c2_harvest_fixture","out":"/tmp/rollouts_raw.json"}'
+
+module tools/pkgpar_swarm/clause2_rollout_harvest
+
+import std/fs (readFile, writeFile, fileExists)
+import std/io (println, eprintln, readLineOpt, exit)
+import std/json (Json, decode, encode, jo, ja, js, jint, jb, kv, get, getString, getInt, getBool, getArray)
+import std/list (map, filter, foldl, length, any)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (join, split, trim, toLower, contains, startsWith, endsWith)
+
+export type ModelSpec = {
+  family: string,
+  quant: string
+}
+
+export type SessionSignals = {
+  servedModel: string,
+  verifiedBeforeStop: bool,
+  hadPriorErrorRepair: bool,
+  ailEditCount: int,
+  verifyCallCount: int
+}
+
+export type VerifyCounts = {
+  obligations: int,
+  verified: int,
+  counterexamples: int,
+  errors: int,
+  callerRequiresViolations: int
+}
+
+export type TestCounts = {
+  passed: int,
+  failed: int
+}
+
+export type ResolvedAttempt = {
+  taskId: string,
+  sourceBenchmarkId: string,
+  rolloutId: string,
+  tier: int,
+  fallbackModel: string,
+  promptVersion: string,
+  contextLimitTokens: int,
+  checkPassed: bool,
+  hasTodoStub: bool,
+  taskPrompt: string,
+  sourceCode: string,
+  verifyJson: string,
+  testJson: string,
+  sessionJsonl: string,
+  sessionPath: string
+}
+
+export type HarvestOpts = {
+  runDir: string,
+  indexPath: string,
+  outPath: string
+}
+
+export pure func defaultHarvestOpts() -> HarvestOpts = {
+  runDir: "tools/pkgpar_swarm/testdata/pilot_c2_harvest_fixture",
+  indexPath: "",
+  outPath: ""
+}
+
+pure func strOr(j: Json, k: string, fallback: string) -> string =
+  match getString(j, k) {
+    Some(s) => s,
+    None => fallback
+  }
+
+pure func intOr(j: Json, k: string, fallback: int) -> int =
+  match getInt(j, k) {
+    Some(n) => n,
+    None => fallback
+  }
+
+pure func boolOr(j: Json, k: string, fallback: bool) -> bool =
+  match getBool(j, k) {
+    Some(b) => b,
+    None => fallback
+  }
+
+-- Classifies a served model tag into `(model_family, quant_tag)` for
+-- `clause2_selftrain_rules.isOnPolicy12BAttempt`.
+-- Checks 4-bit tags (`nvfp4`, `q4_k_m`, `q4_0`) BEFORE release tags (`:v1.1.0`)
+-- so `:v1.1.0-nvfp4` never misclassifies as 8-bit `mxfp8` (`D-FT-23`, Field Note 36).
+export pure func parseServedModelSpec(modelTag: string) -> ModelSpec =
+  let low = toLower(trim(modelTag)) in
+  let fam =
+    if contains(low, "ailang-gemma-4-12b") ||
+       contains(low, "gemma-4-12b") ||
+       contains(low, "gemma4-12b") ||
+       contains(low, "ailang-12b") then
+      "gemma-4-12b"
+    else
+      "other" in
+  let quant =
+    if contains(low, "nvfp4") then
+      "nvfp4"
+    else if contains(low, "q4_k_m") || contains(low, "q4_0") then
+      "q4_k_m"
+    else if contains(low, "q8_0") then
+      "q8_0"
+    else if contains(low, "bf16") then
+      "bf16"
+    else if contains(low, "mxfp8") ||
+            contains(low, ":v1.1.0") ||
+            contains(low, ":v1.0.0") ||
+            contains(low, ":latest") ||
+            low == "marked/ailang-gemma-4-12b" ||
+            low == "ollama/marked/ailang-gemma-4-12b" then
+      "mxfp8"
+    else
+      "unknown" in
+  { family: fam, quant: quant }
+
+-- Parses `ailang verify --package . --strict --json` (`ailang.package-verify/v1`),
+-- `ailang verify --strict --json <file>` (`ailang.verification-evidence/v1`), or
+-- `ailang ai-check --json <file>`. Empty or malformed JSON fails closed (`errors: 1`).
+export pure func parseVerifyReportJson(rawJson: string) -> VerifyCounts =
+  if trim(rawJson) == "" then
+    { obligations: 0, verified: 0, counterexamples: 0, errors: 1, callerRequiresViolations: 0 }
+  else
+    match decode(rawJson) {
+      Err(_) =>
+        { obligations: 0, verified: 0, counterexamples: 0, errors: 1, callerRequiresViolations: 0 },
+      Ok(root) =>
+        let schema = strOr(root, "schema", "") in
+        if schema == "ailang.package-verify/v1" then
+          let reqViols =
+            match get(root, "reason_counts") {
+              Some(rc) => intOr(rc, "requires_violation", 0),
+              None => 0
+            } in
+          {
+            obligations: intOr(root, "total", 0),
+            verified: intOr(root, "verified", 0),
+            counterexamples: intOr(root, "counterexample", 0),
+            errors: intOr(root, "errors", 0),
+            callerRequiresViolations: reqViols
+          }
+        else
+          let vObj =
+            match get(root, "verify") {
+              Some(sub) => sub,
+              None => root
+            } in
+          let uncontractedArrCount =
+            match getArray(vObj, "uncontracted_requires_violations") {
+              Some(arr) => length(arr),
+              None => 0
+            } in
+          let strictResultReqCount =
+            match getArray(vObj, "results") {
+              Some(items) =>
+                length(filter(\it. strOr(it, "reason_code", "") == "requires_violation", items)),
+              None => 0
+            } in
+          {
+            obligations: intOr(vObj, "obligations", intOr(vObj, "total", 0)),
+            verified: intOr(vObj, "verified", 0),
+            counterexamples: intOr(vObj, "counterexample", 0),
+            errors: intOr(vObj, "errors", 0),
+            callerRequiresViolations: uncontractedArrCount + strictResultReqCount
+          }
+    }
+
+-- Parses `ailang test --allow-skips --json [--package .]` (`passed_tests`,
+-- `failed_tests`) or `ailang pkg quality --json` (`tests.{passed,failed}`).
+-- Empty or malformed JSON fails closed (`passed: 0, failed: 1`).
+export pure func parseTestReportJson(rawJson: string) -> TestCounts =
+  if trim(rawJson) == "" then
+    { passed: 0, failed: 1 }
+  else
+    match decode(rawJson) {
+      Err(_) => { passed: 0, failed: 1 },
+      Ok(root) =>
+        match getInt(root, "passed_tests") {
+          Some(p) => { passed: p, failed: intOr(root, "failed_tests", 0) },
+          None =>
+            match get(root, "tests") {
+              Some(tObj) =>
+                match getInt(tObj, "passed") {
+                  Some(tp) => { passed: tp, failed: intOr(tObj, "failed", 0) },
+                  None => { passed: 0, failed: 1 }
+                },
+              None => { passed: 0, failed: 1 }
+            }
+        }
+    }
+
+pure func jsonArrayStrings(j: Json, key: string) -> [string] =
+  match getArray(j, key) {
+    None => [],
+    Some(items) =>
+      foldl(\acc it.
+        match it {
+          JString(s) => acc ++ [s],
+          _ => acc
+        },
+        [],
+        items
+      )
+  }
+
+pure func isRuntimeVerifyCommand(cmdLine: string) -> bool =
+  let low = toLower(cmdLine) in
+  contains(low, "ailang") && (
+    contains(low, " test") ||
+    contains(low, " run") ||
+    contains(low, " verify") ||
+    contains(low, " ai-check") ||
+    contains(low, " pkg checkpoint") ||
+    contains(low, " pkg quality")
+  )
+
+pure func isAilMutatingPath(p: string) -> bool =
+  let trimmed = trim(p) in
+  trimmed == "" || endsWith(toLower(trimmed), ".ail")
+
+type ScanState = {
+  servedModel: string,
+  seenError: bool,
+  repairedAfterError: bool,
+  verifiedSinceLastEdit: bool,
+  lastCallWasVerify: bool,
+  ailEditCount: int,
+  verifyCallCount: int
+}
+
+pure func applyToolCall(st: ScanState, toolName: string, argsObj: Json) -> ScanState =
+  let lowTool = toLower(toolName) in
+  if lowTool == "writefile" || lowTool == "editfile" || lowTool == "editdecl" || lowTool == "write" || lowTool == "edit" then
+    let pathVal = strOr(argsObj, "path", strOr(argsObj, "file_path", "")) in
+    if isAilMutatingPath(pathVal) then
+      {
+        servedModel: st.servedModel,
+        seenError: st.seenError,
+        repairedAfterError: st.repairedAfterError || st.seenError,
+        verifiedSinceLastEdit: false,
+        lastCallWasVerify: false,
+        ailEditCount: st.ailEditCount + 1,
+        verifyCallCount: st.verifyCallCount
+      }
+    else
+      {
+        servedModel: st.servedModel,
+        seenError: st.seenError,
+        repairedAfterError: st.repairedAfterError,
+        verifiedSinceLastEdit: st.verifiedSinceLastEdit,
+        lastCallWasVerify: false,
+        ailEditCount: st.ailEditCount,
+        verifyCallCount: st.verifyCallCount
+      }
+  else if lowTool == "bashexec" || lowTool == "bash" then
+    let cmd = strOr(argsObj, "cmd", strOr(argsObj, "command", "")) in
+    let argList = jsonArrayStrings(argsObj, "args") in
+    let fullCmd = trim("${cmd} ${join(" ", argList)}") in
+    if isRuntimeVerifyCommand(fullCmd) then
+      {
+        servedModel: st.servedModel,
+        seenError: st.seenError,
+        repairedAfterError: st.repairedAfterError,
+        verifiedSinceLastEdit: st.ailEditCount > 0,
+        lastCallWasVerify: true,
+        ailEditCount: st.ailEditCount,
+        verifyCallCount: st.verifyCallCount + 1
+      }
+    else
+      {
+        servedModel: st.servedModel,
+        seenError: st.seenError,
+        repairedAfterError: st.repairedAfterError,
+        verifiedSinceLastEdit: st.verifiedSinceLastEdit,
+        lastCallWasVerify: false,
+        ailEditCount: st.ailEditCount,
+        verifyCallCount: st.verifyCallCount
+      }
+  else if lowTool == "ailang_verify" || lowTool == "ailang_test" || lowTool == "ailang-verify" then
+    {
+      servedModel: st.servedModel,
+      seenError: st.seenError,
+      repairedAfterError: st.repairedAfterError,
+      verifiedSinceLastEdit: st.ailEditCount > 0,
+      lastCallWasVerify: true,
+      ailEditCount: st.ailEditCount,
+      verifyCallCount: st.verifyCallCount + 1
+    }
+  else
+    st
+
+pure func isBenignHarnessRefusal(textLow: string) -> bool =
+  contains(textLow, "denied_by_policy") ||
+  contains(textLow, "read the file before overwriting") ||
+  contains(textLow, "old_string not found") ||
+  contains(textLow, "old_text not found")
+
+pure func resultObjIndicatesCompilerOrVerifyFailure(resObj: Json) -> bool =
+  let rawLow = toLower(encode(resObj)) in
+  if isBenignHarnessRefusal(rawLow) then
+    false
+  else
+    let explicitErr =
+      boolOr(resObj, "is_error", false) ||
+      (match getBool(resObj, "ok") { Some(false) => true, _ => false }) ||
+      (intOr(resObj, "exit_code", 0) != 0) ||
+      (match get(resObj, "payload") {
+        Some(pl) =>
+          match get(pl, "typecheck") {
+            Some(tc) => (match getBool(tc, "ok") { Some(false) => true, _ => false }),
+            None => false
+          },
+        None => false
+      }) in
+    explicitErr ||
+    contains(rawLow, "ailang check: fail") ||
+    contains(rawLow, "not done:") ||
+    contains(rawLow, "violation") ||
+    contains(rawLow, "counterexample") ||
+    contains(rawLow, "compile error") ||
+    contains(rawLow, "type error") ||
+    contains(rawLow, "parse error")
+
+pure func applyFailureSignal(st: ScanState) -> ScanState = {
+  servedModel: st.servedModel,
+  seenError: true,
+  repairedAfterError: st.repairedAfterError,
+  verifiedSinceLastEdit: if st.lastCallWasVerify then false else st.verifiedSinceLastEdit,
+  lastCallWasVerify: false,
+  ailEditCount: st.ailEditCount,
+  verifyCallCount: st.verifyCallCount
+}
+
+pure func scanMotokoOrPiEvent(st: ScanState, ev: Json) -> ScanState =
+  let evType = strOr(ev, "type", "") in
+  let evModel = trim(strOr(ev, "model", "")) in
+  let stWithModel =
+    if evModel != "" then
+      {
+        servedModel: evModel,
+        seenError: st.seenError,
+        repairedAfterError: st.repairedAfterError,
+        verifiedSinceLastEdit: st.verifiedSinceLastEdit,
+        lastCallWasVerify: st.lastCallWasVerify,
+        ailEditCount: st.ailEditCount,
+        verifyCallCount: st.verifyCallCount
+      }
+    else
+      st in
+  if evType == "native_tool_calls" then
+    match getArray(ev, "tool_calls") {
+      None => stWithModel,
+      Some(calls) =>
+        foldl(\acc tc.
+          let tName = strOr(tc, "tool", strOr(tc, "name", "")) in
+          let argsObj = match get(tc, "arguments") { Some(a) => a, None => jo([]) } in
+          applyToolCall(acc, tName, argsObj),
+          stWithModel,
+          calls
+        )
+    }
+  else if evType == "dp7_verifier_rejected" then
+    applyFailureSignal(stWithModel)
+  else if evType == "native_tool_results" then
+    match getArray(ev, "tool_results") {
+      Some(results) =>
+        foldl(\acc tr.
+          if resultObjIndicatesCompilerOrVerifyFailure(tr) then applyFailureSignal(acc) else acc,
+          stWithModel,
+          results
+        ),
+      None =>
+        if resultObjIndicatesCompilerOrVerifyFailure(ev) then applyFailureSignal(stWithModel) else stWithModel
+    }
+  else if evType == "ext_tool" || evType == "tool_result" then
+    if resultObjIndicatesCompilerOrVerifyFailure(ev) then applyFailureSignal(stWithModel) else stWithModel
+  else if evType == "state_delta" then
+    match get(ev, "cumulative") {
+      Some(cum) =>
+        if intOr(cum, "stage_rejected_total", 0) > 0 then
+          {
+            servedModel: stWithModel.servedModel,
+            seenError: true,
+            repairedAfterError: stWithModel.repairedAfterError,
+            verifiedSinceLastEdit: stWithModel.verifiedSinceLastEdit,
+            lastCallWasVerify: stWithModel.lastCallWasVerify,
+            ailEditCount: stWithModel.ailEditCount,
+            verifyCallCount: stWithModel.verifyCallCount
+          }
+        else
+          stWithModel,
+      None => stWithModel
+    }
+  else if evType == "message_end" then
+    match get(ev, "message") {
+      None => stWithModel,
+      Some(msg) =>
+        let role = strOr(msg, "role", "") in
+        if role == "assistant" then
+          let prov = trim(strOr(msg, "provider", "")) in
+          let mName = trim(strOr(msg, "model", "")) in
+          let piServed =
+            if prov != "" && mName != "" then "${prov}/${mName}"
+            else if mName != "" then mName
+            else stWithModel.servedModel in
+          let basePi = {
+            servedModel: piServed,
+            seenError: stWithModel.seenError,
+            repairedAfterError: stWithModel.repairedAfterError,
+            verifiedSinceLastEdit: stWithModel.verifiedSinceLastEdit,
+            lastCallWasVerify: stWithModel.lastCallWasVerify,
+            ailEditCount: stWithModel.ailEditCount,
+            verifyCallCount: stWithModel.verifyCallCount
+          } in
+          match getArray(msg, "content") {
+            None => basePi,
+            Some(parts) =>
+              foldl(\acc part.
+                if strOr(part, "type", "") == "toolCall" then
+                  let pName = strOr(part, "name", "") in
+                  let pArgs = match get(part, "arguments") { Some(a) => a, None => jo([]) } in
+                  applyToolCall(acc, pName, pArgs)
+                else
+                  acc,
+                basePi,
+                parts
+              )
+          }
+        else if role == "toolResult" then
+          if boolOr(msg, "isError", false) || resultObjIndicatesCompilerOrVerifyFailure(msg) then
+            applyFailureSignal(stWithModel)
+          else
+            stWithModel
+        else
+          stWithModel
+    }
+  else
+    stWithModel
+
+-- Pure Motoko v2 / `pi --mode json` session JSONL scanner (`D-6`):
+--   - `verifiedBeforeStop`: true iff the trajectory edited at least one `.ail`
+--     file AND ran a passing runtime/test/verifier/checkpoint command AFTER its
+--     final `.ail` edit before stopping (Field Note 33 / `preflight_gate.py` G5).
+--   - `hadPriorErrorRepair`: true iff the trajectory encountered at least one
+--     compiler/Z3/test/SolverJudge rejection prior to a subsequent `.ail` edit
+--     (Field Note 5 on-policy mistake repair).
+export pure func analyzeSessionJsonl(rawJsonl: string, fallbackModel: string) -> SessionSignals =
+  let init = {
+    servedModel: trim(fallbackModel),
+    seenError: false,
+    repairedAfterError: false,
+    verifiedSinceLastEdit: false,
+    lastCallWasVerify: false,
+    ailEditCount: 0,
+    verifyCallCount: 0
+  } in
+  let finalSt = foldl(\acc rawLine.
+    let t = trim(rawLine) in
+    if t == "" then acc
+    else
+      match decode(t) {
+        Ok(ev) => scanMotokoOrPiEvent(acc, ev),
+        Err(_) => acc
+      },
+    init,
+    split(rawJsonl, "\n")
+  ) in
+  {
+    servedModel: finalSt.servedModel,
+    verifiedBeforeStop: finalSt.ailEditCount > 0 && finalSt.verifiedSinceLastEdit,
+    hadPriorErrorRepair: finalSt.repairedAfterError,
+    ailEditCount: finalSt.ailEditCount,
+    verifyCallCount: finalSt.verifyCallCount
+  }
+
+pure func attemptToRolloutJson(a: ResolvedAttempt) -> Json =
+  let sig = analyzeSessionJsonl(a.sessionJsonl, a.fallbackModel) in
+  let mSpec = parseServedModelSpec(sig.servedModel) in
+  let vCounts = parseVerifyReportJson(a.verifyJson) in
+  let tCounts = parseTestReportJson(a.testJson) in
+  jo([
+    kv("rollout_id", js(a.rolloutId)),
+    kv("served_model", js(sig.servedModel)),
+    kv("model_family", js(mSpec.family)),
+    kv("quant_tag", js(mSpec.quant)),
+    kv("prompt_version", js(a.promptVersion)),
+    kv("context_limit_tokens", jint(a.contextLimitTokens)),
+    kv("check_passed", jb(a.checkPassed)),
+    kv("verify_obligations", jint(vCounts.obligations)),
+    kv("verify_verified", jint(vCounts.verified)),
+    kv("verify_counterexamples", jint(vCounts.counterexamples)),
+    kv("verify_errors", jint(vCounts.errors)),
+    kv("uncontracted_requires_violations", jint(vCounts.callerRequiresViolations)),
+    kv("tests_passed", jint(tCounts.passed)),
+    kv("tests_failed", jint(tCounts.failed)),
+    kv("has_todo_stub", jb(a.hasTodoStub)),
+    kv("verified_before_stop", jb(sig.verifiedBeforeStop)),
+    kv("is_self_graded_only", jb(false)),
+    kv("had_prior_error_repair", jb(sig.hadPriorErrorRepair)),
+    kv("source_code", js(a.sourceCode)),
+    kv("session_path", js(a.sessionPath))
+  ])
+
+pure func distinctAttemptTaskIds(attempts: [ResolvedAttempt], acc: [string]) -> [string] =
+  match attempts {
+    [] => acc,
+    [a, ...rest] =>
+      if any(\id. id == a.taskId, acc) then
+        distinctAttemptTaskIds(rest, acc)
+      else
+        distinctAttemptTaskIds(rest, acc ++ [a.taskId])
+  }
+
+pure func buildTaskGroups(
+  tier0: [ResolvedAttempt],
+  taskIds: [string],
+  acc: [Json]
+) -> Result[[Json], string] =
+  match taskIds {
+    [] =>
+      if length(acc) == 0 then Err("no tier-0 task groups constructed")
+      else Ok(acc),
+    [tid, ...rest] =>
+      let group = filter(\a. a.taskId == tid, tier0) in
+      match group {
+        [first, second, ...more] =>
+          let fullGroup = [first, second] ++ more in
+          let tObj = jo([
+            kv("task_id", js(tid)),
+            kv("source_benchmark_id", js(first.sourceBenchmarkId)),
+            kv("task_prompt", js(first.taskPrompt)),
+            kv("rollouts", ja(map(attemptToRolloutJson, fullGroup)))
+          ]) in
+          buildTaskGroups(tier0, rest, acc ++ [tObj]),
+        _ =>
+          Err("task '${tid}' has only ${show(length(group))} tier-0 rollout(s); Clause 2 zero-variance harvesting requires PILOT_SAMPLE_ALL_G=1 and PILOT_BEST_OF_N >= 2")
+      }
+  }
+
+-- Groups resolved tier-0 rollout attempts into `symbiosis/clause2-rollouts/v1`.
+-- Filters strictly to `tier == 0` so frontier tier-1/tier-2 escalations never
+-- enter `12B` on-policy rollout groups.
+export pure func buildRolloutBatchFromAttempts(runLabel: string, attempts: [ResolvedAttempt]) -> Result[Json, string] =
+  let tier0 = filter(\a. a.tier == 0, attempts) in
+  if length(tier0) == 0 then
+    Err("no tier-0 rollout attempts found in harvest index")
+  else
+    let taskIds = distinctAttemptTaskIds(tier0, []) in
+    match buildTaskGroups(tier0, taskIds, []) {
+      Err(e) => Err(e),
+      Ok(taskObjs) =>
+        Ok(jo([
+          kv("schema", js("symbiosis/clause2-rollouts/v1")),
+          kv("harvested_from", js(runLabel)),
+          kv("tier0_task_count", jint(length(taskObjs))),
+          kv("tier0_rollout_count", jint(length(tier0))),
+          kv("tasks", ja(taskObjs))
+        ]))
+    }
+
+pure func resolveRelPath(baseDir: string, relOrAbs: string) -> string =
+  let p = trim(relOrAbs) in
+  if p == "" then ""
+  else if startsWith(p, "/") || trim(baseDir) == "" then p
+  else "${trim(baseDir)}/${p}"
+
+func readOptionalFile(path: string) -> string ! {FS} =
+  if path == "" then ""
+  else if fileExists(path) then readFile(path)
+  else ""
+
+func loadAttemptFromIndexObj(runDir: string, j: Json) -> Result[ResolvedAttempt, string] ! {FS} =
+  let rid = trim(strOr(j, "rollout_id", "")) in
+  let tid = trim(strOr(j, "task_id", "")) in
+  if rid == "" || tid == "" then
+    Err("rollouts_index.jsonl row missing 'task_id' or 'rollout_id'")
+  else
+    let promptPath = resolveRelPath(runDir, strOr(j, "prompt_path", "")) in
+    let sourcePath = resolveRelPath(runDir, strOr(j, "source_path", "")) in
+    let verifyPath = resolveRelPath(runDir, strOr(j, "verify_json_path", "")) in
+    let testPath = resolveRelPath(runDir, strOr(j, "test_json_path", "")) in
+    let sessRel = strOr(j, "session_jsonl_path", "") in
+    let sessPath = resolveRelPath(runDir, sessRel) in
+    let inlinePrompt = strOr(j, "task_prompt", "") in
+    let inlineSource = strOr(j, "source_code", "") in
+    let inlineVerify = strOr(j, "verify_json", "") in
+    let inlineTest = strOr(j, "test_json", "") in
+    let inlineSess = strOr(j, "session_jsonl", "") in
+    let promptText = if inlinePrompt != "" then inlinePrompt else readOptionalFile(promptPath) in
+    let sourceText = if inlineSource != "" then inlineSource else readOptionalFile(sourcePath) in
+    let verifyText = if inlineVerify != "" then inlineVerify else readOptionalFile(verifyPath) in
+    let testText = if inlineTest != "" then inlineTest else readOptionalFile(testPath) in
+    let sessText = if inlineSess != "" then inlineSess else readOptionalFile(sessPath) in
+    Ok({
+      taskId: tid,
+      sourceBenchmarkId: trim(strOr(j, "source_benchmark_id", "")),
+      rolloutId: rid,
+      tier: intOr(j, "tier", 0),
+      fallbackModel: strOr(j, "model", ""),
+      promptVersion: strOr(j, "prompt_version", "ft-compact-v1"),
+      contextLimitTokens: intOr(j, "context_limit_tokens", 16384),
+      checkPassed: boolOr(j, "check_passed", false),
+      hasTodoStub: boolOr(j, "has_todo_stub", false),
+      taskPrompt: promptText,
+      sourceCode: sourceText,
+      verifyJson: verifyText,
+      testJson: testText,
+      sessionJsonl: sessText,
+      sessionPath: if sessPath != "" then sessPath else sessRel
+    })
+
+func loadAttemptsLines(runDir: string, lines: [string], acc: [ResolvedAttempt]) -> Result[[ResolvedAttempt], string] ! {FS} =
+  match lines {
+    [] => Ok(acc),
+    [raw, ...rest] =>
+      let t = trim(raw) in
+      if t == "" then
+        loadAttemptsLines(runDir, rest, acc)
+      else
+        match decode(t) {
+          Err(e) => Err("invalid JSON line in rollouts_index.jsonl: ${e}"),
+          Ok(obj) =>
+            match loadAttemptFromIndexObj(runDir, obj) {
+              Err(err) => Err(err),
+              Ok(att) => loadAttemptsLines(runDir, rest, acc ++ [att])
+            }
+        }
+  }
+
+pure func parseInlineAttemptObj(j: Json) -> Result[ResolvedAttempt, string] =
+  let rid = trim(strOr(j, "rollout_id", "")) in
+  let tid = trim(strOr(j, "task_id", "")) in
+  if rid == "" || tid == "" then
+    Err("inline attempt missing 'task_id' or 'rollout_id'")
+  else
+    Ok({
+      taskId: tid,
+      sourceBenchmarkId: trim(strOr(j, "source_benchmark_id", "")),
+      rolloutId: rid,
+      tier: intOr(j, "tier", 0),
+      fallbackModel: strOr(j, "model", ""),
+      promptVersion: strOr(j, "prompt_version", "ft-compact-v1"),
+      contextLimitTokens: intOr(j, "context_limit_tokens", 16384),
+      checkPassed: boolOr(j, "check_passed", false),
+      hasTodoStub: boolOr(j, "has_todo_stub", false),
+      taskPrompt: strOr(j, "task_prompt", ""),
+      sourceCode: strOr(j, "source_code", ""),
+      verifyJson: strOr(j, "verify_json", ""),
+      testJson: strOr(j, "test_json", ""),
+      sessionJsonl: strOr(j, "session_jsonl", ""),
+      sessionPath: strOr(j, "session_jsonl_path", "")
+    })
+
+pure func parseInlineLines(lines: [string], acc: [ResolvedAttempt]) -> Result[[ResolvedAttempt], string] =
+  match lines {
+    [] => Ok(acc),
+    [raw, ...rest] =>
+      let t = trim(raw) in
+      if t == "" then
+        parseInlineLines(rest, acc)
+      else
+        match decode(t) {
+          Err(e) => Err("invalid JSON line: ${e}"),
+          Ok(obj) =>
+            match parseInlineAttemptObj(obj) {
+              Err(err) => Err(err),
+              Ok(att) => parseInlineLines(rest, acc ++ [att])
+            }
+        }
+  }
+
+-- Pure (`! {}`) entry point for Go `pkg/embed` & AILANG unit tests.
+export pure func renderHarvestFromInlineJsonlForTest(runLabel: string, indexJsonl: string) -> string =
+  match parseInlineLines(split(indexJsonl, "\n"), []) {
+    Err(e) => "{\"error\":${encode(js(e))}}",
+    Ok(attempts) =>
+      match buildRolloutBatchFromAttempts(runLabel, attempts) {
+        Err(e) => "{\"error\":${encode(js(e))}}",
+        Ok(doc) => encode(doc)
+      }
+  }
+
+pure func optsFromJsonInput(raw: string) -> Result[HarvestOpts, string] =
+  let d = defaultHarvestOpts() in
+  if trim(raw) == "" then
+    Ok(d)
+  else
+    match decode(raw) {
+      Err(e) => Err("invalid options JSON: ${e}"),
+      Ok(obj) =>
+        Ok({
+          runDir: trim(strOr(obj, "run_dir", d.runDir)),
+          indexPath: trim(strOr(obj, "index", d.indexPath)),
+          outPath: trim(strOr(obj, "out", d.outPath))
+        })
+    }
+
+func readAllLines(acc: [string]) -> string ! {IO} =
+  match readLineOpt() {
+    Some(line) => readAllLines(acc ++ [line]),
+    None => join("\n", acc)
+  }
+
+export func main() -> () ! {IO, FS} {
+  let rawCfg = readAllLines([]);
+  match optsFromJsonInput(rawCfg) {
+    Err(e) => {
+      eprintln("clause2_rollout_harvest: ${e}");
+      exit(2)
+    },
+    Ok(opts) => {
+      let idxFile =
+        if opts.indexPath != "" then opts.indexPath
+        else "${opts.runDir}/rollouts_index.jsonl" in
+      if !fileExists(idxFile) then {
+        eprintln("clause2_rollout_harvest: index file not found: ${idxFile}");
+        exit(2)
+      } else {
+        let rawIdx = readFile(idxFile);
+        match loadAttemptsLines(opts.runDir, split(rawIdx, "\n"), []) {
+          Err(e) => {
+            eprintln("clause2_rollout_harvest: ${e}");
+            exit(1)
+          },
+          Ok(attempts) =>
+            match buildRolloutBatchFromAttempts(opts.runDir, attempts) {
+              Err(err) => {
+                eprintln("clause2_rollout_harvest: ${err}");
+                exit(1)
+              },
+              Ok(doc) => {
+                let outText = encode(doc);
+                if opts.outPath != "" then {
+                  writeFile(opts.outPath, "${outText}\n");
+                  println(outText)
+                } else
+                  println(outText)
+              }
+            }
+        }
+      }
+    }
+  }
+}

@@ -255,6 +255,105 @@ class Clause4HarnessTests(unittest.TestCase):
                 ("err", 0, 1, False),
             ])
 
+    def test_sample_all_g_preserves_zero_variance_group_and_promotes_first_win(self):
+        pilot_sh = os.path.join(HERE, "pilot.sh")
+        with open(pilot_sh) as fh:
+            src = fh.read()
+        start = src.index("escalate() {")
+        end = src.index("\n}\n", start) + 3
+        escalate_fn = src[start:end]
+
+        with tempfile.TemporaryDirectory() as td:
+            os.makedirs(os.path.join(td, "stage1"))
+            os.makedirs(os.path.join(td, "agents"))
+            os.makedirs(os.path.join(td, "heads"))
+            for pkg in ("easy", "front", "hard"):
+                with open(os.path.join(td, "heads", pkg), "w") as f:
+                    f.write("sha256:base_" + pkg)
+
+            driver = os.path.join(td, "driver_g4.sh")
+            with open(driver, "w") as f:
+                f.write(
+                    "#!/bin/bash\n"
+                    f"OUT='{td}'\nRUN=c2g4\nNS=inv\nMODE=parallel\n"
+                    "LADDER='motoko:m12b claude:haiku'\nBEST_OF_N=4\nSAMPLE_ALL_G=1\n"
+                    "log() { :; }\n"
+                    "head_digest() { cat \"$OUT/heads/$1\"; }\n"
+                    "revert() { printf '%s' \"$2\" >\"$OUT/heads/$1\"; echo \"$1:$2\" >>\"$OUT/reverts.log\"; return 0; }\n"
+                    "attempt() {\n"
+                    "  local pkg=$3 tier=$4 cand=$5 cur\n"
+                    "  cur=$(head_digest \"$pkg\")\n"
+                    "  echo \"$pkg:$tier:$cand:$cur\" >>\"$OUT/starts.log\"\n"
+                    "  case \"$pkg:$tier:$cand\" in\n"
+                    "    easy:0:*) printf 'sha256:easy_c%s' \"$cand\" >\"$OUT/heads/$pkg\"; echo 'ok' ;;\n"
+                    "    front:0:1) echo 'no green checkpoint' ;;\n"
+                    "    front:0:2) printf 'sha256:front_c2' >\"$OUT/heads/$pkg\"; echo 'ok' ;;\n"
+                    "    front:0:3) echo 'contract refuted by Z3' ;;\n"
+                    "    front:0:4) printf 'sha256:front_c4' >\"$OUT/heads/$pkg\"; echo 'ok' ;;\n"
+                    "    hard:0:*) echo 'no green checkpoint' ;;\n"
+                    "    hard:1:1) printf 'sha256:hard_t1' >\"$OUT/heads/$pkg\"; echo 'ok' ;;\n"
+                    "    *) echo 'unexpected' ;;\n"
+                    "  esac\n"
+                    "}\n"
+                    + escalate_fn
+                    + "\nescalate 1 1 easy 0\n"
+                    + "escalate 1 1 front 0\n"
+                    + "escalate 1 1 hard 0\n"
+                )
+            res = subprocess.run(["/bin/bash", driver], capture_output=True, text=True, check=False)
+            self.assertEqual(res.returncode, 0, res.stderr[:300])
+
+            # Every tier-0 candidate must start from the identical base checkpoint,
+            # and all G=4 candidates must run even when candidate 1 passes (`easy`).
+            with open(os.path.join(td, "starts.log")) as fh:
+                starts = [l.strip() for l in fh if l.strip()]
+            self.assertEqual(starts, [
+                "easy:0:1:sha256:base_easy",
+                "easy:0:2:sha256:base_easy",
+                "easy:0:3:sha256:base_easy",
+                "easy:0:4:sha256:base_easy",
+                "front:0:1:sha256:base_front",
+                "front:0:2:sha256:base_front",
+                "front:0:3:sha256:base_front",
+                "front:0:4:sha256:base_front",
+                "hard:0:1:sha256:base_hard",
+                "hard:0:2:sha256:base_hard",
+                "hard:0:3:sha256:base_hard",
+                "hard:0:4:sha256:base_hard",
+                "hard:1:1:sha256:base_hard",
+            ])
+            # Final promoted HEADs must equal the first passing candidate in each group.
+            for pkg, want_tier, want_head in (
+                ("easy", "0", "sha256:easy_c1"),
+                ("front", "0", "sha256:front_c2"),
+                ("hard", "1", "sha256:hard_t1"),
+            ):
+                with open(os.path.join(td, "stage1", f"tier-{pkg}.txt")) as fh:
+                    self.assertEqual(fh.read().strip(), want_tier)
+                with open(os.path.join(td, "heads", pkg)) as fh:
+                    self.assertEqual(fh.read().strip(), want_head)
+
+            # Verify summary() deduplicates first-try + retry wins when multiple candidates pass in SAMPLE_ALL_G=1
+            # and index_rollout appends typed JSONL records.
+            open(os.path.join(td, "receipts.jsonl"), "w").close()
+            with open(os.path.join(td, "stage1", "stage.json"), "w") as f:
+                json.dump({"stage": 1, "seconds": 120, "rounds": 1, "visible_pass": True, "hidden_pass": True}, f)
+            self._run_summary(td)
+            with open(os.path.join(td, "summary.json")) as fh:
+                c4 = json.load(fh)["clause4"]
+            self.assertEqual(c4["tier0_packages_attempted"], 3)
+            self.assertEqual(c4["tier0_packages_filled"], 2)
+            self.assertEqual(c4["best_of_n_attempts"], 12)
+            self.assertEqual(c4["best_of_n_first_try_wins"], 1)  # `easy` won on cand 1 (cands 2..4 also ok, not double-counted)
+            self.assertEqual(c4["best_of_n_retry_wins"], 1)      # `front` won on cand 2 (cand 4 also ok, not double-counted)
+
+            idx_path = os.path.join(td, "rollouts_index.jsonl")
+            pilotlib.index_rollout(idx_path, "task_id=pkgpar_inv_s1_r1_easy", "rollout_id=r1", "tier=0", "check_passed=true")
+            with open(idx_path) as fh:
+                idx_row = json.loads(fh.readline())
+            self.assertEqual(idx_row["tier"], 0)
+            self.assertTrue(idx_row["check_passed"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,13 +19,24 @@ import tools/pkgpar_swarm/clause2_selftrain_rules (
   passesCompilerReferee,
   classifyTaskRolloutGroup,
   admitSelfTrainCandidate,
-  evaluateClause2ReleaseGate
+  evaluateClause2ReleaseGate,
+  fullGroupShouldContinue,
+  selectGroupWinnerCandidate,
+  isTaskInValidSplit5
 )
 import tools/pkgpar_swarm/clause2_selftrain_filter (
   HeldOutSealEntry,
   sealedHeldOutIds,
   extractYamlTaskPrompt,
-  filterRolloutBatch
+  filterRolloutBatch,
+  buildDatasetArtifacts
+)
+import tools/pkgpar_swarm/clause2_rollout_harvest (
+  parseServedModelSpec,
+  parseVerifyReportJson,
+  parseTestReportJson,
+  analyzeSessionJsonl,
+  renderHarvestFromInlineJsonlForTest
 )
 
 pure func syntheticSealEntries() -> [HeldOutSealEntry] =
@@ -141,4 +152,69 @@ test "evaluateClause2ReleaseGate enforces zero leaks, strict paired gain (D-FT-K
   classifyTaskRolloutGroup(2, 4) == "informative_variance" &&
   isNearDupOfHeldOut(2, 6) &&
   admitSelfTrainCandidate(false, false, true, true, "informative_variance", false, true) == "admit_compiler_guided_repair"
+}
+
+test "fullGroupShouldContinue and selectGroupWinnerCandidate preserve all G rollouts and promote first win" {
+  fullGroupShouldContinue(0, true, true, 1, 4, true, false, false) &&
+  fullGroupShouldContinue(0, true, true, 3, 4, true, false, false) &&
+  !fullGroupShouldContinue(0, true, true, 4, 4, true, false, false) &&
+  !fullGroupShouldContinue(0, true, false, 1, 4, true, false, false) &&
+  !fullGroupShouldContinue(0, true, true, 1, 4, false, true, false) &&
+  !fullGroupShouldContinue(0, true, true, 1, 4, false, false, true) &&
+  selectGroupWinnerCandidate(0, 1, false) == 0 &&
+  selectGroupWinnerCandidate(0, 2, true) == 2 &&
+  selectGroupWinnerCandidate(2, 3, true) == 2
+}
+
+test "parseServedModelSpec and analyzeSessionJsonl catch 4-bit nvfp4, verify-before-stop, and compiler repair" {
+  let m8 = parseServedModelSpec("ollama/marked/ailang-gemma-4-12b:v1.1.0") in
+  let m4 = parseServedModelSpec("ollama/marked/ailang-gemma-4-12b:v1.1.0-nvfp4") in
+  let noVerifySess = join("\n", [
+    "{\"type\":\"session_start\",\"model\":\"ollama/marked/ailang-gemma-4-12b:v1.1.0\"}",
+    "{\"type\":\"native_tool_calls\",\"tool_calls\":[{\"tool\":\"WriteFile\",\"arguments\":{\"path\":\"stats/totals.ail\"}}]}",
+    "{\"type\":\"run_summary\",\"finish_reason\":\"stop\"}"
+  ]) in
+  let repairSess = join("\n", [
+    "{\"type\":\"session_start\",\"model\":\"ollama/marked/ailang-gemma-4-12b:v1.1.0\"}",
+    "{\"type\":\"native_tool_calls\",\"tool_calls\":[{\"tool\":\"EditFile\",\"arguments\":{\"path\":\"stats/totals.ail\"}}]}",
+    "{\"type\":\"dp7_verifier_rejected\",\"errors\":\"PAR_UNEXPECTED_TOKEN\"}",
+    "{\"type\":\"native_tool_calls\",\"tool_calls\":[{\"tool\":\"EditFile\",\"arguments\":{\"path\":\"stats/totals.ail\"}}]}",
+    "{\"type\":\"native_tool_calls\",\"tool_calls\":[{\"tool\":\"BashExec\",\"arguments\":{\"cmd\":\"ailang\",\"args\":[\"pkg\",\"checkpoint\",\"--agent\",\"c1\",\"stats\"]}}]}",
+    "{\"type\":\"run_summary\",\"finish_reason\":\"stop\"}"
+  ]) in
+  let sNo = analyzeSessionJsonl(noVerifySess, "") in
+  let sRep = analyzeSessionJsonl(repairSess, "") in
+  let vStrict = parseVerifyReportJson("{\"schema\":\"ailang.package-verify/v1\",\"total\":2,\"verified\":1,\"counterexample\":1,\"errors\":0,\"reason_counts\":{\"requires_violation\":1}}") in
+  let tRep = parseTestReportJson("{\"passed_tests\":5,\"failed_tests\":0}") in
+  m8.family == "gemma-4-12b" && m8.quant == "mxfp8" &&
+  m4.family == "gemma-4-12b" && m4.quant == "nvfp4" &&
+  !sNo.verifiedBeforeStop && !sNo.hadPriorErrorRepair &&
+  sRep.verifiedBeforeStop && sRep.hadPriorErrorRepair &&
+  vStrict.callerRequiresViolations == 1 && vStrict.counterexamples == 1 &&
+  tRep.passed == 5 && tRep.failed == 0
+}
+
+test "buildDatasetArtifacts emits task-disjoint train and valid JSONL splits across informative tasks" {
+  let indexJsonl = join("\n", [
+    "{\"task_id\":\"pkg_t1\",\"rollout_id\":\"t1_r1\",\"tier\":0,\"model\":\"marked/ailang-gemma-4-12b:v1.1.0\",\"check_passed\":true,\"has_todo_stub\":false,\"task_prompt\":\"Implement package alpha bounds and Z3 contracts.\",\"source_code\":\"module a/a\",\"verify_json\":\"{\\\"schema\\\":\\\"ailang.package-verify/v1\\\",\\\"total\\\":1,\\\"verified\\\":1,\\\"counterexample\\\":0,\\\"errors\\\":0}\",\"test_json\":\"{\\\"passed_tests\\\":3,\\\"failed_tests\\\":0}\",\"session_jsonl\":\"{\\\"type\\\":\\\"native_tool_calls\\\",\\\"tool_calls\\\":[{\\\"tool\\\":\\\"EditFile\\\",\\\"arguments\\\":{\\\"path\\\":\\\"a.ail\\\"}},{\\\"tool\\\":\\\"BashExec\\\",\\\"arguments\\\":{\\\"cmd\\\":\\\"ailang test a.ail\\\"}}]}\"}",
+    "{\"task_id\":\"pkg_t1\",\"rollout_id\":\"t1_r2\",\"tier\":0,\"model\":\"marked/ailang-gemma-4-12b:v1.1.0\",\"check_passed\":true,\"has_todo_stub\":false,\"task_prompt\":\"Implement package alpha bounds and Z3 contracts.\",\"source_code\":\"module a/a2\",\"verify_json\":\"{\\\"schema\\\":\\\"ailang.package-verify/v1\\\",\\\"total\\\":1,\\\"verified\\\":1,\\\"counterexample\\\":0,\\\"errors\\\":0}\",\"test_json\":\"{\\\"passed_tests\\\":3,\\\"failed_tests\\\":0}\",\"session_jsonl\":\"{\\\"type\\\":\\\"native_tool_calls\\\",\\\"tool_calls\\\":[{\\\"tool\\\":\\\"EditFile\\\",\\\"arguments\\\":{\\\"path\\\":\\\"a.ail\\\"}}]}\"}",
+    "{\"task_id\":\"pkg_t1\",\"rollout_id\":\"t1_r3\",\"tier\":0,\"model\":\"marked/ailang-gemma-4-12b:v1.1.0\",\"check_passed\":true,\"has_todo_stub\":false,\"task_prompt\":\"Implement package alpha bounds and Z3 contracts.\",\"source_code\":\"module a/a3\",\"verify_json\":\"{\\\"schema\\\":\\\"ailang.package-verify/v1\\\",\\\"total\\\":1,\\\"verified\\\":1,\\\"counterexample\\\":0,\\\"errors\\\":0}\",\"test_json\":\"{\\\"passed_tests\\\":3,\\\"failed_tests\\\":0}\",\"session_jsonl\":\"{\\\"type\\\":\\\"dp7_verifier_rejected\\\"}\\n{\\\"type\\\":\\\"native_tool_calls\\\",\\\"tool_calls\\\":[{\\\"tool\\\":\\\"EditFile\\\",\\\"arguments\\\":{\\\"path\\\":\\\"a.ail\\\"}},{\\\"tool\\\":\\\"BashExec\\\",\\\"arguments\\\":{\\\"cmd\\\":\\\"ailang test a.ail\\\"}}]}\"}",
+    "{\"task_id\":\"pkg_t2\",\"rollout_id\":\"t2_r1\",\"tier\":0,\"model\":\"marked/ailang-gemma-4-12b:v1.1.0\",\"check_passed\":true,\"has_todo_stub\":false,\"task_prompt\":\"Implement package beta SKU reorder ledger summary.\",\"source_code\":\"module b/b\",\"verify_json\":\"{\\\"schema\\\":\\\"ailang.package-verify/v1\\\",\\\"total\\\":1,\\\"verified\\\":1,\\\"counterexample\\\":0,\\\"errors\\\":0}\",\"test_json\":\"{\\\"passed_tests\\\":2,\\\"failed_tests\\\":0}\",\"session_jsonl\":\"{\\\"type\\\":\\\"native_tool_calls\\\",\\\"tool_calls\\\":[{\\\"tool\\\":\\\"EditFile\\\",\\\"arguments\\\":{\\\"path\\\":\\\"b.ail\\\"}},{\\\"tool\\\":\\\"BashExec\\\",\\\"arguments\\\":{\\\"cmd\\\":\\\"ailang test b.ail\\\"}}]}\"}",
+    "{\"task_id\":\"pkg_t2\",\"rollout_id\":\"t2_r2\",\"tier\":0,\"model\":\"marked/ailang-gemma-4-12b:v1.1.0\",\"check_passed\":false,\"has_todo_stub\":true,\"task_prompt\":\"Implement package beta SKU reorder ledger summary.\",\"source_code\":\"\",\"verify_json\":\"\",\"test_json\":\"\",\"session_jsonl\":\"\"}"
+  ]) in
+  let batchJson = renderHarvestFromInlineJsonlForTest("unit_run", indexJsonl) in
+  match buildDatasetArtifacts(batchJson, syntheticSealEntries(), 6, false) {
+    Ok(art) =>
+      !isTaskInValidSplit5(0, 2) &&
+      isTaskInValidSplit5(1, 2) &&
+      art.zeroHeldOutLeaks &&
+      art.distinctAdmittedTasks == 2 &&
+      art.trainCount == 2 &&
+      art.validCount == 1 &&
+      contains(art.trainJsonl, "\"task_id\":\"pkg_t1\"") &&
+      !contains(art.trainJsonl, "\"task_id\":\"pkg_t2\"") &&
+      contains(art.validJsonl, "\"task_id\":\"pkg_t2\"") &&
+      !contains(art.validJsonl, "\"task_id\":\"pkg_t1\""),
+    Err(_) => false
+  }
 }

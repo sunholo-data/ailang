@@ -182,4 +182,152 @@ func TestClause2SelfTrainRulesAndFilter(t *testing.T) {
 	if !caughtDisguisedClone {
 		t.Fatalf("missing decision rows for synth_disguised_mergesort_clone")
 	}
+
+	// 3. End-to-end Clause 2 pipeline test (`clause2_rollout_harvest.ail` -> `clause2_selftrain_filter.ail`):
+	//    verifies Motoko v2 session parsing (including real `pkg/executor/motoko/testdata/session_*.jsonl`),
+	//    tier-1 frontier escalation exclusion, 4/4 zero-variance quarantine, 4-bit `:nvfp4` rejection,
+	//    `--strict` `requires_violation` rejection, and task-disjoint `train.jsonl` / `valid.jsonl` emission.
+	harvestIndexBytes, err := os.ReadFile(filepath.Join(root, "tools", "pkgpar_swarm", "testdata", "pilot_c2_harvest_fixture", "rollouts_index.jsonl"))
+	if err != nil {
+		t.Fatalf("read pilot_c2_harvest_fixture/rollouts_index.jsonl: %v", err)
+	}
+	harvestVal, err := eng.Call("tools/pkgpar_swarm/clause2_rollout_harvest", "renderHarvestFromInlineJsonlForTest", "pilot_c2_harvest_fixture", string(harvestIndexBytes))
+	if err != nil {
+		t.Fatalf("renderHarvestFromInlineJsonlForTest failed: %v", err)
+	}
+	harvestBatchJSON, err := embed.ToString(harvestVal)
+	if err != nil {
+		t.Fatalf("ToString harvest batch: %v", err)
+	}
+
+	dsVal, err := eng.Call("tools/pkgpar_swarm/clause2_selftrain_filter", "renderDatasetArtifactsForTest", harvestBatchJSON, string(sealPayload), `{}`)
+	if err != nil {
+		t.Fatalf("renderDatasetArtifactsForTest failed: %v", err)
+	}
+	dsRaw, err := embed.ToString(dsVal)
+	if err != nil {
+		t.Fatalf("ToString dataset artifacts: %v", err)
+	}
+
+	var bundle struct {
+		Error      string `json:"error"`
+		TrainJSONL string `json:"train_jsonl"`
+		ValidJSONL string `json:"valid_jsonl"`
+		Receipt    struct {
+			ZeroHeldOutLeaks bool `json:"zero_heldout_leaks"`
+			Counts           struct {
+				TotalTasks              int `json:"total_tasks"`
+				TotalRollouts           int `json:"total_rollouts"`
+				AdmittedTotal           int `json:"admitted_total"`
+				AdmittedSynthesis       int `json:"admitted_verified_synthesis"`
+				AdmittedRepair          int `json:"admitted_compiler_guided_repair"`
+				QuarantinedZeroVariance int `json:"quarantined_zero_variance"`
+				RejectedOffPolicy4Bit   int `json:"rejected_off_policy_or_4bit_quant"`
+				RejectedCompilerReferee int `json:"rejected_compiler_referee"`
+				UnsolvedTasks           int `json:"unsolved_tasks"`
+			} `json:"counts"`
+			DatasetSplit struct {
+				TaskDisjoint          bool `json:"task_disjoint"`
+				DistinctAdmittedTasks int  `json:"distinct_admitted_tasks"`
+				TrainRows             int  `json:"train_rows"`
+				ValidRows             int  `json:"valid_rows"`
+			} `json:"dataset_split"`
+		} `json:"receipt"`
+	}
+	if err := json.Unmarshal([]byte(dsRaw), &bundle); err != nil {
+		t.Fatalf("unmarshal dataset bundle (%s): %v", dsRaw, err)
+	}
+	if bundle.Error != "" {
+		t.Fatalf("unexpected dataset bundle error: %s", bundle.Error)
+	}
+	if !bundle.Receipt.ZeroHeldOutLeaks ||
+		bundle.Receipt.Counts.TotalTasks != 4 ||
+		bundle.Receipt.Counts.TotalRollouts != 14 ||
+		bundle.Receipt.Counts.AdmittedTotal != 4 ||
+		bundle.Receipt.Counts.AdmittedSynthesis != 2 ||
+		bundle.Receipt.Counts.AdmittedRepair != 2 ||
+		bundle.Receipt.Counts.QuarantinedZeroVariance != 4 ||
+		bundle.Receipt.Counts.RejectedOffPolicy4Bit != 1 ||
+		bundle.Receipt.Counts.RejectedCompilerReferee != 5 ||
+		bundle.Receipt.Counts.UnsolvedTasks != 1 {
+		t.Fatalf("unexpected harvested Clause 2 counts: %+v", bundle.Receipt.Counts)
+	}
+	if !bundle.Receipt.DatasetSplit.TaskDisjoint ||
+		bundle.Receipt.DatasetSplit.DistinctAdmittedTasks != 2 ||
+		bundle.Receipt.DatasetSplit.TrainRows != 2 ||
+		bundle.Receipt.DatasetSplit.ValidRows != 2 {
+		t.Fatalf("unexpected dataset split: %+v", bundle.Receipt.DatasetSplit)
+	}
+	if !strings.Contains(bundle.TrainJSONL, `"task_id":"pkgpar_inventory_s1_r1_stats"`) ||
+		strings.Contains(bundle.TrainJSONL, `"task_id":"pkgpar_inventory_s1_r1_report"`) {
+		t.Fatalf("train.jsonl violated task-disjoint split: %s", bundle.TrainJSONL)
+	}
+	if !strings.Contains(bundle.ValidJSONL, `"task_id":"pkgpar_inventory_s1_r1_report"`) ||
+		strings.Contains(bundle.ValidJSONL, `"task_id":"pkgpar_inventory_s1_r1_stats"`) {
+		t.Fatalf("valid.jsonl violated task-disjoint split: %s", bundle.ValidJSONL)
+	}
+
+	// Verify `analyzeSessionJsonl` against real committed Motoko v2 fixtures in `pkg/executor/motoko/testdata/`.
+	mainSuccBytes, err := os.ReadFile(filepath.Join(root, "pkg", "executor", "motoko", "testdata", "session_motoko_main_success.jsonl"))
+	if err != nil {
+		t.Fatalf("read session_motoko_main_success.jsonl: %v", err)
+	}
+	dp7Bytes, err := os.ReadFile(filepath.Join(root, "pkg", "executor", "motoko", "testdata", "session_dp7_rejected.jsonl"))
+	if err != nil {
+		t.Fatalf("read session_dp7_rejected.jsonl: %v", err)
+	}
+	noVerifyStopBytes, err := os.ReadFile(filepath.Join(root, "pkg", "executor", "motoko", "testdata", "session_success.jsonl"))
+	if err != nil {
+		t.Fatalf("read session_success.jsonl: %v", err)
+	}
+	checkSess := func(name, raw string, wantVerifyBeforeStop, wantRepair bool) {
+		t.Helper()
+		idxLine, merr := json.Marshal(map[string]any{
+			"task_id":       "motoko_fixture_" + name,
+			"rollout_id":    name + "_r1",
+			"tier":          0,
+			"model":         "marked/ailang-gemma-4-12b:v1.1.0",
+			"check_passed":  true,
+			"verify_json":   `{"schema":"ailang.package-verify/v1","total":0,"verified":0,"counterexample":0,"errors":0}`,
+			"test_json":     `{"passed_tests":1,"failed_tests":0}`,
+			"session_jsonl": raw,
+		})
+		if merr != nil {
+			t.Fatalf("marshal %s: %v", name, merr)
+		}
+		idxLine2, _ := json.Marshal(map[string]any{
+			"task_id":      "motoko_fixture_" + name,
+			"rollout_id":   name + "_r2_fail",
+			"tier":         0,
+			"model":        "marked/ailang-gemma-4-12b:v1.1.0",
+			"check_passed": false,
+		})
+		outVal, cerr := eng.Call("tools/pkgpar_swarm/clause2_rollout_harvest", "renderHarvestFromInlineJsonlForTest", name, string(idxLine)+"\n"+string(idxLine2))
+		if cerr != nil {
+			t.Fatalf("call harvest %s: %v", name, cerr)
+		}
+		outStr, _ := embed.ToString(outVal)
+		var parsed struct {
+			Tasks []struct {
+				Rollouts []struct {
+					VerifiedBeforeStop  bool `json:"verified_before_stop"`
+					HadPriorErrorRepair bool `json:"had_prior_error_repair"`
+				} `json:"rollouts"`
+			} `json:"tasks"`
+		}
+		if uerr := json.Unmarshal([]byte(outStr), &parsed); uerr != nil || len(parsed.Tasks) != 1 || len(parsed.Tasks[0].Rollouts) != 2 {
+			t.Fatalf("unexpected harvest output for %s: %s (err=%v)", name, outStr, uerr)
+		}
+		got := parsed.Tasks[0].Rollouts[0]
+		if got.VerifiedBeforeStop != wantVerifyBeforeStop || got.HadPriorErrorRepair != wantRepair {
+			t.Fatalf("%s: got verified_before_stop=%v had_prior_error_repair=%v, want (%v, %v)",
+				name, got.VerifiedBeforeStop, got.HadPriorErrorRepair, wantVerifyBeforeStop, wantRepair)
+		}
+	}
+	// session_motoko_main_success.jsonl: WriteFile(hello.ail) -> BashExec(ailang run --entry main --caps IO hello.ail) -> stop.
+	checkSess("main_success", string(mainSuccBytes), true, false)
+	// session_dp7_rejected.jsonl: EditFile -> dp7_verifier_rejected -> EditFile -> stop (no post-edit BashExec verify).
+	checkSess("dp7_rejected", string(dp7Bytes), false, true)
+	// session_success.jsonl: WriteFile(f.ail) -> immediate stop without runtime/test verification (Field Note 33).
+	checkSess("write_only_stop", string(noVerifyStopBytes), false, false)
 }

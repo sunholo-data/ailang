@@ -77,16 +77,21 @@ MOTOKO_PROFILE=${PILOT_MOTOKO_PROFILE:-ollama_12b}
 MAX_TURNS=${PILOT_MAX_TURNS:-60}
 STAGE_SECS=${PILOT_STAGE_SECS:-7200}
 ROUNDS=${PILOT_ROUNDS:-3}
-# Clause 4 opt-in switches (default off / 1 so existing invocations behave identically):
+# Clause 4 & Clause 2 opt-in switches (default off / 1 so existing invocations behave identically):
 #   PILOT_INLINE_IFACE=1  pre-inject compact signatures + requires/ensures contracts of direct deps
 #   PILOT_INLINE_SELF=1   pre-inject this package's current .ail interface & todo stubs
 #   PILOT_BEST_OF_N=2|4   sample up to N independent tier-0 local candidates (motoko/pi/mock) before escalating
+#   PILOT_SAMPLE_ALL_G=1  Clause 2 harvest mode: sample all N=BEST_OF_N tier-0 candidates from identical
+#                         starting checkpoint (no early exit on candidate 1 pass), snapshot per-candidate
+#                         verify/test/source/session artifacts + rollouts_index.jsonl, then promote first win
 BEST_OF_N=${PILOT_BEST_OF_N:-1}
+SAMPLE_ALL_G=${PILOT_SAMPLE_ALL_G:-0}
 INLINE_IFACE=${PILOT_INLINE_IFACE:-0}
 INLINE_IFACE_MAX_CHARS=${PILOT_INLINE_IFACE_MAX_CHARS:-8000}
 INLINE_SELF=${PILOT_INLINE_SELF:-0}
 INLINE_SELF_MAX_CHARS=${PILOT_INLINE_SELF_MAX_CHARS:-10000}
 case $BEST_OF_N in '' | *[!0-9]* | 0) echo "PILOT_BEST_OF_N must be a positive integer (>= 1)" >&2; exit 2 ;; esac
+case $SAMPLE_ALL_G in 0 | 1) ;; *) echo "PILOT_SAMPLE_ALL_G must be 0 or 1" >&2; exit 2 ;; esac
 # arm M: what the lead optimises when it chooses a mode
 OBJECTIVE=${PILOT_OBJECTIVE:-balanced}
 case $OBJECTIVE in cost | speed | balanced) ;; *) echo "PILOT_OBJECTIVE must be cost, speed or balanced" >&2; exit 2 ;; esac
@@ -468,6 +473,53 @@ motoko_clean() {
 	fi
 }
 
+# capture_rollout <k> <round> <pkg> <tier> <cand> <max_c> <lane> <id> <before> <after>
+# Snapshots per-candidate source, strict Z3 package verification, and package tests into
+# $OUT/stage<k>/rollouts/<id>/ and appends a row to $OUT/rollouts_index.jsonl for
+# `tools/pkgpar_swarm/clause2_rollout_harvest.ail` (Symbiosis Clause 2).
+capture_rollout() {
+	local k=$1 rd=$2 p=$3 i=$4 cand=$5 max_c=$6 lane=$7 id=$8 before=$9 after=${10}
+	local rdir="$OUT/stage$k/rollouts/$id" moved=false has_todo=false chk_ok=false sess_rel task_slug
+	mkdir -p "$rdir"
+	if [ "$after" != "$before" ]; then
+		moved=true
+		rollback "$p" "$after" >/dev/null 2>&1 || true
+	fi
+	$LIB self-stubs "$R" "$p" 200000 >"$rdir/source.ail" 2>/dev/null || true
+	[ -n "$(todos "$R/$p")" ] && has_todo=true
+	if [ "$moved" = true ] && (cd "$R/$p" && q ailang check --package .); then
+		chk_ok=true
+	elif [ "$moved" = false ] && [ "$MODE" = parallel ] && [ "$has_todo" = false ] && (cd "$R/$p" && q ailang check --package .); then
+		chk_ok=true
+	fi
+	(cd "$R/$p" && ailang verify --package . --strict --json >"$rdir/verify_strict.json" 2>"$rdir/verify_strict.err") || true
+	(cd "$R/$p" && ailang test --allow-skips --json --package . >"$rdir/test.json" 2>"$rdir/test.err") || true
+	sess_rel="agents/$id.raw"
+	[ -f "$OUT/motoko_sessions/session_$RUN-$id.jsonl" ] && sess_rel="motoko_sessions/session_$RUN-$id.jsonl"
+	task_slug=$(basename "$TASK" | sed 's/^task-//')
+	$LIB index-rollout "$OUT/rollouts_index.jsonl" \
+		"task_id=pkgpar_${task_slug}_s${k}_r${rd}_${p}" \
+		"rollout_id=$id" \
+		"stage=$k" \
+		"round=$rd" \
+		"package=$p" \
+		"tier=$i" \
+		"candidate=$cand" \
+		"best_of_n=$max_c" \
+		"model=${lane#*:}" \
+		"executor=${lane%%:*}" \
+		"prompt_version=$PI_PROMPT_VERSION" \
+		"context_limit_tokens=$PI_CTX" \
+		"check_passed=$chk_ok" \
+		"has_todo_stub=$has_todo" \
+		"checkpoint_moved=$moved" \
+		"prompt_path=stage$k/$id.prompt" \
+		"source_path=stage$k/rollouts/$id/source.ail" \
+		"verify_json_path=stage$k/rollouts/$id/verify_strict.json" \
+		"test_json_path=stage$k/rollouts/$id/test.json" \
+		"session_jsonl_path=$sess_rel"
+}
+
 # attempt <k> <round> <pkg> <tier-index> [candidate=1] [max-candidates=1]: one package agent; prints ok | <reason>
 attempt() {
 	local k=$1 rd=$2 p=$3 i=$4 cand=${5:-1} max_c=${6:-1} lane id before after cls pf brief note dep dep_if self_src
@@ -506,6 +558,7 @@ attempt() {
 	case $lane in motoko:*) motoko_clean "$p" "$before" "$id" || return ;; esac
 	(cd "$R/$p" && q ailang pkg release . --agent "$id")
 	after=$(head_digest "$p")
+	[ "${SAMPLE_ALL_G:-0}" = 1 ] && capture_rollout "$k" "$rd" "$p" "$i" "$cand" "$max_c" "$lane" "$id" "$before" "$after"
 	# parallel mode: the work is the todo bodies, so a package with none left that compiles
 	# needed no change (measured: Sonnet run, request 3, the lead briefed an untouched board)
 	if [ "$after" = "$before" ] && [ "$MODE" = parallel ] && [ -z "$(todos "$R/$p")" ] && (cd "$R/$p" && q ailang check --package .); then
@@ -552,10 +605,16 @@ attempt() {
 
 # escalate <k> <round> <pkg> <start-tier>: climb the ladder; records the tier that succeeded.
 # When PILOT_BEST_OF_N > 1 and tier 0 is a local/mock lane (motoko/pi/mock), runs up to N
-# independent candidates on tier 0 against the same starting checkpoint, stopping at the first
-# candidate that clears all deterministic gates (checkpoint, no todo, Z3 contracts, non-breaking).
+# independent candidates on tier 0 against the same starting checkpoint:
+#   - PILOT_SAMPLE_ALL_G=0 (default Clause 4 inference mode): stops at the first candidate that
+#     clears all deterministic gates (checkpoint, no todo, Z3 contracts, non-breaking).
+#   - PILOT_SAMPLE_ALL_G=1 (Clause 2 full-group harvest mode, Z3-verified in
+#     `clause2_selftrain_rules.ail::{fullGroupShouldContinue,selectGroupWinnerCandidate}`):
+#     samples all N candidates from identical starting checkpoint $grp_before so k/N zero-variance
+#     groups (4/4) are observed, then promotes the first passing checkpoint to HEAD.
 escalate() {
-	local k=$1 rd=$2 p=$3 i=$4 n lane exe max_c c tag_id res
+	local k=$1 rd=$2 p=$3 i=$4 n lane exe max_c c tag_id res sample_all grp_before win_cand win_digest cand_after
+	sample_all=${SAMPLE_ALL_G:-0}
 	n=$(echo $LADDER | wc -w | tr -d ' ')
 	while [ "$i" -lt "$n" ]; do
 		lane=$(echo $LADDER | cut -d' ' -f$((i + 1)))
@@ -563,6 +622,12 @@ escalate() {
 		max_c=1
 		if [ "$i" -eq 0 ] && [ "$BEST_OF_N" -gt 1 ]; then
 			case $exe in motoko | pi | mock) max_c=$BEST_OF_N ;; esac
+		fi
+		grp_before=""
+		win_cand=0
+		win_digest=""
+		if [ "$sample_all" = 1 ] && [ "$max_c" -gt 1 ]; then
+			grp_before=$(head_digest "$p")
 		fi
 		c=1
 		res=""
@@ -576,7 +641,21 @@ escalate() {
 				log "stage $k round $rd: $p tier $i -> ${res:0:120}"
 			fi
 			echo "{\"stage\":$k,\"round\":$rd,\"package\":\"$p\",\"tier\":$i,\"candidate\":$c,\"best_of_n\":$max_c,\"result\":$(printf '%s' "$res" | python3 -c 'import json,sys;print(json.dumps(sys.stdin.read()))')}" >>"$OUT/escalations.jsonl"
-			if [ "$res" = ok ]; then echo "$i" >"$OUT/stage$k/tier-$p.txt"; return 0; fi
+			if [ "$res" = ok ]; then
+				if [ "$sample_all" = 1 ] && [ "$max_c" -gt 1 ]; then
+					cand_after=$(head_digest "$p")
+					if [ "$win_cand" -eq 0 ]; then
+						win_cand=$c
+						win_digest=$cand_after
+					fi
+					if [ "$c" -lt "$max_c" ] && [ -n "$grp_before" ] && [ "$cand_after" != "$grp_before" ]; then
+						revert "$p" "$grp_before" >/dev/null || { echo FAIL >"$OUT/stage$k/tier-$p.txt"; return 1; }
+					fi
+				else
+					echo "$i" >"$OUT/stage$k/tier-$p.txt"
+					return 0
+				fi
+			fi
 			case $res in harness_error*) echo FAIL >"$OUT/stage$k/tier-$p.txt"; return 1 ;; esac
 			# parallel mode: the lead wrote the interface. Models of every tier have rejected the same
 			# lead-written signature (runs 3 and 5), so the refusal goes back to the lead, who may
@@ -597,6 +676,13 @@ for e in d: print("Your signatures it removed or changed:", "; ".join(e.get("rem
 			esac
 			c=$((c + 1))
 		done
+		if [ "$win_cand" -gt 0 ]; then
+			if [ -n "$win_digest" ] && [ "$win_digest" != "$(head_digest "$p")" ]; then
+				revert "$p" "$win_digest" >/dev/null || { echo FAIL >"$OUT/stage$k/tier-$p.txt"; return 1; }
+			fi
+			echo "$i" >"$OUT/stage$k/tier-$p.txt"
+			return 0
+		fi
 		printf '%s\n' "$res" | head -c 3000 >"$OUT/stage$k/note-$p.txt"
 		i=$((i + 1))
 	done
@@ -805,10 +891,11 @@ $LIB provenance "$OUT/run_provenance.json" \
 	"lead=$LEAD" \
 	"ladder=$LADDER" \
 	"best_of_n=$BEST_OF_N" \
+	"sample_all_g=$SAMPLE_ALL_G" \
 	"inline_iface=$INLINE_IFACE" \
 	"inline_self=$INLINE_SELF" \
 	"local_concurrency=$LOCAL_CONCURRENCY"
-log "pilot arm $ARM run $RUN task $(basename "$TASK") stages $STAGES; ailang $BIN ($LANG_VER); out $OUT; best_of_n=$BEST_OF_N inline_iface=$INLINE_IFACE inline_self=$INLINE_SELF"
+log "pilot arm $ARM run $RUN task $(basename "$TASK") stages $STAGES; ailang $BIN ($LANG_VER); out $OUT; best_of_n=$BEST_OF_N sample_all_g=$SAMPLE_ALL_G inline_iface=$INLINE_IFACE inline_self=$INLINE_SELF"
 [ "$ARM" = M ] && log "objective $OBJECTIVE; lead $LEAD; ladder $LADDER"
 for k in $(echo "$STAGES" | tr ',' ' '); do
 	mkdir -p "$OUT/stage$k"

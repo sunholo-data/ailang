@@ -19,6 +19,7 @@
   dep-ifaces <repo> <pkg> <bin> [max_chars]   render compact+contract interfaces of <pkg>'s direct dependencies
   self-stubs <repo> <pkg> [max_chars]         render <pkg>'s current .ail interface/stub files (bounded)
   provenance <out.json> <kv...>      write run_provenance.json (Clause 1 three-version + Clause 4 flags)
+  index-rollout <out.jsonl> <kv...>  append one Clause 2 candidate rollout index row to rollouts_index.jsonl
 """
 import glob
 import json
@@ -410,6 +411,23 @@ def write_provenance(out_path, *kvs):
         json.dump(obj, fh, indent=2)
 
 
+def index_rollout(out_path, *kvs):
+    """Append one JSONL row to rollouts_index.jsonl for Clause 2 G-rollout harvesting."""
+    obj = {}
+    for kv in kvs:
+        if "=" not in kv:
+            continue
+        k, v = kv.split("=", 1)
+        if v.isdigit():
+            obj[k] = int(v)
+        elif v in ("true", "false"):
+            obj[k] = (v == "true")
+        else:
+            obj[k] = v
+    with open(out_path, "a") as fh:
+        fh.write(json.dumps(obj, sort_keys=True) + "\n")
+
+
 def _classify_clause4(tier0_filled, tier0_attempted, hidden_passed, hidden_total):
     """Mirror of tools/pkgpar_swarm/clause4_rules.ail::classifyClause4Outcome."""
     if tier0_attempted == 0:
@@ -481,6 +499,7 @@ def summary(out_dir):
                 disputed_pkgs.add(key)
         elif isinstance(tier, int) and tier > 0:
             escalated_pkgs.add(key)
+    tier0_retry_pkgs -= tier0_first_try_pkgs
     escalated_from_t0 = escalated_pkgs & tier0_attempted_pkgs
     n_att = len(tier0_attempted_pkgs)
     n_fill = len(tier0_filled_pkgs)
@@ -559,6 +578,8 @@ if __name__ == "__main__":
         sys.stdout.write(self_stubs(a[1], a[2], a[3] if len(a) > 3 else 10000))
     elif a[0] == "provenance":
         write_provenance(a[1], *a[2:])
+    elif a[0] == "index-rollout":
+        index_rollout(a[1], *a[2:])
     else:
         print(__doc__)
         sys.exit(2)
