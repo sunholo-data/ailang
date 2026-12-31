@@ -517,20 +517,10 @@ func (ml *ModuleLoader) getExport(modulePath, written, symbol string) (*ast.Func
 	}
 
 	// Symbol not found at all - build error report
-	var available []string
-	for name := range module.Exports {
-		available = append(available, name)
-	}
-	for name := range module.Types {
-		available = append(available, name+" (type)")
-	}
-	for name := range module.Constructors {
-		available = append(available, name+" (ctor)")
-	}
-	sort.Strings(available)
+	available, candidates := buildIMP010Candidates(module)
 
 	// Return structured error report (wrapped)
-	errReport := newIMP010Loader(symbol, modulePath, available, nil)
+	errReport := newIMP010Loader(symbol, modulePath, available, candidates, nil)
 	if written != "" && written != modulePath {
 		errReport.Message = strings.Replace(errReport.Message,
 			"'"+modulePath+"'", "'"+DisplayModule(modulePath, written)+"'", 1)

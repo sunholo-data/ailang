@@ -2,6 +2,8 @@ package repl
 
 import (
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
@@ -61,10 +63,68 @@ func (mr *ModuleRegistry) checkImportedSymbols(file *ast.File) error {
 			if mr.lookupModuleCtorLocked(mod, sym) != nil {
 				continue
 			}
-			return fmt.Errorf("IMP010: symbol '%s' not exported by '%s'%s", sym, imp.Path, importhint.IMP010(sym, imp.Path))
+			hint := importhint.IMP010Ranked(sym, imp.Path, mr.candidatesForModuleLocked(mod))
+			return fmt.Errorf("IMP010: symbol '%s' not exported by '%s'%s", sym, imp.Path, hint)
 		}
 	}
 	return nil
+}
+
+// candidatesForModuleLocked builds sorted typed importhint candidates for a
+// loaded REPL module. Caller holds mr.mu.
+func (mr *ModuleRegistry) candidatesForModuleLocked(mod *RegisteredModule) []importhint.Candidate {
+	if mod == nil {
+		return nil
+	}
+	var cands []importhint.Candidate
+	for name, exp := range mod.Exports {
+		sig := ""
+		if exp != nil && exp.Scheme != nil && exp.Scheme.Type != nil {
+			sig = types.SafeTypeString(exp.Scheme.Type)
+		}
+		cands = append(cands, importhint.Candidate{Name: name, Sig: sig, Kind: "func"})
+	}
+	for _, tname := range mod.TypeNames {
+		cands = append(cands, importhint.Candidate{Name: tname, Sig: "type", Kind: "type"})
+	}
+	if mod.Reexports != nil {
+		for tname := range mod.Reexports.Types {
+			cands = append(cands, importhint.Candidate{Name: tname, Sig: "type", Kind: "type"})
+		}
+		for cname, ctor := range mod.Reexports.Ctors {
+			cands = append(cands, importhint.Candidate{Name: cname, Sig: formatCachedCtorSig(ctor), Kind: "ctor"})
+		}
+	}
+	prefix := mod.Name + "."
+	for key, ctor := range mr.constructors {
+		if !strings.HasPrefix(key, prefix) || ctor == nil {
+			continue
+		}
+		cands = append(cands, importhint.Candidate{Name: ctor.CtorName, Sig: formatCachedCtorSig(ctor), Kind: "ctor"})
+	}
+	sort.Slice(cands, func(i, j int) bool { return cands[i].Name < cands[j].Name })
+	return cands
+}
+
+func formatCachedCtorSig(ctor *CachedConstructor) string {
+	if ctor == nil {
+		return ""
+	}
+	res := ctor.TypeName
+	if len(ctor.TypeParamNames) > 0 {
+		res = fmt.Sprintf("%s[%s]", ctor.TypeName, strings.Join(ctor.TypeParamNames, ", "))
+	}
+	if len(ctor.FieldTypes) == 0 {
+		return res
+	}
+	if len(ctor.FieldTypes) == 1 {
+		return fmt.Sprintf("%s -> %s", types.SafeTypeString(ctor.FieldTypes[0]), res)
+	}
+	fields := make([]string, len(ctor.FieldTypes))
+	for i, ft := range ctor.FieldTypes {
+		fields[i] = types.SafeTypeString(ft)
+	}
+	return fmt.Sprintf("(%s) -> %s", strings.Join(fields, ", "), res)
 }
 
 // normalizeModuleBindingDecls rewrites headerless module `let x = v` bindings
