@@ -2437,3 +2437,16 @@ matches the checked-in page and checked substitution against python.go.
 World docs-sync passed. It runs only the active AILANG prompt sync, so
 the Python generator was checked statically. Docusaurus compiled the
 server but the sandbox denied client access to the shared docs/package.json.
+
+## 2026-12-31 — docs-15 teaching prompt routing in llms.txt (World)
+
+Updated the generator and all three indexes. The hosted example supplies
+both prompt_get arguments. The CLI entry now explains how to identify
+the installed prompt independently of the site build.
+
+Checked the example against mcp_tools/language.ail and lib.ail. AILANG
+v1.8.0 printed prompt revision v0.16.21. Verified --version-active in
+cmd/ailang/prompt.go because World only allows bare prompt. All three
+indexes matched the expanded template. docs-sync passed and unrelated
+roadmap regeneration was reverted. GitHub was unavailable for PR checks,
+so duplicate screening used the local log.
