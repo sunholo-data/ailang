@@ -1,7 +1,7 @@
 # M-KERNEL-MATH-IN-MODULE: sin, cos and exp without leaving the module
 
-**Status**: Phases 1–2 Implemented (`sin`, `cos`, `tan`, `exp`, `log`, `log10`, `log2`, `log1p`, `expm1`, `pow`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `asin`, `acos`, `atan`, `atan2`, `hypot`, `copysign`, `cbrt`, `round`, `isInf`, `isFinite` emitted in-module, bit-identical to `internal/mathx` / Go stdlib over the full sweep corpus + SHA-256 goldens; Phase 3 special functions `lgamma`, `erf`, `erfc` Planned)
-**Target**: a release after v1.9.0 (Phase 1 landed 2026-12-30; Phase 2 landed 2026-12-31; Phase 3 remaining)
+**Status**: Phases 1–3 Implemented (all `std/math` functions — trig, exp/log/pow, hyperbolic, inverse trig, misc/predicates, and special functions `lgamma`, `erf`, `erfc` — emitted in-module, bit-identical to `internal/mathx` / Go stdlib over the full sweep corpus + SHA-256 goldens; `hostFuncs` shrunk to the 4 irreducible non-math imports: `poll`, `toInt`, `sameString`, `findString`; macOS arm64 timing measurement pending)
+**Target**: a release after v1.9.0 (Phase 1 landed 2026-12-30; Phases 2–3 landed 2026-12-31)
 **Priority**: P1 (High) — compiled code is on by default since v1.9.0, and this is the gap that keeps numeric code from its gain
 **Estimated**: 8–10 days of agent time in three tranches (Phase 1 alone: ~4 days), plus ~900 lines of tests
 **Dependencies**: [M-KERNEL-HOT-ONLY](../../implemented/v1_8_0/m-kernel-hot-only.md) (implemented v1.8.0) — this doc keeps the compiled-code lane; it does not change how the VM compiles
@@ -158,9 +158,9 @@ parity (removed in #2389) — parity means evaluator and strict VM, and this des
       `mathPreds` (`isInf`, `isFinite`) (`internal/kernel/math.go`, `internal/kernel/math_invtrig.go`, `internal/kernel/math_log.go`)
 - [x] Full bit-parity sweep + SHA-256 golden digest checks (`internal/kernel/math_phase2_test.go`), end-to-end VM-vs-WASM parity (`internal/runner/kernels_math_test.go`), and `TestImports` shrunk to 7 host imports (`poll`, `toInt`, `sameString`, `findString`, `lgamma`, `erf`, `erfc`)
 
-**Phase 3: Special functions** (~3 days)
-- [ ] `lgamma`, `erf`, `erfc` (`internal/mathx/special.go`, ~680 lines — the largest port;
-      order within Phase 3 at the implementer's choice)
+**Phase 3: Special functions** (~3 days — implemented 2026-12-31)
+- [x] `lgamma`, `erf`, `erfc` (`internal/kernel/math_special.go`, sharing `math:erfP0Q0`, `math:erfP1Q1`, `math:erfcRS`, `math:sinPi`, `math:exp`, `math:log`, `math:sin`, `math:cos`)
+- [x] Full bit-parity sweep + SHA-256 golden digest checks (`internal/kernel/math_phase3_test.go`), end-to-end VM-vs-WASM parity (`internal/runner/kernels_math_test.go`), and `TestImports` shrunk to the 4 irreducible non-math host imports (`poll`, `toInt`, `sameString`, `findString`)
 
 **Measurement and docs** (~1 day)
 - [ ] Before/after table on the repro and on `hidden_signal`'s PNG stage; CHANGELOG entry when

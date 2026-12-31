@@ -10,8 +10,8 @@ import (
 )
 
 // TestKernelMathInModuleParity verifies VM-vs-WASM parity for the Phase 1
-// in-module transcendentals (sin, cos, tan, exp) alongside unported host math
-// (pow, lgamma) in one compiled module (M-KERNEL-MATH-IN-MODULE).
+// in-module transcendentals (sin, cos, tan, exp) combined with pow and lgamma
+// in one compiled module (M-KERNEL-MATH-IN-MODULE).
 func TestKernelMathInModuleParity(t *testing.T) {
 	e := kernelProgram(t, "mathwasm", `import std/math (sin, cos, tan, exp, pow, lgamma)
 pure func k_sin(x: float) -> float = sin(x)
@@ -103,4 +103,40 @@ func TestKernelMathPhase2Parity(t *testing.T) {
 			sameOnBoth(t, on, "go_"+n, bytecode.NewFloat(p[0]), bytecode.NewFloat(p[1]))
 		}
 	}
+}
+
+// TestKernelMathPhase3Parity verifies end-to-end AILANG -> bytecode VM vs
+// compiled WebAssembly kernel parity for all three M-KERNEL-MATH-IN-MODULE
+// Phase 3 special functions (erf, erfc, lgamma), including tight loops and
+// boundary inputs (subnormals, negative integers, negative fractions, large
+// arguments, and infinities/NaN).
+func TestKernelMathPhase3Parity(t *testing.T) {
+	e := kernelProgram(t, "mathp3", `import std/math (erf, erfc, lgamma)
+pure func k_erf(x: float) -> float = erf(x)
+export pure func go_erf(x: float) -> float = k_erf(x)
+pure func k_erfc(x: float) -> float = erfc(x)
+export pure func go_erfc(x: float) -> float = k_erfc(x)
+pure func k_lgamma(x: float) -> float = lgamma(x)
+export pure func go_lgamma(x: float) -> float = k_lgamma(x)
+pure func k_loop(i: int, x: float) -> float =
+  if i <= 0 then x else k_loop(i - 1, erf(x) * 0.4 + erfc(x) * 0.3 + lgamma(x + 2.0) * 0.1)
+export pure func go_loop(i: int, x: float) -> float = k_loop(i, x)
+`)
+	mustCompile(t, e, "k_erf", "k_erfc", "k_lgamma", "k_loop")
+	on := bothEngines(t, e)
+
+	xs := []float64{
+		0, math.Copysign(0, -1), math.SmallestNonzeroFloat64, -math.SmallestNonzeroFloat64,
+		-28.5, -6.5, -3.0, -2.375, -1.625, -1.0, -0.84375, -0.5, -0.25, -1e-12,
+		1e-12, 0.25, 0.5, 0.84375, 0.9, 1.0, 1.25, 1.5, 2.0, 2.5, 3.5, 5.5, 6.0, 7.5, 8.0, 28.0, 100.0,
+		-(float64(1<<52) - 0.5), -float64(1 << 52), float64(1 << 58),
+		math.Inf(1), math.Inf(-1), math.NaN(),
+	}
+	for _, x := range xs {
+		v := bytecode.NewFloat(x)
+		sameOnBoth(t, on, "go_erf", v)
+		sameOnBoth(t, on, "go_erfc", v)
+		sameOnBoth(t, on, "go_lgamma", v)
+	}
+	sameOnBoth(t, on, "go_loop", bytecode.NewInt(500), bytecode.NewFloat(0.75))
 }

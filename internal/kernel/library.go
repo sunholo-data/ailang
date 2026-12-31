@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
-	"github.com/sunholo-data/ailang/internal/mathx"
 )
 
 // intrinsic lists the library functions written in place. They are not compiled
@@ -86,8 +85,9 @@ type hostFunc struct {
 	call            func(ctx context.Context, stack []uint64)
 }
 
-// hostFuncs holds the maths whose last bit depends on the implementation, so
-// that the result is the VM's.
+// hostFuncs lists the Go functions compiled code may import from the host
+// module. All std/math functions run in-module as lazy helpers (see math.go),
+// leaving only poll, floatToInt's out-of-range fallback, and string helpers.
 var hostFuncs = append([]hostFunc{
 	{"poll", nil, []byte{i32}, func(ctx context.Context, stack []uint64) {
 		stack[0] = 0
@@ -103,12 +103,9 @@ var hostFuncs = append([]hostFunc{
 	{"findString", []byte{i32, i32, i64}, []byte{i32}, nil}, // Module.findString
 }, append(preds(mathPreds), maths(mathFuncs, mathFuncs2)...)...)
 
-// mathFuncs are the functions the VM calls: internal/mathx, not math, whose
-// results depend on the processor. Functions ported into mathWasm leave this
-// table so they are no longer imported from the host module.
-var mathFuncs = map[string]func(float64) float64{
-	"lgamma": mathx.Lgamma, "erf": mathx.Erf, "erfc": mathx.Erfc,
-}
+// mathFuncs, mathFuncs2, and mathPreds hold any unported host-fallback math
+// functions. All std/math functions are now emitted in-module via mathWasm.
+var mathFuncs = map[string]func(float64) float64{}
 
 var mathFuncs2 = map[string]func(a, b float64) float64{}
 
