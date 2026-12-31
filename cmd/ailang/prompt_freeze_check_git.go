@@ -13,7 +13,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/gitexec"
 )
 
-func checkGitPromptFreezeInvariants(repoRoot string, source, mirror *orderedRegistry, violations []string) ([]string, error) {
+func checkGitPromptFreezeInvariants(repoRoot string, source *orderedRegistry, violations []string) ([]string, error) {
 	base, err := gitOutput(repoRoot, "merge-base", "HEAD", "origin/dev")
 	if err != nil {
 		return nil, fmt.Errorf("git merge-base HEAD origin/dev: %w", err)
@@ -58,15 +58,6 @@ func checkGitPromptFreezeInvariants(repoRoot string, source, mirror *orderedRegi
 		if entry.Frozen != nil {
 			state = "frozen"
 		}
-		mirrorEntry := mirror.Versions[id]
-		if !sameFrozenRegistryEntry(entry, mirrorEntry) {
-			// checkRegistries normally reports this first; retain this check here so
-			// L3(d) remains complete when this helper is called independently.
-			needle := fmt.Sprintf("cmd/ailang/prompts/versions.json: entry %s differs from source", id)
-			if !containsViolation(violations, needle) {
-				violations = append(violations, needle)
-			}
-		}
 		mirrorPath := filepath.Join("cmd", "ailang", entry.File)
 		sourceBytes, sourceErr := os.ReadFile(filepath.Join(repoRoot, entry.File))
 		sourceExists := !errors.Is(sourceErr, fs.ErrNotExist)
@@ -106,26 +97,4 @@ func decodeRegistryEntries(data []byte) (map[string]*registryEntry, error) {
 	}
 	err := json.Unmarshal(data, &registry)
 	return registry.Versions, err
-}
-
-func sameFrozenRegistryEntry(a, b *registryEntry) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return a.File == b.File && a.Hash == b.Hash && frozenMarkersEqual(a.Frozen, b.Frozen)
-}
-
-func frozenMarkersEqual(a, b any) bool {
-	left, _ := json.Marshal(a)
-	right, _ := json.Marshal(b)
-	return bytes.Equal(left, right)
-}
-
-func containsViolation(violations []string, want string) bool {
-	for _, violation := range violations {
-		if violation == want {
-			return true
-		}
-	}
-	return false
 }

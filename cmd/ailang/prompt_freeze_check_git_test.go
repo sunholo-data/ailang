@@ -47,6 +47,48 @@ func TestFreezeCheck_MirrorMdDivergenceIsRed(t *testing.T) {
 	}
 }
 
+func TestFreezeCheck_MirrorRegistryReportsCauseOnce(t *testing.T) {
+	for _, tc := range []struct {
+		cause string
+		edit  func(*registryEntry)
+	}{
+		{"missing mirror entry", nil},
+		{"file", func(e *registryEntry) {
+			e.File = "prompts/other.md"
+			e.Description = "also changed"
+		}},
+		{"hash", func(e *registryEntry) { e.Hash = strings.Repeat("b", 64) }},
+		{"frozen", func(e *registryEntry) { e.Frozen = nil }},
+		{"frozen", func(e *registryEntry) { e.Frozen.Reason = "legacy" }},
+		{"metadata", func(e *registryEntry) { e.Description = "mirror only" }},
+	} {
+		t.Run(tc.cause, func(t *testing.T) {
+			root := newFreezeCheckRepo(t)
+			path := promptRegistryPair(root).Mirror
+			r, err := loadOrderedRegistry(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.edit == nil {
+				r.VersionKeys = nil
+				delete(r.Versions, freezeCheckVersion)
+			} else {
+				tc.edit(r.Versions[freezeCheckVersion])
+			}
+			delete(r.RawEntries, freezeCheckVersion)
+			if err := writeOrderedRegistry(path, r); err != nil {
+				t.Fatal(err)
+			}
+
+			violations, rc := runFreezeCheck(t, root)
+			want := "cmd/ailang/prompts/versions.json: entry " + freezeCheckVersion + " differs from source (" + tc.cause + ")"
+			if rc != 1 || len(violations) != 1 || violations[0] != want {
+				t.Fatalf("want only %q, got rc=%d %v", want, rc, violations)
+			}
+		})
+	}
+}
+
 func TestFreezeCheck_MirrorRegistryDivergenceIsRed(t *testing.T) {
 	root := newFreezeCheckRepo(t)
 	base := []byte("base prompt\n")
