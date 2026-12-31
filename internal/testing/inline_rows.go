@@ -23,7 +23,7 @@ type PurityError struct {
 
 func (e *PurityError) Error() string {
 	return fmt.Sprintf(
-		"cannot test '%s': it has effects %v (inline tests run without capabilities; only pure functions can be tested inline)",
+		"cannot test '%s': it has effects %v. Inline tests check declared effects before running any case. Move the logic into a pure helper and test it there.",
 		e.FuncUnderTest, e.Effects,
 	)
 }

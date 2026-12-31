@@ -87,3 +87,24 @@ func TestRunner_EffectfulInlineTestReportsPurityError(t *testing.T) {
 		}
 	}
 }
+
+// #3028: this input avoids IO, but the runner checks the declaration first.
+func TestInlineTestUnusedEffectExplainsMigration(t *testing.T) {
+	result := runInlineTestsOnSource(t, `module unused_effect
+import std/io (println)
+
+func maybeLog(loud: bool) -> bool ! {IO}
+  tests [(false, true)] {
+  if loud then { println("hello"); true } else true
+}
+`)
+	if len(result.Tests) != 1 || result.Tests[0].Status != StatusFail {
+		t.Fatalf("expected one rejected inline test, got %+v", result.Tests)
+	}
+	msg := result.Tests[0].Error
+	for _, want := range []string{"effects [IO]", "before running", "pure helper"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("missing %q in %q", want, msg)
+		}
+	}
+}
