@@ -33,14 +33,14 @@ cat > "$DOCS_OUTPUT" << EOF
 
 - **Full single-file reference + active teaching prompt (${ACTIVE_VERSION}):** https://ailang.sunholo.com/llms-full.txt
 - **Hosted MCP server (version-pinned docs, stdlib, examples, benchmarks):** https://mcp.ailang.sunholo.com/mcp/
-- **Local CLI canonical syntax:** \`ailang prompt\` (active: \`${ACTIVE_VERSION}\`)
+- **Installed compiler:** \`ailang prompt\` prints its bundled prompt. \`ailang prompt --version-active\` prints the prompt ID.
 - **Last updated:** ${NOW}
 
 ## Agent Task Routing Table
 
 | Agent Task | Local CLI Command | Hosted MCP Tool (\`mcp.ailang.sunholo.com/mcp/\`) | Reference / Example |
 |---|---|---|---|
-| **1. Load current syntax before coding** | \`ailang prompt\` | \`prompt_get\` (\`kind="agent"\` or \`""\` full) | https://ailang.sunholo.com/docs/prompts/current |
+| **1. Load current syntax before coding** | \`ailang prompt\` | \`prompt_get\` with \`{"forVersion":"","kind":"full"}\` | https://ailang.sunholo.com/docs/prompts/current |
 | **2. X-ray an existing \`.ail\` file/dir (\`<100ms\`)** | \`ailang inspect --format=agent <path>\` | — (local CLI) | https://ailang.sunholo.com/docs/guides/debugging |
 | **3. Type + effect check (compact agent output)** | \`ailang check --format=agent <file.ail>\` | \`ailang_check\` (executor MCP) | https://ailang.sunholo.com/docs/reference/language-syntax |
 | **4. Auto-repair missing \`! {Effects}\`, \`++\`, \`TC_MATCH_002\`** | \`ailang check --fix <file.ail>\` | — (local CLI / \`ailang lsp\`) | https://ailang.sunholo.com/docs/guides/lsp |
@@ -78,7 +78,7 @@ cat > "$DOCS_OUTPUT" << EOF
 
 ## For AI Agents
 
-- [Current Teaching Prompt (${ACTIVE_VERSION})](https://ailang.sunholo.com/docs/prompts/current): Verbatim canonical prompt used in evals
+- [Current Teaching Prompt (${ACTIVE_VERSION})](https://ailang.sunholo.com/docs/prompts/current) — the site build’s active prompt
 - [Hosted Docs MCP](https://ailang.sunholo.com/docs/guides/agent-mcp): Connect \`https://mcp.ailang.sunholo.com/mcp/\` (22 versioned tools)
 - [Agent Workflows](https://ailang.sunholo.com/docs/guides/agent-workflows): Interactive-to-coordinator handoffs and chains
 - [Three camps](https://ailang.sunholo.com/docs/#three-camps): Where AILANG fits among AI-native languages
