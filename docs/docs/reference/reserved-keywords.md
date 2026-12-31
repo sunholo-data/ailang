@@ -55,7 +55,7 @@ Rename the parameter and all of its uses before checking again.
 | `deriving` | Type-class derivation. |
 | `requires` | Precondition contract. |
 | `ensures` | Postcondition contract. |
-| `invariant` | Invariant contract. |
+| `invariant` | Reserved; not implemented. No contract grammar produces it; `invariant { ... }` after a function signature is `PAR_INVARIANT_RESERVED`. State entry/exit conditions with `requires`/`ensures`. |
 | `true` | Boolean literal. |
 | `false` | Boolean literal. |
 | `not` | Boolean negation. |

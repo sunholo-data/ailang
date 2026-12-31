@@ -579,7 +579,7 @@ func attachContracts(fn *eval.FunctionValue, name string, contracts []*core.Cont
 	}
 	for _, c := range contracts {
 		spec := &eval.ContractSpec{
-			Kind:     c.Kind.String(), // "requires", "ensures", or "invariant"
+			Kind:     c.Kind.String(), // "requires" or "ensures"
 			Expr:     c.Expr,
 			Message:  c.Message,
 			Location: c.Location,
@@ -589,10 +589,6 @@ func attachContracts(fn *eval.FunctionValue, name string, contracts []*core.Cont
 		case core.RequiresKind:
 			fn.Preconditions = append(fn.Preconditions, spec)
 		case core.EnsuresKind:
-			fn.Postconditions = append(fn.Postconditions, spec)
-		case core.InvariantKind:
-			// Invariants are treated as both pre and post conditions
-			fn.Preconditions = append(fn.Preconditions, spec)
 			fn.Postconditions = append(fn.Postconditions, spec)
 		}
 	}

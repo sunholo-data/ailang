@@ -128,10 +128,9 @@ type TestCase struct {
 type ContractKind int
 
 const (
-	PropertyKind  ContractKind = iota // Existing forall property-based tests
-	RequiresKind                      // Precondition contract
-	EnsuresKind                       // Postcondition contract
-	InvariantKind                     // Type/module invariant contract
+	PropertyKind ContractKind = iota // Existing forall property-based tests
+	RequiresKind                     // Precondition contract
+	EnsuresKind                      // Postcondition contract
 )
 
 // String returns the string representation of a ContractKind
@@ -143,8 +142,6 @@ func (k ContractKind) String() string {
 		return "requires"
 	case EnsuresKind:
 		return "ensures"
-	case InvariantKind:
-		return "invariant"
 	default:
 		return "unknown"
 	}

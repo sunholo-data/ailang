@@ -20,7 +20,7 @@ func TestAddContracts(t *testing.T) {
 	for _, tc := range []struct {
 		kind                      core.ContractKind
 		requires, ensures, checks int
-	}{{core.RequiresKind, 1, 0, 1}, {core.EnsuresKind, 0, 1, 1}, {core.InvariantKind, 1, 1, 2}} {
+	}{{core.RequiresKind, 1, 0, 1}, {core.EnsuresKind, 0, 1, 1}} {
 		decls := []stmt.FuncDecl{{Name: "f"}}
 		checks := AddContracts(decls, contractOf(tc.kind, yes), nil)
 		m := decls[0].FrameMode

@@ -91,10 +91,10 @@ func contractChecks(fd *stmt.FuncDecl, value core.CoreExpr, contracts []*core.Co
 		return stmt.ContractClause{Check: check.Name, Function: owner, Message: c.Message, Location: c.Location}
 	}
 	for _, c := range contracts {
-		if c.Kind == core.RequiresKind || c.Kind == core.InvariantKind {
+		if c.Kind == core.RequiresKind {
 			mode.Requires = append(mode.Requires, add(core.RequiresKind, c))
 		}
-		if c.Kind == core.EnsuresKind || c.Kind == core.InvariantKind {
+		if c.Kind == core.EnsuresKind {
 			mode.Ensures = append(mode.Ensures, add(core.EnsuresKind, c))
 		}
 	}

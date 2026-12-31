@@ -56,7 +56,7 @@ func (e *Elaborator) elaborateContracts(props []*ast.Property) ([]*core.Contract
 	var contracts []*core.Contract
 	for _, prop := range props {
 		// Only process requires/ensures contracts (skip forall properties)
-		if prop.Kind != ast.RequiresKind && prop.Kind != ast.EnsuresKind && prop.Kind != ast.InvariantKind {
+		if prop.Kind != ast.RequiresKind && prop.Kind != ast.EnsuresKind {
 			continue
 		}
 
@@ -73,8 +73,6 @@ func (e *Elaborator) elaborateContracts(props []*ast.Property) ([]*core.Contract
 			kind = core.RequiresKind
 		case ast.EnsuresKind:
 			kind = core.EnsuresKind
-		case ast.InvariantKind:
-			kind = core.InvariantKind
 		}
 
 		// Generate message from expression if not provided
