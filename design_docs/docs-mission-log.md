@@ -2509,3 +2509,15 @@ v1.10.0 printed the full and compact prompts and reproduced ft-compact-v1
 byte for byte. The docs-sync script lacked bin/ailang. Its first reported
 failure, yaml_roundtrip.ail, passed ailang check with the installed CLI.
 The site build stopped at the WASM step because Go was unavailable.
+
+## 2026-12-31 — docs-15 · v0.16.21 keyword correction (World)
+
+The generated teaching prompt now flags two missing reserved words and four
+contextual testing words before the frozen text. Checked all 41 lexer entries
+against the reference. AILANG accepted the four contextual parameter names
+and returned PAR_RESERVED_KEYWORD for both as and invariant. Verified the
+generated body matches the registered source byte for byte.
+
+World could not query open PRs. docs-sync regenerated the page, then reported
+stdlib index drift for std/args, std/jsonschema and std/numeric. All three
+source modules exist in this checkout. Reverted unrelated index reordering.
