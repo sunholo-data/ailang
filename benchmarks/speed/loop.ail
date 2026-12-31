@@ -1,0 +1,6 @@
+module loop
+import std/io (println)
+
+func go(i: int, acc: float) -> float { if i == 0 then acc else go(i - 1, acc * 0.999 + 1.5) }
+
+export func main() -> () ! {IO} { println(show(go(1000000, 0.0))) }

@@ -267,8 +267,8 @@ back. Where wazero has no compiler for the platform the setting is off, and `on`
 
 In the order to do them. None changes what a program computes.
 
-1. **Correct the speed page** *(done 2026-12-31: rows for v1.9.0 and v1.10.0, and the same numbers on the home page,
-   `docs/src/components/SpeedSection.jsx`; change both together)*.
+1. **Correct the speed page** *(done 2026-12-31: `make speed-figures` measures each release and writes the page
+   and the home page's data)*.
 2. **Give a large working memory back** *(implemented 2026-12-31 in `internal/kernel/host.go`; external `hidden_signal` demo peak measurement pending in `ailang-demos`)*. Today a module keeps its memory until the run ends (`Module.Close` in `internal/kernel/host.go`).
    In the `hidden_signal` demo one module grows to 150 MB, and the peak of the run went from 1212 to 1618 MB
    ([M-KERNEL-HOT-BUDGET](../../implemented/v1_9_0/m-kernel-hot-budget.md)). WebAssembly memory can grow and cannot shrink, so the

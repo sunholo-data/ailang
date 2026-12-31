@@ -1,0 +1,12 @@
+module lists
+import std/io (println)
+import std/list (map, filter, foldl)
+
+func up(i: int, acc: [int]) -> [int] { if i == 0 then acc else up(i - 1, i :: acc) }
+
+func round(k: int, acc: int) -> int {
+  if k == 0 then acc
+  else round(k - 1, acc + foldl(\a x. a + x, 0, filter(\x. x % 3 == 0, map(\x. x * 2 + k, up(5000, [])))))
+}
+
+export func main() -> () ! {IO} { println(show(round(40, 0))) }

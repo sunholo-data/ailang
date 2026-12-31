@@ -1,0 +1,82 @@
+:root { --speed-ailang: #e73c17; --speed-python: #2a78d6; }
+[data-theme='dark'] { --speed-ailang: #ff5a3c; --speed-python: #3987e5; }
+
+.speed-section {
+  padding: 4rem 2rem;
+  text-align: center;
+  background: var(--ifm-background-color);
+  border-bottom: 1px solid var(--ifm-color-emphasis-200);
+}
+.speed-container { max-width: 1200px; margin: 0 auto; }
+.speed-title { font-size: 2rem; font-weight: 700; margin: 0 0 0.5rem; }
+.speed-subtitle, .speed-honest {
+  color: var(--ifm-color-content-secondary);
+  margin: 0 auto 2.5rem;
+  max-width: 720px;
+}
+.speed-honest { margin: 1.25rem auto 1rem; }
+.speed-honest strong { color: var(--ifm-color-content); }
+.speed-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
+@media (max-width: 996px) { .speed-grid { grid-template-columns: minmax(0, 1fr); } }
+.speed-card {
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem;
+  text-align: left;
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 12px;
+  background: var(--ifm-background-surface-color);
+}
+.speed-name { font-size: 1.1rem; font-weight: 600; margin: 0; }
+.speed-what { font-size: 0.85rem; color: var(--ifm-color-content-secondary); margin: 0.25rem 0 auto; padding-bottom: 1rem; }
+
+.speed-lane {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.15rem 0.5rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.85rem;
+}
+.speed-lane-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.speed-track { grid-column: 1 / -1; grid-row: 2; }
+.speed-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.4rem; }
+.speed-bar { display: block; height: 14px; border-radius: 0 4px 4px 0; transform-origin: left; }
+.speed-bar.is-ailang, .speed-key.is-ailang { background: var(--speed-ailang); }
+.speed-bar.is-python, .speed-key.is-python { background: var(--speed-python); }
+.speed-bar.is-racing { animation: speed-race linear both; }
+@keyframes speed-race { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .speed-bar.is-racing { animation: none; } }
+
+.speed-gain { margin: 0.75rem 0 0; font-size: 0.95rem; }
+.speed-gain strong { font-size: 2rem; line-height: 1; margin-right: 0.25rem; }
+.speed-trend { margin: 0.75rem 0 0; }
+.speed-trend svg { display: block; width: 100%; height: auto; }
+.speed-trend text { font-size: 11px; fill: var(--ifm-color-content-secondary); }
+.speed-trend figcaption, .speed-programs figcaption { font-size: 0.8rem; color: var(--ifm-color-content-secondary); }
+.speed-line { fill: none; stroke: var(--speed-ailang); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.speed-dot { fill: var(--speed-ailang); stroke: var(--ifm-background-surface-color); stroke-width: 2; }
+.speed-hit { fill: transparent; }
+.speed-ref { stroke: var(--ifm-color-content-secondary); stroke-width: 1.5; stroke-dasharray: 6 4; }
+
+.speed-note { font-size: 0.85rem; color: var(--ifm-color-content-secondary); margin: 1rem auto 0; }
+.speed-again {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ifm-color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.speed-link { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 600; }
+
+.speed-programs { margin: 1.5rem 0; font-size: 0.85rem; }
+.speed-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 0 0 0.75rem; }
+.speed-program { display: grid; grid-template-columns: 9.5rem 1fr 1fr; align-items: center; }
+.speed-program:hover { background: var(--ifm-color-emphasis-100); }
+.speed-program-name { overflow-wrap: anywhere; }
+.speed-half { display: flex; align-items: center; gap: 0.4rem; min-width: 0; padding: 4px 0; border-left: 1px solid var(--ifm-color-emphasis-400); }
+.speed-half.is-left { justify-content: flex-end; border-left: 0; }
+.speed-half.is-left .speed-bar { border-radius: 4px 0 0 4px; }
+.speed-factor { font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .speed-program { grid-template-columns: 7rem 1fr 1fr; font-size: 0.75rem; } }

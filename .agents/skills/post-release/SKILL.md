@@ -337,6 +337,19 @@ curl -s https://ailang-dev-dashboard-ejjw6zt3bq-ew.a.run.app/benchmarks/os/lates
 > If the runtime route and the committed copy disagree, the bucket sync is failing — check
 > `bucket sync` lines in `/tmp/ailang-os-filler.log` before shipping the release notes.
 
+### 1c. Website speed figures (REQUIRED)
+
+The home page and [How AILANG Got Faster](https://ailang.sunholo.com/docs/guides/how-ailang-got-faster) name the release they were
+measured on, and say so when a newer one is out. Measure the new release on the Mac Studio, with no heavy job running (~2 min):
+
+```bash
+git fetch --tags && make speed-figures && make check-speed-figures
+git add docs/src/data/speed.json docs/docs/guides/how-ailang-got-faster.md
+git commit -m "data(speed): figures for vX.X.X"
+```
+
+`make check-speed-figures` runs in CI. It warns while the figures lag behind a release, and fails after 45 days.
+
 ### 2. Run Eval Baseline
 
 **🚨 CRITICAL: ALWAYS use --full for releases!**

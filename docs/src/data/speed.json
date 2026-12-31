@@ -1,0 +1,236 @@
+{
+  "measured": "2026-12-31",
+  "release": "v1.10.0",
+  "cpu": "Apple M4 Max",
+  "python": "3.14",
+  "releases": [
+    {
+      "version": "v1.0.0",
+      "date": "2026-12-09",
+      "note": ""
+    },
+    {
+      "version": "v1.5.0",
+      "date": "2026-12-23",
+      "note": "the last on the first engine"
+    },
+    {
+      "version": "v1.6.1",
+      "date": "2026-12-24",
+      "note": "the bytecode VM is the default"
+    },
+    {
+      "version": "v1.8.0",
+      "date": "2026-12-28",
+      "note": ""
+    },
+    {
+      "version": "v1.9.0",
+      "date": "2026-12-29",
+      "note": "machine code for busy functions"
+    },
+    {
+      "version": "v1.10.0",
+      "date": "2026-12-29",
+      "note": ""
+    }
+  ],
+  "small": [
+    {
+      "id": "calls",
+      "name": "Function calls",
+      "what": "fib(27), naive recursion",
+      "ms": {
+        "v1.0.0": 630,
+        "v1.5.0": 350,
+        "v1.6.1": 27,
+        "v1.8.0": 28,
+        "v1.9.0": 17,
+        "v1.10.0": 17,
+        "python": 31
+      }
+    },
+    {
+      "id": "loop",
+      "name": "Number loop",
+      "what": "one million steps of acc * 0.999 + 1.5",
+      "ms": {
+        "v1.0.0": 1126,
+        "v1.5.0": 669,
+        "v1.6.1": 36,
+        "v1.8.0": 37,
+        "v1.9.0": 19,
+        "v1.10.0": 19,
+        "python": 38
+      }
+    },
+    {
+      "id": "lists",
+      "name": "Lists",
+      "what": "map, filter and foldl over 5,000 numbers, 40 times",
+      "ms": {
+        "v1.0.0": 909,
+        "v1.5.0": 254,
+        "v1.6.1": 37,
+        "v1.8.0": 38,
+        "v1.9.0": 22,
+        "v1.10.0": 22,
+        "python": 32
+      }
+    },
+    {
+      "id": "word",
+      "name": "Prints one word",
+      "what": "almost only start-up",
+      "ms": {
+        "v1.0.0": 20,
+        "v1.5.0": 17,
+        "v1.6.1": 17,
+        "v1.8.0": 16,
+        "v1.9.0": 15,
+        "v1.10.0": 15,
+        "python": 18
+      }
+    }
+  ],
+  "large": [
+    {
+      "name": "align",
+      "ailang": 75,
+      "vm": 815,
+      "python": 197
+    },
+    {
+      "name": "blur",
+      "ailang": 116,
+      "vm": 1239,
+      "python": 970
+    },
+    {
+      "name": "independent/factor",
+      "ailang": 69,
+      "vm": 352,
+      "python": 364
+    },
+    {
+      "name": "independent/linsolve",
+      "ailang": 144,
+      "vm": 1400,
+      "python": 530
+    },
+    {
+      "name": "independent/loans",
+      "ailang": 98,
+      "vm": 1414,
+      "python": 504
+    },
+    {
+      "name": "independent/solar",
+      "ailang": 663,
+      "vm": 1168,
+      "python": 613
+    },
+    {
+      "name": "independent2/customer_segments",
+      "ailang": 145,
+      "vm": 1100,
+      "python": 468
+    },
+    {
+      "name": "independent2/golf_drive",
+      "ailang": 70,
+      "vm": 1327,
+      "python": 327
+    },
+    {
+      "name": "independent2/hiking_route",
+      "ailang": 783,
+      "vm": 793,
+      "python": 207
+    },
+    {
+      "name": "independent2/option_price",
+      "ailang": 189,
+      "vm": 1674,
+      "python": 283
+    },
+    {
+      "name": "independent2/queens",
+      "ailang": 99,
+      "vm": 709,
+      "python": 407
+    },
+    {
+      "name": "independent2/tone_finder",
+      "ailang": 177,
+      "vm": 919,
+      "python": 158
+    },
+    {
+      "name": "independent3/delivery",
+      "ailang": 64,
+      "vm": 1311,
+      "python": 937
+    },
+    {
+      "name": "independent3/epidemic",
+      "ailang": 781,
+      "vm": 1159,
+      "python": 448
+    },
+    {
+      "name": "independent3/ledger",
+      "ailang": 1395,
+      "vm": 1417,
+      "python": 711
+    },
+    {
+      "name": "independent3/smoothing",
+      "ailang": 320,
+      "vm": 667,
+      "python": 391
+    },
+    {
+      "name": "independent3/spellcheck",
+      "ailang": 196,
+      "vm": 970,
+      "python": 237
+    },
+    {
+      "name": "independent3/sudoku",
+      "ailang": 689,
+      "vm": 665,
+      "python": 258
+    },
+    {
+      "name": "independent3/timetable",
+      "ailang": 787,
+      "vm": 793,
+      "python": 488
+    },
+    {
+      "name": "independent3/warehouse",
+      "ailang": 380,
+      "vm": 1024,
+      "python": 286
+    },
+    {
+      "name": "montecarlo",
+      "ailang": 146,
+      "vm": 496,
+      "python": 593
+    },
+    {
+      "name": "nbody",
+      "ailang": 43,
+      "vm": 472,
+      "python": 221
+    },
+    {
+      "name": "similarity",
+      "ailang": 118,
+      "vm": 209,
+      "python": 397
+    }
+  ]
+}

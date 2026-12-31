@@ -9,7 +9,3 @@ Since v1.4.1 each matching element set up its own 28 KB of buffers. A scan now s
 ### Fixed — `ailang --version | head -1` no longer fails under `pipefail` (2026-12-31)
 
 The version was printed line by line, so a reader that stopped after the first line ended it with a broken pipe. That stopped `make perf-sweep` before it measured anything.
-
-### Changed — Website speed figures cover v1.10.0 (2026-12-31)
-
-The home page shows how fast AILANG runs, and the speed page has rows for v1.9.0 and v1.10.0.

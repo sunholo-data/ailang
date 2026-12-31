@@ -620,6 +620,9 @@ jobs:
     - name: Self-test the llms.txt gate
       run: make test-check-llms-txt
 
+    - name: Check the website speed figures match their data
+      run: make check-speed-figures
+
     - name: Check golden drift protection (M-P2)
       run: make check-golden-drift
       env:

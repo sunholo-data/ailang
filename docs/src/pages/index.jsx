@@ -32,7 +32,7 @@ const IS_V1 = STABLE_RELEASE.startsWith('v1.');
 import BenchmarkMini from '../components/BenchmarkMini';
 import AddToAgent from '../components/AddToAgent';
 import LocalModels from '../components/LocalModels';
-import SpeedSection from '../components/SpeedSection';
+import SpeedSection from '../components/Speed';
 
 // Hero Section
 function HeroSection() {

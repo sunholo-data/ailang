@@ -346,6 +346,16 @@ check-architecture-closure: ## Check ARCHITECTURE.md's generated language-closur
 gen-architecture-closure: ## Regenerate ARCHITECTURE.md's language-closure section from go list -deps
 	@/bin/bash scripts/gen_architecture_closure.sh
 
+.PHONY: speed-figures speed-figures-page check-speed-figures
+speed-figures: ## After a release, on the Mac Studio: measure the website's speed figures and write them (~2 min)
+	@python3 tools/speed_figures.py
+
+speed-figures-page: ## Write the speed page again from the saved figures, without measuring
+	@python3 tools/speed_figures.py --page
+
+check-speed-figures: ## The speed page matches its data, and the data does not lag a newer release by over 45 days
+	@python3 tools/speed_figures.py --check
+
 perf-sweep: ## Monthly: runtime latency + peak-RSS + alloc/op, diff vs last banked snapshot, exit 2 on regression (perf-sweep skill)
 	@/bin/bash .claude/skills/perf-sweep/scripts/sweep.sh
 
