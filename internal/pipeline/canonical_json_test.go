@@ -10,6 +10,26 @@ import (
 	"testing"
 )
 
+// The module pipeline currently refuses evaluation independently of DryLink.
+// Observe the actual request so a change to the publish path cannot silently
+// drop either safeguard while producing identical interface JSON.
+func TestCanonicalJSONRequestsDryLink(t *testing.T) {
+	dir := t.TempDir()
+	writeCanonicalJSONFixture(t, filepath.Join(dir, "ailang.toml"), "[package]\nname = \"acme/demo\"\nversion = \"0.1.0\"\nedition = \"1\"\n")
+	writeCanonicalJSONFixture(t, filepath.Join(dir, "answer.ail"), "module acme/demo/answer\n\nexport pure func answer() -> int = 42\n")
+	stop := errors.New("stop at compiler boundary")
+	run := func(_ context.Context, cfg Config, src Source) (Result, error) {
+		if !cfg.DryLink || cfg.Mode != ModeCheck || src.IsREPL {
+			t.Errorf("want check-only file compilation, got DryLink=%t Mode=%v IsREPL=%t", cfg.DryLink, cfg.Mode, src.IsREPL)
+		}
+		return Result{}, stop
+	}
+	_, err := buildCanonicalJSON(context.Background(), dir, "acme/demo/answer", false, run)
+	if !errors.Is(err, stop) {
+		t.Fatalf("expected compiler error to propagate, got %v", err)
+	}
+}
+
 func TestBuildCanonicalJSON_ReturnsErrorNotExit(t *testing.T) {
 	if os.Getenv("AILANG_CANONICAL_JSON_EXIT_PROBE") == "1" {
 		_, err := BuildCanonicalJSON(context.Background(), t.TempDir(), "missing")
