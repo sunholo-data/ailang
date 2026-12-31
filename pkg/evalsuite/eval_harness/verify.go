@@ -50,12 +50,23 @@ type AICheckVerifyResult struct {
 	Errors       int `json:"errors"`
 }
 
+// D-30 keeps the verifier and the harness on the same JSON schema.
+// Looking up "ailang" on PATH, even on error, could silently drop counters.
+func aiCheckExecutable(path string, executable func() (string, error)) (string, error) {
+	if path != "" {
+		return path, nil
+	}
+	return executable()
+}
+
 // RunAICheck executes `ailang ai-check <file>` and parses the JSON output.
+// An empty ailangPath runs the current executable, which must support ai-check.
 // Returns nil result and error if the command can't be executed.
 // Returns parsed result even if verification found counterexamples.
 func RunAICheck(ailangPath, filePath string, timeout time.Duration) (*AICheckResult, string, error) {
-	if ailangPath == "" {
-		ailangPath = "ailang"
+	ailangPath, err := aiCheckExecutable(ailangPath, os.Executable)
+	if err != nil {
+		return nil, "", fmt.Errorf("resolve ai-check executable: %w", err)
 	}
 
 	args := []string{"ai-check", "--timeout", timeout.String(), filePath}
