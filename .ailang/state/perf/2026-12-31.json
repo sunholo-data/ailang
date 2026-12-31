@@ -1,0 +1,287 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "commit": "0e178c541",
+  "ailang_version": "AILANG dev",
+  "hardware": {
+    "cpu": "Apple M4 Max",
+    "os": "Darwin",
+    "arch": "arm64",
+    "go": "go1.26.12"
+  },
+  "config": {
+    "runs": 5,
+    "bench_count": 3,
+    "gogc": 100,
+    "trace": "off",
+    "control": false
+  },
+  "metrics": {
+    "lat_cold_hello_p95_ms": {
+      "value": 34,
+      "unit": "ms",
+      "dir": "le",
+      "tol": 0.15,
+      "how": "tools/bench_workloads.sh --runs 5 (AILANG_NO_TRACE=1, first run discarded), p95 ms; target from benchmarks/budget_ledger.md; ledger target 600ms"
+    },
+    "lat_warm_eval_p95_ms": {
+      "value": 36,
+      "unit": "ms",
+      "dir": "le",
+      "tol": 0.15,
+      "how": "tools/bench_workloads.sh --runs 5 (AILANG_NO_TRACE=1, first run discarded), p95 ms; target from benchmarks/budget_ledger.md; ledger target 1300ms"
+    },
+    "lat_typecheck_heavy_p95_ms": {
+      "value": 34,
+      "unit": "ms",
+      "dir": "le",
+      "tol": 0.15,
+      "how": "tools/bench_workloads.sh --runs 5 (AILANG_NO_TRACE=1, first run discarded), p95 ms; target from benchmarks/budget_ledger.md; ledger target 600ms"
+    },
+    "lat_effect_roundtrip_p95_ms": {
+      "value": 34,
+      "unit": "ms",
+      "dir": "le",
+      "tol": 0.15,
+      "how": "tools/bench_workloads.sh --runs 5 (AILANG_NO_TRACE=1, first run discarded), p95 ms; target from benchmarks/budget_ledger.md; ledger target 750ms"
+    },
+    "lat_list_small_p95_ms": {
+      "value": 38,
+      "unit": "ms",
+      "dir": "le",
+      "tol": 0.15,
+      "how": "tools/bench_workloads.sh --runs 5 (AILANG_NO_TRACE=1, first run discarded), p95 ms; target from benchmarks/budget_ledger.md; ledger target 600ms"
+    },
+    "lat_list_large_p95_ms": {
+      "value": 34,
+      "unit": "ms",
+      "dir": "le",
+      "tol": 0.15,
+      "how": "tools/bench_workloads.sh --runs 5 (AILANG_NO_TRACE=1, first run discarded), p95 ms; target from benchmarks/budget_ledger.md; ledger target 900ms"
+    },
+    "rss_floor_mb": {
+      "value": 41,
+      "unit": "MB",
+      "dir": "le",
+      "tol": 0.10,
+      "how": "peak RSS of println hello, GOGC=100 AILANG_NO_TRACE=1"
+    },
+    "vm_chess_perft_p95_ms": {
+      "value": 193,
+      "unit": "ms",
+      "dir": "le",
+      "tol": 0.20,
+      "how": "strict VM depth-4 perft from the start position and Position 3, with exact count checks"
+    },
+    "rss_cons_6000_mb": {
+      "value": 42,
+      "unit": "MB",
+      "dir": "le",
+      "tol": 0.10,
+      "how": "benchmarks/memprobes/cons.ail depth 6000: n :: acc recursion, every frame holds a copy (LIVE data; M-LIST-CONS-QUADRATIC)"
+    },
+    "rss_cons_deep_trace_ratio": {
+      "value": 1.62,
+      "unit": "x",
+      "dir": "le",
+      "tol": 0.10,
+      "how": "cons.ail at AILANG_TRACE=deep --emit-trace jsonl / untraced; render must be bounded (M-V1-MEMORY-FOOTPRINT M1)"
+    },
+    "rss_effect_result_mb": {
+      "value": 114,
+      "unit": "MB",
+      "dir": "le",
+      "tol": 0.15,
+      "how": "benchmarks/memprobes/effect_result.ail: 20 x readFileResult of 20 MB via foldlE step (FS double copy + effect-trace render)"
+    },
+    "rss_debuglog_200k_mb": {
+      "value": 44,
+      "unit": "MB",
+      "dir": "le",
+      "tol": 0.15,
+      "how": "benchmarks/memprobes/debuglog.ail: 200k structured DEBUG lines under --log-level error (must stream/drop on arrival)"
+    },
+    "rss_string_build_20k_mb": {
+      "value": 67,
+      "unit": "MB",
+      "dir": "le",
+      "tol": 0.15,
+      "how": "benchmarks/memprobes/string_build.ail: fold string accumulator over 20k pieces + join (quadratic idiom; a builder/fusion would flatten it)"
+    },
+    "rss_life_1024_mb": {
+      "value": 183,
+      "unit": "MB",
+      "dir": "le",
+      "tol": 0.15,
+      "how": "benchmarks/memprobes/life_grid.ail --strict-bytecode: two Life steps on a 1M-cell Array[int] (M-VM-PACKED-INT-ARRAYS)"
+    },
+    "eval_listmapfilter_ns_op": {
+      "value": 5839571,
+      "unit": "ns/op",
+      "dir": "le",
+      "tol": 0.20,
+      "how": "go test ./internal/eval -bench BenchmarkEval_ListMapFilter -benchmem -count 3, min ns/op"
+    },
+    "eval_listmapfilter_b_op": {
+      "value": 9433635,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "same run, min B/op (deterministic: a copy shows here, not in RSS)"
+    },
+    "eval_patternmatch_ns_op": {
+      "value": 17241654,
+      "unit": "ns/op",
+      "dir": "le",
+      "tol": 0.20,
+      "how": "go test ./internal/eval -bench BenchmarkEval_PatternMatch -benchmem -count 3, min ns/op"
+    },
+    "eval_patternmatch_b_op": {
+      "value": 23661572,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "same run, min B/op (deterministic: a copy shows here, not in RSS)"
+    },
+    "eval_stringpipeline_ns_op": {
+      "value": 1915864,
+      "unit": "ns/op",
+      "dir": "le",
+      "tol": 0.20,
+      "how": "go test ./internal/eval -bench BenchmarkEval_StringPipeline -benchmem -count 3, min ns/op"
+    },
+    "eval_stringpipeline_b_op": {
+      "value": 2791093,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "same run, min B/op (deterministic: a copy shows here, not in RSS)"
+    },
+    "eval_mapinsert5k_b_op": {
+      "value": 3902863,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "go test ./internal/eval -bench BenchmarkMapInsert5K: 5,000 MapValue.Insert, copy-on-write (RSS of the same loop swung +34% run to run; B/op is the instrument)"
+    },
+    "builtin_listmap50k_b_op": {
+      "value": 2002875,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "go test ./internal/builtins -bench BenchmarkListMap50K -benchmem -count 3, min B/op"
+    },
+    "builtin_listfoldl50k_b_op": {
+      "value": 2000012,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "go test ./internal/builtins -bench BenchmarkListFoldl50K -benchmem -count 3, min B/op"
+    },
+    "builtin_parseelements_1k_b_op": {
+      "value": 1034395,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "go test ./internal/builtins -bench BenchmarkParseElements_1K -benchmem -count 3, min B/op"
+    },
+    "vm_fib25_ns_op": {
+      "value": 4501656,
+      "unit": "ns/op",
+      "dir": "le",
+      "tol": 0.20,
+      "how": "go test ./internal/runner -bench BenchmarkVMFib25 -benchmem -count 3, min ns/op (bytecode VM execution only, fresh VM per op; M-VM-QUICK-WINS)"
+    },
+    "vm_fib25_b_op": {
+      "value": 8022,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "same run, min B/op (deterministic: per-call closures and tail-call arg slices show here)"
+    },
+    "vm_tailloop1m_ns_op": {
+      "value": 19579974,
+      "unit": "ns/op",
+      "dir": "le",
+      "tol": 0.20,
+      "how": "go test ./internal/runner -bench BenchmarkVMTailLoop1M -benchmem -count 3, min ns/op (bytecode VM execution only, fresh VM per op; M-VM-QUICK-WINS)"
+    },
+    "vm_tailloop1m_b_op": {
+      "value": 1230,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "same run, min B/op (deterministic: per-call closures and tail-call arg slices show here)"
+    },
+    "vm_mapfold200k_ns_op": {
+      "value": 6816236,
+      "unit": "ns/op",
+      "dir": "le",
+      "tol": 0.20,
+      "how": "go test ./internal/runner -bench BenchmarkVMMapFold200K -benchmem -count 3, min ns/op (bytecode VM execution only, fresh VM per op; M-VM-QUICK-WINS)"
+    },
+    "vm_mapfold200k_b_op": {
+      "value": 6411070,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "same run, min B/op (deterministic: per-call closures and tail-call arg slices show here)"
+    },
+    "vm_lifescalar_ns_op": {
+      "value": 32532459,
+      "unit": "ns/op",
+      "dir": "le",
+      "tol": 0.20,
+      "how": "go test ./internal/runner -bench BenchmarkVMLifeScalar -benchmem -count 3, min ns/op (bytecode VM execution only, fresh VM per op; M-VM-QUICK-WINS)"
+    },
+    "vm_lifescalar_b_op": {
+      "value": 3632028,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "same run, min B/op (deterministic: per-call closures and tail-call arg slices show here)"
+    },
+    "vm_lifepacked_ns_op": {
+      "value": 18174340,
+      "unit": "ns/op",
+      "dir": "le",
+      "tol": 0.20,
+      "how": "go test ./internal/runner -bench BenchmarkVMLifePacked -benchmem -count 3, min ns/op (bytecode VM execution only, fresh VM per op; M-VM-QUICK-WINS)"
+    },
+    "vm_lifepacked_b_op": {
+      "value": 1998531,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "same run, min B/op (deterministic: per-call closures and tail-call arg slices show here)"
+    },
+    "vm_lifesparse_ns_op": {
+      "value": 46015152,
+      "unit": "ns/op",
+      "dir": "le",
+      "tol": 0.20,
+      "how": "go test ./internal/runner -bench BenchmarkVMLifeSparse -benchmem -count 3, min ns/op (bytecode VM execution only, fresh VM per op; M-VM-QUICK-WINS)"
+    },
+    "vm_lifesparse_b_op": {
+      "value": 69729601,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "same run, min B/op (deterministic: per-call closures and tail-call arg slices show here)"
+    },
+    "vm_lifesparsebulk_ns_op": {
+      "value": 29223549,
+      "unit": "ns/op",
+      "dir": "le",
+      "tol": 0.20,
+      "how": "go test ./internal/runner -bench BenchmarkVMLifeSparseBulk -benchmem -count 3, min ns/op (bytecode VM execution only, fresh VM per op; M-VM-QUICK-WINS)"
+    },
+    "vm_lifesparsebulk_b_op": {
+      "value": 65120793,
+      "unit": "B/op",
+      "dir": "le",
+      "tol": 0.05,
+      "how": "same run, min B/op (deterministic: per-call closures and tail-call arg slices show here)"
+    }
+  }
+}
