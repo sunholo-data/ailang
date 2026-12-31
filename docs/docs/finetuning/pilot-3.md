@@ -49,18 +49,14 @@ language changed. Those pairs teach real mistakes, but not the mistakes **this m
 
 ### The new habit: read the reference after a failed fix
 
-Which lookup should the episodes teach? We tried three options against real errors:
+We tried three lookups against real errors. `ailang examples search match` lists files,
+descriptions and tags. `ailang examples show adt_option.ail` displays one example.
+The [teaching prompt](/docs/prompts/current) worked best because we could match each
+error to a section with corrections. For example, to look up match arms, run
 
-- **`ailang examples search`** returns only example *names*, so it would take a second step to
-  see any code.
-- **`ailang examples show <name>`** shows code, but no single example covers each construct
-  cleanly.
-- **A section of the teaching prompt** works best. It is authoritative, it already has
-  "wrong → right" tables, and the error message tells you which section to read. For example:
-
-  ```bash
-  ailang prompt | grep -A45 "^## Pattern Matching"
-  ```
+```bash
+ailang prompt | grep -A45 "^## Pattern Matching"
+```
 
 So the episodes map error shapes to sections:
 
@@ -86,7 +82,7 @@ Here is an episode for one of the fine-tune's real fizzbuzz attempts:
 | ✓ | read the template | *The task names the solution file; I'll read it first…* |
 | — | write its own broken program | (the model's mistake: context only) |
 | ✓ | `ailang check` | *Type-check it before running.* |
-| ✓ | `ailang prompt \| grep -A42 "^## Let Bindings…"` | *The checker says: PAR017 … ';' is only valid inside `{ ... }` block bodies… Check the "Let Bindings" section before fixing it.* |
+| ✓ | `ailang prompt \| grep -A42 "^## Let Bindings: Block Style vs Expression Style"` | *The checker says: PAR017 … ';' is only valid inside `{ ... }` block bodies… Check the "Let Bindings" section before fixing it.* |
 | ✓ | write the fix | *The reference shows the correct form. So I'll use one style: `let x = e in ...` in an expression body, or a `{ ...; ... }` block body…* |
 | ✓ | `ailang run` | *Run it and compare the output with the expected output exactly.* |
 
