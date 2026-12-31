@@ -25,11 +25,8 @@ func (p *Parser) parseRecordLiteralContent(startPos ast.Pos) ast.Expr {
 
 		if p.curIsFieldName() || p.curTokenIs(lexer.STRING) {
 			field.Name = p.curToken.Literal
-		} else if p.peekTokenIs(lexer.COLON) && lexer.IsReservedKeyword(p.curToken.Literal) {
-			p.errors = append(p.errors, reservedKeywordError(p.curToken, "PAR_RESERVED_KEYWORD"))
-			return nil
 		} else {
-			p.errors = append(p.errors, fmt.Errorf("expected field name (identifier or quoted string), got %s", p.curToken.Type))
+			p.reportInvalidFieldName("expected field name (identifier or quoted string)")
 			return nil
 		}
 
@@ -90,7 +87,7 @@ func (p *Parser) parseRecordUpdateFields(startPos ast.Pos, base ast.Expr) ast.Ex
 		}
 
 		if !p.curIsFieldName() {
-			p.errors = append(p.errors, fmt.Errorf("expected field name in record update, got %s", p.curToken.Type))
+			p.reportInvalidFieldName("expected field name in record update")
 			return nil
 		}
 
@@ -141,4 +138,14 @@ func isBlockLetStatement(expr ast.Expr) bool {
 // A colon disambiguates a field from a block starting with a keyword.
 func (p *Parser) startsRecordField() bool {
 	return p.peekTokenIs(lexer.COLON) && (p.curIsFieldName() || p.curTokenIs(lexer.STRING) || lexer.IsReservedKeyword(p.curToken.Literal))
+}
+
+// reportInvalidFieldName runs after the caller has accepted contextual names
+// and, for literals, quoted keys. A quoted key is never a keyword.
+func (p *Parser) reportInvalidFieldName(expected string) {
+	if p.peekTokenIs(lexer.COLON) && !p.curTokenIs(lexer.STRING) && lexer.IsReservedKeyword(p.curToken.Literal) {
+		p.errors = append(p.errors, reservedKeywordError(p.curToken, "PAR_RESERVED_KEYWORD"))
+		return
+	}
+	p.errors = append(p.errors, fmt.Errorf("%s, got %s", expected, p.curToken.Type))
 }
