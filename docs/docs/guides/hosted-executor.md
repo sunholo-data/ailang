@@ -26,7 +26,7 @@ page is built with `serve-api` and `sunholo/mcp_oauth`, as described in
 
 | Group | Tools | What they do |
 |---|---|---|
-| **Code** | `ailang_prompt` | The current AILANG syntax prompt for the sandbox, in two parts so each fits in one tool result. `part` `"core"` (or empty) has program structure, effects, pattern matching, contracts and common mistakes: read it before writing code. `part` `"reference"` has operators, types, the list, string, JSON, map, array and regex libraries, and worked examples. Sections the sandbox cannot use (network, AI calls, archives, packages and the like) are left out; the whole prompt is `prompt_get` with `kind` `""` |
+| **Code** | `ailang_prompt` | Read the sandbox syntax guide in two parts. Start with `{"part":"core"}` for program structure, effects, pattern matching and contracts. Use `{"part":"reference"}` for operators, types, libraries and worked examples. |
 | | `ailang_check` | Type-check a program (and run its contracts through Z3) without running it |
 | | `ailang_run` | Run a program in the sandbox and return its output |
 | | `ailang_eval` | Evaluate one expression |
@@ -37,6 +37,10 @@ page is built with `serve-api` and `sunholo/mcp_oauth`, as described in
 
 Every tool except `submit_feedback` needs sign-in. All of them are read-only: running code changes
 nothing outside its own temporary directory.
+
+The sandbox guide omits features such as networking and AI calls. For the full teaching prompt,
+call `prompt_get` with `{"forVersion":"","kind":"full"}`. The empty `forVersion` selects the docs
+server’s latest snapshot. To target a specific release, use a version from `ailang_versions`.
 
 ## The sandbox
 
