@@ -186,8 +186,9 @@ func TestTerminalStringReplies(t *testing.T) {
 		for _, end := range []string{"\x07", "\x1b\\"} {
 			var d terminalDecoder
 			now := time.Now()
-			partA := strings.Repeat("a", 3000)
-			partB := strings.Repeat("b", 3000)
+			// A valid UTF-8 character may straddle two reads.
+			partA := strings.Repeat("a", 3000) + "\xe2"
+			partB := "\x82\xac" + strings.Repeat("b", 3000)
 			for _, chunk := range []string{prefix, partA, partB + end[:len(end)-1]} {
 				if err := d.feed([]byte(chunk), now); err != nil {
 					t.Fatal(err)
@@ -208,6 +209,34 @@ func TestTerminalStringReplies(t *testing.T) {
 				t.Fatalf("following key: %v %v", ev, err)
 			}
 		}
+	}
+}
+
+func TestTerminalStringReplyInvalidUTF8(t *testing.T) {
+	for _, tc := range []struct{ name, start, end string }{
+		{"APC", "\x1b_\xff", "payload\x1b\\"},
+		{"DCS", "\x1bP\xe2", "\x82\x1b\\"},
+		{"OSC", "\x1b]title\xc3", "x\x07"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var d terminalDecoder
+			now := time.Now()
+			if err := d.feed([]byte(tc.start), now); err != nil {
+				t.Fatal(err)
+			}
+			if ev, err := d.next(now, false); ev != nil || err != nil {
+				t.Fatalf("unfinished reply: %v, %v", ev, err)
+			}
+			if err := d.feed([]byte(tc.end+"k"), now); err != nil {
+				t.Fatal(err)
+			}
+			if ev, err := d.next(now, false); ev != nil || err == nil || !strings.Contains(err.Error(), "invalid UTF-8") {
+				t.Fatalf("expected invalid UTF-8 error, got %v, %v", ev, err)
+			}
+			if ev, err := d.next(now, false); err != nil || ev == nil || ev.String() != "Key(Text(k))" {
+				t.Fatalf("following key: %v, %v", ev, err)
+			}
+		})
 	}
 }
 
