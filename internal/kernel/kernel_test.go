@@ -15,7 +15,7 @@ import (
 // the list they point to in compiled code's own memory.
 func TestImports(t *testing.T) {
 	allowed := map[string]bool{}
-	for _, n := range strings.Fields("poll toInt sameString findString lgamma erf erfc") {
+	for _, n := range strings.Fields("poll toInt sameString findString") {
 		allowed[n] = true
 	}
 	for _, h := range hostFuncs {

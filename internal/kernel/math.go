@@ -26,6 +26,7 @@ const (
 	opI64Or          = 0x84
 	opF64Le          = 0x65
 	opF64Abs         = 0x99
+	opF64Floor       = 0x9c
 	opF64Trunc       = 0x9d
 	opF64Sqrt        = 0x9f
 	opF64Div         = 0xa3
@@ -76,6 +77,10 @@ var mathWasm = map[string]mathWasmSpec{
 	"round":    {[]byte{f64}, []byte{f64}, emitMathRound},
 	"isInf":    {[]byte{f64}, []byte{i32}, emitMathIsInf},
 	"isFinite": {[]byte{f64}, []byte{i32}, emitMathIsFinite},
+	// Phase 3: special functions
+	"erf":    {[]byte{f64}, []byte{f64}, emitMathErf},
+	"erfc":   {[]byte{f64}, []byte{f64}, emitMathErfc},
+	"lgamma": {[]byte{f64}, []byte{f64}, emitMathLgamma},
 }
 
 func (c *gen) mathCall(name string, m mathWasmSpec) {

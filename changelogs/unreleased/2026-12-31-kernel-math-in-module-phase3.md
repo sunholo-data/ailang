@@ -1,0 +1,3 @@
+### Changed — in-module `lgamma`, `erf`, and `erfc` in compiled numeric kernels (2026-12-31)
+
+Compiled numeric code (`internal/kernel`, M-KERNEL-MATH-IN-MODULE Phase 3, #3057) now emits the remaining three special `std/math` functions (`erf`, `erfc`, and `lgamma`, along with their shared rational/trigonometric sub-helpers `erfP0Q0`, `erfP1Q1`, `erfcRS`, and `sinPi`) as lazy WebAssembly module helpers instead of host imports. Every function matches `internal/mathx` bit for bit over the full 20,000-input + specials sweep corpus, adversarial branch boundaries, and pinned SHA-256 golden digests, removing all `std/math` host imports and shrinking the kernel host-import surface to the 4 irreducible non-math imports (`poll`, `toInt`, `sameString`, `findString`).

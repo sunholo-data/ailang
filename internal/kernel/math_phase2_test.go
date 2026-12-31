@@ -233,7 +233,7 @@ func TestMathWasmPhase2LazyEmission(t *testing.T) {
 		[]string{"math:atan2", "math:atan", "math:satan", "math:xatan"},
 		[]string{"math:log", "math:exp", "math:sin", "math:pow"})
 
-	// Mixed Phase-2 (pow + log1p) + Phase-3 unported (erf) executes bit-identically.
+	// Combined Phase-2 (pow + log1p) + Phase-3 (erf) executes bit-identically.
 	flt, x := stmt.PrimitiveType{Kind: stmt.PrimFloat}, stmt.VarRef{Name: "x"}
 	mixed := &stmt.Program{FuncDecls: []stmt.FuncDecl{{
 		Module: "m", Name: "mixed2", Params: []stmt.Param{{Name: "x", Type: flt}}, ReturnType: flt,

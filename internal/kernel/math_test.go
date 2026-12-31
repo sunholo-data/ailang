@@ -188,7 +188,7 @@ func TestMathWasmLazyEmission(t *testing.T) {
 		}
 	}
 
-	// 3. Mixed ported (sin) + unported (lgamma) module executes both paths bit-identically.
+	// 3. Combined Phase-1 (sin) + Phase-3 (lgamma) module executes both in-module paths bit-identically.
 	mixedProg := &stmt.Program{FuncDecls: []stmt.FuncDecl{{
 		Module:     "m",
 		Name:       "mixed",
