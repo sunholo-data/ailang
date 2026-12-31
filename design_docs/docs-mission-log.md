@@ -2550,3 +2550,20 @@ AILANG v1.10.0 returned ft-compact-v1 byte for byte. Checked all six
 internal links, shell syntax, pass rates, doc review and llms.txt. Go was
 unavailable for docs-build and verify-examples. Neither Ollama nor MLX
 was installed for live inference.
+
+## 2026-12-31 — docs-15 · teaching prompt comparisons on the local leaderboard (World)
+
+The historical prompt pages are already retired. The local leaderboard now
+names both Qwen4 prompt IDs and separates 24 distinct tasks from Round 7’s
+two attempts on each of 12 Core tasks. It explains which reports supply
+rates, tiers and coverage. Open PRs #3252, #3200, #3141, #3105 and #3065
+leave this page untouched.
+
+The page shrank from 135 to 47 lines. Navigation stayed at six navbar items,
+five sidebar sections, 15 categories, 147 entries and depth three. Recounted
+the 24 Qwen4 study rows, checked all ten links and exercised the rate and
+coverage helpers on the five bundled rows. AILANG v1.10.0 reproduced the
+active and fine-tuning prompts. Doc review and llms.txt checks passed.
+Missing Go blocked docs-build and verify-examples. The docs-sync script
+lacked bin/ailang. Its first reported failure, yaml_roundtrip.ail, passed
+with the installed checker.
