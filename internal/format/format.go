@@ -37,6 +37,10 @@ type printer struct {
 	// nil when formatting comment-free input (Phase-1 path), so the comment-free
 	// output is byte-identical to Phase 1.
 	att *attachIndex
+	// env is the source envelope when SourceWithComments runs. Kept separate from
+	// att so measurement printers can read multiline string layout without
+	// inheriting comment attachments.
+	env *Envelope
 
 	maxWidth         int
 	measuring        bool
@@ -153,6 +157,7 @@ func SourceWithComments(program *ast.Program, source []byte, options Options) ([
 	p := &printer{
 		w:        newWriter(indent),
 		att:      newAttachIndex(env, atts),
+		env:      env,
 		maxWidth: resolveMaxWidth(options),
 	}
 	if err := p.file(program.File); err != nil {

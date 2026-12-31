@@ -29,7 +29,16 @@ import (
 type Policy struct {
 	anyOrigin    bool
 	allowed      map[string]bool
+	suffixes     []suffixPattern
 	allowMethods string
+}
+
+// suffixPattern represents a single-leading-label wildcard origin such as
+// "https://*.claudemcpcontent.com" or "https://*.example.com:8443".
+type suffixPattern struct {
+	scheme    string // lowercase "http" or "https"
+	dotSuffix string // lowercase ".domain.tld"
+	port      string // "" when no port was specified
 }
 
 // allowHeaders is the request-header set granted to admitted cross-origin
@@ -37,46 +46,115 @@ type Policy struct {
 const allowHeaders = "Content-Type, Authorization"
 
 // New builds a policy. anyOrigin grants every origin (ACAO: *); origins is an
-// exact-match allowlist. Validate the inputs first with Validate — New does
-// not, so tests and callers with already-validated config stay simple.
+// allowlist of exact origins or single-label wildcard host suffixes
+// (scheme://*.domain.tld[:port]). Validate the inputs first with Validate —
+// New does not, so tests and callers with already-validated config stay simple.
 // allowMethods is the Access-Control-Allow-Methods value for admitted
 // preflights.
 func New(anyOrigin bool, origins []string, allowMethods string) *Policy {
 	p := &Policy{anyOrigin: anyOrigin, allowMethods: allowMethods}
-	if len(origins) > 0 {
-		p.allowed = make(map[string]bool, len(origins))
-		for _, o := range origins {
-			p.allowed[o] = true
+	for _, o := range origins {
+		exact, suffix, err := parseOriginPattern(o)
+		if err != nil {
+			continue
+		}
+		if suffix != nil {
+			p.suffixes = append(p.suffixes, *suffix)
+		} else {
+			if p.allowed == nil {
+				p.allowed = make(map[string]bool, len(origins))
+			}
+			p.allowed[exact] = true
 		}
 	}
 	return p
 }
 
 // Validate rejects conflicting or malformed settings at startup. Each origin
-// must be exactly scheme://host[:port] with scheme http or https — the form
-// a browser puts in the Origin header.
+// must be either an exact scheme://host[:port] or a single-leading-label host
+// suffix scheme://*.domain.tld[:port] with scheme http or https and nothing
+// after the host. Any other wildcard shape is rejected fail-closed (#1618 D5).
 func Validate(anyOrigin bool, origins []string) error {
 	if anyOrigin && len(origins) > 0 {
 		return fmt.Errorf("--cors (all origins) and --cors-origin (allowlist) are mutually exclusive; pass one")
 	}
 	for _, o := range origins {
-		u, err := url.Parse(o)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
-			u.Scheme+"://"+u.Host != o {
-			return fmt.Errorf("invalid --cors-origin %q: want scheme://host[:port] with scheme http or https and nothing after the host (e.g. https://app.example.com)", o)
+		if _, _, err := parseOriginPattern(o); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
+func parseOriginPattern(o string) (exact string, suffix *suffixPattern, err error) {
+	u, err := url.Parse(o)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+		u.Scheme+"://"+u.Host != o {
+		return "", nil, fmt.Errorf("invalid --cors-origin %q: want scheme://host[:port] or scheme://*.domain.tld[:port] with scheme http or https and nothing after the host (e.g. https://app.example.com)", o)
+	}
+	host := u.Hostname()
+	if !strings.Contains(host, "*") {
+		return o, nil, nil
+	}
+	if !strings.HasPrefix(host, "*.") || strings.Contains(host[2:], "*") {
+		return "", nil, fmt.Errorf("invalid wildcard --cors-origin %q: '*' is only allowed as a single leading host label (e.g. https://*.example.com)", o)
+	}
+	rest := strings.ToLower(host[2:])
+	labels := strings.Split(rest, ".")
+	if len(labels) < 2 {
+		return "", nil, fmt.Errorf("invalid wildcard --cors-origin %q: suffix must include at least two domain labels (e.g. https://*.example.com)", o)
+	}
+	for _, lbl := range labels {
+		if lbl == "" {
+			return "", nil, fmt.Errorf("invalid wildcard --cors-origin %q: empty domain label in host suffix", o)
+		}
+	}
+	return "", &suffixPattern{
+		scheme:    strings.ToLower(u.Scheme),
+		dotSuffix: "." + rest,
+		port:      u.Port(),
+	}, nil
+}
+
 // AnyOrigin reports whether every origin is granted (--cors).
 func (p *Policy) AnyOrigin() bool { return p.anyOrigin }
 
-// HasAllowlist reports whether an exact-origin allowlist is set.
-func (p *Policy) HasAllowlist() bool { return len(p.allowed) > 0 }
+// HasAllowlist reports whether an origin allowlist (exact or suffix) is set.
+func (p *Policy) HasAllowlist() bool { return len(p.allowed) > 0 || len(p.suffixes) > 0 }
 
-// Listed reports whether origin is on the exact-match allowlist.
-func (p *Policy) Listed(origin string) bool { return p.allowed[origin] }
+// Listed reports whether origin matches the allowlist (exact or host suffix).
+func (p *Policy) Listed(origin string) bool {
+	if p.allowed[origin] {
+		return true
+	}
+	return p.matchesSuffix(origin)
+}
+
+func (p *Policy) matchesSuffix(origin string) bool {
+	if len(p.suffixes) == 0 || origin == "" || origin == "null" {
+		return false
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme == "" || u.Host == "" || u.Scheme+"://"+u.Host != origin {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	for _, pat := range p.suffixes {
+		if scheme != pat.scheme || port != pat.port {
+			continue
+		}
+		if !strings.HasSuffix(host, pat.dotSuffix) {
+			continue
+		}
+		prefix := host[:len(host)-len(pat.dotSuffix)]
+		if prefix != "" && !strings.Contains(prefix, ".") {
+			return true
+		}
+	}
+	return false
+}
 
 // SameOrigin reports whether r's Origin names the host:port the request was
 // sent to. The scheme is not compared: a TLS-terminating proxy (Cloud Run,
@@ -107,7 +185,7 @@ func (p *Policy) Apply(w http.ResponseWriter, r *http.Request) bool {
 	switch {
 	case origin == "":
 		return true
-	case p.allowed[origin]:
+	case p.Listed(origin):
 		p.setHeaders(w, origin)
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -136,7 +214,7 @@ func (p *Policy) CheckWebSocket(r *http.Request, allowMissing bool) error {
 			return nil
 		}
 		return fmt.Errorf("WebSocket refused: missing Origin")
-	case p.allowed[origin], SameOrigin(r):
+	case p.Listed(origin), SameOrigin(r):
 		return nil
 	}
 	return fmt.Errorf("WebSocket refused: origin %s is not allowed (same-origin, or --cors-origin)", origin)

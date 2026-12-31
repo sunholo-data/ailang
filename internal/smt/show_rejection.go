@@ -42,12 +42,50 @@ func showAwareRejection(funcName, blocker string, meta *core.DeclMeta) SMTReject
 			}
 		}
 	}
+	if blocker == "std/string.concat" {
+		return SMTRejectionReason{
+			Code:    RejectUnencodable,
+			builtin: blocker,
+			Message: fmt.Sprintf("Function %q uses an unencodable builtin: %s", funcName, blocker),
+			Hint:    `Z3 has no SMT-LIB encoding for std/string.concat. Rewrite concat([a, b]) as string interpolation "${a}${b}" (or a ++ b) which is encodable, or narrow the function's contracts.`,
+		}
+	}
 	return SMTRejectionReason{
 		Code:    RejectUnencodable,
 		builtin: blocker,
 		Message: fmt.Sprintf("Function %q uses an unencodable builtin: %s", funcName, blocker),
 		Hint:    fmt.Sprintf("Z3 has no SMT-LIB encoding for %s. Either remove its use, refactor to use a supported builtin, or narrow the function's contracts.", blocker),
 	}
+}
+
+// contractEncodabilityRejection scans meta.Contracts for an unencodable builtin
+// or unsupported Core shape so contracts containing e.g. show(float) or
+// std/string.concat skip cleanly with an actionable hint instead of failing
+// later during Z3 clause encoding (#1618 item 5).
+func contractEncodabilityRejection(mode intEncodingMode, funcName string, meta *core.DeclMeta) (SMTRejectionReason, bool) {
+	if meta == nil {
+		return SMTRejectionReason{}, false
+	}
+	hasOther := false
+	for _, c := range meta.Contracts {
+		if c == nil || c.Expr == nil {
+			continue
+		}
+		if b := mode.firstUnencodableBuiltin(c.Expr); b != "" {
+			return showAwareRejection(funcName, b, meta), true
+		}
+		if mode.hasUnencodableTypes(c.Expr) {
+			hasOther = true
+		}
+	}
+	if hasOther {
+		return SMTRejectionReason{
+			Code:    RejectUnencodable,
+			Message: fmt.Sprintf("Function %q uses types not encodable in SMT", funcName),
+			Hint:    "Use int, float, bool, string, records, or enum ADTs.",
+		}, true
+	}
+	return SMTRejectionReason{}, false
 }
 
 // firstShowResidueType returns the argument type of the first `show` the

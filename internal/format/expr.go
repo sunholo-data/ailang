@@ -27,7 +27,7 @@ func (p *printer) expr(e ast.Expr, parentPrec int) error {
 		p.w.write(n.String())
 		return nil
 	case *ast.Literal:
-		s, err := literalString(n)
+		s, err := p.literalString(n)
 		if err != nil {
 			return err
 		}

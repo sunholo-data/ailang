@@ -147,9 +147,79 @@ func TestValidate(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"daneel.ts.net", "https://daneel.ts.net/", "https://daneel.ts.net/app",
-		"*", "null", "ftp://x.example", "https://", "https://x.example?q=1", "https://u@x.example", ""} {
+		"*", "null", "ftp://x.example", "https://", "https://x.example?q=1", "https://u@x.example", "",
+		// Malformed or overly broad wildcards must fail loudly at startup (#1618 D5).
+		"https://*", "https://*.", "https://*.com", "https://*.*.example.com",
+		"https://a*b.example.com", "https://foo.*.example.com", "https://*.example.com/",
+		"http://*.localhost"} {
 		if err := Validate(false, []string{bad}); err == nil {
 			t.Errorf("malformed origin %q accepted", bad)
 		}
+	}
+	for _, ok := range []string{"https://*.claudemcpcontent.com", "http://*.example.com:8443"} {
+		if err := Validate(false, []string{ok}); err != nil {
+			t.Errorf("valid suffix origin %q rejected: %v", ok, err)
+		}
+	}
+}
+
+func TestApply_AndWebSocket_SuffixOrigin(t *testing.T) {
+	pat := "https://*.claudemcpcontent.com"
+	if err := Validate(false, []string{pat}); err != nil {
+		t.Fatalf("Validate(%q): %v", pat, err)
+	}
+	p := New(false, []string{pat}, "GET, POST")
+	if !p.HasAllowlist() {
+		t.Fatal("HasAllowlist() = false for suffix-only allowlist")
+	}
+
+	widget := "https://abc123def456abc123def456abc123de.claudemcpcontent.com"
+	// Preflight echoes the concrete origin, never "*".
+	w, ok := apply(p, http.MethodOptions, widget)
+	if ok || w.Code != http.StatusNoContent || w.Header().Get("Access-Control-Allow-Origin") != widget {
+		t.Fatalf("suffix preflight: ran=%v status=%d ACAO=%q, want 204 + concrete origin",
+			ok, w.Code, w.Header().Get("Access-Control-Allow-Origin"))
+	}
+	// POST is admitted and echoes concrete origin.
+	w, ok = apply(p, http.MethodPost, widget)
+	if !ok || w.Header().Get("Access-Control-Allow-Origin") != widget {
+		t.Fatalf("suffix POST: ran=%v ACAO=%q, want run + concrete origin",
+			ok, w.Header().Get("Access-Control-Allow-Origin"))
+	}
+	// WebSocket upgrade honors the suffix pattern too.
+	if err := p.CheckWebSocket(req(http.MethodGet, widget), false); err != nil {
+		t.Fatalf("CheckWebSocket(%q) = %v, want nil", widget, err)
+	}
+
+	// Non-matching origins: dot-boundary, bare apex, multi-label subdomain, wrong scheme, wrong port.
+	rejected := []string{
+		"https://evilclaudemcpcontent.com",
+		"https://claudemcpcontent.com",
+		"https://a.b.claudemcpcontent.com",
+		"http://abc.claudemcpcontent.com",
+		"https://abc.claudemcpcontent.com:8443",
+		"https://.claudemcpcontent.com",
+		"https://abc.claudemcpcontent.com/path",
+	}
+	for _, orig := range rejected {
+		if p.Listed(orig) {
+			t.Errorf("Listed(%q) = true for pattern %q, want false", orig, pat)
+		}
+		w, ok := apply(p, http.MethodPost, orig)
+		if ok || w.Code != http.StatusForbidden {
+			t.Errorf("POST from %q: ran=%v status=%d, want 403", orig, ok, w.Code)
+		}
+		if err := p.CheckWebSocket(req(http.MethodGet, orig), false); err == nil {
+			t.Errorf("CheckWebSocket(%q) admitted, want refused", orig)
+		}
+	}
+
+	// Port-pinned suffix pattern.
+	pPort := New(false, []string{"https://*.example.com:8443"}, "POST")
+	if !pPort.Listed("https://sub.example.com:8443") {
+		t.Error("port-pinned suffix did not match matching port")
+	}
+	if pPort.Listed("https://sub.example.com") || pPort.Listed("https://sub.example.com:9443") {
+		t.Error("port-pinned suffix matched wrong/missing port")
 	}
 }
