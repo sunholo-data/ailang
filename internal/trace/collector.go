@@ -187,7 +187,7 @@ func (c *Collector) Events() []TraceEvent {
 
 // RecordModuleStart records module entry.
 func (c *Collector) RecordModuleStart(name string, caps []string) {
-	if !c.beginRecord(false) {
+	if !c.beginRecord(TierStandard) {
 		return
 	}
 	parentSpan := c.currentSpanID()
@@ -216,7 +216,7 @@ func (c *Collector) SetEngine(e Engine) {
 
 // RecordModuleEnd records module completion.
 func (c *Collector) RecordModuleEnd(name string, durationNS int64) {
-	if !c.beginRecord(false) {
+	if !c.beginRecord(TierStandard) {
 		return
 	}
 	spanID := c.popSpan()
@@ -236,9 +236,33 @@ func (c *Collector) RecordModuleEnd(name string, durationNS int64) {
 	c.record(evt)
 }
 
+// Explicit names come from runtime strings, unlike compiler-generated
+// function names. Apply value limits and redaction while holding the lock.
+func (c *Collector) spanName(name string, minimum Tier) string {
+	if minimum == TierDeep {
+		return core.DisplayFuncName(name)
+	}
+	if label := c.labelScopeLocked(); label != "" {
+		return LabelRedactedMarker(label)
+	}
+	if c.valueMode == ValuesRedacted {
+		return redactValue(name)
+	}
+	return truncateValue(name, c.maxValueBytes)
+}
+
 // RecordFunctionEnter records function call entry.
 func (c *Collector) RecordFunctionEnter(name string, args []string) {
-	if !c.beginRecord(true) {
+	c.recordEnter(name, args, TierDeep)
+}
+
+// RecordSpanStart opens an explicit std/trace span even at the standard tier.
+func (c *Collector) RecordSpanStart(name string) {
+	c.recordEnter(name, nil, TierStandard)
+}
+
+func (c *Collector) recordEnter(name string, args []string, minimum Tier) {
+	if !c.beginRecord(minimum) {
 		return
 	}
 	c.depth++
@@ -254,7 +278,7 @@ func (c *Collector) RecordFunctionEnter(name string, args []string) {
 		SpanID:       spanID,
 		ParentSpanID: parentSpan,
 		Function: &FunctionEvent{
-			Name: core.DisplayFuncName(name), // #2378: as the author wrote it
+			Name: c.spanName(name, minimum),
 			Args: args,
 		},
 	}
@@ -263,7 +287,16 @@ func (c *Collector) RecordFunctionEnter(name string, args []string) {
 
 // RecordFunctionExit records function return.
 func (c *Collector) RecordFunctionExit(name string, result string) {
-	if !c.beginRecord(true) {
+	c.recordExit(name, result, TierDeep)
+}
+
+// RecordSpanEnd closes an explicit std/trace span.
+func (c *Collector) RecordSpanEnd(name string) {
+	c.recordExit(name, "", TierStandard)
+}
+
+func (c *Collector) recordExit(name, result string, minimum Tier) {
+	if !c.beginRecord(minimum) {
 		return
 	}
 	var durationNS int64
@@ -280,7 +313,7 @@ func (c *Collector) RecordFunctionExit(name string, result string) {
 		TraceID:     c.traceID,
 		SpanID:      spanID,
 		Function: &FunctionEvent{
-			Name:       core.DisplayFuncName(name),
+			Name:       c.spanName(name, minimum),
 			Result:     result,
 			DurationNS: durationNS,
 		},
@@ -293,7 +326,7 @@ func (c *Collector) RecordFunctionExit(name string, result string) {
 
 // RecordEffect records an effect invocation.
 func (c *Collector) RecordEffect(effectName, opName string, args []string, result string) {
-	if !c.beginRecord(false) {
+	if !c.beginRecord(TierStandard) {
 		return
 	}
 	evt := EffectEvent{
@@ -325,7 +358,7 @@ func (c *Collector) RecordEffect(effectName, opName string, args []string, resul
 // strings are omitted from the serialised event (omitempty), so this is safe to
 // call for any effect; callers pass "" when a field is not applicable.
 func (c *Collector) RecordModedEffect(effectName, opName string, args []string, result, mode, contract string) {
-	if !c.beginRecord(false) {
+	if !c.beginRecord(TierStandard) {
 		return
 	}
 	evt := EffectEvent{
@@ -359,7 +392,7 @@ func (c *Collector) RecordModedEffect(effectName, opName string, args []string, 
 // Used by the AI effect ops to surface OpenRouter routing decisions in the
 // trace stream.
 func (c *Collector) RecordAIEffect(opName string, args []string, result string, route *ResolvedRoute) {
-	if !c.beginRecord(false) {
+	if !c.beginRecord(TierStandard) {
 		return
 	}
 	evt := EffectEvent{
@@ -387,7 +420,7 @@ func (c *Collector) RecordAIEffect(opName string, args []string, result string, 
 
 // RecordContractCheck records a contract verification result.
 func (c *Collector) RecordContractCheck(kind string, passed bool, msg, location, function string) {
-	if !c.beginRecord(false) {
+	if !c.beginRecord(TierStandard) {
 		return
 	}
 	evt := TraceEvent{
@@ -410,7 +443,7 @@ func (c *Collector) RecordContractCheck(kind string, passed bool, msg, location,
 
 // RecordBudgetDelta records a budget state change after an effect invocation.
 func (c *Collector) RecordBudgetDelta(effect string, used, limit, remaining, physical int) {
-	if !c.beginRecord(false) {
+	if !c.beginRecord(TierStandard) {
 		return
 	}
 	evt := TraceEvent{
@@ -433,7 +466,7 @@ func (c *Collector) RecordBudgetDelta(effect string, used, limit, remaining, phy
 
 // RecordError records an error event.
 func (c *Collector) RecordError(msg, location string) {
-	if !c.beginRecord(false) {
+	if !c.beginRecord(TierStandard) {
 		return
 	}
 	evt := TraceEvent{
@@ -471,12 +504,12 @@ func (c *Collector) SetOnEvent(observer func(TraceEvent)) {
 
 // beginRecord owns state through record, which releases the lock before calling
 // user code. Internal span/retention helpers must not acquire this lock again.
-func (c *Collector) beginRecord(deep bool) bool {
+func (c *Collector) beginRecord(minimum Tier) bool {
 	if c == nil {
 		return false
 	}
 	c.mu.Lock()
-	if !c.enabled || (deep && c.tier < TierDeep) {
+	if !c.enabled || c.tier < minimum {
 		c.mu.Unlock()
 		return false
 	}

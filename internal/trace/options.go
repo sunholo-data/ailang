@@ -17,8 +17,8 @@ const (
 	// TierOff emits no spans. Equivalent to legacy AILANG_NO_TRACE=1.
 	TierOff Tier = iota
 	// TierStandard emits module, top-level effect, coordinator, executor,
-	// compile, task/chain-linked spans, but NOT per-call function spans or
-	// nested effect spans. This is the default.
+	// compile, task/chain-linked and explicit std/trace spans. Automatic function
+	// spans and nested effect spans require TierDeep. This is the default.
 	//
 	// ENFORCED, as of M-TRACE-TIER-NOT-ENFORCED (v0.36.0), by Collector.tier.
 	// Before that the tier never reached the collector and this comment described
