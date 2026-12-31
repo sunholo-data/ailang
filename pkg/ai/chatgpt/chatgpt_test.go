@@ -217,3 +217,39 @@ func TestGuessProvider_ChatGPTPrefix(t *testing.T) {
 		t.Fatalf("GuessProvider = %q, want chatgpt (the vendor/model check would send it to OpenRouter)", got)
 	}
 }
+
+func TestStreamRejectsMalformedOutputItems(t *testing.T) {
+	for _, fields := range []string{
+		"",
+		`,"item":null`,
+		`,"item":{}`,
+		`,"item":{"type":"function_call","arguments":{}}`,
+		`,"item":{"type":"reasoning","encrypted_content":42}`,
+		`,"item":{"type":"message","content":false}`,
+	} {
+		t.Run(fields, func(t *testing.T) {
+			stream := "data: " + `{"type":"response.output_text.delta","delta":"partial"}` + "\n\n" +
+				"data: " + `{"type":"response.output_item.done"` + fields + "}\n\n" +
+				"data: " + `{"type":"response.completed","response":{}}` + "\n\n"
+			resp, err := parseStream(strings.NewReader(stream), "fixture", nil)
+			var ae *ai.AIError
+			if resp != nil || !errors.As(err, &ae) || ae.Code != ai.CodeProtocolError || ae.Retryable {
+				t.Fatalf("got (%+v, %v), want a non-retryable protocol error without partial success", resp, err)
+			}
+		})
+	}
+}
+
+func TestStreamPreservesReasoningAfterUnknownItem(t *testing.T) {
+	const reasoning = `{"type":"reasoning","encrypted_content":"opaque","extra":123}`
+	stream := "data: " + `{"type":"response.output_item.done","item":{"type":"future","arguments":{}}}` + "\n\n" +
+		"data:" + `{"type":"response.output_item.done","item":` + reasoning + "}\n\n" +
+		"data: " + `{"type":"response.completed","response":{}}` + "\n\n"
+	resp, err := parseStream(strings.NewReader(stream), "fixture", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.ReasoningItems) != 1 || string(resp.ReasoningItems[0]) != reasoning {
+		t.Fatalf("reasoning items = %s, want original item", resp.ReasoningItems)
+	}
+}

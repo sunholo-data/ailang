@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/pkg/ai"
+	"github.com/sunholo-data/ailang/pkg/ai/internal/responses"
 )
 
 // DefaultBaseURL is the ChatGPT codex backend. It speaks only the streaming
@@ -238,13 +239,6 @@ type event struct {
 	} `json:"response"`
 }
 
-type item struct {
-	Type      string `json:"type"`
-	CallID    string `json:"call_id"`
-	Name      string `json:"name"`
-	Arguments string `json:"arguments"`
-}
-
 // parseStream reads the SSE body into an ai.Response. A stream that ends
 // without a terminal event is a protocol error, never a silent empty answer.
 func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
@@ -255,10 +249,11 @@ func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.R
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for sc.Scan() {
 		line := sc.Text()
-		if !strings.HasPrefix(line, "data: ") {
+		payload, ok := strings.CutPrefix(line, "data:")
+		if !ok {
 			continue
 		}
-		payload := strings.TrimSpace(line[len("data: "):])
+		payload = strings.TrimSpace(payload)
 		if payload == "" || payload == "[DONE]" {
 			continue
 		}
@@ -278,12 +273,9 @@ func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.R
 				onChunk(ai.StreamThinkingDelta{Text: ev.Delta})
 			}
 		case "response.output_item.done":
-			if len(ev.Item) == 0 {
-				continue
-			}
-			var it item
-			if err := json.Unmarshal(ev.Item, &it); err != nil {
-				continue
+			it, err := responses.DecodeItem("chatgpt", ev.Item)
+			if err != nil {
+				return nil, err
 			}
 			switch it.Type {
 			case "function_call":

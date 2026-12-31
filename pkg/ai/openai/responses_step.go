@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/pkg/ai"
+	"github.com/sunholo-data/ailang/pkg/ai/internal/responses"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -311,33 +312,6 @@ func (c *Client) streamStepResponses(ctx context.Context, req *ai.Request, reaso
 	return out, nil
 }
 
-// Decode the discriminator first so new item kinds can have their own wire
-// shapes. Dropping a malformed known item can lose a tool call or the
-// encrypted reasoning needed to continue the next turn.
-func decodeResponsesStepItem(raw json.RawMessage) (responsesOutputItem, *ai.AIError) {
-	var header struct {
-		Type string `json:"type"`
-	}
-	if err := json.Unmarshal(raw, &header); err != nil {
-		return responsesOutputItem{}, ai.NewAIError(ai.CodeProtocolError,
-			fmt.Sprintf("openai: invalid responses output item: %v", err), false)
-	}
-
-	var item responsesOutputItem
-	switch header.Type {
-	case "":
-		return item, ai.NewAIError(ai.CodeProtocolError, "openai: missing responses output item type", false)
-	case "message", "reasoning", "function_call":
-		if err := json.Unmarshal(raw, &item); err != nil {
-			return responsesOutputItem{}, ai.NewAIError(ai.CodeProtocolError,
-				fmt.Sprintf("openai: invalid %s output item: %v", header.Type, err), false)
-		}
-	default:
-		item.Type = header.Type
-	}
-	return item, nil
-}
-
 // ParseResponsesStepResponse decodes a non-streaming /v1/responses body into
 // an ai.Response with disjoint OutputTokens/ReasonTokens and carried-over
 // ReasoningItems.
@@ -360,7 +334,7 @@ func ParseResponsesStepResponse(body []byte, requestedModel string) (*ai.Respons
 	var toolCalls []ai.ToolCall
 
 	for _, rawItem := range raw.Output {
-		item, err := decodeResponsesStepItem(rawItem)
+		item, err := responses.DecodeItem("openai", rawItem)
 		if err != nil {
 			return nil, err
 		}
@@ -498,7 +472,7 @@ func ParseResponsesStepSSEStream(body io.Reader, requestedModel string, onChunk 
 				onChunk(ai.StreamThinkingDelta{Text: ev.Delta})
 			}
 		case "response.output_item.done":
-			item, err := decodeResponsesStepItem(ev.Item)
+			item, err := responses.DecodeItem("openai", ev.Item)
 			if err != nil {
 				return nil, err
 			}
