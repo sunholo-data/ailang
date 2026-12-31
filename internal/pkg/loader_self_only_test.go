@@ -1,6 +1,7 @@
 package pkg
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,8 +92,8 @@ func TestSelfOnlyPackageLoader_NotAPackage(t *testing.T) {
 	if err == nil {
 		t.Fatal("constructor must fail for a directory without ailang.toml")
 	}
-	if !strings.Contains(err.Error(), "ailang.toml") {
-		t.Errorf("error %q must mention ailang.toml", err.Error())
+	if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "no ailang.toml") {
+		t.Errorf("want a missing ailang.toml error wrapping os.ErrNotExist, got %q", err.Error())
 	}
 }
 
@@ -141,19 +142,69 @@ func TestSelfReferenceReadsTheManifestOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !loader.isSelfReference("sunholo/linkedin") || loader.isSelfReference("sunholo/other") {
+	isSelf := func(pl *PackageLoader, name string) bool {
+		t.Helper()
+		self, err := pl.isSelfReference(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return self
+	}
+	if !isSelf(loader, "sunholo/linkedin") || isSelf(loader, "sunholo/other") {
 		t.Fatal("wrong self reference")
 	}
 	if err := os.Remove(filepath.Join(dir, ManifestFile)); err != nil {
 		t.Fatal(err)
 	}
-	if !loader.isSelfReference("sunholo/linkedin") {
+	if !isSelf(loader, "sunholo/linkedin") {
 		t.Error("ailang.toml was read a second time")
 	}
 
 	// A directory without one is not a package, whatever the name asked for.
 	bare := &PackageLoader{rootDir: t.TempDir()}
-	if bare.isSelfReference("") || bare.isSelfReference("sunholo/linkedin") {
+	if isSelf(bare, "") || isSelf(bare, "sunholo/linkedin") {
 		t.Error("a directory without ailang.toml is a self reference")
 	}
+}
+
+func TestPackageLoaderInvalidManifest(t *testing.T) {
+	const name = "test/lib"
+	const sibling = name + "/types"
+	dir := t.TempDir()
+	path := filepath.Join(dir, ManifestFile)
+	if err := os.WriteFile(path, []byte(`[package]
+name = "test/lib"
+version = "0.1.0"
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// A file at the default path must not mask a manifest error.
+	if err := os.WriteFile(filepath.Join(dir, "types.ail"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(t *testing.T, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "edition is required") ||
+			strings.Contains(err.Error(), "no ailang.toml") {
+			t.Fatalf("want the edition error for %s, got %v", path, err)
+		}
+	}
+	t.Run("authoring", func(t *testing.T) {
+		_, err := NewSelfOnlyPackageLoader(dir)
+		check(t, err)
+	})
+	t.Run("root", func(t *testing.T) {
+		loader := NewPackageLoader(&LockFile{}, dir)
+		for range 2 {
+			_, err := loader.ResolveImport(sibling)
+			check(t, err)
+		}
+	})
+	t.Run("relative import in locked dependency", func(t *testing.T) {
+		lf := &LockFile{Packages: []LockedPackage{{Name: name, Source: "path", Path: dir}}}
+		loader := NewPackageLoader(lf, t.TempDir())
+		_, err := loader.ResolveInternalImport(sibling)
+		check(t, err)
+	})
 }

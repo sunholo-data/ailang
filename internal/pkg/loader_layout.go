@@ -16,7 +16,7 @@ func (pl *PackageLoader) PackageLayout(pkgName string) (dir, prefix string, deps
 			return "", "", nil, false
 		}
 		dir = d
-	} else if pl.isSelfReference(pkgName) {
+	} else if self, err := pl.isSelfReference(pkgName); err == nil && self {
 		dir = pl.rootDir
 	} else {
 		return "", "", nil, false
