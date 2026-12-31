@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/gitexec"
@@ -331,6 +332,25 @@ func freezeVersion(repoRoot, versionID, today string) error {
 	return writeOrderedRegistry(pair.Mirror, r)
 }
 
+// mirrorEntryDifference reports the first mismatch, prioritizing the fields
+// that enforce the freeze (L3(d)) over descriptive metadata.
+func mirrorEntryDifference(source, mirror *registryEntry) string {
+	switch {
+	case mirror == nil:
+		return "missing mirror entry"
+	case source.File != mirror.File:
+		return "file"
+	case source.Hash != mirror.Hash:
+		return "hash"
+	case !reflect.DeepEqual(source.Frozen, mirror.Frozen):
+		return "frozen"
+	case !reflect.DeepEqual(source, mirror):
+		return "metadata"
+	default:
+		return ""
+	}
+}
+
 func checkRegistries(repoRoot string) ([]string, int, error) {
 	pair := promptRegistryPair(repoRoot)
 	source, err := loadOrderedRegistry(pair.Source)
@@ -379,10 +399,8 @@ func checkRegistries(repoRoot string) ([]string, int, error) {
 				v = append(v, fmt.Sprintf("%s version %s: file bytes do not match recorded hash", state, id))
 			}
 		}
-		a, _ := json.Marshal(e)
-		b, _ := json.Marshal(mirror.Versions[id])
-		if !bytes.Equal(a, b) {
-			v = append(v, fmt.Sprintf("cmd/ailang/prompts/versions.json: entry %s differs from source", id))
+		if cause := mirrorEntryDifference(e, mirror.Versions[id]); cause != "" {
+			v = append(v, fmt.Sprintf("cmd/ailang/prompts/versions.json: entry %s differs from source (%s)", id, cause))
 		}
 		checked++
 	}
@@ -392,7 +410,7 @@ func checkRegistries(repoRoot string) ([]string, int, error) {
 			checked++
 		}
 	}
-	v, err = checkGitPromptFreezeInvariants(repoRoot, source, mirror, v)
+	v, err = checkGitPromptFreezeInvariants(repoRoot, source, v)
 	if err != nil {
 		return nil, 0, err
 	}
