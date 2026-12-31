@@ -71,7 +71,7 @@ func pkgNotifyUpgradeCommand(args []string) error {
 	// Load manifest to get current interface hash
 	manifest, err := pkg.LoadManifest(cwd)
 	if err != nil {
-		return fmt.Errorf("no ailang.toml found: %w", err)
+		return manifestLoadError(cwd, err)
 	}
 
 	// Determine change class based on interface hash change.
@@ -102,11 +102,12 @@ func pkgNotifyUpgradeCommand(args []string) error {
 				depDir = filepath.Join(cwd, dep.Path)
 			}
 			depManifest, loadErr := pkg.LoadManifest(depDir)
-			if loadErr == nil {
-				toInterfaceHash = pkg.InterfaceHash(depManifest)
-				if h, err := pkg.ContentHash(depDir); err == nil {
-					toContentHash = h
-				}
+			if loadErr != nil {
+				return manifestLoadError(depDir, loadErr)
+			}
+			toInterfaceHash = pkg.InterfaceHash(depManifest)
+			if h, err := pkg.ContentHash(depDir); err == nil {
+				toContentHash = h
 			}
 			break
 		}
