@@ -299,3 +299,117 @@ ensures {
   else
     "pass_clause2_bar"
 }
+
+-- Full-group G-rollout continuation schedule for pilot.sh tier-0 harvesting
+-- (`PILOT_SAMPLE_ALL_G=1`, Symbiosis Clause 2 / Field Note 41):
+--   - When `sampleAllGroup == false` (default Clause 4 inference mode), stops
+--     immediately after the first passing candidate (`!passed`).
+--   - When `sampleAllGroup == true` (Clause 2 harvest mode), continues across all
+--     `1 <= candidate < maxCandidates` on tier-0 local/mock lanes EVEN AFTER a
+--     pass so `k / G` zero-variance tasks (`4/4`) are observed rather than
+--     collapsed to `totalRollouts = 1` (`invalid_rollout_count`).
+--   - Never continues past `maxCandidates`, on tier > 0, on non-local lanes, or
+--     after an interface dispute (`DISPUTE`) or `harness_error`.
+export pure func fullGroupShouldContinue(
+  tier: int,
+  isLocalLane: bool,
+  sampleAllGroup: bool,
+  candidate: int,
+  maxCandidates: int,
+  passed: bool,
+  isDispute: bool,
+  isHarnessErr: bool
+) -> bool
+ensures {
+  (!isDispute && !isHarnessErr) || (!result),
+  (tier == 0 && isLocalLane && candidate >= 1 && candidate < maxCandidates) || (!result),
+  (sampleAllGroup || !passed) || (!result),
+  (tier != 0 || !isLocalLane || !sampleAllGroup || isDispute || isHarnessErr || candidate < 1 || candidate >= maxCandidates) || result
+}
+  tests [
+    ((0, true, true, 1, 4, true, false, false), true),
+    ((0, true, true, 3, 4, false, false, false), true),
+    ((0, true, true, 4, 4, true, false, false), false),
+    ((0, true, false, 1, 4, true, false, false), false),
+    ((0, true, false, 1, 4, false, false, false), true),
+    ((0, true, true, 1, 4, false, true, false), false),
+    ((0, true, true, 1, 4, false, false, true), false),
+    ((1, true, true, 1, 4, false, false, false), false),
+    ((0, false, true, 1, 4, false, false, false), false)
+  ] {
+  tier == 0 &&
+  isLocalLane &&
+  candidate >= 1 &&
+  candidate < maxCandidates &&
+  !isDispute &&
+  !isHarnessErr &&
+  (sampleAllGroup || !passed)
+}
+
+-- Deterministic winner selector across a G-rollout tier-0 group (`0` = no winner yet).
+-- Preserves the first passing candidate's 1-based index so pilot.sh promotes a
+-- deterministic checkpoint back to package HEAD after sampling all G candidates.
+export pure func selectGroupWinnerCandidate(
+  currentWinner: int,
+  candidate: int,
+  passed: bool
+) -> int
+ensures {
+  result >= 0,
+  (currentWinner <= 0 || candidate < 1) || (result == currentWinner),
+  (currentWinner != 0 || !passed || candidate < 1) || (result == candidate),
+  (currentWinner > 0 || passed) || (result == 0)
+}
+  tests [
+    ((0, 1, false), 0),
+    ((0, 1, true), 1),
+    ((1, 2, true), 1),
+    ((0, 3, true), 3),
+    ((2, 4, false), 2),
+    ((-1, 2, true), 0)
+  ] {
+  if currentWinner < 0 || candidate < 1 then
+    0
+  else if currentWinner > 0 then
+    currentWinner
+  else if passed then
+    candidate
+  else
+    0
+}
+
+-- Task-disjoint 80/20 train/valid split predicate for Clause 2 dataset emission
+-- (`dataset/{train,valid}.jsonl`). Keyed strictly on `taskIndex` (0-based index
+-- among distinct admitted tasks, NEVER rollout index) so sibling rollouts of the
+-- same task never leak across train and valid:
+--   - `totalAdmittedTasks <= 1`: all rows go to `train.jsonl` (`false`).
+--   - `2 <= totalAdmittedTasks <= 4`: final task (`totalAdmittedTasks - 1`) goes
+--     to `valid.jsonl`, tasks `0..(totalAdmittedTasks - 2)` go to `train.jsonl`.
+--   - `totalAdmittedTasks >= 5`: every 5th task (`(taskIndex + 1) % 5 == 0`) goes
+--     to `valid.jsonl`; task `0` is always in `train.jsonl` and task `4` is always
+--     in `valid.jsonl` (both splits provably non-empty for all N >= 2).
+export pure func isTaskInValidSplit5(taskIndex: int, totalAdmittedTasks: int) -> bool
+ensures {
+  (!result) || (totalAdmittedTasks >= 2 && taskIndex >= 0 && taskIndex < totalAdmittedTasks),
+  (taskIndex != 0) || (!result),
+  (totalAdmittedTasks < 2 || totalAdmittedTasks > 4 || (taskIndex + 1) != totalAdmittedTasks) || result,
+  (totalAdmittedTasks < 5 || taskIndex != 4) || result
+}
+  tests [
+    ((0, 1), false),
+    ((0, 2), false),
+    ((1, 2), true),
+    ((2, 4), false),
+    ((3, 4), true),
+    ((0, 5), false),
+    ((4, 5), true),
+    ((9, 10), true),
+    ((-1, 5), false)
+  ] {
+  if taskIndex < 0 || totalAdmittedTasks <= 1 || taskIndex >= totalAdmittedTasks then
+    false
+  else if totalAdmittedTasks < 5 then
+    (taskIndex + 1) == totalAdmittedTasks
+  else
+    (taskIndex % 5) == 4
+}

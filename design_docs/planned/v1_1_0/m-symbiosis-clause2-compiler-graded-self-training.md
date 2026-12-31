@@ -34,7 +34,14 @@ Two attended experiments after Clause 2 was drafted (`Round 9 g2e` on `2026-12-1
 
 ### Join Finding 3 — `ADR-003` Open-Core Repository Split (`Public Methodology vs Private SFT Ops`)
 
-Per `ADR-003` Stage 3C-2 (`2026-12-24`, `v1.6.0`, enforced by `internal/diag/ops_boundary_test.go::TestNoOpsTreesInPublicRepo`), `tools/finetune/` (`preflight_gate.py`, `train2.py`, MLX/H100 training runners) lives in private `sunholo-data/ailang-ops` (`D-8` remains `OPEN`). Reproducible compiler-referee invariants, `std/simhash` Held-Out benchmark sealing against public `benchmarks/*.yml`, and `Best-of-N` rollout filtering for public `tools/pkgpar_swarm/` belong in public `sunholo-data/ailang` (`ADR-003` Bucket 2).
+Per `ADR-003` Stage 3C-2 (`2026-12-24`, `v1.6.0`, enforced by `internal/diag/ops_boundary_test.go::TestNoOpsTreesInPublicRepo`), `tools/finetune/` (`preflight_gate.py`, `train2.py`, MLX/H100 training runners) lives in private `sunholo-data/ailang-ops` (`D-8` remains `OPEN`). Reproducible compiler-referee invariants, `std/simhash` Held-Out benchmark sealing against public `benchmarks/*.yml`, and `Best-of-N` rollout harvesting & filtering for public `tools/pkgpar_swarm/` belong in public `sunholo-data/ailang` (`ADR-003` Bucket 2).
+
+### Join Finding 4 — End-to-End `pilot.sh → Rollout Harvester → Dataset` & `pkg quality --strict` Gaps (`2026-12-31`, Iteration 11)
+
+Auditing the end-to-end execution path between `tools/pkgpar_swarm/pilot.sh`, `cmd/ailang/{pkg_quality,verify_package}.go`, and `clause2_selftrain_filter.ail` caught four concrete defects before spending GPU hours:
+1. **Early-stop `PILOT_BEST_OF_N=4` vs full-group `G = 4` zero-variance sampling (`tools/pkgpar_swarm/pilot.sh:576`)**: inference-mode `Best-of-N` returned immediately on Candidate `1` passing (`totalRollouts == 1`), causing `clause2_selftrain_filter.ail` to fail with `Clause 2 zero-variance grouping requires 2..1000 rollouts per task, got 1` and making `4/4` `all_pass_zero_variance` easy tasks unobservable. Added Z3-verified `fullGroupShouldContinue` & `selectGroupWinnerCandidate` (`clause2_selftrain_rules.ail`) + opt-in `PILOT_SAMPLE_ALL_G=1` in `pilot.sh` (samples all `G = BEST_OF_N` tier-0 candidates from identical pre-attempt checkpoint `$grp_before`, snapshots per-candidate referee artifacts + `rollouts_index.jsonl`, and promotes the first passing checkpoint at the end of tier 0).
+2. **`ailang pkg quality --strict` drops `EnforceCallerRequires` (`cmd/ailang/pkg_quality.go:65, 87, 155` & `verify_package.go:121-128`)**: `pkgQualityCommand` omits `Strict` when calling `verifyPackage`, and `verifyOneModule` drops `CaveatRequiresViolation`, so cross-package/local `requires` violations by uncontracted callers pass `ailang pkg quality --strict` with `counterexample: 0`. Filed [pkg-quality-drops-strict-caller-requires-and-offline.md](../ailang-core-triage/pkg-quality-drops-strict-caller-requires-and-offline.md) to `ailang-core-triage` per the Boundaries table, and wired `pilot.sh`'s `capture_rollout` to run `ailang verify --package . --strict --json` + `ailang test --allow-skips --json --package .` directly.
+3. **Missing `pilot.sh → rollouts_raw.json` harvester & task-disjoint `dataset/{train,valid}.jsonl` bridge**: built `tools/pkgpar_swarm/clause2_rollout_harvest.ail` (`! {IO, FS}`, `D-6` Motoko v2 / `pi` session scanner + `ailang.package-verify/v1` + test report harvester) and extended `clause2_selftrain_filter.ail` (`dataset_dir`) with Z3-proved task-disjoint 80/20 splitting (`isTaskInValidSplit5`) emitting `train.jsonl`, `valid.jsonl`, and `clause2_dataset_manifest.json` without splitting sibling rollouts of the same task across train and valid.
 
 ---
 
@@ -42,18 +49,23 @@ Per `ADR-003` Stage 3C-2 (`2026-12-24`, `v1.6.0`, enforced by `internal/diag/ops
 
 All Clause 2 referee, Held-Out seal, and rollout-selection rules are implemented in AILANG (`! {}` pure Z3-verified core + `! {IO, FS}` narrow-cap CLI/library — zero `Env` cap required, running identically inside confined World `ailang-run` and on the host):
 
-1. **`tools/pkgpar_swarm/clause2_selftrain_rules.ail`** (`! {}`, **100% Z3-verified via `ailang verify`, `0` caveats, `0` uncontracted exports**):
+1. **`tools/pkgpar_swarm/clause2_selftrain_rules.ail`** (`! {}`, **100% Z3-verified via `ailang verify` (`10/10`), `0` caveats, `0` uncontracted exports**):
    - `isSealedHeldOutTask(taskId)` — exact blocklist of all **25** sealed benchmark IDs (`12` Held-Out Core + `12` Held-Out Stretch + `1` `retired_excluded` `run_length_encode` per `D-FT-17`).
    - `isNearDupOfHeldOut(minHeldOutHamming, maxNearDupHamming)` — SimHash Hamming threshold guard (`0..64` bits; rejects candidate prompts within `<= maxNearDupHamming`, default `6` bits / `>= 90.6%` token-fingerprint similarity).
    - `isOnPolicy12BAttempt(modelFamily, quantTag, promptVersion, contextLimitTokens)` — enforces `gemma-4-12b`, non-4-bit serving quantization (`mxfp8` / `q8_0` / `bf16`, rejecting `nvfp4` / `q4_k_m`), `ft-compact-v1`, and `16,384` context.
    - `passesCompilerReferee(...)` — enforces `Generator != judge` (`!isSelfGradedOnly`), `checkPassed`, `verifyCounterexamples == 0`, `verifyErrors == 0`, `uncontractedRequiresViolations == 0`, `verifyVerified == verifyObligations`, `testsFailed == 0 && testsPassed > 0`, `!hasTodoStub`, and `verifiedBeforeStop` (Field Note 33).
    - `classifyTaskRolloutGroup(passingRollouts, totalRollouts)` — partitions `G >= 2` rollouts per task into `"all_fail_unsolved"`, `"informative_variance"`, or `"all_pass_zero_variance"`.
    - `admitSelfTrainCandidate(...)` — combines all guards into `"reject_heldout_or_neardup"`, `"reject_off_policy_or_4bit_quant"`, `"reject_compiler_referee"`, `"quarantine_zero_variance"`, `"admit_compiler_guided_repair"`, or `"admit_verified_synthesis"`.
-   - `evaluateClause2ReleaseGate(pairedWins, pairedLosses, heldOutLeaks, medianPassSecAfter, medianPassSecBefore)` — proves Clause 2's *Done when* + `D-FT-K` paired-gain and latency-bloat release bar.
+   - `evaluateClause2ReleaseGate(pairedWins, pairedLosses, heldOutLeaks, medianPassMsAfter, medianPassMsBefore)` — proves Clause 2's *Done when* + `D-FT-K` paired-gain and latency-bloat release bar.
+   - `fullGroupShouldContinue(...)` & `selectGroupWinnerCandidate(...)` — proves `PILOT_SAMPLE_ALL_G=1` samples all `1..G` tier-0 rollouts without early-stopping on Candidate 1 while deterministically promoting the first winning checkpoint.
+   - `isTaskInValidSplit5(taskIndex, totalAdmittedTasks)` — proves task-disjoint 80/20 `train.jsonl` / `valid.jsonl` partitioning (non-empty on both sides for all `N >= 2`, zero sibling-rollout leakage).
 
-2. **`tools/pkgpar_swarm/clause2_selftrain_filter.ail`** (`! {IO, FS}`, tested by `clause2_selftrain_test.ail` + `clause2_selftrain_test.go`):
+2. **`tools/pkgpar_swarm/clause2_rollout_harvest.ail`** (`! {IO, FS}`, zero `Env` cap) + **`pilot.sh` (`PILOT_SAMPLE_ALL_G=1`)**:
+   - Reads `<run_dir>/rollouts_index.jsonl`, per-candidate `verify_strict.json` (`ailang.package-verify/v1`), `test.json`, `source.ail`, and Motoko v2 / `pi` session JSONL logs; extracts `served_model` (`:v1.1.0-nvfp4` -> `nvfp4` vs `:v1.1.0` -> `mxfp8`), `verified_before_stop` (Field Note 33), and `had_prior_error_repair` (Field Note 5); excludes tier-1+ frontier escalations; and writes `rollouts_raw.json` (`symbiosis/clause2-rollouts/v1`).
+
+3. **`tools/pkgpar_swarm/clause2_selftrain_filter.ail`** (`! {IO, FS}`, tested by `clause2_selftrain_test.ail` `10/10` + `clause2_selftrain_test.go`):
    - Loads all 25 sealed `benchmarks/<id>.yml` (and `benchmarks/retired/run_length_encode.yml`) specs from the repository, extracts and normalizes (`<LANG> -> AILANG`) each `task_prompt`, computes 64-bit `std/simhash` fingerprints, and hashes a tamper-evident `seal_manifest_sha256`.
-   - Filters a batch of on-policy `G`-rollout task attempts (`symbiosis/clause2-rollouts/v1`) across two passes (Pass 1 computes per-task compiler-verified pass counts `k / G`; Pass 2 emits admitted `verified_synthesis` and `compiler_guided_repair` rows, quarantined `zero_variance` rows, rejected leak/4-bit/unverified counts, and unsolved task IDs for Clause 3/4).
+   - Filters `symbiosis/clause2-rollouts/v1` across two passes and, when `dataset_dir` is set and `zero_heldout_leaks == true`, writes task-disjoint `train.jsonl`, `valid.jsonl` (`symbiosis/clause2-sft-row/v1`), and `clause2_dataset_manifest.json`.
 
 ---
 

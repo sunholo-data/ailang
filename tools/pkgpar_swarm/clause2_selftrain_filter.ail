@@ -15,10 +15,10 @@
 module tools/pkgpar_swarm/clause2_selftrain_filter
 
 import std/crypto (sha256Hex)
-import std/fs (readFile, writeFile, fileExists)
+import std/fs (readFile, writeFile, fileExists, mkdirAll)
 import std/io (println, eprintln, readLineOpt, exit)
 import std/json (Json, decode, encode, jo, ja, js, jint, jb, kv, getString, getInt, getBool, getArray)
-import std/list (map, filter, foldl, length)
+import std/list (map, filter, foldl, length, any)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/simhash (simhash, hammingDistance)
@@ -29,7 +29,8 @@ import tools/pkgpar_swarm/clause2_selftrain_rules (
   isOnPolicy12BAttempt,
   passesCompilerReferee,
   classifyTaskRolloutGroup,
-  admitSelfTrainCandidate
+  admitSelfTrainCandidate,
+  isTaskInValidSplit5
 )
 
 export type HeldOutSealEntry = {
@@ -57,7 +58,8 @@ export type RolloutSpec = {
   verifiedBeforeStop: bool,
   isSelfGradedOnly: bool,
   hadPriorErrorRepair: bool,
-  sourceCode: string
+  sourceCode: string,
+  sessionPath: string
 }
 
 export type TaskRolloutBatch = {
@@ -72,7 +74,19 @@ export type FilterOpts = {
   benchmarksDir: string,
   maxNearDupHamming: int,
   allowReplayAnchor: bool,
-  outPath: string
+  outPath: string,
+  datasetDir: string
+}
+
+export type DatasetArtifacts = {
+  receipt: Json,
+  zeroHeldOutLeaks: bool,
+  distinctAdmittedTasks: int,
+  trainCount: int,
+  validCount: int,
+  trainJsonl: string,
+  validJsonl: string,
+  manifestJson: string
 }
 
 export pure func defaultFilterOpts() -> FilterOpts = {
@@ -80,7 +94,8 @@ export pure func defaultFilterOpts() -> FilterOpts = {
   benchmarksDir: "benchmarks",
   maxNearDupHamming: 6,
   allowReplayAnchor: false,
-  outPath: ""
+  outPath: "",
+  datasetDir: ""
 }
 
 -- Canonical list of all 25 sealed benchmark IDs (12 Held-Out Core + 12 Held-Out
@@ -237,7 +252,8 @@ pure func parseRolloutItem(j: Json) -> Result[RolloutSpec, string] =
           verifiedBeforeStop: boolOr(j, "verified_before_stop", false),
           isSelfGradedOnly: boolOr(j, "is_self_graded_only", false),
           hadPriorErrorRepair: boolOr(j, "had_prior_error_repair", false),
-          sourceCode: strOr(j, "source_code", "")
+          sourceCode: strOr(j, "source_code", ""),
+          sessionPath: strOr(j, "session_path", "")
         })
   }
 
@@ -316,7 +332,12 @@ pure func safeOnPolicyCheck(r: RolloutSpec) -> bool =
 
 type EvalRow = {
   taskId: string,
+  taskPrompt: string,
   rolloutId: string,
+  modelFamily: string,
+  quantTag: string,
+  promptVersion: string,
+  contextLimitTokens: int,
   verdict: string,
   groupClass: string,
   isHeldOutId: bool,
@@ -324,7 +345,9 @@ type EvalRow = {
   nearestHeldOutId: string,
   minHeldOutHamming: int,
   hadPriorErrorRepair: bool,
-  sourceSha256: string
+  sourceCode: string,
+  sourceSha256: string,
+  sessionPath: string
 }
 
 pure func evaluateTaskRollouts(
@@ -354,7 +377,12 @@ pure func evaluateTaskRollouts(
     ) in
     {
       taskId: t.taskId,
+      taskPrompt: t.taskPrompt,
       rolloutId: r.rolloutId,
+      modelFamily: r.modelFamily,
+      quantTag: r.quantTag,
+      promptVersion: r.promptVersion,
+      contextLimitTokens: r.contextLimitTokens,
       verdict: v,
       groupClass: gClass,
       isHeldOutId: idBlocked,
@@ -362,7 +390,9 @@ pure func evaluateTaskRollouts(
       nearestHeldOutId: nearest.id,
       minHeldOutHamming: nearest.dist,
       hadPriorErrorRepair: r.hadPriorErrorRepair,
-      sourceSha256: sha256Hex(r.sourceCode)
+      sourceCode: r.sourceCode,
+      sourceSha256: sha256Hex(r.sourceCode),
+      sessionPath: r.sessionPath
     },
     t.rollouts
   ) in
@@ -375,22 +405,77 @@ pure func evaluateTaskRollouts(
 pure func flattenRows(xs: [[EvalRow]]) -> [EvalRow] =
   foldl(\acc sub. acc ++ sub, [], xs)
 
-pure func rowToAdmittedJson(r: EvalRow) -> Json =
-  let maskPolicy =
-    if r.verdict == "admit_compiler_guided_repair" then
-      "repair_turn_only_mask_failed_prefix"
-    else
-      "assistant_all_verified_turns" in
+pure func collectDistinctTaskIds(rows: [EvalRow], acc: [string]) -> [string] =
+  match rows {
+    [] => acc,
+    [r, ...rest] =>
+      if any(\x. x == r.taskId, acc) then
+        collectDistinctTaskIds(rest, acc)
+      else
+        collectDistinctTaskIds(rest, acc ++ [r.taskId])
+  }
+
+pure func findTaskIndex(target: string, ids: [string], idx: int) -> int =
+  match ids {
+    [] => -1,
+    [head, ...rest] =>
+      if head == target then idx
+      else findTaskIndex(target, rest, idx + 1)
+  }
+
+pure func splitForTask(taskId: string, distinctIds: [string]) -> string =
+  let idx = findTaskIndex(taskId, distinctIds, 0) in
+  if isTaskInValidSplit5(idx, length(distinctIds)) then "valid" else "train"
+
+pure func lossMaskPolicyForVerdict(verdict: string) -> string =
+  if verdict == "admit_compiler_guided_repair" then
+    "repair_turn_only_mask_failed_prefix"
+  else
+    "assistant_all_verified_turns"
+
+pure func rowToAdmittedJsonWithSplit(r: EvalRow, distinctIds: [string]) -> Json =
+  let maskPolicy = lossMaskPolicyForVerdict(r.verdict) in
+  let splitName = splitForTask(r.taskId, distinctIds) in
   jo([
     kv("task_id", js(r.taskId)),
     kv("rollout_id", js(r.rolloutId)),
+    kv("split", js(splitName)),
     kv("admission_kind", js(r.verdict)),
     kv("task_group", js(r.groupClass)),
     kv("loss_mask_policy", js(maskPolicy)),
     kv("min_heldout_hamming", jint(r.minHeldOutHamming)),
     kv("nearest_heldout_id", js(r.nearestHeldOutId)),
-    kv("source_sha256", js("sha256:${r.sourceSha256}"))
+    kv("source_sha256", js("sha256:${r.sourceSha256}")),
+    kv("session_path", js(r.sessionPath))
   ])
+
+pure func rowToSftJsonLine(r: EvalRow, splitName: string, sealDigest: string) -> string =
+  encode(jo([
+    kv("schema", js("symbiosis/clause2-sft-row/v1")),
+    kv("task_id", js(r.taskId)),
+    kv("rollout_id", js(r.rolloutId)),
+    kv("split", js(splitName)),
+    kv("admission_kind", js(r.verdict)),
+    kv("task_group", js(r.groupClass)),
+    kv("loss_mask_policy", js(lossMaskPolicyForVerdict(r.verdict))),
+    kv("model_family", js(r.modelFamily)),
+    kv("quant_tag", js(r.quantTag)),
+    kv("prompt_version", js(r.promptVersion)),
+    kv("context_limit_tokens", jint(r.contextLimitTokens)),
+    kv("task_prompt", js(r.taskPrompt)),
+    kv("source_code", js(r.sourceCode)),
+    kv("source_sha256", js("sha256:${r.sourceSha256}")),
+    kv("session_path", js(r.sessionPath)),
+    kv("min_heldout_hamming", jint(r.minHeldOutHamming)),
+    kv("nearest_heldout_id", js(r.nearestHeldOutId)),
+    kv("seal_manifest_sha256", js("sha256:${sealDigest}"))
+  ]))
+
+pure func toTrailingNewlineJsonl(lines: [string]) -> string =
+  match lines {
+    [] => "",
+    _ => "${join("\n", lines)}\n"
+  }
 
 pure func rowToDecisionJson(r: EvalRow) -> Json =
   jo([
@@ -404,12 +489,12 @@ pure func rowToDecisionJson(r: EvalRow) -> Json =
     kv("nearest_heldout_id", js(r.nearestHeldOutId))
   ])
 
-export pure func filterRolloutBatch(
+export pure func buildDatasetArtifacts(
   batchJson: string,
   sealEntries: [HeldOutSealEntry],
   maxNearDupHamming: int,
   allowReplayAnchor: bool
-) -> Result[Json, string] =
+) -> Result[DatasetArtifacts, string] =
   if maxNearDupHamming < 0 || maxNearDupHamming > 64 then
     Err("max_neardup_hamming must be in 0..64, got ${show(maxNearDupHamming)}")
   else
@@ -438,6 +523,10 @@ export pure func filterRolloutBatch(
                 let rejOffPol = filter(\r. r.verdict == "reject_off_policy_or_4bit_quant", allRows) in
                 let rejReferee = filter(\r. r.verdict == "reject_compiler_referee", allRows) in
                 let leakedAdmitted = filter(\r. r.isHeldOutId || r.isNearDup, admittedAll) in
+                let zeroLeaks = length(leakedAdmitted) == 0 in
+                let distinctTaskIds = collectDistinctTaskIds(admittedAll, []) in
+                let trainRows = filter(\r. splitForTask(r.taskId, distinctTaskIds) == "train", admittedAll) in
+                let validRows = filter(\r. splitForTask(r.taskId, distinctTaskIds) == "valid", admittedAll) in
                 let zeroVarTasks = foldl(\acc idxPair. acc ++ [js(idxPair)], [],
                   foldl(\acc t.
                     let ev = evaluateTaskRollouts(t, sealEntries, maxNearDupHamming, allowReplayAnchor) in
@@ -455,13 +544,26 @@ export pure func filterRolloutBatch(
                   )
                 ) in
                 let sealDigest = computeSealManifestDigest(sealEntries) in
-                Ok(jo([
+                let trainJsonl = toTrailingNewlineJsonl(map(\r. rowToSftJsonLine(r, "train", sealDigest), trainRows)) in
+                let validJsonl = toTrailingNewlineJsonl(map(\r. rowToSftJsonLine(r, "valid", sealDigest), validRows)) in
+                let manifestDoc = jo([
+                  kv("schema", js("symbiosis/clause2-dataset-manifest/v1")),
+                  kv("seal_manifest_sha256", js("sha256:${sealDigest}")),
+                  kv("zero_heldout_leaks", jb(zeroLeaks)),
+                  kv("task_disjoint_split", jb(true)),
+                  kv("distinct_admitted_tasks", jint(length(distinctTaskIds))),
+                  kv("train_rows", jint(length(trainRows))),
+                  kv("valid_rows", jint(length(validRows))),
+                  kv("train_sha256", js("sha256:${sha256Hex(trainJsonl)}")),
+                  kv("valid_sha256", js("sha256:${sha256Hex(validJsonl)}"))
+                ]) in
+                let receiptDoc = jo([
                   kv("schema", js("symbiosis/clause2-selftrain-receipt/v1")),
                   kv("sealed_heldout_count", jint(length(sealEntries))),
                   kv("seal_manifest_sha256", js("sha256:${sealDigest}")),
                   kv("max_neardup_hamming", jint(maxNearDupHamming)),
                   kv("allow_replay_anchor", jb(allowReplayAnchor)),
-                  kv("zero_heldout_leaks", jb(length(leakedAdmitted) == 0)),
+                  kv("zero_heldout_leaks", jb(zeroLeaks)),
                   kv("counts", jo([
                     kv("total_tasks", jint(length(tasks))),
                     kv("total_rollouts", jint(length(allRows))),
@@ -474,14 +576,41 @@ export pure func filterRolloutBatch(
                     kv("rejected_compiler_referee", jint(length(rejReferee))),
                     kv("unsolved_tasks", jint(length(unsolvedTasks)))
                   ])),
-                  kv("admitted", ja(map(rowToAdmittedJson, admittedAll))),
+                  kv("dataset_split", jo([
+                    kv("task_disjoint", jb(true)),
+                    kv("distinct_admitted_tasks", jint(length(distinctTaskIds))),
+                    kv("train_rows", jint(length(trainRows))),
+                    kv("valid_rows", jint(length(validRows)))
+                  ])),
+                  kv("admitted", ja(map(\r. rowToAdmittedJsonWithSplit(r, distinctTaskIds), admittedAll))),
                   kv("quarantined_zero_variance_tasks", ja(zeroVarTasks)),
                   kv("unsolved_tasks_for_clause3", ja(unsolvedTasks)),
                   kv("decisions", ja(map(rowToDecisionJson, allRows)))
-                ]))
+                ]) in
+                Ok({
+                  receipt: receiptDoc,
+                  zeroHeldOutLeaks: zeroLeaks,
+                  distinctAdmittedTasks: length(distinctTaskIds),
+                  trainCount: length(trainRows),
+                  validCount: length(validRows),
+                  trainJsonl: trainJsonl,
+                  validJsonl: validJsonl,
+                  manifestJson: encode(manifestDoc)
+                })
             }
         }
     }
+
+export pure func filterRolloutBatch(
+  batchJson: string,
+  sealEntries: [HeldOutSealEntry],
+  maxNearDupHamming: int,
+  allowReplayAnchor: bool
+) -> Result[Json, string] =
+  match buildDatasetArtifacts(batchJson, sealEntries, maxNearDupHamming, allowReplayAnchor) {
+    Ok(art) => Ok(art.receipt),
+    Err(e) => Err(e)
+  }
 
 pure func optsFromJsonInput(raw: string) -> Result[FilterOpts, string] =
   let d = defaultFilterOpts() in
@@ -496,7 +625,8 @@ pure func optsFromJsonInput(raw: string) -> Result[FilterOpts, string] =
           benchmarksDir: strOr(obj, "benchmarks_dir", d.benchmarksDir),
           maxNearDupHamming: intOr(obj, "max_neardup_hamming", d.maxNearDupHamming),
           allowReplayAnchor: boolOr(obj, "allow_replay_anchor", d.allowReplayAnchor),
-          outPath: strOr(obj, "out", d.outPath)
+          outPath: strOr(obj, "out", d.outPath),
+          datasetDir: strOr(obj, "dataset_dir", d.datasetDir)
         })
     }
 
@@ -546,6 +676,35 @@ export pure func renderFilterJsonForTest(batchJson: string, sealYamlsJson: strin
       }
   }
 
+-- Pure (`! {}`) entry point returning `{receipt, train_jsonl, valid_jsonl, manifest}` for Go `pkg/embed` tests.
+export pure func renderDatasetArtifactsForTest(batchJson: string, sealYamlsJson: string, cfgJson: string) -> string =
+  match optsFromJsonInput(cfgJson) {
+    Err(e) => "{\"error\":${encode(js(e))}}",
+    Ok(opts) =>
+      match decode(sealYamlsJson) {
+        Err(e) => "{\"error\":${encode(js(e))}}",
+        Ok(arrDoc) =>
+          match getArray(arrDoc, "benchmarks") {
+            None => "{\"error\":\"missing benchmarks array\"}",
+            Some(items) =>
+              match parseSealYamlList(items, []) {
+                Err(e) => "{\"error\":${encode(js(e))}}",
+                Ok(seal) =>
+                  match buildDatasetArtifacts(batchJson, seal, opts.maxNearDupHamming, opts.allowReplayAnchor) {
+                    Err(e) => "{\"error\":${encode(js(e))}}",
+                    Ok(art) =>
+                      encode(jo([
+                        kv("receipt", art.receipt),
+                        kv("train_jsonl", js(art.trainJsonl)),
+                        kv("valid_jsonl", js(art.validJsonl)),
+                        kv("manifest_json", js(art.manifestJson))
+                      ]))
+                  }
+              }
+          }
+      }
+  }
+
 func readAllLines(acc: [string]) -> string ! {IO} =
   match readLineOpt() {
     Some(line) => readAllLines(acc ++ [line]),
@@ -571,19 +730,29 @@ export func main() -> () ! {IO, FS} {
           },
           Ok(seal) => {
             let batchJson = readFile(opts.rolloutsPath);
-            match filterRolloutBatch(batchJson, seal, opts.maxNearDupHamming, opts.allowReplayAnchor) {
+            match buildDatasetArtifacts(batchJson, seal, opts.maxNearDupHamming, opts.allowReplayAnchor) {
               Err(err) => {
                 eprintln("clause2_selftrain_filter: ${err}");
                 exit(1)
               },
-              Ok(doc) => {
-                let outText = encode(doc);
-                if opts.outPath != "" then {
-                  writeFile(opts.outPath, "${outText}\n");
-                  println(outText)
-                } else
-                  println(outText)
-              }
+              Ok(art) =>
+                if !art.zeroHeldOutLeaks then {
+                  eprintln("clause2_selftrain_filter: refusing to emit dataset (Held-Out leak detected)");
+                  exit(1)
+                } else {
+                  let outText = encode(art.receipt);
+                  if opts.datasetDir != "" then {
+                    mkdirAll(opts.datasetDir);
+                    writeFile("${opts.datasetDir}/train.jsonl", art.trainJsonl);
+                    writeFile("${opts.datasetDir}/valid.jsonl", art.validJsonl);
+                    writeFile("${opts.datasetDir}/clause2_dataset_manifest.json", "${art.manifestJson}\n")
+                  } else ();
+                  if opts.outPath != "" then {
+                    writeFile(opts.outPath, "${outText}\n");
+                    println(outText)
+                  } else
+                    println(outText)
+                }
             }
           }
         }
