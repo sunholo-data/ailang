@@ -470,51 +470,7 @@ func (p *Parser) parseRecordLiteral() ast.Expr {
 		// Record update: {base | field: value, ...}
 		return p.parseRecordUpdateContent(startPos)
 	} else if isRecordLiteral {
-		// Regular record literal: {field: value, ...}
-		record := &ast.Record{
-			Pos: startPos,
-		}
-
-		for !p.curTokenIs(lexer.RBRACE) && !p.curTokenIs(lexer.EOF) {
-			field := &ast.Field{
-				Pos: p.curPos(),
-			}
-
-			if p.curIsFieldName() || p.curTokenIs(lexer.STRING) {
-				field.Name = p.curToken.Literal
-			} else if p.peekTokenIs(lexer.COLON) && lexer.IsReservedKeyword(p.curToken.Literal) {
-				p.errors = append(p.errors, reservedKeywordError(p.curToken, "PAR_RESERVED_KEYWORD"))
-				return nil
-			} else {
-				p.errors = append(p.errors, fmt.Errorf("expected field name (identifier or quoted string), got %s", p.curToken.Type))
-				return nil
-			}
-
-			if !p.expectPeek(lexer.COLON) {
-				return nil
-			}
-			p.nextToken()
-
-			field.Value = p.parseExpression(LOWEST)
-			record.Fields = append(record.Fields, field)
-
-			if p.peekTokenIs(lexer.RBRACE) {
-				p.nextToken()
-				break
-			}
-
-			if !p.expectPeek(lexer.COMMA) {
-				return nil
-			}
-			p.nextToken()
-		}
-
-		if !p.curTokenIs(lexer.RBRACE) {
-			p.errors = append(p.errors, fmt.Errorf("expected }, got %s", p.curToken.Type))
-			return nil
-		}
-
-		return record
+		return p.parseRecordLiteralContent(startPos)
 	} else {
 		// Could be a record update with an arbitrary base expression
 		// (e.g. `{foo.bar | x: 1}`, `{f() | x: 1}`, `{(f(x)) | x: 1}`, `{{a: 1} | a: 2}`),
