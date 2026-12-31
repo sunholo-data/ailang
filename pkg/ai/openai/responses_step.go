@@ -328,7 +328,7 @@ func ParseResponsesStepResponse(body []byte, requestedModel string) (*ai.Respons
 			fmt.Sprintf("openai: failed to parse responses body: %v", err), false)
 	}
 	var textParts []string
-	var refusalParts []string
+	var refusal responses.RefusalCollector
 	var reasoningParts []string
 	var reasoningItems []json.RawMessage
 	var toolCalls []ai.ToolCall
@@ -347,17 +347,11 @@ func ParseResponsesStepResponse(body []byte, requestedModel string) (*ai.Respons
 				}
 			}
 		case "message":
+			refusal.ObserveItem(item)
 			if item.Role == "assistant" {
 				for _, c := range item.Content {
-					switch c.Type {
-					case "output_text":
+					if c.Type == "output_text" {
 						textParts = append(textParts, c.Text)
-					case "refusal":
-						r := c.Refusal
-						if r == "" {
-							r = c.Text
-						}
-						refusalParts = append(refusalParts, r)
 					}
 				}
 			}
@@ -371,12 +365,6 @@ func ParseResponsesStepResponse(body []byte, requestedModel string) (*ai.Respons
 				Name:      item.Name,
 				Arguments: args,
 			})
-		}
-	}
-
-	if len(refusalParts) > 0 {
-		if e := ClassifyRefusal("openai", "refusal", strings.Join(refusalParts, "\n")); e != nil {
-			return nil, e
 		}
 	}
 
@@ -399,6 +387,9 @@ func ParseResponsesStepResponse(body []byte, requestedModel string) (*ai.Respons
 			finish = raw.IncompleteDetails.Reason
 		}
 	}
+	if err := refusal.Classify("openai", finish); err != nil {
+		return nil, err
+	}
 	return &ai.Response{
 		Text:                 strings.Join(textParts, "\n"),
 		Reasoning:            strings.Join(reasoningParts, ""),
@@ -420,7 +411,7 @@ func ParseResponsesStepResponse(body []byte, requestedModel string) (*ai.Respons
 func ParseResponsesStepSSEStream(body io.Reader, requestedModel string, onChunk func(ai.StreamChunk)) (*ai.Response, *ai.AIError) {
 	out := &ai.Response{Model: requestedModel, RequestedModel: requestedModel}
 	var text, reasoning strings.Builder
-	var refusalParts []string
+	var refusal responses.RefusalCollector
 	terminal := false
 
 	sc := bufio.NewScanner(body)
@@ -442,6 +433,7 @@ func ParseResponsesStepSSEStream(body io.Reader, requestedModel string, onChunk 
 			Message  string          `json:"message"`
 			Item     json.RawMessage `json:"item"`
 			Response *struct {
+				Output            []json.RawMessage    `json:"output"`
 				Model             string               `json:"model"`
 				Status            string               `json:"status"`
 				IncompleteDetails *responsesIncomplete `json:"incomplete_details"`
@@ -463,9 +455,9 @@ func ParseResponsesStepSSEStream(body io.Reader, requestedModel string, onChunk 
 				onChunk(ai.StreamContentDelta{Text: ev.Delta})
 			}
 		case "response.refusal.delta":
-			if ev.Delta != "" {
-				refusalParts = append(refusalParts, ev.Delta)
-			}
+			refusal.Delta(ev.Delta)
+		case "response.refusal.done":
+			refusal.Done(ev.Refusal)
 		case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
 			reasoning.WriteString(ev.Delta)
 			if onChunk != nil && ev.Delta != "" {
@@ -477,6 +469,8 @@ func ParseResponsesStepSSEStream(body io.Reader, requestedModel string, onChunk 
 				return nil, err
 			}
 			switch item.Type {
+			case "message":
+				refusal.ObserveItem(item)
 			case "function_call":
 				args := item.Arguments
 				if args == "" {
@@ -505,6 +499,9 @@ func ParseResponsesStepSSEStream(body io.Reader, requestedModel string, onChunk 
 				out.FinishReason = "tool_calls"
 			}
 			if ev.Response != nil {
+				if err := refusal.ObserveOutput("openai", ev.Response.Output); err != nil {
+					return nil, err
+				}
 				if ev.Response.Model != "" {
 					out.Model = ev.Response.Model
 				}
@@ -540,10 +537,8 @@ func ParseResponsesStepSSEStream(body io.Reader, requestedModel string, onChunk 
 	if err := sc.Err(); err != nil {
 		return nil, ai.ClassifyError(err)
 	}
-	if len(refusalParts) > 0 {
-		if e := ClassifyRefusal("openai", "refusal", strings.Join(refusalParts, "")); e != nil {
-			return nil, e
-		}
+	if err := refusal.Classify("openai", out.FinishReason); err != nil {
+		return nil, err
 	}
 	if !terminal {
 		return nil, ai.NewAIError(ai.CodeProtocolError, "openai: responses stream ended without response.completed", true)

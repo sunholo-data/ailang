@@ -253,3 +253,21 @@ func TestStreamPreservesReasoningAfterUnknownItem(t *testing.T) {
 		t.Fatalf("reasoning items = %s, want original item", resp.ReasoningItems)
 	}
 }
+
+func TestStreamRefusal(t *testing.T) {
+	const end = "data: " + `{"type":"response.completed","response":{}}` + "\n"
+	for name, stream := range map[string]string{
+		"delta":    "data: " + `{"type":"response.refusal.delta","delta":"blocked"}` + "\n" + end,
+		"done":     "data: " + `{"type":"response.refusal.done","refusal":"blocked"}` + "\n" + end,
+		"message":  "data: " + `{"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"refusal","text":"blocked"}]}}` + "\n" + end,
+		"terminal": "data: " + `{"type":"response.completed","response":{"output":[{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"blocked"}]}]}}` + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := parseStream(strings.NewReader(stream), "test", nil)
+			var ae *ai.AIError
+			if got != nil || !errors.As(err, &ae) || ae.Code != ai.CodeContentFilter || ae.Retryable || !strings.Contains(ae.Message, "blocked") {
+				t.Fatalf("got %+v, %v, want non-retryable refusal", got, err)
+			}
+		})
+	}
+}
