@@ -115,6 +115,10 @@ const config = {
         redirects: [
           // Merged guides & recipes
           {
+            from: '/docs/guides/ai-prompt-guide',
+            to: '/docs/prompts',
+          },
+          {
             from: '/docs/recipes/ai-tool-loop',
             to: '/docs/guides/ai-effect',
           },
