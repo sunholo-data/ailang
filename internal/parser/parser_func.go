@@ -437,17 +437,38 @@ func (p *Parser) parseBlockStatement() ast.Expr {
 //   - peek is on a LATER line than cur (`p.peekToken.Line > p.curToken.Line`), the
 //     same line-awareness the M-GAP2 LPAREN fix uses; AND
 //   - peek is an unambiguous statement-starter: the PAR020 set
-//     (let/letrec/if/match/identifier) or a LITERAL (peekIsLiteralStatementStart).
+//     (let/letrec/if/match/not/identifier), a LITERAL (peekIsLiteralStatementStart),
+//     a composite/grouping delimiter (peekIsDelimiterStatementStart), or a
+//     prefix-only operator/lambda (peekIsPrefixStatementStart).
 //
-// Because operators and `(`/`[`/`{` are NOT statement-starters, a multi-line
-// expression (`= 1\n+ 2`, `{ 1\n+ 2 }`) is never split. Same-line adjacency
-// (`{ let x = 1 let y = 2 }`) fails the line check and still yields the PAR020
-// "missing ;" error at the guard sites.
+// Because infix operators (including `-`) are NOT statement-starters, a
+// multi-line expression (`= 1\n+ 2`, `{ 1\n- 2 }`) is never split. Same-line
+// adjacency (`{ let x = 1 let y = 2 }`) fails the line check and still yields
+// the PAR020 "missing ;" error at the guard sites.
 func (p *Parser) peekStartsNewlineBlockStatement() bool {
 	if p.peekToken.Line <= p.curToken.Line {
 		return false
 	}
-	return p.peekStartsBlockStatement() || p.peekIsLiteralStatementStart() || p.peekIsDelimiterStatementStart()
+	return p.peekStartsBlockStatement() || p.peekIsLiteralStatementStart() || p.peekIsDelimiterStatementStart() || p.peekIsPrefixStatementStart()
+}
+
+// peekIsPrefixStatementStart reports whether the peek token is a prefix-only
+// operator or lambda introducer that can never continue the previous expression
+// across a newline:
+//   - `not`, `~`, `\` — strictly prefix (never infix or postfix).
+//   - `!` — strictly prefix when not followed by `{` (`! {Effects}` is an
+//     effect annotation, rejected by parsePrefixExpression).
+//
+// `-` is deliberately excluded because it is also infix (`a\n- b` is subtraction).
+func (p *Parser) peekIsPrefixStatementStart() bool {
+	switch p.peekToken.Type {
+	case lexer.NOT, lexer.TILDE, lexer.BACKSLASH:
+		return true
+	case lexer.BANG:
+		return !p.peek2TokenIs(lexer.LBRACE)
+	default:
+		return false
+	}
 }
 
 // peekIsDelimiterStatementStart reports whether the peek token is a composite
@@ -486,20 +507,18 @@ func (p *Parser) peekIsDelimiterStatementStart() bool {
 // That is the exact shape `ailang fmt` emits (it drops `;`, and re-sugars
 // interpolation as of M-FMT-DIALECT-ALIGNMENT), and the exact shape a model writes
 // when the prompt teaches both newline separators and `"${x}"`. It failed for every
-// literal kind — string, interpolated string, int, float, bool — not just strings.
+// literal kind — string, interpolated string, char, int, float, bool — not just strings.
 //
-// # WHY THESE TOKENS AND NOT `(` / `[` / `{`
+// # WHY THIS IS SAFE
 //
 // AILANG has no juxtaposition application, so no literal can ever appear in infix
 // or postfix position: `expr "s"` and `expr 42` are not expressions. A newline
-// followed by one of these is therefore unambiguously a new statement. `(`, `[`
-// and `{` are excluded because they DO continue an expression — call, indexing
-// (precCall), and record-update respectively — which is the M-GAP2 ambiguity R2
-// was built around. Prefix operators (`-`, `not`, `\`) are likewise excluded:
-// `-` is infix, and the others have no measured need.
+// followed by one of these is therefore unambiguously a new statement. Composite
+// delimiters and prefix-only operators are handled by peekIsDelimiterStatementStart
+// and peekIsPrefixStatementStart; infix-capable operators (like `-`) stay excluded.
 func (p *Parser) peekIsLiteralStatementStart() bool {
 	switch p.peekToken.Type {
-	case lexer.STRING, lexer.STRING_PART, lexer.INT, lexer.FLOAT, lexer.TRUE, lexer.FALSE, lexer.QUESTION:
+	case lexer.STRING, lexer.STRING_PART, lexer.CHAR, lexer.INT, lexer.FLOAT, lexer.TRUE, lexer.FALSE, lexer.QUESTION:
 		return true
 	default:
 		return false
