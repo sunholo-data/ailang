@@ -535,7 +535,7 @@ func FormatHarnessKPI(rep *HarnessKPIReport) string {
 	b.WriteString("\n")
 
 	b.WriteString("### Paired comparisons (McNemar / discordant pairs)\n\n")
-	b.WriteString("| Pair | Matched | Motoko-only (`b`) | Peer-only (`c`) | Unpaired | Delta (pp) | McNemar | Control Headroom |\n")
+	b.WriteString("| Pair | Matched | Motoko-only (`b`) | Peer-only (`c`) | Unpaired | Matched delta (pp) | McNemar | Control Headroom |\n")
 	b.WriteString("|---|---|---|---|---|---|---|---|")
 	b.WriteString("\n")
 	writePairedRow(&b, "motoko vs pi", rep.MotokoVsPi)
@@ -570,6 +570,12 @@ func writePairedRow(b *strings.Builder, label string, p *PairedResult) {
 	}
 	matched := p.OnTotal + p.OffTotal - p.Unpaired
 	matched /= 2
+	// DeltaPP includes unmatched runs. Among matched runs, concordant
+	// outcomes cancel in the numerator but still count in the denominator.
+	delta := "—"
+	if matched > 0 {
+		delta = fmt.Sprintf("%+.1f", 100*float64(p.OnlyOnPassed-p.OnlyOffPassed)/float64(matched))
+	}
 	mcnemarStr := "unreportable (<10 discordant)"
 	if p.McNemar.Reportable {
 		mcnemarStr = fmt.Sprintf("p=%.4f (%s)", p.McNemar.PValue, p.McNemar.Method)
@@ -578,8 +584,8 @@ func writePairedRow(b *strings.Builder, label string, p *PairedResult) {
 	if p.Headroom.Warn {
 		hrStr = fmt.Sprintf("WARN (%.1f%% >= %.0f%%)", 100*p.Headroom.Rate, 100*p.Headroom.Ceiling)
 	}
-	b.WriteString(fmt.Sprintf("| %s | %d | %d | %d | %d | %+.1f | %s | %s |\n",
-		label, matched, p.OnlyOnPassed, p.OnlyOffPassed, p.Unpaired, p.DeltaPP, mcnemarStr, hrStr))
+	b.WriteString(fmt.Sprintf("| %s | %d | %d | %d | %d | %s | %s | %s |\n",
+		label, matched, p.OnlyOnPassed, p.OnlyOffPassed, p.Unpaired, delta, mcnemarStr, hrStr))
 }
 
 func formatCategoryCounts(m map[string]int) string {
