@@ -198,6 +198,7 @@ _fs_glob : string -> Result[list[string], string] ! {FS}
 _fs_isDir : string -> bool ! {FS}
 _fs_isFile : string -> bool ! {FS}
 _fs_listDir : string -> list[string] ! {FS}
+_fs_listDirResult : string -> Result[list[string], string] ! {FS}
 _fs_mkdir : string -> () ! {FS}
 _fs_mkdirAll : string -> () ! {FS}
 _fs_mkdirAllResult : string -> Result[(), string] ! {FS}

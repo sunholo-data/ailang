@@ -96,4 +96,5 @@ var EffectBuiltinNames = []string{
 	"__fs_createTemp", "__fs_foldLinesStep", "__fs_foldChunksStep",
 	// Core-6: std/rand.randomBytes
 	"__rand_bytes",
+	"__fs_listDirResult",
 }

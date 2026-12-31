@@ -163,3 +163,15 @@ func TestFSBuiltinsNativeVM(t *testing.T) {
 		t.Fatalf("expected FS capability denial, got %v", err)
 	}
 }
+
+func TestListDirResultNativeVM(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	img, proto := compileNativeEffectProg(t, "__fs_listDirResult", []stmt.Expr{stmt.LitString{Value: missing}})
+	m := NewVM(img)
+	m.Effects = effects.NewEffContext(nil)
+	m.Effects.Grant(effects.NewCapability("FS"))
+	got, err := m.Run(proto, nil)
+	if err != nil || got.Tag != bytecode.TagADT || got.AsADT().Ctor() != "Err" {
+		t.Fatalf("listDirResult on missing directory: got=%v err=%v", got, err)
+	}
+}

@@ -195,6 +195,7 @@ var fsContainmentShapes = map[string]containmentShape{
 	"isDir":                {args: func(p string) []eval.Value { return []eval.Value{sv(p)} }, dirTarget: true, denied: deniedByFalse},
 	"isFile":               {args: func(p string) []eval.Value { return []eval.Value{sv(p)} }, denied: deniedByFalse},
 	"listDir":              {args: func(p string) []eval.Value { return []eval.Value{sv(p)} }, dirTarget: true, denied: deniedByError},
+	"listDirResult":        {args: func(p string) []eval.Value { return []eval.Value{sv(p)} }, dirTarget: true, denied: deniedByErr},
 	"mkdir":                {args: func(p string) []eval.Value { return []eval.Value{sv(p + ".newdir")} }, entry: true, denied: deniedByError},
 	"mkdirAll":             {args: func(p string) []eval.Value { return []eval.Value{sv(p + ".newdir/deeper")} }, entry: true, denied: deniedByError},
 	"mkdirResult":          {args: func(p string) []eval.Value { return []eval.Value{sv(p + ".newdir")} }, entry: true, denied: deniedByErr},

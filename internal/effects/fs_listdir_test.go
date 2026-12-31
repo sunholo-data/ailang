@@ -79,3 +79,43 @@ func TestFsListDir_Sandbox(t *testing.T) {
 	assert.Equal(t, 1, len(list.Elements))
 	assert.Equal(t, "file.txt", list.Elements[0].(*eval.StringValue).Value)
 }
+
+func TestFsListDirResult(t *testing.T) {
+	ctx := NewEffContext(nil)
+	ctx.Grant(NewCapability("FS"))
+	dir := t.TempDir()
+	list := func(path string) eval.Value {
+		t.Helper()
+		v, err := Call(ctx, "FS", "listDirResult", []eval.Value{sv(path)})
+		require.NoError(t, err)
+		return v
+	}
+
+	// A directory can disappear between isDir and the listing (#3099).
+	gone := filepath.Join(dir, "gone")
+	require.NoError(t, os.Mkdir(gone, 0755))
+	require.NoError(t, os.Remove(gone))
+	assertResultErrContains(t, list(gone), "gone")
+	assert.Empty(t, assertResultOk(t, list(dir)).(*eval.ListValue).Elements)
+
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "z"), 0755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a"), nil, 0644))
+	assert.Equal(t, []eval.Value{sv("a"), sv("z")}, assertResultOk(t, list(dir)).(*eval.ListValue).Elements)
+}
+
+func TestFsListDirResultUnreadable(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "unreadable")
+	require.NoError(t, os.Mkdir(dir, 0000))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0700)) })
+	if _, err := os.ReadDir(dir); err == nil {
+		t.Skip("process can read mode 000 directories")
+	} else {
+		require.ErrorIs(t, err, os.ErrPermission)
+	}
+
+	ctx := NewEffContext(nil)
+	ctx.Grant(NewCapability("FS"))
+	v, err := Call(ctx, "FS", "listDirResult", []eval.Value{sv(dir)})
+	require.NoError(t, err)
+	assertResultErrContains(t, v, "unreadable")
+}
