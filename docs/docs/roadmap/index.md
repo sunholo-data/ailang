@@ -136,8 +136,10 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 - [M-STD-PROCESS-EXEC-WITH: Per-Call `std/process.execWith` and Sandbox-Safe Embedder Config](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-std-process-exec-with.md)
 - [M-STD-STREAM-PROCESS-LIFECYCLE: Process Exit Events, Low-Latency Output, and Configurable `selectEvents` Limits](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-std-stream-process-lifecycle.md)
 - [M-SYMBIOSIS-AI-CONTRACT-LINTER-COST-AUDIT: Cloud Run GPU vs. Mac Studio Executor Cost & Latency Audit](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-ai-contract-linter-cost-audit.md)
+- [M-SYMBIOSIS-CLAUSE2-SELFTRAIN: Compiler-Graded On-Policy Self-Training & Zero-Leak Rollout Filter](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-clause2-compiler-graded-self-training.md)
 - [M-SYMBIOSIS-ERROR-RECOVERY-RATE: Per-Error-Code Recovery Measurement (Clause 3)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-error-recovery-rate.md)
 - [M-SYMBIOSIS-WORLD-EPISODE-DATA-SOURCE: World Episodes as a Governed Labelled Data Source (Clauses 2 & 3)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-world-episode-data-source.md)
+- [M-SYMBIOSIS-WORLD-SWARM-12B: `AILANG 12B` Package Swarm & Paired Worker Replay on AILANG World `host/swarm`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-world-host-swarm-12b-pilot.md)
 - [M-TRACE-FEEDBACK: Execution-Trace Feedback Loop for Harness Diagnostics](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-trace-feedback.md)
 - [M-VERIFY-RESULT-CACHE: per-function Z3 verify cache and package proof replay](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-verify-result-cache-proof-replay.md)
 - [M-WINDOWS-EXEC-BIT-ASSERTION: Root-Cause Fix for the dev `test-windows` Red](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-windows-exec-bit-assertion.md)
@@ -164,7 +166,6 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 
 ## v1.0.0 {#planned-for-v100}
 
-- [v1.0.0 roadmap — from the readiness review to a tag](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/ROADMAP.md)
 - [Bar G5 — Simplification Phase 5 Metrics Diff (v1.0.0 Release Notes Fragment)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/g5-simplicity-metrics-fragment.md)
 - [M-BYTECODE-VM-PARITY-BUGS — Three VM soundness bugs surfaced as "output divergences" (Lanes A + B, scope FROZEN)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-bytecode-vm-parity-bugs.md)
 - [M-V1-BENCHMARK-BASELINE: Re-curate the Suite and Bank a v1.0.0 Anchor Without Paying for Known Results](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-benchmark-baseline-curation.md)
@@ -178,6 +179,7 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 - [M-V1-STDLIB-SURFACE-POLISH: the last cheap fixes to the Stable stdlib before it freezes](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-stdlib-surface-polish.md)
 - [M-V1-TYVAR-HYGIENE — closed export schemes, fresh record rows, canonical names at the module boundary](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-tyvar-hygiene-and-digest-determinism.md)
 - [M-V1-VERIFICATION-HONESTY-AND-SEMANTIC-DECISIONS: fail loudly, then write the rules down before the freeze](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-verification-honesty-and-semantic-decisions.md)
+- [v1.0.0 roadmap — from the readiness review to a tag](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/ROADMAP.md)
 
 ## v0.64.2 {#planned-for-v0642}
 
@@ -523,6 +525,7 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 - [internal/embed: compileModule resolves sibling canonical imports against cwd instead of Engine.basePath](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/embed-compile-module-ignores-basepath.md)
 - [Agent-mode evals bank "never wrote the solution file" as runtime_error](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/eval-agent-no-solution-written.md)
 - [Six language/stdlib gaps found writing `examples/runnable/stdlib/` (reporter commit f06cb6e84)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/examples-stdlib-gaps-batch.md)
+- [cmd/ailang & internal/trace: `ailang export-training` exports crashed and contract-violating traces without compiler/Z3 re-check or Held-Out benchmark sealing](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/export-training-admits-errored-and-unverified-traces.md)
 - [Feedback gate classifier → sunholo/decisions (shadow first, then switch)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/feedback-gate-sunholo-decisions-shadow.md)
 - [fmt round-trip fails on whole-string-hole and refused-hole interpolations (ResolveAsBuiltin lost in call form)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/fmt-roundtrip-interpolation-defect.md)
 - [Forall property blocks fail to lower — #624 / M-M3-RESIDUAL T6](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/forall-properties-parse-failure-624.md)
@@ -558,6 +561,7 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 - [pi eval runs: rejected runs bank no session, no real duration, and no importer](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pi-eval-session-banking-and-duration-loss.md)
 - [pi local (ollama-rig) lanes run with no output cap on the wire](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pi-local-lane-output-cap-unenforced.md)
 - [`ailang install` ignores the package's `ailang = ">=X"` floor — shims install and then every run fails with IMP010](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pkg-install-ignores-ailang-floor.md)
+- [cmd/ailang: `ailang pkg quality --strict` fails to forward `Strict` (`EnforceCallerRequires`) to `verifyPackage`, drops `requires_violation` caveats, and lacks `--offline`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pkg-quality-drops-strict-caller-requires-and-offline.md)
 - [`pkg quality` hides smoke output; smoke staging silently drops non-`assets/` data files](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pkg-quality-smoke-output-and-staging.md)
 - [PLE-Bench 5-vs-5 A/B (deepseek-v4.1-flash, bf9a2f4): three AILANG-side gaps — superlinear `check` latency, missing numerical stdlib, no hybrid Python-compute/AILANG-verify workflow](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ple-bench-ab-check-latency-numerical-stdlib-hybrid-verify.md)
 - [ple-harness episode report: std/process `execWith` (env/cwd/timeoutMs) + embed config stat on pure IO/FS runs](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ple-harness-execwith-and-embed-config-stat.md)
@@ -623,4 +627,4 @@ For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/v
 
 ---
 
-*Generated at build time. 422 documents across 58 folders.*
+*Generated at build time. 426 documents across 58 folders.*

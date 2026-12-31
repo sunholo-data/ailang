@@ -32,6 +32,7 @@ const IS_V1 = STABLE_RELEASE.startsWith('v1.');
 import BenchmarkMini from '../components/BenchmarkMini';
 import AddToAgent from '../components/AddToAgent';
 import LocalModels from '../components/LocalModels';
+import SpeedSection from '../components/SpeedSection';
 
 // Hero Section
 function HeroSection() {
@@ -1544,6 +1545,7 @@ export default function Home() {
       description="AILANG is a deterministic, effect-typed programming language designed as a safe target for AI-generated programs.">
       <main>
         <HeroSection />
+        <SpeedSection />
         <V1Section />
         <WorkflowSection />
         <QuickStartSection />

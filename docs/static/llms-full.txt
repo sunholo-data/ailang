@@ -4,7 +4,7 @@
 
 - Concise routing index: https://ailang.sunholo.com/llms.txt
 - Active prompt: v0.16.21
-- Last updated: 2026-12-29T06:16:28Z
+- Last updated: 2026-12-31T13:00:41Z
 
 ---
 
@@ -2606,15 +2606,15 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 
 | Module | Functions | Why Experimental |
 |--------|-----------|------------------|
-| `std/json` | `repair`, `asBoolLoose`, `decodeStrict`, `getStringArrayStrict`, `getNumberArrayStrict`, `decodeFloatArray` | boundary and niche helpers; `decodeStrict` (Core-5 RFC 8259) new in v1.8.0 |
+| `std/json` | `repair`, `asBoolLoose`, `decodeStrict`, `getStringArrayStrict`, `getNumberArrayStrict`, `decodeFloatArray` | boundary and niche helpers; `decodeStrict` (Core-5 RFC 8259) new in v1.7.0 |
 | `std/string` | `decodeQuotedPrintable`, `foldSlices`, `mapSlicesJoin`, `startsWithIgnoreCase` | niche; `foldSlices`/`mapSlicesJoin` take the function last, unlike every other higher-order export, and may be reordered |
 | `std/list` | `takeMap`, `takeFlatMap` | workarounds for strict evaluation; redundant if fusion lands |
 | `std/array` | `dot`, `axpy`, `scale`, `add`, `sub`, `mul`, `sum`, `argmax`, `scatterAdd`, `accumulate`, `encodeF64LE`, `decodeF64LE`, `encodeF32LE`, `decodeF32LE`, `encodeI64LE`, `encodeU32LE`, `filter`, `foldl`, `map`, `matmul`, `matvec`, `slice`, `sortBy` | the numerics kernels, bulk ops, and binary codecs, still growing; `axpy`/`scale` keep BLAS argument order |
 | `std/math` | `cbrt`, `copysign`, `erf`, `erfc`, `hypot`, `isFinite`, `isInf`, `lgamma`, `log2` | Core-1 deterministic special functions and IEEE-754 helpers; new in v1.7.0 |
-| `std/bytes` | `toStringChecked`, `fromHex`, `readU16LE`, `readU16BE`, `readI32LE`, `readI32BE`, `readU32LE`, `readU32BE`, `readI64LE`, `readI64BE`, `readF32LE`, `readF32BE`, `readF64LE`, `readF64BE`, `writeU16LE`, `writeU16BE`, `writeI32LE`, `writeI32BE`, `writeU32LE`, `writeU32BE`, `writeI64LE`, `writeI64BE`, `writeF32LE`, `writeF32BE`, `writeF64LE`, `writeF64BE` | Core-3 binary readers/writers and `fromHex`; new in v1.8.0 |
-| `std/fs` | `stat`, `copyFile`, `matchGlob`, `tempDir`, `createTemp`, `foldLinesStep`, `foldChunksStep` | Core-4 metadata, copy, glob, temp files, and bounded streaming folds; new in v1.8.0 |
-| `std/datetime` | `formatWith`, `parseFormat`, `formatInTimezone`, `tzOffsetMs`, `tzAbbrev`, `localComponentsInTz`, `parseInTimezone` | Core-5 IANA timezone and strftime/strptime helpers; new in v1.8.0 |
-| `std/rand` | `randomBytes` | Core-6 cryptographically capable random byte generation; new in v1.8.0 |
+| `std/bytes` | `toStringChecked`, `fromHex`, `readU16LE`, `readU16BE`, `readI32LE`, `readI32BE`, `readU32LE`, `readU32BE`, `readI64LE`, `readI64BE`, `readF32LE`, `readF32BE`, `readF64LE`, `readF64BE`, `writeU16LE`, `writeU16BE`, `writeI32LE`, `writeI32BE`, `writeU32LE`, `writeU32BE`, `writeI64LE`, `writeI64BE`, `writeF32LE`, `writeF32BE`, `writeF64LE`, `writeF64BE` | Core-3 binary readers/writers and `fromHex`, new in v1.7.0; `toStringChecked` came later |
+| `std/fs` | `stat`, `copyFile`, `matchGlob`, `tempDir`, `createTemp`, `foldLinesStep`, `foldChunksStep` | Core-4 metadata, copy, glob, temp files, and bounded streaming folds; new in v1.7.0 |
+| `std/datetime` | `formatWith`, `parseFormat`, `formatInTimezone`, `tzOffsetMs`, `tzAbbrev`, `localComponentsInTz`, `parseInTimezone` | Core-5 IANA timezone and strftime/strptime helpers; new in v1.7.0 |
+| `std/rand` | `randomBytes` | Core-6 cryptographically capable random byte generation; new in v1.7.0 |
 
 ### Deprecated stdlib names
 
@@ -2681,6 +2681,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 
 - **Experimental flags on Stable commands:** `run --bytecode`, `run --policy`, `--ai*` / `--routing-*` / `--allow-routing`, `--budget-report`, resource caps (`--max-memory`, `--net-*`, `--fs-max-bytes`, `--process-allowlist`), `check --format agent`, and `ai-check` JSON report schema (`--no-verify`).
 - **Stable contract behaviour:** `check --verify` exit codes follow [Contracts Guide](/docs/guides/contracts#exit-codes); `ailang run` checks contracts only with `--verify-contracts`.
+- **Deprecated flag:** `--evaluator` on `run`, `test` and `serve-api`. It writes a notice to stderr. A later release removes the evaluator from the program, and the flag then exits with an explanation.
 
 ### Experimental CLI (27)
 
@@ -3023,7 +3024,7 @@ caller keeps working; new code should use the canonical spelling.
 
 | Route | Use instead | What it does |
 |---|---|---|
-| `ailang add` | `ailang pkg add` | Add a dependency (--path, --git or --registry) |
+| `ailang add` | `ailang pkg add` | Add a dependency (\<vendor/name\>@\<version\>, --path or --git) |
 | `ailang bin` | `ailang pkg bin` | List or uninstall the [bin] command shims (list, uninstall \<name\>) |
 | `ailang install` | `ailang pkg install` | Install a package (omit the version for latest); [bin] commands go on PATH |
 | `ailang internal-dump-iface`, `ailang dump-iface` | — | Dump a package's canonical interface JSON (internal) |

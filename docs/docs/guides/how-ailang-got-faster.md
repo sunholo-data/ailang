@@ -1,37 +1,43 @@
 ---
 title: How AILANG Got Faster
-description: The same programs on AILANG v1.0.0 to v1.8.0, why the bytecode VM replaced the first engine, and how other languages took the same step
-reviewed: 2026-12-29
-reviewBy: 2027-03-29
+description: The same programs on AILANG v1.0.0 to v1.10.0, why the bytecode VM replaced the first engine, and how other languages took the same step
+reviewed: 2026-12-31
+reviewBy: 2027-03-31
 ---
 
 # How AILANG Got Faster
 
 Up to v1.5.0, AILANG ran a program by walking its syntax tree. Since v1.6.0 it compiles the program to bytecode
-first and runs that on a [virtual machine](/docs/guides/bytecode-vm). Small programs that calculate now run
-20 to 28 times as fast as on v1.0.0.
+first and runs that on a [virtual machine](/docs/guides/bytecode-vm). Since v1.9.0 it also turns the busiest functions
+that only calculate into machine code. Small programs that calculate now run 36 to 56 times as fast as on v1.0.0.
 
 ## The same programs on each release
 
-These are the released macOS programs, run on one Apple M4 Max on 29 December 2026. Each number is the fastest
-of 16 runs, in milliseconds, and includes start-up and type checking. The machine was also doing other work. The
-runs were made in two groups, whose fastest times differ by up to 20%.
+These are the released macOS programs, run on one Apple M4 Max on 31 December 2026. Each number is the fastest
+of 16 runs, in milliseconds, and includes start-up and type checking. The releases took turns, and the machine was also
+doing other work. Differences of a few milliseconds mean nothing.
 
 | | Function calls | Number loop | Lists | Prints one word |
 |---|---|---|---|---|
-| v1.0.0 (9 December) | 630 | 1,125 | 1,040 | 31 |
-| v1.5.0 (23 December), the last on the first engine | 369 | 695 | 299 | 31 |
-| v1.6.1 (24 December), the VM is the default | 42 | 50 | 70 | 31 |
-| **v1.8.0 (28 December)** | **31** | **40** | **41** | **19** |
-| Python 3.14, the same programs | 31 | 39 | 35 | 21 |
+| v1.0.0 (9 December) | 619 | 1,072 | 954 | 18 |
+| v1.5.0 (23 December), the last on the first engine | 355 | 655 | 263 | 21 |
+| v1.6.1 (24 December), the VM is the default | 34 | 42 | 43 | 21 |
+| v1.8.0 (28 December) | 28 | 38 | 38 | 14 |
+| v1.9.0 (29 December), machine code for busy functions | 17 | 18 | 22 | 13 |
+| **v1.10.0 (29 December)** | **17** | **19** | **21** | **14** |
+| Python 3.14, the same programs | 31 | 36 | 32 | 17 |
 
 - **Function calls:** `fib(27)`, naive recursion.
 - **Number loop:** one million steps of `acc * 0.999 + 1.5`.
 - **Lists:** `map`, `filter` and `foldl` over 5,000 numbers, 40 times.
 - **Prints one word:** almost only start-up.
 
-On these small programs AILANG v1.8.0 is about as fast as Python. The Python versions are written as plain Python: loops
+On these small programs AILANG v1.10.0 is 1.5 to 1.9 times as fast as Python. The Python versions are written as plain Python: loops
 instead of recursion where AILANG loops by recursion. Python with NumPy is much faster on large arrays of numbers.
+
+**Larger programs vary more.** We also keep [23 programs that calculate](https://github.com/sunholo-data/ailang/tree/dev/benchmarks/numeric),
+each with a Python version. Compiling to machine code makes them about 4 times as fast on average, and v1.10.0 is then about 1.8 times
+as fast as Python. The average hides a wide range: 8 of the 23 are still slower than Python.
 
 These programs do nothing but calculate, so they show the largest gains. A program that mostly waits for files,
 the network or an AI model takes about as long as before.
@@ -117,7 +123,9 @@ and the effects. A second, simple implementation is a good way to find mistakes 
 
 ## What comes next
 
-Compiling the busiest functions to machine code is the step that Ruby, Java and PHP took next. The next feature release
-does [the same for functions that only calculate](/docs/guides/bytecode-vm#machine-code-for-busy-functions). v1.8.1 does not
-have it yet, and the table above does not include it. For most programs start-up time matters more, so that is the other
-thing we work on.
+Compiling the busiest functions to machine code is the step that Ruby, Java and PHP took too. AILANG does
+[the same for functions that only calculate](/docs/guides/bytecode-vm#machine-code-for-busy-functions), by default since v1.9.0.
+Functions that work with text, maps or files still run on the virtual machine.
+
+For most programs start-up time matters more. A small program starts about as fast as a Python one, but a large package does not:
+[AILANG Parse](https://www.sunholo.com/ailang-parse/), with about 145 modules, needs about half a second to read a small Word file. That is the other thing we work on.

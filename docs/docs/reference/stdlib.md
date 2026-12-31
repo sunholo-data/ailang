@@ -57,6 +57,7 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 | Module | Purpose | Capability |
 |---|---|---|
 | `std/math` | Trigonometric, exponential, logarithmic, rounding | — |
+| `std/numeric` | Interpolation, small linear systems, cash flows, summary statistics, numerical integration; invalid input gives `None` | — |
 | `std/rand` | Random integers, floats, booleans (seeded) | `Rand` |
 
 ## Time
@@ -72,6 +73,7 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 | Module | Purpose | Capability |
 |---|---|---|
 | `std/json` | JSON encode/decode. Integer literals that fit int64 decode as exact `JInt(int)`, other numbers as `JNumber(float)`; `decode` rejects trailing data. Through text the numeric value round-trips, the constructor does not: a whole-number `JNumber` encodes as `3`, so `decode(encode(jnum(3.0)))` is `Ok(JInt(3))`; `decodeFloatArray` parses a flat number array straight into an `Array[float]` with no `Json` tree | — |
+| `std/jsonschema` | Validate `std/json` values against JSON Schema Draft 2020-12 (local `$ref` only; unknown keywords are refused) | — |
 | `std/yaml` | [Decode YAML into the same `Json` ADT as `std/json`](./std-yaml) via a pure, WASM-portable YAML→JSON bridge (`yamlToJson`, `decode`) and encode ordered, quoted block YAML (`encode`) | — |
 | `std/xml` | Parse XML strings into `XmlNode` trees, query elements. v0.21.0+ also ships [tree-walk performance builtins](./std-xml) (`foldChildren`, `getAttrMap`, `nodeKind`). | — |
 | `std/html` | Lenient HTML5 parse (WHATWG-spec) into the same `XmlNode` ADT as `std/xml` | — |
@@ -91,6 +93,7 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 | `std/terminal` | Configured TTY facts and scoped key/resize events (macOS/Linux) | `IO` |
 | `std/fs` | Read/write files (`readFile`, `writeFile`, `readLines`, `writeLines`, `readLinesResult`, `writeLinesResult`, `walk`, `walkWithSuffix`); sandboxed via `AILANG_FS_SANDBOX` | `FS` |
 | `std/env` | Environment variable access (snapshot, allowlist, redaction) | `Env` |
+| `std/args` | Parse command-line arguments, for example from `std/env.getArgs()`, without effects | — |
 | `std/process` | Execute external commands; allowlist + timeout + size limits | `Process` |
 | `std/secret` | Gated secret resolution (`op://…`); resolved value is tainted `<secret>` until an explicit `Declassify` step | `Secret` |
 

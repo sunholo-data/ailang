@@ -5,7 +5,7 @@
 - **Full single-file reference + active teaching prompt (v0.16.21):** https://ailang.sunholo.com/llms-full.txt
 - **Hosted MCP server (version-pinned docs, stdlib, examples, benchmarks):** https://mcp.ailang.sunholo.com/mcp/
 - **Installed compiler:** `ailang prompt` prints its bundled prompt. `ailang prompt --version-active` prints the prompt ID.
-- **Last updated:** 2026-12-31T04:21:49Z
+- **Last updated:** 2026-12-31T13:00:41Z
 
 ## Agent Task Routing Table
 
