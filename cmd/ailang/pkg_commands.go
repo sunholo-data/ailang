@@ -136,6 +136,9 @@ func addGitDep(cwd string, manifest *pkg.PackageManifest, gitURL, tag, rev, subd
 
 	depManifest, err := pkg.LoadManifest(localPath)
 	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w (git dependency %s, subdir: %s)", err, gitURL, subdir)
+		}
 		return fmt.Errorf("no ailang.toml found at %s (subdir: %s): %w", gitURL, subdir, err)
 	}
 
