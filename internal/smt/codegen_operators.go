@@ -154,7 +154,7 @@ func encodeUnOp(uop *core.UnOp) (string, error) {
 	}
 	smtOp, ok := opMap[uop.Op]
 	if !ok {
-		return "", fmt.Errorf("unsupported unary op: %s", uop.Op)
+		return "", fmt.Errorf("%w: unsupported unary op: %s", ErrUnsupportedConstruct, uop.Op)
 	}
 	if smtOp == "-" && currentIntEncoding() == encodeBV64 && operandSort(uop.Operand) == sortInt {
 		return encodeIntArith(smtOp, []core.CoreExpr{uop.Operand})
@@ -209,5 +209,5 @@ func encodeDictApp(da *core.DictApp) (string, error) {
 		}
 		return encodeBinaryArgs(smtOp, flip, da.Args[0], da.Args[1])
 	}
-	return "", fmt.Errorf("unsupported type class method %q in SMT encoding", da.Method)
+	return "", fmt.Errorf("%w: unsupported type class method %q", ErrUnsupportedConstruct, da.Method)
 }
