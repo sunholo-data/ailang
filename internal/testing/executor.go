@@ -14,8 +14,10 @@ import (
 
 // Executor handles evaluation of test expressions through the AILANG pipeline.
 type Executor struct {
-	modulePath string
-	sourceFile *ast.File // Full source file for context
+	modulePath     string
+	packageDir     string
+	sourceOverride *loader.SourceOverride
+	sourceFile     *ast.File // Full source file for context
 	// Every harness compile runs the pipeline in ModeCheck, as `ailang run`
 	// does for a module file: the pipeline only compiles, and the harness
 	// evaluates through newHarnessEvaluator. ModeEval also evaluated the root's
@@ -156,8 +158,8 @@ func (e *Executor) runNamedTestPipeline(combinedSource string, hasModule bool) (
 	// Derive the package directory from the source file path so the pipeline's
 	// package resolver finds ailang.toml/ailang.lock next to the source file
 	// (not in the process CWD, which differs when running `go test`).
-	pkgDir := ""
-	if e.modulePath != "" {
+	pkgDir := e.packageDir
+	if pkgDir == "" && e.modulePath != "" {
 		pkgDir = namedTestLoaderDir(e.modulePath, e.sourceFile)
 	}
 
@@ -169,9 +171,10 @@ func (e *Executor) runNamedTestPipeline(combinedSource string, hasModule bool) (
 		TransientRoot:         true,
 	}
 	pipelineSrc := pipeline.Source{
-		Code:     combinedSource,
-		Filename: pipelineFilename,
-		IsREPL:   false,
+		Code:           combinedSource,
+		Filename:       pipelineFilename,
+		SourceOverride: e.sourceOverride,
+		IsREPL:         false,
 	}
 
 	res, err := pipeline.Run(cfg, pipelineSrc)

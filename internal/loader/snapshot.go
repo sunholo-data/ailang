@@ -161,3 +161,18 @@ func ResetSourceSnapshotForTest() {
 	snapshot.maxFile, snapshot.maxTotal, snapshot.total = 0, 0, 0
 	snapshot.files = nil
 }
+
+// SourceOverride substitutes a scratch copy for one file in a single load.
+// Resolve imports normally first, so package names, prefixes and local paths
+// all see the same mutation without changing the module's identity or scope.
+type SourceOverride struct {
+	Original string
+	Scratch  string
+}
+
+func (o *SourceOverride) read(path string) ([]byte, error) {
+	if o != nil && snapshotKey(path) == snapshotKey(o.Original) {
+		return ReadSourceFile(o.Scratch)
+	}
+	return ReadSourceFile(path)
+}

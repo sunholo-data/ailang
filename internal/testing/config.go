@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"github.com/sunholo-data/ailang/internal/loader"
 )
 
 // SeedMode distinguishes an explicit master seed from the default derived mode.
@@ -51,6 +53,9 @@ type TestConfig struct {
 	StrictBytecode bool
 	// ReportEngine makes the command say which engine ran the tests.
 	ReportEngine bool
+	// Mutation tests compile scratch sources in the original package.
+	PackageDir     string
+	SourceOverride *loader.SourceOverride
 }
 
 // Validate returns an error when the config is not usable for seed derivation.
