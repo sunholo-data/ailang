@@ -2450,3 +2450,14 @@ cmd/ailang/prompt.go because World only allows bare prompt. All three
 indexes matched the expanded template. docs-sync passed and unrelated
 roadmap regeneration was reverted. GitHub was unavailable for PR checks,
 so duplicate screening used the local log.
+
+## 2026-12-31 — docs-15 hosted executor prompt examples (World)
+
+Added complete JSON arguments for both sandbox prompt parts and the full
+teaching prompt. Explained how to select a release. GitHub was unavailable,
+so duplicate screening used the local log.
+
+Parsed all three examples and checked their arguments against the handlers.
+docs-sync and the language.ail check passed. The executor check stopped on
+an undefined _bytes_to_string_checked builtin in std/bytes. The site build
+and long-run retry timed out. Removed generated changes.
