@@ -165,7 +165,7 @@ func traceSpanStartImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value,
 			name = s.Value
 		}
 	}
-	ctx.RecordFunctionEnter(name, nil)
+	ctx.Trace.RecordSpanStart(name)
 	return &eval.UnitValue{}, nil
 }
 
@@ -179,7 +179,7 @@ func traceSpanEndImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, e
 			name = s.Value
 		}
 	}
-	ctx.RecordFunctionExit(name, "")
+	ctx.Trace.RecordSpanEnd(name)
 	return &eval.UnitValue{}, nil
 }
 
