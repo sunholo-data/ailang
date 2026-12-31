@@ -138,6 +138,21 @@ func printPackageVerifyJSON(report *pkg.PackageVerifyReport) {
 	fmt.Println(string(data))
 }
 
+// packageProofMarker describes proof coverage independently of exit policy.
+// Total includes skipped and inconclusive obligations in both reports.
+func packageProofMarker(verified, total int, failed bool) string {
+	switch {
+	case failed:
+		return red("✗")
+	case total == 0:
+		return yellow("·")
+	case verified != total:
+		return yellow("⚠")
+	default:
+		return green("✓")
+	}
+}
+
 func printPackageVerifyHuman(report *pkg.PackageVerifyReport) {
 	fmt.Printf("%s Verifying package %s@%s (%d exported modules)\n", cyan("→"), report.Package, report.Version, len(report.Modules))
 	fmt.Printf("  Scope: verifier reported verified under the encoded model; %s\n\n", report.Evidence.Summary())
@@ -151,7 +166,9 @@ func printPackageVerifyHuman(report *pkg.PackageVerifyReport) {
 		case m.Verified == 0 && m.Inconclusive == 0 && m.Skipped == 0 && m.Errors == 0 && m.Uncontracted > 0:
 			fmt.Printf("  %s %s — no contracts (%d exported)\n", yellow("·"), m.Module, m.Uncontracted)
 		default:
-			fmt.Printf("  %s %s — %d/%d verified\n", green("✓"), m.Module, m.Verified, m.Verified+m.Counterexample+m.Inconclusive+m.Skipped+m.Errors)
+			total := m.Verified + m.Inconclusive + m.Skipped + m.Errors
+			marker := packageProofMarker(m.Verified, total, m.Errors > 0)
+			fmt.Printf("  %s %s — %d/%d verified\n", marker, m.Module, m.Verified, total)
 		}
 		for _, r := range m.Results {
 			if r.ReasonCode != "" || r.BoundedDepth > 0 || r.Induction != "" {

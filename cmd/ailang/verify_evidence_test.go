@@ -121,3 +121,43 @@ func TestVerifyEvidenceHumanDoesNotHideContractedSkipsOrErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestPackageProofMarkers(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		m    pkg.ModuleVerifyReport
+		want string
+	}{
+		{"proved", pkg.ModuleVerifyReport{Verified: 2}, "✓"},
+		{"partial", pkg.ModuleVerifyReport{Verified: 1, Inconclusive: 1}, "⚠"},
+		{"skipped", pkg.ModuleVerifyReport{Skipped: 1}, "⚠"},
+		{"error", pkg.ModuleVerifyReport{Verified: 1, Errors: 1}, "✗"},
+		{"refuted", pkg.ModuleVerifyReport{Counterexample: 1, Skipped: 1}, "✗"},
+		{"empty", pkg.ModuleVerifyReport{}, "·"},
+		{"no contracts", pkg.ModuleVerifyReport{Uncontracted: 2}, "·"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &pkg.PackageVerifyReport{Package: "test/p"}
+			tc.m.Module = "test/p/math"
+			r.Add(tc.m)
+			q := &pkg.QualityReport{Contracts: pkg.ContractsSection{
+				Verified: r.Verified, Total: r.Total, Counterexample: r.Counterexample,
+				Errors: r.Errors, Skipped: r.Skipped, UncontractedExports: r.Uncontracted,
+			}}
+			check := func(out, key string) {
+				t.Helper()
+				for _, line := range strings.Split(out, "\n") {
+					if strings.Contains(line, key) {
+						if !strings.Contains(line, tc.want) {
+							t.Errorf("want %s on line %q", tc.want, line)
+						}
+						return
+					}
+				}
+				t.Fatalf("missing %q in %s", key, out)
+			}
+			check(captureStdout(t, func() { printPackageVerifyHuman(r) }), tc.m.Module)
+			check(captureStdout(t, func() { printQualityHuman(q) }), "contracts:")
+		})
+	}
+}
