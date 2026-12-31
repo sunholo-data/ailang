@@ -104,16 +104,7 @@ const sidebars = {
       label: 'For AI Agents',
       collapsed: true,
       items: [
-        {
-          type: 'category',
-          label: 'Local Open-Weight Models',
-          link: { type: 'doc', id: 'models/index' },
-          items: [
-            'models/ailang-12b',
-            'models/ailang-35b-a3b',
-            'finetuning/parallel-swarms',
-          ],
-        },
+        'models/index',
         'prompts/current',
         'prompts/index',
         'guides/agent-mcp',

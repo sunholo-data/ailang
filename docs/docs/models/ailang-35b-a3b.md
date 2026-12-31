@@ -1,4 +1,5 @@
 ---
+displayed_sidebar: tutorialSidebar
 title: Tier-2 Qwen4 35B-A3B (SFT Study & Stock Serving Guide)
 sidebar_label: Qwen4 35B-A3B (Tier-2 Study)
 description: Why AILANG 35B-A3B SFT weights were parked after three rounds (v1, v2, v3) trailed stock qwen4:35b-a3b (87.5%, 2,270 ELO), how to serve stock qwen4:35b-a3b at 84.6-104.1 tok/s on Apple Silicon, and promising next directions.
