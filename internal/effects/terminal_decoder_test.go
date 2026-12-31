@@ -109,6 +109,7 @@ func TestTerminalDecoderGoesOnAfterAnUnsupportedKey(t *testing.T) {
 		"broken by a key":   {"\x1b[1\x1b[A", []string{bad, "Key(Up)"}},
 		"broken by Enter":   {"\x1b[1\r", []string{bad, "Key(Enter)"}},
 		"oversized":         {"\x1b[" + strings.Repeat("1;", 60) + "m", []string{bad}},
+		"oversized CAN":     {"\x1b[" + strings.Repeat("1;", 60) + "\x18", []string{bad}},
 		"two bad in a row":  {"\x01\x1bOP", []string{bad, bad}},
 		"Ctrl-C after some": {"\x01\x03", []string{bad, "Interrupted"}},
 	} {
@@ -571,5 +572,39 @@ func TestTerminalTruncatedAltKeyReportedOnce(t *testing.T) {
 				t.Fatalf("reported truncated Alt key twice: %v, %v", ev, err)
 			}
 		})
+	}
+}
+
+func TestTerminalCancelledControlRecovery(t *testing.T) {
+	for name, partial := range map[string]string{
+		"OSC": "]partial",
+		"DCS": "Ppartial",
+		"APC": "_partial\x1b", // Split inside a possible string terminator.
+		"CSI": "[1;",
+		"SS3": "O",
+	} {
+		for cancel, b := range map[string]byte{"CAN": 0x18, "SUB": 0x1a} {
+			t.Run(name+"/"+cancel, func(t *testing.T) {
+				now := time.Now()
+				var d terminalDecoder
+				if err := d.feed([]byte("\x1b"+partial), now); err != nil {
+					t.Fatal(err)
+				}
+				if ev, err := d.next(now, false); ev != nil || err != nil {
+					t.Fatalf("partial reply: %v, %v", ev, err)
+				}
+				if err := d.feed([]byte{b, 27, '[', 'A', 'x'}, now); err != nil {
+					t.Fatal(err)
+				}
+				if ev, err := d.next(now, false); err == nil || ev != nil {
+					t.Fatalf("expected one cancellation error, got %v, %v", ev, err)
+				}
+				for _, want := range []string{"Key(Up)", "Key(Text(x))"} {
+					if ev, err := d.next(now, false); err != nil || ev == nil || ev.String() != want {
+						t.Fatalf("want %s, got %v, %v", want, ev, err)
+					}
+				}
+			})
+		}
 	}
 }

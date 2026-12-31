@@ -56,6 +56,12 @@ func isTerminalStringIntroducer(b byte) bool {
 	return b == '_' || b == 'P' || b == ']'
 }
 
+// CAN and SUB abort the current sequence. Consume the cancellation byte
+// with that sequence so the next read starts at the following key.
+func cancelsTerminalControl(b byte) bool {
+	return b == 0x18 || b == 0x1a
+}
+
 func (d *terminalDecoder) feed(data []byte, now time.Time) error {
 	if d.expiredEscape == 0 && !d.inString && len(d.pending) > 0 && d.pending[0] == 27 && !d.escapeAt.IsZero() && now.Sub(d.escapeAt) >= terminalEscapeDelay {
 		isString := len(d.pending) >= 2 && isTerminalStringIntroducer(d.pending[1])
@@ -225,6 +231,9 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 		d.skipControlTail(i, now, eof)
 		return nil, fmt.Errorf("control sequence exceeds %d bytes", terminalControlLimit)
 	}
+	if cancelsTerminalControl(d.pending[i]) {
+		return d.reject(i+1, now, "terminal control sequence cancelled")
+	}
 	if b := d.pending[i]; b < 0x40 || b > 0x7e {
 		return d.reject(i, now, "malformed control sequence")
 	}
@@ -253,6 +262,10 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 // draining to BEL or ST (ESC \) on overflow so the next keystroke survives.
 func (d *terminalDecoder) readString(now time.Time, eof bool) (eval.Value, error) {
 	for i, b := range d.pending {
+		if cancelsTerminalControl(b) {
+			d.resetString()
+			return d.reject(i+1, now, "terminal reply cancelled")
+		}
 		if d.stringEscape {
 			d.stringEscape = false
 			if b == '\\' {
@@ -318,7 +331,7 @@ func (d *terminalDecoder) skipControlTail(i int, now time.Time, eof bool) {
 		i++
 	}
 	d.discardControl = i == len(d.pending) && !eof
-	if i < len(d.pending) && d.pending[i] >= 0x40 && d.pending[i] <= 0x7e {
+	if i < len(d.pending) && (cancelsTerminalControl(d.pending[i]) || (d.pending[i] >= 0x40 && d.pending[i] <= 0x7e)) {
 		i++
 	}
 	d.consume(i, now)
