@@ -51,7 +51,7 @@ go build -o "$BIN" ./cmd/ailang
 
 DATE="$(date +%Y-%m-%d)"
 COMMIT="$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- . ':!.ailang/state' 2>/dev/null || echo -dirty)"
-VERSION="$("$BIN" --version 2>/dev/null | head -1)"
+VERSION="$("$BIN" --version 2>/dev/null | sed -n 1p)"
 case "$(uname -s)" in
   Darwin) CPU="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown)" ;;
   *) CPU="$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | sed 's/.*: //' || echo unknown)" ;;

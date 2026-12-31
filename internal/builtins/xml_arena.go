@@ -219,6 +219,25 @@ func (a *xmlParseArena) release() {
 	}
 }
 
+// xmlScanArena is the one arena that a scan shares between all its matches,
+// made at the first match. An arena per match cost 28 KB and a clear of the
+// scratch caches each time, which made parseElements on many small elements 4x
+// slower.
+type xmlScanArena struct{ arena *xmlParseArena }
+
+func (s *xmlScanArena) get() *xmlParseArena {
+	if s.arena == nil {
+		s.arena = newXmlParseArena()
+	}
+	return s.arena
+}
+
+func (s *xmlScanArena) release() {
+	if s.arena != nil {
+		s.arena.release()
+	}
+}
+
 func (a *xmlParseArena) nextElemNode() *xmlElemNode {
 	if a.elemIdx >= len(a.elemSlabs) {
 		a.elemSlabs = make([]xmlElemNode, xmlElemSlabSize)

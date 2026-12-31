@@ -13,6 +13,11 @@ import "math"
 //
 // NOTE: Per M-WASM-NUMERIC-KERNELS (#2508), never emit WebAssembly remainder
 // instructions (i32/i64 rem_s/rem_u); use shifts and masks instead.
+//
+// NOTE: convert to an integer with the saturating form, never i64.trunc_f64_*
+// (0xb0, 0xb1). On ARM wazero clears and reads the floating-point status register
+// around each trapping conversion, which made sin, cos, exp and pow slower here than
+// as host calls. Every conversion below has checked its range, so both forms agree.
 
 const (
 	opI32LtS         = 0x48
@@ -31,8 +36,9 @@ const (
 	opF64Sqrt        = 0x9f
 	opF64Div         = 0xa3
 	opF64Copysign    = 0xa6
-	opI64TruncF64S   = 0xb0
-	opI64TruncF64U   = 0xb1
+	opSatPrefix      = 0xfc // then one of the two below
+	satI64F64S       = 0x06 // i64.trunc_sat_f64_s
+	satI64F64U       = 0x07 // i64.trunc_sat_f64_u
 	opF64ConvertI64S = 0xb9
 	opF64ConvertI64U = 0xba
 	opI64Reinterpret = 0xbd
@@ -496,7 +502,7 @@ func emitMathExp(h *gen) {
 	h.f64c(0.5)
 	h.get(x)
 	h.f64c(0)
-	h.op(opF64Lt, opSelect, opF64Add, opI64TruncF64S)
+	h.op(opF64Lt, opSelect, opF64Add, opSatPrefix, satI64F64S)
 	h.tee(k)
 	h.op(opF64ConvertI64S)
 	h.set(kf)

@@ -1,6 +1,6 @@
 # M-KERNEL-MATH-IN-MODULE: sin, cos and exp without leaving the module
 
-**Status**: Phases 1–3 Implemented (all `std/math` functions — trig, exp/log/pow, hyperbolic, inverse trig, misc/predicates, and special functions `lgamma`, `erf`, `erfc` — emitted in-module, bit-identical to `internal/mathx` / Go stdlib over the full sweep corpus + SHA-256 goldens; `hostFuncs` shrunk to the 4 irreducible non-math imports: `poll`, `toInt`, `sameString`, `findString`; macOS arm64 timing measurement pending)
+**Status**: Phases 1–3 Implemented (all `std/math` functions — trig, exp/log/pow, hyperbolic, inverse trig, misc/predicates, and special functions `lgamma`, `erf`, `erfc` — emitted in-module, bit-identical to `internal/mathx` / Go stdlib over the full sweep corpus + SHA-256 goldens; `hostFuncs` shrunk to the 4 irreducible non-math imports: `poll`, `toInt`, `sameString`, `findString`). Measured on macOS arm64 on 2026-12-31: **the go/no-go target of 2× the `sqrt` row is missed, at about 3.3×**, but every function measured is faster than as a host call
 **Target**: a release after v1.9.0 (Phase 1 landed 2026-12-30; Phases 2–3 landed 2026-12-31)
 **Priority**: P1 (High) — compiled code is on by default since v1.9.0, and this is the gap that keeps numeric code from its gain
 **Estimated**: 8–10 days of agent time in three tranches (Phase 1 alone: ~4 days), plus ~900 lines of tests
@@ -150,7 +150,16 @@ parity (removed in #2389) — parity means evaluator and strict VM, and this des
 - [x] Parity harness reusing the mathx corpus; per-function digest pins (`internal/kernel/math_test.go`)
 - [x] Port `sin`, `cos`, `tan` (shared Cody-Waite fast reduction + Payne-Hanek `trigReduce`), `exp` (`internal/kernel/math.go`, `internal/kernel/math_trig.go`)
 - [x] `TestImports` updated; repro measured on Linux x86_64 (`cos` 76.2 → 39.1 ms, `sin` 71.4 → 39.0 ms, `tan` 77.4 → 43.4 ms, `exp` 76.6 → 49.7 ms vs `sqrt` 11.7 ms on 2.0 GHz Xeon; macOS arm64 measurement pending)
-- [ ] Go/no-go: confirm macOS arm64 repro row ≤ 2× the `sqrt` row on rig hardware.
+- [ ] Go/no-go: macOS arm64 repro row ≤ 2× the `sqrt` row on rig hardware. **Missed.** Milliseconds on an Apple M4 Max, 2026-12-31:
+
+      | | `sqrt` | `sin` | `cos` | `tan` | `exp` | `pow` |
+      |---|---|---|---|---|---|---|
+      | host calls (v1.10.0) | 6 | 25 | 25 | 29 | 33 | 60 |
+      | in the module, as first landed | 6 | 35 | 35 | 37 | 42 | 86 |
+      | with saturating conversions | 6 | 20 | 20 | 22 | 26 | 54 |
+
+      As first landed they were *slower* than host calls: on ARM, wazero clears and reads the floating-point status register
+      around each `i64.trunc_f64_s`. `TestNoTrappingFloatToInt` keeps that instruction out.
 
 **Phase 2: The rest of the everyday family** (~3 days — implemented 2026-12-31)
 - [x] `log`, `log10`, `log2`, `log1p`, `expm1`, `tanh`, `sinh`, `cosh`, `asinh`, `acosh`, `atanh` (`internal/kernel/math_log.go`, `internal/kernel/math_hyperbolic.go`)

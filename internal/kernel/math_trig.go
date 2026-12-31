@@ -364,7 +364,7 @@ func emitReduceOctantFast(h *gen, ax, j, z int) {
 	y := h.local(f64)
 	h.get(ax)
 	h.f64c(4 / math.Pi)
-	h.op(opF64Mul, opI64TruncF64U)
+	h.op(opF64Mul, opSatPrefix, satI64F64U)
 	h.tee(j)
 	h.get(j)
 	h.i64c(1)

@@ -281,7 +281,9 @@ func xmlParseElementsImpl(_ *effects.EffContext, args []eval.Value) (eval.Value,
 
 	decoder := xml.NewDecoder(strings.NewReader(input))
 	var results []eval.Value
-	scanForElements(decoder, parseXmlTagQuery(tagName), nil, limit, &results)
+	var arena xmlScanArena
+	defer arena.release()
+	scanForElements(decoder, parseXmlTagQuery(tagName), nil, limit, &results, &arena)
 
 	return xmlMakeOk(&eval.ListValue{Elements: results}), nil
 }
@@ -289,7 +291,7 @@ func xmlParseElementsImpl(_ *effects.EffContext, args []eval.Value) (eval.Value,
 // scanForElements walks the XML token stream, building subtrees only for matching
 // elements and descending (without allocation) into non-matching elements.
 // Returns true if the limit was reached.
-func scanForElements(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, limit int, results *[]eval.Value) bool {
+func scanForElements(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, limit int, results *[]eval.Value, arena *xmlScanArena) bool {
 	for {
 		tok, err := decoder.Token()
 		if err != nil {
@@ -303,7 +305,7 @@ func scanForElements(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, limit i
 			if q.matches(resolvedName, localPM) {
 				// Build subtree for this matched element
 				attrs := buildAttrs(t, localPM)
-				childNodes, err := parseXmlChildren(decoder, 1, localPM, spaceMode(t, false))
+				childNodes, err := parseXmlChildrenArena(decoder, 1, localPM, spaceMode(t, false), arena.get())
 				if err != nil {
 					return false
 				}
@@ -313,7 +315,7 @@ func scanForElements(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, limit i
 				}
 			} else {
 				// Descend into non-matching element (just keep scanning)
-				if scanForElements(decoder, q, localPM, limit, results) {
+				if scanForElements(decoder, q, localPM, limit, results, arena) {
 					return true
 				}
 			}
@@ -719,12 +721,6 @@ func spaceMode(start xml.StartElement, inherited bool) bool {
 		}
 	}
 	return inherited
-}
-
-func parseXmlChildren(decoder *xml.Decoder, depth int, pm *prefixMap, preserve bool) ([]eval.Value, error) {
-	arena := newXmlParseArena()
-	defer arena.release()
-	return parseXmlChildrenArena(decoder, depth, pm, preserve, arena)
 }
 
 func parseXmlChildrenArena(decoder *xml.Decoder, depth int, pm *prefixMap, preserve bool, arena *xmlParseArena) ([]eval.Value, error) {

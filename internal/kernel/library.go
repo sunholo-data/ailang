@@ -372,7 +372,7 @@ func (c *gen) maths(name string, args []stmt.Expr) *typ {
 		c.op(opF64Lt, 0x71) // i32.and; both are false for NaN
 		c.open(opIf, i64)
 		c.get(x.i)
-		c.op(0xb0, opElse) // i64.trunc_f64_s
+		c.op(opSatPrefix, satI64F64S, opElse) // in range here; see the note on conversions in math.go
 		c.get(x.i)
 		c.host("toInt")
 		c.end()

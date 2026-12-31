@@ -209,27 +209,32 @@ func gitDirty(git, dir string, dirs []string) (bool, bool) {
 	return strings.TrimSpace(string(out)) != "", true
 }
 
+// printVersion writes everything at once. Looking up the ops line takes time, so
+// with a write per line `ailang --version | head -1` ended in SIGPIPE, which
+// stops any script that runs under `set -o pipefail`.
 func printVersion() {
-	fmt.Printf("AILANG %s\n", bold(Version))
+	var b strings.Builder
+	fmt.Fprintf(&b, "AILANG %s\n", bold(Version))
 	if Commit != "" && Commit != "dev" && Commit != "unknown" {
 		// Show short hash on main line, full hash on next
 		short := Commit
 		if len(Commit) > 7 {
 			short = Commit[:7]
 		}
-		fmt.Printf("Commit: %s\n", short)
+		fmt.Fprintf(&b, "Commit: %s\n", short)
 		if len(Commit) > 7 {
-			fmt.Printf("Full:   %s\n", Commit)
+			fmt.Fprintf(&b, "Full:   %s\n", Commit)
 		}
 	}
 	if BuildTime != "unknown" {
-		fmt.Printf("Built:  %s\n", BuildTime)
+		fmt.Fprintf(&b, "Built:  %s\n", BuildTime)
 	}
 	if opsLine := opsBinaryVersionLine(); opsLine != "" {
-		fmt.Println(opsLine)
+		fmt.Fprintln(&b, opsLine)
 	}
-	fmt.Println("\nThe AI-First Programming Language")
-	fmt.Println("Copyright (c) 2025-2026")
+	fmt.Fprintln(&b, "\nThe AI-First Programming Language")
+	fmt.Fprintln(&b, "Copyright (c) 2025-2026")
+	fmt.Print(b.String())
 }
 
 func printHelp() {

@@ -261,6 +261,12 @@ func ScanXMLElements(input, tagName string, visit func(node eval.Value) (stop bo
 }
 
 func scanElements(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, visit func(node eval.Value) (stop bool, err error)) (stopped bool, err error) {
+	var arena xmlScanArena
+	defer arena.release()
+	return scanElementsArena(decoder, q, pm, visit, &arena)
+}
+
+func scanElementsArena(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, visit func(node eval.Value) (stop bool, err error), arena *xmlScanArena) (stopped bool, err error) {
 	for {
 		tok, err := decoder.Token()
 		if err != nil {
@@ -274,13 +280,13 @@ func scanElements(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, visit func
 			if q.matches(resolvedName, localPM) {
 				// Build the subtree of this matched element only.
 				attrs := buildAttrs(t, localPM)
-				childNodes, parseErr := parseXmlChildren(decoder, 1, localPM, spaceMode(t, false))
+				childNodes, parseErr := parseXmlChildrenArena(decoder, 1, localPM, spaceMode(t, false), arena.get())
 				if parseErr != nil {
 					return false, parseErr
 				}
 				stop, err = visit(makeXmlElement(resolvedName, attrs, childNodes))
 			} else {
-				stop, err = scanElements(decoder, q, localPM, visit)
+				stop, err = scanElementsArena(decoder, q, localPM, visit, arena)
 			}
 			if stop || err != nil {
 				return stop, err

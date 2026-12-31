@@ -123,7 +123,7 @@ case "$HW_OS" in
     *)      HW_CPU="unknown" ;;
 esac
 GO_VERSION="$(go version 2>/dev/null | awk '{print $3}' || echo unknown)"
-AILANG_VERSION="$("$AILANG" --version 2>/dev/null | head -1 || echo unknown)"
+AILANG_VERSION="$("$AILANG" --version 2>/dev/null | sed -n 1p || echo unknown)"
 GIT_COMMIT="$(git -C "$PROJECT_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 GIT_DIRTY=""
 if ! git -C "$PROJECT_ROOT" diff-index --quiet HEAD 2>/dev/null; then
