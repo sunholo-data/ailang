@@ -110,6 +110,21 @@ func (d *terminalDecoder) consume(n int, now time.Time) {
 		d.escapeAt = now
 	}
 }
+
+// decodeTerminalRune counts an interrupted UTF-8 prefix as one bad key.
+// FullRune becomes true at the byte that breaks the prefix. Leave that
+// byte for the next key, but always consume an invalid leading byte.
+func decodeTerminalRune(key []byte) (rune, int, bool) {
+	r, n := utf8.DecodeRune(key)
+	if r == utf8.RuneError && n == 1 {
+		for n < len(key) && !utf8.FullRune(key[:n+1]) {
+			n++
+		}
+		return r, n, false
+	}
+	return r, n, true
+}
+
 func (d *terminalDecoder) next(now time.Time, eof bool) (eval.Value, error) {
 	if d.paste != nil {
 		return d.readPaste(now, eof)
@@ -144,9 +159,9 @@ func (d *terminalDecoder) next(now time.Time, eof bool) (eval.Value, error) {
 		}
 		return nil, nil
 	}
-	r, n := utf8.DecodeRune(d.pending)
-	if r == utf8.RuneError && n == 1 {
-		return d.reject(1, now, "invalid UTF-8")
+	r, n, valid := decodeTerminalRune(d.pending)
+	if !valid {
+		return d.reject(n, now, "invalid UTF-8")
 	}
 	if r >= 0x80 && r <= 0x9f {
 		return d.reject(n, now, "unsupported control character U+%04X", r)
@@ -196,15 +211,7 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 			}
 			return d.reject(len(d.pending), now, "incomplete UTF-8 in Alt key")
 		}
-		key := d.pending[1:]
-		r, n := utf8.DecodeRune(key)
-		if r == utf8.RuneError && n == 1 {
-			// A later key can interrupt an otherwise valid UTF-8 prefix.
-			// Consume that prefix together, leaving the interrupting byte.
-			for n < len(key) && !utf8.FullRune(key[:n+1]) {
-				n++
-			}
-		}
+		_, n, _ := decodeTerminalRune(d.pending[1:])
 		return d.reject(1+n, now, "unsupported escape sequence")
 	}
 	i := controlBoundary(d.pending)
