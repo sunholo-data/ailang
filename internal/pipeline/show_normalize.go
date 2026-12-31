@@ -3,6 +3,7 @@ package pipeline
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -98,11 +99,52 @@ func (s *ShowNormalizer) Normalize(prog *core.Program) (*core.Program, error) {
 		out.Decls[i] = rewritten
 	}
 
+	// Normalize contract predicates (requires/ensures/invariant) in DeclMeta so
+	// interpolation holes like `"id:${x}"` in contracts lower identically to
+	// function bodies (#1618 item 5, M-MCP-FILES-FRICTION).
+	if len(prog.Meta) > 0 {
+		out.Meta = make(map[string]*core.DeclMeta, len(prog.Meta))
+		names := make([]string, 0, len(prog.Meta))
+		for name := range prog.Meta {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, fnName := range names {
+			meta := prog.Meta[fnName]
+			if meta == nil || len(meta.Contracts) == 0 {
+				out.Meta[fnName] = meta
+				continue
+			}
+			cloned := *meta
+			cloned.Contracts = make([]*core.Contract, len(meta.Contracts))
+			for i, c := range meta.Contracts {
+				if c == nil {
+					continue
+				}
+				nc := *c
+				if c.Expr != nil {
+					rewritten, err := s.expr(fnName, c.Expr)
+					if err != nil {
+						return nil, err
+					}
+					nc.Expr = rewritten
+				}
+				cloned.Contracts[i] = &nc
+			}
+			out.Meta[fnName] = &cloned
+		}
+	}
+
 	// Publish the residue notes so the SMT layer can name the blocking type.
 	// Assigned (not appended) so re-running the pass on the same program is
 	// idempotent rather than accumulating duplicates.
 	for fnName, notes := range s.residueByFunc {
 		if meta, ok := out.Meta[fnName]; ok && meta != nil {
+			if meta == prog.Meta[fnName] {
+				cloned := *meta
+				meta = &cloned
+				out.Meta[fnName] = meta
+			}
 			meta.ShowResidue = notes
 		}
 	}
@@ -474,12 +516,23 @@ func describeFunc(name string) string {
 // start above every existing one.
 func maxCoreNodeID(prog *core.Program) uint64 {
 	var max uint64
+	update := func(e core.CoreExpr) {
+		if id := e.ID(); id > max {
+			max = id
+		}
+	}
 	for _, decl := range prog.Decls {
-		walkCore(decl, func(e core.CoreExpr) {
-			if id := e.ID(); id > max {
-				max = id
+		walkCore(decl, update)
+	}
+	for _, meta := range prog.Meta {
+		if meta == nil {
+			continue
+		}
+		for _, c := range meta.Contracts {
+			if c != nil && c.Expr != nil {
+				walkCore(c.Expr, update)
 			}
-		})
+		}
 	}
 	return max
 }

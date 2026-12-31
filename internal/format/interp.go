@@ -78,7 +78,12 @@ func (p *printer) interpolation(parts []ast.Expr) error {
 	for _, part := range parts {
 		if lit, isLit := part.(*ast.Literal); isLit {
 			// ast.InterpolationParts admits only string literals with string values.
-			p.w.write(escapeInterpText(lit.Value.(string)))
+			s := lit.Value.(string)
+			if rawSeg, ok := p.preservedInterpSegment(lit.Pos, s); ok {
+				p.w.write(rawSeg)
+			} else {
+				p.w.write(escapeInterpText(s))
+			}
 			continue
 		}
 		hole := part.(*ast.FuncCall).Args[0]

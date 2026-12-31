@@ -454,3 +454,64 @@ export func f(s: string) -> string ! {} { "${s}" }
 		t.Fatalf("string hole left %d show calls — the normalizer did not see $builtin.show", got)
 	}
 }
+
+// TestShowNormalize_ContractInterpolation verifies #1618 item 5: ShowNormalizer
+// rewrites string/bool/int interpolation holes inside requires/ensures clauses
+// (DeclMeta.Contracts) and records residue for unencodable types like float.
+func TestShowNormalize_ContractInterpolation(t *testing.T) {
+	prog, _ := compileForNormalize(t, "contract_interp", `module contract_interp
+
+export pure func tagged(x: string) -> string
+  ensures { result == "id:${x}" }
+= "id:${x}"
+
+export pure func flagged(b: bool) -> string
+  ensures { result == "ok:${b}" }
+= "ok:${b}"
+
+export pure func numbered(n: int) -> string
+  ensures { result == "n:${n}" }
+= "n:${n}"
+
+export pure func withFloat(f: float) -> string
+  ensures { result == "f:${f}" }
+= "f"
+`)
+
+	countContractShows := func(fnName string) int {
+		meta := prog.Meta[fnName]
+		if meta == nil {
+			t.Fatalf("missing DeclMeta for %s", fnName)
+		}
+		if len(meta.Contracts) == 0 {
+			t.Fatalf("expected contracts on %s", fnName)
+		}
+		n := 0
+		for _, c := range meta.Contracts {
+			if c.Expr == nil {
+				continue
+			}
+			walkCore(c.Expr, func(e core.CoreExpr) {
+				if app, ok := e.(*core.App); ok {
+					if _, isShow := showArg(app); isShow {
+						n++
+					}
+				}
+			})
+		}
+		return n
+	}
+
+	for _, fn := range []string{"tagged", "flagged", "numbered"} {
+		if got := countContractShows(fn); got != 0 {
+			t.Errorf("%s: expected 0 $builtin.show calls in contracts after normalization, got %d", fn, got)
+		}
+	}
+
+	if got := countContractShows("withFloat"); got != 1 {
+		t.Errorf("withFloat: expected 1 residue $builtin.show call in contract, got %d", got)
+	}
+	if meta := prog.Meta["withFloat"]; meta == nil || len(meta.ShowResidue) != 1 || meta.ShowResidue[0].ArgType != "float" {
+		t.Errorf("withFloat: expected ShowResidue=[{float}], got %+v", meta)
+	}
+}

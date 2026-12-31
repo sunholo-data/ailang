@@ -112,6 +112,8 @@ func smtEncodable(mode intEncodingMode, funcName string, meta *core.DeclMeta, bo
 			Message: fmt.Sprintf("Function %q uses types not encodable in SMT", funcName),
 			Hint:    "Use int, float, bool, string, records, or enum ADTs.",
 		})
+	} else if r, ok := contractEncodabilityRejection(mode, funcName, meta); ok {
+		reasons = append(reasons, r)
 	}
 
 	// Check 7: every parameter is annotated (S5). An unannotated parameter has

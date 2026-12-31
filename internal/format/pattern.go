@@ -27,7 +27,7 @@ func (p *printer) patternString(pat ast.Pattern) (string, error) {
 	case *ast.Identifier:
 		return n.Name, nil
 	case *ast.Literal:
-		return literalString(n)
+		return p.literalString(n)
 	case *ast.ConsPattern:
 		head, err := p.patternString(n.Head)
 		if err != nil {

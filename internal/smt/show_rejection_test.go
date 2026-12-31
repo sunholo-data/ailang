@@ -78,3 +78,66 @@ func TestShowRejection_NoNoteFallsBack(t *testing.T) {
 		t.Errorf("message %q is not the type-free fallback", r.Message)
 	}
 }
+
+// TestShowRejection_ContractClauseUnencodable verifies #1618 item 5: an
+// unencodable builtin (show residue or std/string.concat) sitting only in an
+// ensures/requires clause is reported as an honest SKIPPED rejection with an
+// actionable hint rather than falling through to a raw encoding error.
+func TestShowRejection_ContractClauseUnencodable(t *testing.T) {
+	cleanBody := &core.Lit{CoreNode: core.CoreNode{NodeID: 10}, Kind: core.StringLit, Value: "ok"}
+
+	t.Run("show residue in ensures clause", func(t *testing.T) {
+		arg := &core.Var{CoreNode: core.CoreNode{NodeID: 1}, Name: "x"}
+		fn := &core.VarGlobal{
+			CoreNode: core.CoreNode{NodeID: 2},
+			Ref:      core.GlobalRef{Module: "$builtin", Name: "show"},
+		}
+		clause := &core.App{CoreNode: core.CoreNode{NodeID: 3}, Func: fn, Args: []core.CoreExpr{arg}}
+		meta := &core.DeclMeta{
+			Name:        "f",
+			IsPure:      true,
+			Contracts:   []*core.Contract{{Kind: core.EnsuresKind, Expr: clause}},
+			ShowResidue: []core.ShowResidueNote{{ArgType: "float"}},
+		}
+		r := showRejection(t, meta, cleanBody)
+		if !strings.Contains(r.Message, "float") {
+			t.Errorf("message %q does not name float residue", r.Message)
+		}
+		if !strings.Contains(r.Hint, "${") {
+			t.Errorf("hint %q should mention interpolation", r.Hint)
+		}
+	})
+
+	t.Run("std/string.concat hint points to interpolation", func(t *testing.T) {
+		fn := &core.VarGlobal{
+			CoreNode: core.CoreNode{NodeID: 20},
+			Ref:      core.GlobalRef{Module: "std/string", Name: "concat"},
+		}
+		clause := &core.App{
+			CoreNode: core.CoreNode{NodeID: 21},
+			Func:     fn,
+			Args:     []core.CoreExpr{&core.Var{CoreNode: core.CoreNode{NodeID: 22}, Name: "xs"}},
+		}
+		meta := &core.DeclMeta{
+			Name:      "f",
+			IsPure:    true,
+			Contracts: []*core.Contract{{Kind: core.EnsuresKind, Expr: clause}},
+		}
+		ok, reasons := IsSMTEncodable("f", meta, cleanBody)
+		if ok || len(reasons) == 0 {
+			t.Fatalf("expected std/string.concat in contract to be rejected as unencodable, got ok=%v reasons=%v", ok, reasons)
+		}
+		found := false
+		for _, r := range reasons {
+			if strings.Contains(r.Message, "std/string.concat") {
+				found = true
+				if !strings.Contains(r.Hint, "${") {
+					t.Errorf("std/string.concat hint %q should recommend string interpolation \"${...}\"", r.Hint)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("no std/string.concat rejection in %v", reasons)
+		}
+	})
+}

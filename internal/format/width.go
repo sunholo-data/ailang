@@ -43,6 +43,7 @@ func (p *printer) newMeasurementPrinter() *printer {
 	return &printer{
 		w:                newWriter(p.w.indent), // depth intentionally remains zero
 		att:              nil,
+		env:              p.env,
 		measuring:        true,
 		measurementDepth: depth,
 	}
