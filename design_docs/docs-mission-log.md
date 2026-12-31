@@ -2475,3 +2475,19 @@ AILANG v1.10.0 checked hello.ail and both MCP handlers. The quick start printed
 `Hello, AILANG!`. Parsed the JSON arguments and checked the linked headings.
 The llms.txt and doc review checks passed. The docs-sync example script lacked
 bin/ailang, and make docs-build stopped at the WASM step because Go was absent.
+
+## 2026-12-31 — docs-22 · one teaching prompt guide (World)
+
+The historical snapshots are already out of navigation. Checked open PRs for
+overlap. The prompt index was the only published page linking to the AI Prompt
+Guide. Moved its benchmark and contribution steps into the index, documented
+the eval-suite prompt selector and redirected the old URL to /docs/prompts.
+The two pages went from 83 lines to 58 (−25). Sidebar entries fell from 150
+to 149, with 5 sections, 16 categories, depth 3 and 6 navbar items.
+
+Verified the redirect configuration, sidebar counts, internal links and JS
+syntax. AILANG v1.10.0 checked 80 prompt registry entries and hello.ail.
+Tested the prompt commands and confirmed --prompt-version in eval-suite help.
+The doc review and llms.txt checks passed. The docs-sync example script
+requires bin/ailang, absent here. make docs-build stopped before WASM
+compilation because Go was unavailable.

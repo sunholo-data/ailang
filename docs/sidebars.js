@@ -116,7 +116,6 @@ const sidebars = {
         },
         'prompts/current',
         'prompts/index',
-        'guides/ai-prompt-guide',
         'guides/agent-mcp',
         'guides/hooks-setup',
         'guides/ai-stdlib-discovery',

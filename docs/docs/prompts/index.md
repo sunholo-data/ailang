@@ -1,8 +1,8 @@
 ---
 title: AI Prompts
 sidebar_position: 0
-reviewed: 2026-12-30
-reviewBy: 2027-03-30
+reviewed: 2026-12-31
+reviewBy: 2027-03-31
 ---
 
 # AI Prompts for AILANG
@@ -40,8 +40,19 @@ Legacy prompt URLs on this site redirect to the current prompt. If your installa
 
 For exact replay, save the output you sent to the model, including any compact variant. The CLI can add the compiler version to the active prompt’s heading. The registry’s SHA-256 covers the source file, so the saved output can have a different hash.
 
+## For Eval Benchmarks
+
+The teaching prompt explains AILANG. Each benchmark supplies a separate `task_prompt`. For example, [FizzBuzz](https://github.com/sunholo-data/ailang/blob/dev/benchmarks/fizzbuzz.yml) grants `IO` and lists the required output in `expected_stdout`.
+
+With [ailang-ops installed](/docs/guides/agent-messaging), pass `--prompt-version` and a prompt ID to `ailang eval-suite`. Keep the model and tasks fixed and record each ID with its results. See the [evaluation guide](../guides/evaluation/README.mdx) and [benchmark dashboard](/docs/benchmarks/performance).
+
+## Contributing Improvements
+
+1. Save a new snapshot in `prompts/`. Leave frozen versions unchanged.
+2. Register the file, SHA-256 hash and notes in `prompts/versions.json`. Mirror the snapshot and registry in `cmd/ailang/prompts/` and run `make check-prompt-freeze` from the repository root.
+3. Compare the candidate with the active prompt before promoting it. Then update `active` in both registries, rerun `make check-prompt-freeze` and regenerate the site copy with `make sync-prompts`.
+
 ## Learn More
 
-- **[AI Prompt Guide](/docs/guides/ai-prompt-guide)** — Detailed usage instructions and eval workflow
 - **[For AI Agents](/docs/start-here/for-ai-agents)** — CLI + MCP routing table and repair loop
 - **[AI Effect System](/docs/guides/ai-effect)** — Calling LLMs from inside AILANG via `std/ai`
