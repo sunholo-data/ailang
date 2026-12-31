@@ -7,11 +7,9 @@ reviewBy: 2027-03-30
 
 # Hosted Docs MCP — Live AILANG Knowledge for Coding Agents
 
-`mcp.ailang.sunholo.com` is a public, anonymous [Model Context Protocol](https://modelcontextprotocol.io/) server exposing **22 typed tools** (21 read-only query tools + `submit_feedback`) so coding agents can query AILANG docs, stdlib signatures, examples, prompts, design docs, and benchmarks as structured JSON instead of scraping markdown.
+Use this public server to look up [teaching prompts](#language-reference-version-scoped), examples and reference material without signing in. It accepts feedback but cannot run code.
 
-> **Hosted knowledge vs. local execution.** AILANG uses two distinct MCP surfaces:
-> - **Hosted Docs MCP (`mcp.ailang.sunholo.com`)** — read-only versioned reference data (plus `submit_feedback`). Public, no install, **cannot execute your code**.
-> - **Local Execution MCP ([`ailang_bootstrap`](https://github.com/sunholo-data/ailang_bootstrap) / World)** — wraps a local `ailang` binary for `ailang_check` and `ailang_run`. See [Getting Started → MCP Servers](/docs/guides/getting-started#-mcp-servers) and [For AI Agents](/docs/start-here/for-ai-agents#agent-task-routing-table).
+For `ailang_check` and `ailang_run`, sign in to the [hosted executor](./hosted-executor.md) or run [`ailang_bootstrap`](https://github.com/sunholo-data/ailang_bootstrap) locally. The executor also provides a sandbox-specific guide through `ailang_prompt`.
 
 ## Connecting
 
