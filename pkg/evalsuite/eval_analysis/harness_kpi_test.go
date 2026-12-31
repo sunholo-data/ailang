@@ -411,3 +411,35 @@ func TestLoadAndAnalyzeHarnessKPIReportsSkippedFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestAnalyzeHarnessKPI_PairsOnlyMatchingSeedsAndModes(t *testing.T) {
+	cfg := LocalQwen4HarnessKPIConfig(time.Time{})
+	cfg.IncludePairItems = true
+	row := func(model string, seed int64, pass bool) *BenchmarkResult {
+		r := makeKPIRow("sort", model, 1, time.Time{}, pass, "", nil)
+		r.Seed = seed
+		return r
+	}
+	standard := row(cfg.OpenCodeModel, 1, false)
+	standard.EvalMode = eval_harness.EvalModeStandard
+	rows := []*BenchmarkResult{
+		row(cfg.MotokoModel, 1, true), row(cfg.MotokoModel, 2, false),
+		row(cfg.PiModel, 2, true), row(cfg.PiModel, 1, false),
+		standard, row(cfg.OpenCodeModel, 2, false),
+	}
+	rep, err := AnalyzeHarnessKPI(rows, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pi := rep.MotokoVsPi
+	if len(pi.Pairs) != 2 || pi.OnlyOnPassed != 1 || pi.OnlyOffPassed != 1 || pi.Unpaired != 0 {
+		t.Errorf("want one win per seed in opposite directions, got %+v", pi)
+	}
+	oc := rep.MotokoVsOpenCode
+	if len(oc.Pairs) != 1 || oc.OnlyOnPassed != 0 || oc.OnlyOffPassed != 0 || oc.Unpaired != 2 {
+		t.Errorf("only seed 2 matches in agent mode, got %+v", oc)
+	}
+	if oc.OnTotal != 2 || oc.OffTotal != 2 {
+		t.Errorf("unmatched runs must still count in arm totals, got %+v", oc)
+	}
+}
