@@ -339,6 +339,24 @@ func TestPackageCountFloor(t *testing.T) {
 	}
 }
 
+func TestInvalidTimingsCannotSatisfyPackageFloor(t *testing.T) {
+	log := genOK(49, "1")
+	for _, duration := range []string{"NaNs", "+Infs", "-Infs", "-1s", "10"} {
+		t.Run(duration, func(t *testing.T) {
+			rc, out := runHeadroom(t, log+"FAIL\tgithub.com/x/last\t"+duration+"\n", "416")
+			if rc != 1 || !strings.Contains(out, "::error:: headroom: parsed 49 packages (< 50)") {
+				t.Fatalf("invalid duration counted toward floor: exit %d\n%s", rc, out)
+			}
+		})
+	}
+
+	// A real zero-duration result still counts.
+	rc, out := runHeadroom(t, log+"ok  \tgithub.com/x/last\t0.000s\n", "416")
+	if rc != 0 {
+		t.Fatalf("valid zero duration rejected: exit %d\n%s", rc, out)
+	}
+}
+
 // TestBudgetValidation proves any non-positive, non-numeric, or non-finite
 // (IEEE-754 Inf/NaN, which strconv.ParseFloat accepts) budget is a usage error
 // (exit 2), not a run. Without finite-positive validation:
