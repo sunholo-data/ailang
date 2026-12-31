@@ -1,6 +1,7 @@
 package pkg
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,9 +18,8 @@ type PackageLoader struct {
 	// verified caches checkpoint directories already verified by this loader,
 	// so a checkpoint is hashed once per build, not once per import.
 	verified map[string]bool
-	// selfName is the name in rootDir's ailang.toml ("" if it cannot be
-	// loaded), read on the first import that needs it: a large package imports
-	// its own modules hundreds of times.
+	// Cache the root package name on first use. Empty means the manifest
+	// was absent. An invalid manifest must still fail subsequent imports.
 	selfName *string
 }
 
@@ -38,6 +38,9 @@ func NewPackageLoader(lf *LockFile, rootDir string) *PackageLoader {
 // instead of LDR001. Useful during authoring before `ailang lock` runs.
 func NewSelfOnlyPackageLoader(rootDir string) (*PackageLoader, error) {
 	if _, err := LoadManifest(rootDir); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("not a package (no ailang.toml in %s): %w", rootDir, err)
 	}
 	return &PackageLoader{
@@ -76,7 +79,11 @@ func (pl *PackageLoader) resolveImport(importPath string, checkExports bool) (st
 	if !found {
 		// Self-reference: if the import matches the current package name,
 		// resolve against the root directory (intra-package imports).
-		if pl.isSelfReference(pkgName) {
+		self, err := pl.isSelfReference(pkgName)
+		if err != nil {
+			return "", err
+		}
+		if self {
 			pkgDir = pl.rootDir
 		} else {
 			return "", fmt.Errorf("package %q not found in ailang.lock; run 'ailang lock' to resolve dependencies", pkgName)
@@ -90,9 +97,13 @@ func (pl *PackageLoader) resolveImport(importPath string, checkExports bool) (st
 		}
 	}
 
-	// Check export visibility
+	// Relative imports skip export checks but still need a valid module mapping.
+	manifest, err := pl.loadManifest(pkgName, pkgDir)
+	if err != nil {
+		return "", err
+	}
 	if checkExports {
-		if err := pl.checkExportVisibility(pkgName, importPath, pkgDir); err != nil {
+		if err := checkExportVisibility(manifest, pkgName, importPath); err != nil {
 			return "", err
 		}
 	}
@@ -113,13 +124,6 @@ func (pl *PackageLoader) resolveImport(importPath string, checkExports bool) (st
 		modulePath = parts[2] + ".ail"
 	}
 
-	// If package has module_prefix, also try prefix-based file paths.
-	// e.g., import "pkg/sunholo/ailang_parse/types/document" with module_prefix="docparse"
-	//   → parts[2] = "types/document" → modulePath = "types/document.ail"
-	//   → but the file is at "docparse/types/document.ail"
-	// Use MapImportToModulePath to construct the prefix-based path.
-	manifest, _ := pl.loadManifest(pkgName, pkgDir)
-
 	// Try src/ subdirectory first, then root, then the canonical checkout
 	// layout (<pkgdir>/<vendor>/<name>/<module>.ail) — the same three
 	// candidates as ResolveModuleToFile, so a package resolves its own
@@ -132,7 +136,7 @@ func (pl *PackageLoader) resolveImport(importPath string, checkExports bool) (st
 	}
 
 	// Add prefix-based candidates if module_prefix is set
-	if manifest != nil && manifest.Package.ModulePrefix != "" && len(parts) == 3 {
+	if manifest.Package.ModulePrefix != "" && len(parts) == 3 {
 		remapped := manifest.MapImportToModulePath(importPath)
 		prefixModulePath := remapped + ".ail"
 		candidates = append(candidates,
@@ -183,12 +187,7 @@ func (pl *PackageLoader) packageDir(locked *LockedPackage) (string, error) {
 }
 
 // checkExportVisibility verifies that the imported module is exported by the package.
-func (pl *PackageLoader) checkExportVisibility(pkgName, importPath, pkgDir string) error {
-	manifest, err := pl.loadManifest(pkgName, pkgDir)
-	if err != nil {
-		return err
-	}
-
+func checkExportVisibility(manifest *PackageManifest, pkgName, importPath string) error {
 	// If no exports are declared, all modules are accessible (permissive default)
 	if len(manifest.Exports.Modules) == 0 {
 		return nil
@@ -240,14 +239,19 @@ func (pl *PackageLoader) LoadManifestByName(pkgName string) (*PackageManifest, e
 
 // isSelfReference checks if the import matches the current package being compiled.
 // This supports intra-package imports where a module imports a sibling via pkg/ prefix.
-func (pl *PackageLoader) isSelfReference(pkgName string) bool {
+func (pl *PackageLoader) isSelfReference(pkgName string) (bool, error) {
 	if pl.selfName == nil {
-		pl.selfName = new(string)
-		if manifest, err := LoadManifest(pl.rootDir); err == nil {
-			*pl.selfName = manifest.Package.Name
+		manifest, err := LoadManifest(pl.rootDir)
+		switch {
+		case err == nil:
+			pl.selfName = &manifest.Package.Name
+		case errors.Is(err, os.ErrNotExist):
+			pl.selfName = new(string)
+		default:
+			return false, err
 		}
 	}
-	return *pl.selfName != "" && *pl.selfName == pkgName
+	return *pl.selfName != "" && *pl.selfName == pkgName, nil
 }
 
 // HasPackage returns true if the named package exists in the lock file.
