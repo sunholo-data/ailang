@@ -6,11 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
@@ -113,33 +111,12 @@ func supervisePolicyRun(policyPath, filename string, w runPolicyWidening, argsAf
 	_ = stdoutW.Close()
 	_ = stderrW.Close()
 
-	// Output cap: one counter across both streams; at the cap we stop
-	// copying and kill the group — never capture-then-truncate.
-	var written atomic.Int64
-	var overCap atomic.Bool
 	limit := res.MaxOutputBytes
-	copyCapped := func(dst io.Writer, src io.Reader) {
-		buf := make([]byte, 32*1024)
-		for {
-			n, rerr := src.Read(buf)
-			if n > 0 {
-				if limit > 0 && written.Add(int64(n)) > limit {
-					if overCap.CompareAndSwap(false, true) {
-						cancel()
-					}
-					return
-				}
-				_, _ = dst.Write(buf[:n])
-			}
-			if rerr != nil {
-				return
-			}
-		}
-	}
+	output := &policyOutput{limit: limit, cancel: cancel}
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go func() { defer wg.Done(); copyCapped(os.Stdout, stdout) }()
-	go func() { defer wg.Done(); defer guard.Flush(); copyCapped(guard, stderr) }()
+	go func() { defer wg.Done(); output.copyStream(os.Stdout, stdout, false) }()
+	go func() { defer wg.Done(); defer guard.Flush(); output.copyStream(guard, stderr, true) }()
 
 	// The control line: exactly one message, or none if the worker died
 	// before deciding.
@@ -161,6 +138,7 @@ func supervisePolicyRun(policyPath, filename string, w runPolicyWidening, argsAf
 	waitErr := cmd.Wait()
 	lifetime.afterWait()
 	drainOutput(&wg, lifetime.remaining(), stdout, stderr)
+	output.finish(os.Stdout)
 	<-ctrlDone
 	lifetime.finish()
 
@@ -180,7 +158,7 @@ func supervisePolicyRun(policyPath, filename string, w runPolicyWidening, argsAf
 	}
 
 	switch {
-	case overCap.Load():
+	case output.overCap:
 		guard.supervisorLine(fmt.Sprintf("policy-result: %s", limitEnvelope(res, "execute", "output_limit",
 			fmt.Sprintf("combined stdout+stderr exceeded max_output_bytes (%d); worker killed", limit))))
 		return 3
