@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/proctree"
 )
 
 // StreamAsyncExecProcess spawns a subprocess and delivers its stdout as fixed-chunk SourceBytes events.
@@ -111,15 +112,8 @@ func streamAsyncExecProcessWithMode(ctx *EffContext, builtinName string, cmdArg,
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", builtinName, err)
 	}
-	var source EventSource
-	switch mode {
-	case readLines:
-		source, err = NewProcessLineSource(admission.Context(), resolvedPath, cmdArgs, nameVal.Value, int(priorityVal.Value), chunkSize)
-	case readAvailable:
-		source, err = NewProcessStreamSource(admission.Context(), resolvedPath, cmdArgs, nameVal.Value, int(priorityVal.Value), chunkSize)
-	default:
-		source, err = NewProcessSource(admission.Context(), resolvedPath, cmdArgs, nameVal.Value, int(priorityVal.Value), chunkSize)
-	}
+	source, err := newProcessSource(admission.Context(), resolvedPath, cmdArgs, nameVal.Value,
+		int(priorityVal.Value), mode, chunkSize, ctx.Process.inheritedEnv(), proctree.KillGroup)
 	if err != nil {
 		admission.Abort()
 		return nil, fmt.Errorf("%s: %w", builtinName, err)

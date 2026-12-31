@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/sunholo-data/ailang/internal/runner"
 	"os"
+	"strings"
 
 	"runtime/debug"
 	rpprof "runtime/pprof"
@@ -122,6 +123,21 @@ func runCommand() {
 
 	// Process capability flags (M-PROCESS)
 	processTimeoutFlag := fs.String("process-timeout", "30s", "Process execution timeout (e.g., 10s, 1m)")
+	var processAllowEnv []string
+	fs.Func("process-allow-env", "Inherit only these comma-separated host variables in children (default all, --process-allow-env= for none)", func(raw string) error {
+		processAllowEnv = []string{}
+		if raw == "" {
+			return nil
+		}
+		for _, name := range strings.Split(raw, ",") {
+			name = strings.TrimSpace(name)
+			if name == "" || strings.Contains(name, "=") {
+				return fmt.Errorf("expected comma-separated variable names")
+			}
+			processAllowEnv = append(processAllowEnv, name)
+		}
+		return nil
+	})
 	processAllowlistFlag := fs.String("process-allowlist", "", "Allowed commands (comma-separated, path-pinned at startup). cmd:sub narrows a command to a subcommand chain: git:status,gh:pr:list; git:* = any subcommand")
 	processMaxOutputFlag := fs.Int64("process-max-output", 10*1024*1024, "Maximum stdout+stderr bytes captured (default: 10MB)")
 
@@ -354,6 +370,7 @@ func runCommand() {
 		exitRunLifetime(1)
 		return
 	}
+	semanticOpts.Process.AllowEnv = processAllowEnv
 	semanticOpts.Evaluator, semanticOpts.SeedSet = *evaluatorFlag, seedSet
 	runFile(filename, programArgs, *traceFlag, *seedFlag, *virtualTime, *jsonFlag, *compactFlag, *quietFlag, *binopShimFlag, *failOnShimFlag, *requireLoweringFlag, *trackInstantiationsFlag, *noMonoFlag, *debugCompileFlag, *strictSyntaxFlagRun, *entryFlag, *argsJSONFlag, *printFlag, *noPrintFlag, *batchFlag, *capsFlag, *maxRecursionDepthFlag, *stdlibPathFlag, *traceLoaderFlag, *strictVersionFlag, *allowEnvFlag, *allowEnvFileFlag, *envFlag, *envSnapshotFlag, *writeEnvSnapshotFlag, aiSetup{Stub: *aiStubFlag, StubFixtures: *aiStubFixturesFlag, Model: *aiModelFlag, NoADC: *aiNoADCFlag, KeyFile: *aiKeyFileFlag, Host: *aiHostFlag, MaxTokens: *aiMaxTokensFlag, ReasoningEffort: *aiReasoningEffortFlag, AllowUnverifiedEffort: *aiAllowUnverifiedEffortFlag, Timeout: *aiTimeoutFlag, Routes: []string(aiRoutesFlag)}, routingValues, *debugFlag, *relaxModulesFlag, *debugTypesFlag, *debugTypesNodeFlag, *noBudgetsFlag, *budgetReportFlag, *verifyContractsFlag, *emitTraceFlag, *traceTierFlag, *netAllowHTTPFlag, *netAllowDomainsFlag, *netAllowLocalhostFlag, *netAllowMetadataFlag, *netAllowPrivateCIDRsFlag, *netAllowPrivateHostsFlag, *netTimeoutFlag, *streamAllowHTTPFlag, *streamAllowDomainsFlag, *streamAllowLocalhostFlag, *streamMaxMessageFlag, *streamIdleTimeoutFlag, *streamMaxDurationFlag, *processTimeoutFlag, *processAllowlistFlag, *processMaxOutputFlag, *releaseFlag, *bytecodeFlag, *strictBytecodeFlag, *orRefererFlag, *orTitleFlag, *orCategoriesFlag, *fsMaxBytesFlag, *packageDirFlag, *netMaxBytesFlag, semanticOpts)
 }

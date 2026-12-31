@@ -217,6 +217,7 @@ func setNetMaxBytes(effCtx *effects.EffContext, n int64) {
 
 // ProcessOptions are the `--process-*` flags.
 type ProcessOptions struct {
+	AllowEnv  []string // nil inherits all, empty inherits none
 	Timeout   string
 	Allowlist string
 	MaxOutput int64
@@ -386,28 +387,33 @@ func SetupStreamHandler(effCtx *effects.EffContext, opts StreamOptions) error {
 // SetupProcessHandler initializes the Process effect context if the capability is granted.
 // Process provides external command execution (M-PROCESS).
 func SetupProcessHandler(effCtx *effects.EffContext, timeout string, allowlist string, maxOutput int64) error {
+	return setupProcessHandler(effCtx, ProcessOptions{Timeout: timeout, Allowlist: allowlist, MaxOutput: maxOutput})
+}
+
+func setupProcessHandler(effCtx *effects.EffContext, opts ProcessOptions) error {
 	if !effCtx.HasCap("Process") {
 		return nil
 	}
 
 	pc := effects.NewProcessContext()
+	pc.AllowEnv = opts.AllowEnv
 
 	// Parse timeout duration
-	if timeout != "" {
-		d, err := time.ParseDuration(timeout)
+	if opts.Timeout != "" {
+		d, err := time.ParseDuration(opts.Timeout)
 		if err != nil {
-			return fmt.Errorf("invalid --process-timeout %q: %w", timeout, err)
+			return fmt.Errorf("invalid --process-timeout %q: %w", opts.Timeout, err)
 		}
 		pc.Timeout = d
 	}
 
 	// Set max output
-	if maxOutput > 0 {
-		pc.MaxOutput = maxOutput
+	if opts.MaxOutput > 0 {
+		pc.MaxOutput = opts.MaxOutput
 	}
 
 	// Resolve allowlist (path-pinned at startup)
-	if err := pc.ResolveAllowlist(allowlist); err != nil {
+	if err := pc.ResolveAllowlist(opts.Allowlist); err != nil {
 		return fmt.Errorf("invalid --process-allowlist: %w", err)
 	}
 

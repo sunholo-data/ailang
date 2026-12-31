@@ -1,9 +1,12 @@
 package effects
 
+import "slices"
+
 // Child preserves immutable authorization/configuration with fresh process state.
 // Copy policy maps so host changes cannot mutate another request's authority.
 func (pc *ProcessContext) Child() *ProcessContext {
 	c := NewProcessContext()
+	c.AllowEnv = slices.Clone(pc.AllowEnv)
 	c.Timeout, c.MaxOutput, c.HasAllowlist, c.Confined = pc.Timeout, pc.MaxOutput, pc.HasAllowlist, pc.Confined
 	if pc.Allowlist != nil {
 		c.Allowlist = make(map[string]string, len(pc.Allowlist))

@@ -103,7 +103,7 @@ func ExecuteBatchItem(ctx context.Context, result pipeline.Result, input string,
 	if err := SetupFSLimit(effCtx, opts.FSMaxBytes); err != nil {
 		return err
 	}
-	if err := SetupProcessHandler(effCtx, opts.Process.Timeout, opts.Process.Allowlist, opts.Process.MaxOutput); err != nil {
+	if err := setupProcessHandler(effCtx, opts.Process); err != nil {
 		return fmt.Errorf("process handler setup: %w", err)
 	}
 	ApplyPolicy(effCtx, opts.Policy)

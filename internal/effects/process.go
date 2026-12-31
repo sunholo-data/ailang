@@ -151,16 +151,16 @@ func processExec(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	// Step 1b: confinement (restricted mode) — the argv is rebuilt from the
 	// subcommand's schema and the environment hardened; a token the schema
 	// does not admit is a denial before any process exists.
-	var confinedEnvironment []string
+	childEnv := pc.inheritedEnv()
 	if pc.Confined {
 		var cdenial *ProcessDenial
-		resolvedPath, cmdArgs, confinedEnvironment, cdenial = pc.confine(cmdName, cmdArgs, ctx.Env.Sandbox)
+		resolvedPath, cmdArgs, childEnv, cdenial = pc.confine(cmdName, cmdArgs, ctx.Env.Sandbox)
 		if cdenial != nil {
 			return makeProcessResultErr(cdenial.Ctor, cdenial.Detail), nil
 		}
 	}
 
-	return runExecCommand(ctx, pc, cmdName, resolvedPath, cmdArgs, confinedEnvironment, ctx.Env.Sandbox, pc.Timeout)
+	return runExecCommand(ctx, pc, cmdName, resolvedPath, cmdArgs, childEnv, ctx.Env.Sandbox, pc.Timeout)
 }
 
 type execEnvEntry struct {
@@ -259,7 +259,7 @@ func processExecWith(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	}
 
 	// Validate and build environment
-	cmdEnv, errMsg := buildExecEnv(envEntries, clearEnvVal.Value)
+	cmdEnv, errMsg := pc.buildExecEnv(envEntries, clearEnvVal.Value)
 	if errMsg != "" {
 		return makeProcessResultErr("SpawnFailed", errMsg), nil
 	}
@@ -279,10 +279,25 @@ func processExecWith(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	return runExecCommand(ctx, pc, cmdName, resolvedPath, cmdArgs, cmdEnv, cmdDir, timeout)
 }
 
+// inheritedEnv preserves os/exec's distinction between nil (inherit the
+// host environment) and a non-nil empty slice (inherit nothing).
+func (pc *ProcessContext) inheritedEnv() []string {
+	if pc.AllowEnv == nil {
+		return nil
+	}
+	env := make([]string, 0, len(pc.AllowEnv))
+	for _, name := range pc.AllowEnv {
+		if value, ok := os.LookupEnv(name); ok {
+			env = append(env, name+"="+value)
+		}
+	}
+	return env
+}
+
 // buildExecEnv validates env entries and constructs the child environment slice.
-// Returns (nil, "") when clearEnv is false and no overrides are given (inherit parent).
+// With no overrides, inherit only the variables allowed by the caller.
 // Returns (non-nil empty slice, "") when clearEnv is true and entries are empty.
-func buildExecEnv(entries []execEnvEntry, clearEnv bool) ([]string, string) {
+func (pc *ProcessContext) buildExecEnv(entries []execEnvEntry, clearEnv bool) ([]string, string) {
 	for _, e := range entries {
 		if e.key == "" || strings.ContainsAny(e.key, "=\x00") {
 			return nil, fmt.Sprintf("invalid env var key %q", e.key)
@@ -292,17 +307,19 @@ func buildExecEnv(entries []execEnvEntry, clearEnv bool) ([]string, string) {
 		}
 	}
 
-	if !clearEnv && len(entries) == 0 {
-		return nil, ""
-	}
-
 	var result []string
 	indexByKey := make(map[string]int, len(entries))
 	if clearEnv {
 		// Non-nil empty slice so os/exec does not fall back to os.Environ().
 		result = make([]string, 0, len(entries))
 	} else {
-		parent := os.Environ()
+		parent := pc.inheritedEnv()
+		if len(entries) == 0 {
+			return parent, ""
+		}
+		if parent == nil {
+			parent = os.Environ()
+		}
 		result = make([]string, 0, len(parent)+len(entries))
 		for _, kv := range parent {
 			if eq := strings.IndexByte(kv, '='); eq > 0 {
