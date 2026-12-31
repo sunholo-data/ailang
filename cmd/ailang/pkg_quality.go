@@ -419,7 +419,8 @@ func printQualityHuman(r *pkg.QualityReport) {
 		if r.Contracts.ProofTier != "" {
 			tierSuffix = " [" + r.Contracts.ProofTier + "]"
 		}
-		fmt.Printf("  contracts: %s %d/%d verified, %d refuted, %d uncontracted exports (%.1fs)%s\n", tick(r.Contracts.Counterexample == 0), r.Contracts.Verified, r.Contracts.Total, r.Contracts.Counterexample, r.Contracts.UncontractedExports, r.Contracts.WallSeconds, tierSuffix)
+		marker := packageProofMarker(r.Contracts.Verified, r.Contracts.Total, r.Contracts.Counterexample > 0 || r.Contracts.Errors > 0)
+		fmt.Printf("  contracts: %s %d/%d verified, %d refuted, %d uncontracted exports (%.1fs)%s\n", marker, r.Contracts.Verified, r.Contracts.Total, r.Contracts.Counterexample, r.Contracts.UncontractedExports, r.Contracts.WallSeconds, tierSuffix)
 	}
 	fmt.Printf("  proof scope: verifier reported verified under the encoded model; %s\n", r.Contracts.Evidence.Summary())
 	fmt.Printf("    function reasons: %s\n", verification.ReasonSummary(r.Contracts.ReasonCounts))
