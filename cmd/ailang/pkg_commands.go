@@ -711,9 +711,5 @@ func warnSilentRatchet(resolved []pkg.ResolvedPackage, prevLF *pkg.LockFile) {
 		return
 	}
 
-	if pkgCheckRatchetInboxHook == nil {
-		fmt.Fprintln(os.Stderr, "note: silent-ratchet inbox check skipped (not available in language-only build)")
-		return
-	}
-	pkgCheckRatchetInboxHook(changed, prevVersions)
+	checkRatchetInbox(changed, prevVersions)
 }

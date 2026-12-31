@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/pkg"
-	"github.com/sunholo-data/ailang/pkg/pkgmsg"
 )
 
 // Command is one route through the CLI dispatch table.
@@ -48,9 +47,6 @@ type OpsHooks struct {
 	PrintCommandHelp    func(w io.Writer, c *Command)
 	IsHelpFallback      func(name string) bool
 	SetProbeObservatory func(func())
-	SetPkgEmitPublish   func(func(manifest *pkg.PackageManifest, cwd, contentHash, interfaceHash string, signatures []string))
-	SetPkgSendUpgrade   func(func(env *pkgmsg.PackageMessageEnvelope) error)
-	SetPkgCheckRatchet  func(func(changed []pkg.ResolvedPackage, prevVersions map[string]string))
 	PolicyCheckCommand  func()
 }
 
