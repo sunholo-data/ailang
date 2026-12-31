@@ -1,7 +1,7 @@
 # M-KERNEL-MATH-IN-MODULE: sin, cos and exp without leaving the module
 
-**Status**: Phase 1 Implemented (`sin`, `cos`, `tan`, `exp` emitted in-module, bit-identical to `internal/mathx` over the full sweep corpus + SHA-256 goldens; Phases 2–3 Planned)
-**Target**: a release after v1.9.0 (Phase 1 landed 2026-12-30; Phases 2–3 remaining)
+**Status**: Phases 1–2 Implemented (`sin`, `cos`, `tan`, `exp`, `log`, `log10`, `log2`, `log1p`, `expm1`, `pow`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `asin`, `acos`, `atan`, `atan2`, `hypot`, `copysign`, `cbrt`, `round`, `isInf`, `isFinite` emitted in-module, bit-identical to `internal/mathx` / Go stdlib over the full sweep corpus + SHA-256 goldens; Phase 3 special functions `lgamma`, `erf`, `erfc` Planned)
+**Target**: a release after v1.9.0 (Phase 1 landed 2026-12-30; Phase 2 landed 2026-12-31; Phase 3 remaining)
 **Priority**: P1 (High) — compiled code is on by default since v1.9.0, and this is the gap that keeps numeric code from its gain
 **Estimated**: 8–10 days of agent time in three tranches (Phase 1 alone: ~4 days), plus ~900 lines of tests
 **Dependencies**: [M-KERNEL-HOT-ONLY](../../implemented/v1_8_0/m-kernel-hot-only.md) (implemented v1.8.0) — this doc keeps the compiled-code lane; it does not change how the VM compiles
@@ -152,10 +152,11 @@ parity (removed in #2389) — parity means evaluator and strict VM, and this des
 - [x] `TestImports` updated; repro measured on Linux x86_64 (`cos` 76.2 → 39.1 ms, `sin` 71.4 → 39.0 ms, `tan` 77.4 → 43.4 ms, `exp` 76.6 → 49.7 ms vs `sqrt` 11.7 ms on 2.0 GHz Xeon; macOS arm64 measurement pending)
 - [ ] Go/no-go: confirm macOS arm64 repro row ≤ 2× the `sqrt` row on rig hardware.
 
-**Phase 2: The rest of the everyday family** (~3 days)
-- [ ] `log`, `log10`, `log2`, `log1p`, `expm1`, `tanh`, `sinh`, `cosh`, `asinh`, `acosh`, `atanh`
-- [ ] `asin`, `acos`, `atan`, `atan2`, `hypot`, `copysign`, `round`, `pow`, `cbrt`, and the
-      `mathPreds` (`isInf`, `isFinite` — exact comparisons, trivial)
+**Phase 2: The rest of the everyday family** (~3 days — implemented 2026-12-31)
+- [x] `log`, `log10`, `log2`, `log1p`, `expm1`, `tanh`, `sinh`, `cosh`, `asinh`, `acosh`, `atanh` (`internal/kernel/math_log.go`, `internal/kernel/math_hyperbolic.go`)
+- [x] `asin`, `acos`, `atan`, `atan2`, `hypot`, `copysign`, `round`, `pow`, `cbrt`, and the
+      `mathPreds` (`isInf`, `isFinite`) (`internal/kernel/math.go`, `internal/kernel/math_invtrig.go`, `internal/kernel/math_log.go`)
+- [x] Full bit-parity sweep + SHA-256 golden digest checks (`internal/kernel/math_phase2_test.go`), end-to-end VM-vs-WASM parity (`internal/runner/kernels_math_test.go`), and `TestImports` shrunk to 7 host imports (`poll`, `toInt`, `sameString`, `findString`, `lgamma`, `erf`, `erfc`)
 
 **Phase 3: Special functions** (~3 days)
 - [ ] `lgamma`, `erf`, `erfc` (`internal/mathx/special.go`, ~680 lines — the largest port;

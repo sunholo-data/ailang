@@ -107,21 +107,12 @@ var hostFuncs = append([]hostFunc{
 // results depend on the processor. Functions ported into mathWasm leave this
 // table so they are no longer imported from the host module.
 var mathFuncs = map[string]func(float64) float64{
-	"round": math.Round, "log": mathx.Log, "log10": mathx.Log10, "log2": mathx.Log2, "tanh": mathx.Tanh,
-	"atan": mathx.Atan,
-	"asin": mathx.Asin, "acos": mathx.Acos, "sinh": mathx.Sinh, "cosh": mathx.Cosh, "asinh": mathx.Asinh,
-	"acosh": mathx.Acosh, "atanh": mathx.Atanh, "expm1": mathx.Expm1, "log1p": mathx.Log1p,
-	"lgamma": mathx.Lgamma, "erf": mathx.Erf, "erfc": mathx.Erfc, "cbrt": mathx.Cbrt,
+	"lgamma": mathx.Lgamma, "erf": mathx.Erf, "erfc": mathx.Erfc,
 }
 
-var mathFuncs2 = map[string]func(a, b float64) float64{
-	"pow": mathx.Pow, "atan2": mathx.Atan2, "hypot": mathx.Hypot, "copysign": math.Copysign,
-}
+var mathFuncs2 = map[string]func(a, b float64) float64{}
 
-var mathPreds = map[string]func(float64) bool{
-	"isInf":    func(x float64) bool { return math.IsInf(x, 0) },
-	"isFinite": func(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) },
-}
+var mathPreds = map[string]func(float64) bool{}
 
 func preds(one map[string]func(float64) bool) []hostFunc {
 	var out []hostFunc
