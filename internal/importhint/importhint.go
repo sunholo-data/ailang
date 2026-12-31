@@ -9,7 +9,6 @@
 package importhint
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -95,34 +94,7 @@ func ModuleSuggestion(bareName string) string {
 // IMP010 returns the suffix to append to an IMP010 "not exported by" message, or "" when neither
 // import mistake applies (a genuinely unknown symbol gets no misleading hint).
 func IMP010(symbol, modID string) string {
-	if autoImportedBuiltins[symbol] {
-		return fmt.Sprintf(" — '%s' is a builtin available in every module; remove it from the import list", symbol)
-	}
-	// A std name renamed before 1.0 names its replacement, even after the
-	// deprecated alias is gone (M-V1-STDLIB-SURFACE-POLISH §6.3).
-	if hint := RenameHint(symbol, modID); hint != "" {
-		return hint
-	}
-	if Locator != nil {
-		var others []string
-		for _, m := range Locator(symbol) {
-			if m != modID {
-				others = append(others, m)
-			}
-		}
-		if len(others) > 0 {
-			return fmt.Sprintf(" — '%s' is exported by %s; import it from there, not '%s'", symbol, strings.Join(others, ", "), modID)
-		}
-	}
-	// The symbol exists in no module. Rescue a close cold-start miss by suggesting
-	// the nearest export of the module the user aimed at (e.g. flushStdout -> flush),
-	// rather than shipping a duplicate alias.
-	if SymbolsOf != nil {
-		if best := closestExportWithMod(symbol, modID, SymbolsOf(modID)); best != "" {
-			return fmt.Sprintf(" — did you mean '%s'? (exported by '%s')", best, modID)
-		}
-	}
-	return ""
+	return IMP010Ranked(symbol, modID, nil)
 }
 
 // Closest returns the candidate most likely intended for `want` (prefix match,
@@ -191,44 +163,52 @@ func closestExportWithMod(want, modID string, exports []string) string {
 // modID, when non-empty (e.g. "std/string"), suppresses module-name echo tokens
 // ("string" in std/string) so they cannot outscore substantive words like "length"
 // or fabricate misleading suggestions on unrelated symbols.
+func bareModuleName(modID string) string {
+	if modID == "" {
+		return ""
+	}
+	if idx := strings.LastIndex(modID, "/"); idx >= 0 {
+		return strings.ToLower(modID[idx+1:])
+	}
+	return strings.ToLower(modID)
+}
+
+func wordOverlapScore(want string, wantWords []string, modBare, candidate string) int {
+	if len(wantWords) == 0 || strings.EqualFold(candidate, want) {
+		return 0
+	}
+	expWords := splitIdentWords(candidate)
+	score := 0
+	for _, ww := range wantWords {
+		if modBare != "" && ww == modBare {
+			continue
+		}
+		for _, ew := range expWords {
+			if modBare != "" && ew == modBare {
+				continue
+			}
+			if ww == ew {
+				if len(ww) >= 4 || (len(ww) >= 3 && len(wantWords) >= 2) {
+					score += len(ww) * 2
+				}
+			} else if len(ww) >= 4 && len(ew) >= 4 && (strings.HasPrefix(ew, ww) || strings.HasPrefix(ww, ew)) {
+				score += len(ww)
+			}
+		}
+	}
+	return score
+}
+
 func closestByWordOverlap(want, modID string, exports []string) string {
 	wantWords := splitIdentWords(want)
 	if len(wantWords) == 0 {
 		return ""
 	}
-	modBare := ""
-	if modID != "" {
-		if idx := strings.LastIndex(modID, "/"); idx >= 0 {
-			modBare = strings.ToLower(modID[idx+1:])
-		} else {
-			modBare = strings.ToLower(modID)
-		}
-	}
+	modBare := bareModuleName(modID)
 	best := ""
 	bestScore := 0
 	for _, e := range exports {
-		if strings.EqualFold(e, want) {
-			continue
-		}
-		expWords := splitIdentWords(e)
-		score := 0
-		for _, ww := range wantWords {
-			if modBare != "" && ww == modBare {
-				continue
-			}
-			for _, ew := range expWords {
-				if modBare != "" && ew == modBare {
-					continue
-				}
-				if ww == ew {
-					if len(ww) >= 4 || (len(ww) >= 3 && len(wantWords) >= 2) {
-						score += len(ww) * 2
-					}
-				} else if len(ww) >= 4 && len(ew) >= 4 && (strings.HasPrefix(ew, ww) || strings.HasPrefix(ww, ew)) {
-					score += len(ww)
-				}
-			}
-		}
+		score := wordOverlapScore(want, wantWords, modBare, e)
 		if score > bestScore || (score > 0 && score == bestScore && lenDiff(e, want) < lenDiff(best, want)) {
 			bestScore = score
 			best = e

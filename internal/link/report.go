@@ -7,12 +7,77 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/errors"
+	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/importhint"
+	"github.com/sunholo-data/ailang/internal/types"
 )
 
+// buildIfaceCandidates collects deterministic available export strings and typed
+// importhint candidates from a compiled module interface.
+func buildIfaceCandidates(ifc *iface.Iface) ([]string, []importhint.Candidate) {
+	if ifc == nil {
+		return nil, nil
+	}
+	var available []string
+	var candidates []importhint.Candidate
+
+	for name, item := range ifc.Exports {
+		available = append(available, name)
+		sig := ""
+		if item != nil && item.Type != nil && item.Type.Type != nil {
+			sig = types.SafeTypeString(item.Type.Type)
+		}
+		candidates = append(candidates, importhint.Candidate{
+			Name: name,
+			Sig:  sig,
+			Kind: "func",
+		})
+	}
+	for name := range ifc.Types {
+		available = append(available, name+" (type)")
+		candidates = append(candidates, importhint.Candidate{
+			Name: name,
+			Sig:  "type",
+			Kind: "type",
+		})
+	}
+	for name, ctor := range ifc.Constructors {
+		available = append(available, name+" (ctor)")
+		candidates = append(candidates, importhint.Candidate{
+			Name: name,
+			Sig:  formatIfaceCtorSig(ctor),
+			Kind: "ctor",
+		})
+	}
+	sort.Strings(available)
+	sort.Slice(candidates, func(i, j int) bool { return candidates[i].Name < candidates[j].Name })
+	return available, candidates
+}
+
+func formatIfaceCtorSig(ctor *iface.ConstructorScheme) string {
+	if ctor == nil {
+		return ""
+	}
+	res := ctor.TypeName
+	if ctor.ResultType != nil {
+		res = types.SafeTypeString(ctor.ResultType)
+	}
+	if len(ctor.FieldTypes) == 0 {
+		return res
+	}
+	if len(ctor.FieldTypes) == 1 {
+		return fmt.Sprintf("%s -> %s", types.SafeTypeString(ctor.FieldTypes[0]), res)
+	}
+	fields := make([]string, len(ctor.FieldTypes))
+	for i, ft := range ctor.FieldTypes {
+		fields[i] = types.SafeTypeString(ft)
+	}
+	return fmt.Sprintf("(%s) -> %s", strings.Join(fields, ", "), res)
+}
+
 // newIMP010 creates an error report for missing export
-// Data fields: symbol, module_id, available_exports[], search_trace[]
-func newIMP010(symbol, modID string, available, trace []string, span *ast.Span) *errors.Report {
+// Data fields: symbol, module_id, available_exports[], search_trace[], suggestions[] (optional)
+func newIMP010(symbol, modID string, available []string, candidates []importhint.Candidate, trace []string, span *ast.Span) *errors.Report {
 	// Ensure deterministic ordering
 	sortedAvailable := make([]string, len(available))
 	copy(sortedAvailable, available)
@@ -24,12 +89,22 @@ func newIMP010(symbol, modID string, available, trace []string, span *ast.Span) 
 
 	// The CLI renders only "CODE: Message" (Fix.Suggestion is not shown in text mode), so the
 	// actionable hint must live in Message to reach an agent reading `ailang check` output.
-	hint := importhint.IMP010(symbol, modID)
+	hint, ranked := importhint.IMP010RankedWithSuggestions(symbol, modID, candidates)
 	suggestion := fmt.Sprintf("Check exports in %s or import an existing symbol", modID)
 	confidence := 0.85
 	if hint != "" {
 		suggestion = strings.TrimPrefix(hint, " — ")
 		confidence = 0.95
+	}
+
+	data := map[string]any{
+		"available_exports": sortedAvailable,
+		"module_id":         modID,
+		"search_trace":      sortedTrace,
+		"symbol":            symbol,
+	}
+	if len(ranked) > 0 {
+		data["suggestions"] = ranked
 	}
 
 	return &errors.Report{
@@ -38,12 +113,7 @@ func newIMP010(symbol, modID string, available, trace []string, span *ast.Span) 
 		Phase:   "link",
 		Message: fmt.Sprintf("symbol '%s' not exported by '%s'%s", symbol, modID, hint),
 		Span:    span,
-		Data: map[string]any{
-			"available_exports": sortedAvailable,
-			"module_id":         modID,
-			"search_trace":      sortedTrace,
-			"symbol":            symbol,
-		},
+		Data:    data,
 		Fix: &errors.Fix{
 			Suggestion: suggestion,
 			Confidence: confidence,

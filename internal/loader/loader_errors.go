@@ -11,16 +11,141 @@ import (
 	"github.com/sunholo-data/ailang/internal/importhint"
 )
 
+// buildIMP010Candidates collects deterministic available export strings and typed
+// importhint candidates from a loaded module.
+func buildIMP010Candidates(module *LoadedModule) ([]string, []importhint.Candidate) {
+	if module == nil {
+		return nil, nil
+	}
+	var available []string
+	var candidates []importhint.Candidate
+	seen := make(map[string]bool)
+
+	for name, decl := range module.Exports {
+		available = append(available, name)
+		candidates = append(candidates, importhint.Candidate{
+			Name: name,
+			Sig:  formatASTFuncSig(decl),
+			Kind: "func",
+		})
+		seen[name] = true
+	}
+	for name := range module.Types {
+		available = append(available, name+" (type)")
+		candidates = append(candidates, importhint.Candidate{
+			Name: name,
+			Sig:  "type",
+			Kind: "type",
+		})
+		seen[name] = true
+	}
+	for ctorName, typeName := range module.Constructors {
+		available = append(available, ctorName+" (ctor)")
+		candidates = append(candidates, importhint.Candidate{
+			Name: ctorName,
+			Sig:  formatASTCtorSig(module.Types[typeName], ctorName, typeName),
+			Kind: "ctor",
+		})
+		seen[ctorName] = true
+	}
+	for name := range module.Reexports {
+		if seen[name] {
+			continue
+		}
+		available = append(available, name)
+		candidates = append(candidates, importhint.Candidate{Name: name})
+	}
+	sort.Strings(available)
+	sort.Slice(candidates, func(i, j int) bool { return candidates[i].Name < candidates[j].Name })
+	return available, candidates
+}
+
+func formatASTFuncSig(decl *ast.FuncDecl) string {
+	if decl == nil {
+		return ""
+	}
+	hasType := decl.ReturnType != nil
+	params := make([]string, len(decl.Params))
+	for i, p := range decl.Params {
+		if p != nil && p.Type != nil {
+			params[i] = p.Type.String()
+			hasType = true
+		} else {
+			params[i] = "_"
+		}
+	}
+	if !hasType {
+		return ""
+	}
+	var paramStr string
+	switch len(params) {
+	case 0:
+		paramStr = "()"
+	case 1:
+		paramStr = params[0]
+	default:
+		paramStr = "(" + strings.Join(params, ", ") + ")"
+	}
+	retStr := "_"
+	if decl.ReturnType != nil {
+		retStr = decl.ReturnType.String()
+	}
+	effectStr := ""
+	if len(decl.Effects) > 0 {
+		effs := make([]string, len(decl.Effects))
+		for i := range decl.Effects {
+			effs[i] = decl.Effects[i].String()
+		}
+		effectStr = " ! {" + strings.Join(effs, ", ") + "}"
+	}
+	return fmt.Sprintf("%s -> %s%s", paramStr, retStr, effectStr)
+}
+
+func formatASTCtorSig(typeDecl *ast.TypeDecl, ctorName, typeName string) string {
+	res := typeName
+	if typeDecl != nil && len(typeDecl.TypeParams) > 0 {
+		res = fmt.Sprintf("%s[%s]", typeName, strings.Join(typeDecl.TypeParams, ", "))
+	}
+	if typeDecl == nil {
+		return res
+	}
+	alg, ok := typeDecl.Definition.(*ast.AlgebraicType)
+	if !ok {
+		return res
+	}
+	for _, ctor := range alg.Constructors {
+		if ctor.Name != ctorName {
+			continue
+		}
+		if len(ctor.Fields) == 0 {
+			return res
+		}
+		fields := make([]string, len(ctor.Fields))
+		for i, f := range ctor.Fields {
+			if f != nil && f.Type != nil {
+				fields[i] = f.Type.String()
+			} else {
+				fields[i] = "_"
+			}
+		}
+		if len(fields) == 1 {
+			return fmt.Sprintf("%s -> %s", fields[0], res)
+		}
+		return fmt.Sprintf("(%s) -> %s", strings.Join(fields, ", "), res)
+	}
+	return res
+}
+
 // newIMP010Loader creates an IMP010 error report (symbol not exported)
 // Similar to link.newIMP010 but for the loader context
-func newIMP010Loader(symbol, modID string, available []string, span *ast.Span) *errors.Report {
+func newIMP010Loader(symbol, modID string, available []string, candidates []importhint.Candidate, span *ast.Span) *errors.Report {
 	sortedAvailable := make([]string, len(available))
 	copy(sortedAvailable, available)
 	sort.Strings(sortedAvailable)
 
 	// The CLI renders only "CODE: Message", so the actionable hint must live in Message to reach
 	// an agent reading `ailang check` output. Same hint as the linker path. M-AGENT-STUCK-FIXES M2.
-	hint := importhint.IMP010(symbol, modID)
+	hint, ranked := importhint.IMP010RankedWithSuggestions(symbol, modID, candidates)
 	suggestion := fmt.Sprintf("Check exports in %s. Available: %s",
 		modID, strings.Join(sortedAvailable[:min(3, len(sortedAvailable))], ", "))
 	confidence := 0.85
@@ -29,17 +154,22 @@ func newIMP010Loader(symbol, modID string, available []string, span *ast.Span) *
 		confidence = 0.95
 	}
 
+	data := map[string]any{
+		"available_exports": sortedAvailable,
+		"module_id":         modID,
+		"symbol":            symbol,
+	}
+	if len(ranked) > 0 {
+		data["suggestions"] = ranked
+	}
+
 	return &errors.Report{
 		Schema:  "ailang.error/v1",
 		Code:    "IMP010",
 		Phase:   "loader",
 		Message: fmt.Sprintf("symbol '%s' not exported by '%s'%s", symbol, modID, hint),
 		Span:    span,
-		Data: map[string]any{
-			"available_exports": sortedAvailable,
-			"module_id":         modID,
-			"symbol":            symbol,
-		},
+		Data:    data,
 		Fix: &errors.Fix{
 			Suggestion: suggestion,
 			Confidence: confidence,

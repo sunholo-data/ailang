@@ -7,6 +7,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/elaborate"
 	"github.com/sunholo-data/ailang/internal/iface"
+	"github.com/sunholo-data/ailang/internal/importhint"
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
@@ -134,7 +135,8 @@ func (mr *ModuleRegistry) buildRegistryReexportsLocked(
 			srcTypeRef, hasType := srcMod.lookupTypeRef(sym)
 			srcCtor := mr.lookupModuleCtorLocked(srcMod, sym)
 			if srcExp == nil && !hasType && srcCtor == nil {
-				return nil, fmt.Errorf("IMP010: symbol %s is not exported by %s (re-exported by %s)", sym, imp.Path, modName)
+				hint := importhint.IMP010Ranked(sym, imp.Path, mr.candidatesForModuleLocked(srcMod))
+				return nil, fmt.Errorf("IMP010: symbol %s is not exported by %s (re-exported by %s)%s", sym, imp.Path, modName, hint)
 			}
 			origin := iface.ReexportOrigin{Module: srcMod.Name, Name: sym, MovedTo: imp.MovedTo}
 			if srcMod.Reexports != nil {

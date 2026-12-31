@@ -105,21 +105,10 @@ func (ml *ModuleLinker) BuildGlobalEnv(imports []*ast.ImportDecl) (GlobalEnv, *L
 				}
 
 				if !ok {
-					// Get available exports for error reporting
-					var available []string
-					for name := range iface.Exports {
-						available = append(available, name)
-					}
-					// Also list types and constructors
-					for name := range iface.Types {
-						available = append(available, name+" (type)")
-					}
-					for name := range iface.Constructors {
-						available = append(available, name+" (ctor)")
-					}
+					available, candidates := buildIfaceCandidates(iface)
 
 					// Build structured error report
-					errReport := newIMP010(sym, imp.Path, available, diag.ResolutionTrace, nil)
+					errReport := newIMP010(sym, imp.Path, available, candidates, diag.ResolutionTrace, nil)
 					return nil, diag, errors.WrapReport(errReport)
 				}
 
