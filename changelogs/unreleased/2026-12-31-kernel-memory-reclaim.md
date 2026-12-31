@@ -1,0 +1,5 @@
+### Fixed — Compiled numeric kernels now reclaim large WebAssembly working memory (2026-12-31)
+
+A compiled WebAssembly kernel module (`internal/kernel`) previously kept its grown linear memory until `Module.Close` at process exit, leaving peak memory inflated after a large list or array call. After an outermost call completes with linear memory above 16 MiB (256 pages), the module now replaces its WebAssembly instance from the already-compiled `wazero.CompiledModule` (preserving all globals including `gTick`/`gCheap`/`gAlloc`/`gDue`/`gPaid`, literal texts, and every exported function handle) and closes the old instance so Go's GC reclaims the grown buffer.
+
+Replacement never runs while a call into the module is active, and repeated consecutive large calls back off exponentially so loops over large inputs do not re-grow memory on every call; a subsequent small call reclaims immediately and resets backoff. See [M-WASM-NUMERIC-KERNELS](../../design_docs/planned/v1_6_0/m-wasm-numeric-kernels.md#what-is-left-after-v190).
