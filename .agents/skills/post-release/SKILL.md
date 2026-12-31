@@ -286,13 +286,8 @@ The `docs/static/codebase_stats.json` file drives the [Codebase Statistics](http
 **⚠️ The deploy workflow regenerates this file at build time but does NOT commit it back** — it only bakes the result into the Pages artifact. The generator (`generate_codebase_stats.sh`) appends **only the version it runs on** to the committed history. So if a release is not captured + committed here, that version is **permanently skipped** from the history chart, producing visible gaps (e.g. the 0.14.1 → 0.25.0 jump that skipped every 0.15–0.24 graduation). **You must run + commit this every release.**
 
 ```bash
-# Generate stats for THIS release and append to the committed history
 AILANG_VERSION=vX.X.X bash tools/generate_codebase_stats.sh
-
-# Sanity check: current == this release, and the new entry is in history
 jq -r '.current.version, (.history[-1].version)' docs/static/codebase_stats.json
-
-# Commit (CI will NOT do this for you)
 git add docs/static/codebase_stats.json
 git commit -m "data(stats): codebase statistics for vX.X.X"
 git push
@@ -338,17 +333,7 @@ curl -s https://ailang-dev-dashboard-ejjw6zt3bq-ew.a.run.app/benchmarks/os/lates
 > `bucket sync` lines in `/tmp/ailang-os-filler.log` before shipping the release notes.
 
 ### 1c. Website speed figures (REQUIRED)
-
-The home page and [How AILANG Got Faster](https://ailang.sunholo.com/docs/guides/how-ailang-got-faster) name the release they were
-measured on, and say so when a newer one is out. Measure the new release on the Mac Studio, with no heavy job running (~2 min):
-
-```bash
-git fetch --tags && make speed-figures && make check-speed-figures
-git add docs/src/data/speed.json docs/docs/guides/how-ailang-got-faster.md
-git commit -m "data(speed): figures for vX.X.X"
-```
-
-`make check-speed-figures` runs in CI. It warns while the figures lag behind a release, and fails after 45 days.
+On the Mac Studio with no heavy job running: `git fetch --tags && make speed-figures check-speed-figures`, then commit `docs/src/data/speed.json` and the speed page. CI fails 45 days after a release that was not measured.
 
 ### 2. Run Eval Baseline
 
