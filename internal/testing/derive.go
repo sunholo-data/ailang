@@ -14,6 +14,14 @@ import (
 // recurse unboundedly; M4 adds the ADT-aware behaviour at the bound.
 const maxDeriveDepth = 3
 
+// A type argument is interpreted in the caller's scope. For Pair[b, int]
+// the b must never resolve to Pair's second parameter. Each lookup moves
+// outward one scope, even when the argument and parameter have the same name.
+type typeArgument struct {
+	typ   ast.Type
+	scope map[string]typeArgument
+}
+
 // deriveCtx carries the generation budget through structural type derivation.
 //
 // depth is decremented on every derivation step, bounding recursion through
@@ -27,7 +35,7 @@ const maxDeriveDepth = 3
 type deriveCtx struct {
 	depth         int
 	sizeBudget    int
-	substitutions map[string]ast.Type
+	substitutions map[string]typeArgument
 	recursionMemo map[*ast.TypeDecl][]bool
 }
 
@@ -38,7 +46,6 @@ func newDeriveCtx() deriveCtx {
 	return deriveCtx{
 		depth:         maxDeriveDepth,
 		sizeBudget:    config.MaxSize,
-		substitutions: make(map[string]ast.Type),
 		recursionMemo: make(map[*ast.TypeDecl][]bool),
 	}
 }
@@ -105,13 +112,15 @@ func (r *Runner) deriveType(typ ast.Type, ctx deriveCtx) (Generator, Shrinker) {
 		if !found {
 			return r.stopAt(typ, "")
 		}
-		return r.deriveType(replacement, ctx)
+		ctx.substitutions = replacement.scope
+		return r.deriveType(replacement.typ, ctx)
 	}
 
 	// Check for simple types
 	if simpleType, ok := typ.(*ast.SimpleType); ok {
 		if replacement, ok := ctx.substitutions[simpleType.Name]; ok {
-			return r.deriveType(replacement, ctx)
+			ctx.substitutions = replacement.scope
+			return r.deriveType(replacement.typ, ctx)
 		}
 		switch simpleType.Name {
 		case "int":
@@ -184,9 +193,9 @@ func (r *Runner) deriveType(typ ast.Type, ctx deriveCtx) (Generator, Shrinker) {
 			return r.stopAt(typ, "")
 		}
 		next := ctx.descend()
-		next.substitutions = cloneSubstitutions(ctx.substitutions)
+		next.substitutions = make(map[string]typeArgument, len(app.Args))
 		for i, param := range decl.TypeParams {
-			next.substitutions[param] = app.Args[i]
+			next.substitutions[param] = typeArgument{typ: app.Args[i], scope: ctx.substitutions}
 		}
 		return r.deriveTypeDef(decl, next)
 	}
@@ -253,14 +262,6 @@ func (r *Runner) importedFrom(name string) string {
 		}
 	}
 	return ""
-}
-
-func cloneSubstitutions(src map[string]ast.Type) map[string]ast.Type {
-	dst := make(map[string]ast.Type, len(src))
-	for name, typ := range src {
-		dst[name] = typ
-	}
-	return dst
 }
 
 func listMaxLen(ctx deriveCtx, elem ast.Type) int {
