@@ -105,7 +105,7 @@ func languageCommands() []Command {
 		{
 			Name:     "iface",
 			Language: true,
-			Summary:  "Print the normalized JSON interface of a module",
+			Summary:  "Print or diff the normalized JSON interface of a module",
 			Run:      runIfaceCommand,
 		},
 		{
@@ -551,16 +551,33 @@ func runCheckCommand(args []string) error {
 func runIfaceCommand(args []string) error {
 	ifaceFS := flag.NewFlagSet("iface", flag.ExitOnError)
 	ifaceCompact := ifaceFS.Bool("compact", false, "Compact one-line-per-export signatures (dense typed-interface view for agent context)")
+	ifaceDiff := ifaceFS.Bool("diff", false, "Diff two module interfaces and emit one structured JSON verdict (always exits 0, including on uncompilable input)")
 	relaxModulesIface := ifaceFS.Bool("relax-modules", false, "Relax MOD010 validation (allow module path mismatches with warning)")
 	_ = parseNormalizedFlags(ifaceFS, args)
+	relax := *relaxModulesIface || config.RelaxModules()
+	if *ifaceDiff {
+		if *ifaceCompact {
+			fmt.Fprintf(os.Stderr, "%s: --diff and --compact cannot be used together\n", red("Error"))
+			fmt.Fprintln(os.Stderr, "Usage: ailang iface --diff [--relax-modules] <before.ail> <after.ail>")
+			os.Exit(1)
+		}
+		if ifaceFS.NArg() != 2 {
+			fmt.Fprintf(os.Stderr, "%s: --diff requires exactly two module arguments\n", red("Error"))
+			fmt.Fprintln(os.Stderr, "Usage: ailang iface --diff [--relax-modules] <before.ail> <after.ail>")
+			os.Exit(1)
+		}
+		outputInterfaceDiff(ifaceFS.Arg(0), ifaceFS.Arg(1), relax)
+		return nil
+	}
 	if ifaceFS.NArg() < 1 {
 		fmt.Fprintf(os.Stderr, "%s: missing module argument\n", red("Error"))
 		fmt.Println("Usage: ailang iface [--compact] [--relax-modules] <module>")
+		fmt.Println("       ailang iface --diff [--relax-modules] <before.ail> <after.ail>")
 		os.Exit(1)
 	}
 	// The flag and AILANG_RELAX_MODULES are OR-ed, as in check (#575): the
 	// MOD010 error iface prints advertises both.
-	outputInterface(ifaceFS.Arg(0), *ifaceCompact, *relaxModulesIface || config.RelaxModules())
+	outputInterface(ifaceFS.Arg(0), *ifaceCompact, relax)
 	return nil
 }
 
