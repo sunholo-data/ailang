@@ -1,4 +1,5 @@
 ---
+displayed_sidebar: tutorialSidebar
 title: AILANG 12B (v1.1.0)
 sidebar_label: AILANG 12B (v1.1.0)
 description: User guide, hardware requirements, benchmarks, and download links for AILANG 12B (v1.1.0) — Apache 2.0 fine-tune of Gemma 4 12B.

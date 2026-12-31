@@ -1,4 +1,5 @@
 ---
+displayed_sidebar: tutorialSidebar
 sidebar_position: 13
 title: Parallel throughput, ELO complexity & swarm routing
 description: How AILANG 12B scales under parallel short-context batching, how much Round 7.2 lifted its ELO ceiling across benchmark difficulty bands, and which code complexities a multi-agent swarm should route to 12B vs 27B/31B vs frontier models.

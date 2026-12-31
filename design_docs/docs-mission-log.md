@@ -2491,3 +2491,21 @@ Tested the prompt commands and confirmed --prompt-version in eval-suite help.
 The doc review and llms.txt checks passed. The docs-sync example script
 requires bin/ailang, absent here. make docs-build stopped before WASM
 compilation because Go was unavailable.
+
+## 2026-12-31 — docs-22 · local model navigation (World)
+
+The historical prompt pages are already out of navigation. Checked the four
+open docs-mission PRs for overlap. Replaced the local models category with
+one overview linking to both model guides and the parallel worker guide.
+All three retain the tutorial sidebar and their URLs. The overview now
+distinguishes the Gemma fine-tune from stock Qwen and explains which prompt
+the local model study used.
+
+Published pages shrank by 45 lines overall. The offline sidebar went from
+16 categories and 149 entries to 15 and 147, with five sections, depth three
+and six navbar items. Verified all 150 distinct sidebar targets and all seven
+overview links. Node syntax, doc review and llms.txt checks passed. AILANG
+v1.10.0 printed the full and compact prompts and reproduced ft-compact-v1
+byte for byte. The docs-sync script lacked bin/ailang. Its first reported
+failure, yaml_roundtrip.ail, passed ailang check with the installed CLI.
+The site build stopped at the WASM step because Go was unavailable.
