@@ -2536,3 +2536,17 @@ matched its source byte for byte. Verified std/list lookup, both links,
 shell syntax, doc review and llms.txt. Ollama was unavailable. Missing Go
 blocked the WASM build and full example checks. The docs-sync example
 checker lacked bin/ailang, but yaml_roundtrip.ail passed with the installed CLI.
+
+## 2026-12-31 — docs-15 · AILANG 12B teaching prompt (World)
+
+The 12B guide now explains how to pass the downloaded fine-tuning prompt
+to an MLX client and where to export it for agents that override Ollama’s
+system message. It points to stock Qwen for multi-package edits and
+separates Round 7’s held-out results from the full suite. The page shrank
+by nine lines. Open docs PRs #3200, #3141, #3105 and #3065 and the stock
+Qwen rotation proposal leave the guide untouched.
+
+AILANG v1.10.0 returned ft-compact-v1 byte for byte. Checked all six
+internal links, shell syntax, pass rates, doc review and llms.txt. Go was
+unavailable for docs-build and verify-examples. Neither Ollama nor MLX
+was installed for live inference.

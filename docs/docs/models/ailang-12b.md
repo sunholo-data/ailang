@@ -1,4 +1,6 @@
 ---
+reviewed: 2026-12-31
+reviewBy: 2027-03-31
 displayed_sidebar: tutorialSidebar
 title: AILANG 12B (v1.1.0)
 sidebar_label: AILANG 12B (v1.1.0)
@@ -9,9 +11,7 @@ description: User guide, hardware requirements, benchmarks, and download links f
 
 **AILANG 12B** is an Apache 2.0 open-weight model fine-tuned on compiler- and Z3-verified AILANG code and agent trajectories, based on **Gemma 4 12B** (*Gemma is a trademark of Google LLC*).
 
-It compresses AILANG's teaching prompt **`13×`** (`27,000 → 2,000` tokens via `ailang prompt --version ft-compact-v1`) while keeping native vision, audio, tool-calling, and thinking intact — running comfortably on `16–24 GB` laptops and scaling to 4 parallel streams on `32–128 GB` workstations.
-
----
+The Ollama builds include the compact teaching prompt used in training (`ft-compact-v1`, about 2,000 tokens). If your agent replaces the system prompt, use the [prompt export commands](./index.md#teaching-prompts) to supply it explicitly.
 
 ## Download & Run
 
@@ -46,6 +46,8 @@ mlx_lm.server \
   --port 8080
 ```
 
+In your MLX client, send the contents of `./ailang-12b-lora/ft-compact-v1.md` as the system message. The server command loads the model and adapter without reading the prompt file.
+
 ### Parallel Multi-Agent Serving (`64–128 GB` Workstations)
 
 Serve 4 concurrent `16k`-context streams in `29 GB` unified memory (`76.2 tok/s` aggregate, `3.23×` parallel scaling):
@@ -54,35 +56,24 @@ Serve 4 concurrent `16k`-context streams in `29 GB` unified memory (`76.2 tok/s`
 OLLAMA_NUM_PARALLEL=4 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
 ```
 
----
+## Benchmark results
 
-## Verified Benchmarks (Zero-Leak Held-Out Panel)
-
-All scores below are measured on the **frozen held-out benchmark set** (zero solutions or near-duplicates in training):
+The [Round 7 study](../finetuning/round-7.md) reports standard mode results for both the 23 held-out tasks and the full 50-task suite. Only the smaller set excludes all training overlap.
 
 | Evaluation Panel (`2k` `ft-compact-v1` Prompt) | Pass Rate | AILANG ELO | Speed / Efficiency |
 |---|---|---|---|
 | **Motoko Agent (`v1.1.0`, `ollama_12b` profile)** | **`75.0%` Held-Out Core** | — | `33.5 tok/s` (`mxfp8`) · `48.9 tok/s` (`nvfp4`) |
 | **`pi` Agent (`v1.0.0`, `2 × 12` Held-Out Core)** | **`62.5%` (`15/24`)** · `83.3%` tasks solved across arms | **`1,686` Agent ELO** *(beats `opencode` 35B MoE `1,625`)* | **`36.7s` pass median (`4.3×` faster than `27k` base)** · `~10×` fewer tokens/run |
-| **Standard Mode — 23 Held-Out Only (no `ailang docs`)** | **`47.2%` Held-Out Core** (`3.4×` untrained `2k` base `13.9%`) | **`1,391` Standard ELO** *(+174 ELO over `2k` base)* | `~5–8×` fewer output tokens, `0%` thought stalls |
-| **Standard Mode — All 50 Phase-0 Benchmarks (`150` trials)** | **`48.7%`** (`53.3%` ex-timeout) | **`1,529` Joint ELO** | Matches untrained Gemma 4 12B + full `27k` prompt (`1,517`) at `1/13th` prompt size |
-
----
+| Standard mode (v1.0.0), 23 held-out tasks | Core 17/36 (47.2%), Stretch 3/33 (9.1%) | 1,391 | No `ailang docs` calls |
+| Standard mode (v1.0.0), all 50 tasks | 73/150 (48.7%) | 1,529 | Three runs per task |
 
 ## Best Uses & Honest Boundaries
 
-**Where AILANG 12B shines:**
-- **Single-file / greenfield AILANG modules:** Pure algorithms, data transformations, JSON/config parsers, Z3-verified `requires`/`ensures` functions, and inline `tests [...]`.
-- **Offline & privacy-sensitive workflows:** Runs 100% locally on a laptop with zero external API traffic.
-- **High-throughput parallel batch generation:** 4 concurrent streams in `29 GB` VRAM for best-of-N sampling or independent module synthesis.
+Use 12B for independent modules, such as a JSON parser or a pure function with inline tests.
 
-**Where to escalate to a larger model:**
-- **Multi-package edits inside large existing repos:** In multi-package swarm trials, 12B's training distribution (heavily greenfield single-file tasks) caused it to occasionally ignore existing package layouts or rewrite from scratch instead of editing placeholders in place. For multi-package refactoring, pair 12B with a stronger coordinator or use **[AILANG 35B-A3B](/docs/models/ailang-35b-a3b)** (trained on Corpus v2, which adds multi-package `EditFile` and `ailang pkg checkpoint` episodes).
-
----
+For edits across packages, try [stock Qwen4 35B-A3B](./ailang-35b-a3b.md). In multi-package trials, 12B sometimes rewrote files instead of editing existing placeholders.
 
 ## Research & Provenance
 
-- System prompt CLI: `ailang prompt --version ft-compact-v1`
 - Full training history & ablations: [Round 7 & 8 Notes](/docs/finetuning/round-7) · [Open-Model ELO Comparison](/docs/finetuning/comparison) · [Parallel Swarms](/docs/finetuning/parallel-swarms)
 - Releases preserve prior version tags (`v1.0.0`, `v1.1.0`, `latest`) on both Ollama Hub and Hugging Face.
