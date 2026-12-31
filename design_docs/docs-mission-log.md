@@ -2427,3 +2427,13 @@ log for duplicate checks because GitHub was unavailable. Long docs-sync
 and build starts timed out. The short build timed out in webpack.
 Sandbox mktemp denials blocked verify-examples (39 failed, 9 skipped).
 Restored test reports and removed the build-created dependency symlink.
+
+## 2026-12-31 — docs-15 Python benchmark prompt (World, partial verification)
+
+Marked the Python control page unlisted and explained runtime substitution
+at the existing URL. Checked the local log for duplicates because GitHub
+was unavailable. Verified the generated prefix plus the unchanged source
+matches the checked-in page and checked substitution against python.go.
+World docs-sync passed. It runs only the active AILANG prompt sync, so
+the Python generator was checked statically. Docusaurus compiled the
+server but the sandbox denied client access to the shared docs/package.json.

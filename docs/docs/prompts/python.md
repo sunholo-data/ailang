@@ -1,3 +1,11 @@
+---
+title: Python benchmark prompt template
+unlisted: true
+hide_title: true
+---
+
+> This is the benchmark template from `prompts/python.md`. Before sending it to the model, the evaluation harness replaces `{{PYTHON_VERSION}}` with the Python version used for grading. To run the example locally, substitute that version in the `uv` command.
+
 # Python Programming Guidelines
 
 You are an expert Python programmer. Write clean, idiomatic Python code for the **exact runtime specified below**.
