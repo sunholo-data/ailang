@@ -212,12 +212,14 @@ func buildRequest(req *ai.Request) request {
 type event struct {
 	Type     string          `json:"type"`
 	Delta    string          `json:"delta"`
+	Refusal  string          `json:"refusal"`
 	Code     string          `json:"code"`
 	Message  string          `json:"message"`
 	Item     json.RawMessage `json:"item"`
 	Response *struct {
-		Model             string `json:"model"`
-		Status            string `json:"status"`
+		Output            []json.RawMessage `json:"output"`
+		Model             string            `json:"model"`
+		Status            string            `json:"status"`
 		IncompleteDetails *struct {
 			Reason string `json:"reason"`
 		} `json:"incomplete_details"`
@@ -244,6 +246,7 @@ type event struct {
 func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
 	out := &ai.Response{Model: model, RequestedModel: model, ResolvedProvider: "chatgpt"}
 	var text, reasoning strings.Builder
+	var refusal responses.RefusalCollector
 	terminal := false
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
@@ -267,6 +270,10 @@ func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.R
 			if onChunk != nil && ev.Delta != "" {
 				onChunk(ai.StreamContentDelta{Text: ev.Delta})
 			}
+		case "response.refusal.delta":
+			refusal.Delta(ev.Delta)
+		case "response.refusal.done":
+			refusal.Done(ev.Refusal)
 		case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
 			reasoning.WriteString(ev.Delta)
 			if onChunk != nil && ev.Delta != "" {
@@ -278,6 +285,8 @@ func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.R
 				return nil, err
 			}
 			switch it.Type {
+			case "message":
+				refusal.ObserveItem(it)
 			case "function_call":
 				out.ToolCalls = append(out.ToolCalls, ai.ToolCall{ID: it.CallID, Name: it.Name, Arguments: it.Arguments})
 			case "reasoning":
@@ -298,6 +307,9 @@ func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.R
 				out.FinishReason = "tool_calls"
 			}
 			if ev.Response != nil {
+				if err := refusal.ObserveOutput("chatgpt", ev.Response.Output); err != nil {
+					return nil, err
+				}
 				if ev.Response.Model != "" {
 					out.Model = ev.Response.Model
 				}
@@ -330,6 +342,9 @@ func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.R
 	}
 	if err := sc.Err(); err != nil {
 		return nil, ai.ClassifyError(err)
+	}
+	if err := refusal.Classify("chatgpt", out.FinishReason); err != nil {
+		return nil, err
 	}
 	if !terminal {
 		return nil, ai.NewAIError(ai.CodeProtocolError, "chatgpt: stream ended without response.completed", true)

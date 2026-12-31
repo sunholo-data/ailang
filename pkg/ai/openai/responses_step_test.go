@@ -183,3 +183,53 @@ func TestResponsesStepMissingStreamItem(t *testing.T) {
 		t.Fatalf("got (%+v, %v), want non-retryable protocol error", resp, err)
 	}
 }
+
+func TestResponsesStreamRefusal(t *testing.T) {
+	const item = `{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"blocked"}]}`
+	const done = "data: " + `{"type":"response.completed","response":{"output":[` + item + `]}}` + "\n"
+	const delta = "data: " + `{"type":"response.refusal.delta","delta":"blocked"}` + "\n"
+	const final = "data: " + `{"type":"response.refusal.done","refusal":"blocked"}` + "\n"
+	const message = "data: " + `{"type":"response.output_item.done","item":` + item + `}` + "\n"
+	const end = "data: " + `{"type":"response.completed","response":{}}` + "\n"
+	for name, stream := range map[string]string{
+		"delta":    delta + end,
+		"final":    final + end,
+		"message":  message + end,
+		"terminal": done,
+		"repeated": delta + final + message + done,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := ParseResponsesStepSSEStream(strings.NewReader(stream), "gpt-6-luna", nil)
+			if got != nil || err == nil || err.Code != ai.CodeContentFilter || err.Retryable || strings.Count(err.Message, "blocked") != 1 {
+				t.Fatalf("got %+v, %v, want one non-retryable refusal", got, err)
+			}
+		})
+	}
+}
+
+func TestResponsesStepIncompleteFilter(t *testing.T) {
+	const body = `{"status":"incomplete","incomplete_details":{"reason":"content_filter"},"usage":{"input_tokens":7}}`
+	got, err := ParseResponsesStepResponse([]byte(body), "test")
+	if got != nil || err == nil || err.Code != ai.CodeContentFilter || err.Retryable {
+		t.Errorf("non-streaming got %+v, %v, want non-retryable filter", got, err)
+	}
+	stream := "data: " + `{"type":"response.incomplete","response":` + body + `}` + "\n"
+	var input int
+	got, err = ParseResponsesStepSSEStream(strings.NewReader(stream), "test", func(chunk ai.StreamChunk) {
+		if u, ok := chunk.(ai.StreamUsage); ok {
+			input = u.InputTokens
+		}
+	})
+	if got != nil || err == nil || err.Code != ai.CodeContentFilter || err.Retryable || input != 7 {
+		t.Errorf("streaming got %+v, %v, input=%d, want non-retryable filter after usage", got, err, input)
+	}
+}
+
+func TestResponsesStreamFailureAfterRefusal(t *testing.T) {
+	const stream = "data: " + `{"type":"response.refusal.done","refusal":"blocked"}` + "\n" +
+		"data: " + `{"type":"response.failed","response":{"error":{"code":"server_error","message":"failed"}}}` + "\n"
+	got, err := ParseResponsesStepSSEStream(strings.NewReader(stream), "test", nil)
+	if got != nil || err == nil || err.Code != ai.CodeProtocolError || !strings.Contains(err.Message, "server_error") {
+		t.Fatalf("got %+v, %v, want server error", got, err)
+	}
+}

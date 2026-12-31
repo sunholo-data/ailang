@@ -11,6 +11,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/telemetry"
 	"github.com/sunholo-data/ailang/pkg/ai"
+	"github.com/sunholo-data/ailang/pkg/ai/internal/responses"
 	"github.com/sunholo-data/ailang/pkg/statedir"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -727,21 +728,7 @@ func ExtractHermesToolCalls(s string) []ai.ToolCall {
 // neither signal is present so ordinary stop/length/tool_calls pass through
 // untouched.
 func ClassifyRefusal(provider, finishReason, refusalText string) *ai.AIError {
-	hasRefusal := strings.TrimSpace(refusalText) != ""
-	isFilterFinish := finishReason == "content_filter" || finishReason == "refusal"
-	if !hasRefusal && !isFilterFinish {
-		return nil
-	}
-	var msg string
-	switch {
-	case finishReason != "" && hasRefusal:
-		msg = fmt.Sprintf("%s: model refused (finish_reason=%s, refusal=%q)", provider, finishReason, refusalText)
-	case finishReason != "":
-		msg = fmt.Sprintf("%s: model refused (finish_reason=%s)", provider, finishReason)
-	default:
-		msg = fmt.Sprintf("%s: model refused (refusal=%q)", provider, refusalText)
-	}
-	return ai.NewAIError(ai.CodeContentFilter, msg, false)
+	return responses.ClassifyRefusal(provider, finishReason, refusalText)
 }
 
 // MapChatFinishReason converts the OpenAI Chat Completions finish_reason
