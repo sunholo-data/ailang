@@ -23,6 +23,12 @@ func BuildCanonicalJSON(ctx context.Context, packageDir, modulePath string) ([]b
 // relaxModules is set — what `ailang iface --relax-modules` /
 // AILANG_RELAX_MODULES=1 ask for, matching `check` (#575).
 func BuildCanonicalJSONRelaxed(ctx context.Context, packageDir, modulePath string, relaxModules bool) ([]byte, error) {
+	return buildCanonicalJSON(ctx, packageDir, modulePath, relaxModules, RunWithContext)
+}
+
+func buildCanonicalJSON(ctx context.Context, packageDir, modulePath string, relaxModules bool,
+	run func(context.Context, Config, Source) (Result, error),
+) ([]byte, error) {
 	filename := strings.ReplaceAll(modulePath, "/", string(filepath.Separator))
 	if !strings.HasSuffix(filename, ".ail") {
 		filename += ".ail"
@@ -72,11 +78,11 @@ func BuildCanonicalJSONRelaxed(ctx context.Context, packageDir, modulePath strin
 	// Package mode relaxes MOD010 exactly as `check --package` does: a flat
 	// tarball's settle.ail legitimately declares `module vendor/name/settle`,
 	// and the manifest — not the path — is what validates module names.
-	cfg := Config{DryLink: true, RelaxModules: inPackage || relaxModules}
+	cfg := Config{Mode: ModeCheck, DryLink: true, RelaxModules: inPackage || relaxModules}
 	if packageDir != "" {
 		cfg.PackageDir = packageDir
 	}
-	result, err := RunWithContext(ctx, cfg, Source{
+	result, err := run(ctx, cfg, Source{
 		Code:     string(content),
 		Filename: filename,
 		IsREPL:   false,
