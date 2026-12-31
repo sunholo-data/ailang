@@ -2,7 +2,11 @@
 // It supports both Chat Completions API and Responses API (for codex models).
 package openai
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/sunholo-data/ailang/pkg/ai/internal/responses"
+)
 
 // chatRequest represents the request body for Chat Completions API.
 type ChatRequest struct {
@@ -142,34 +146,9 @@ type responsesIncomplete struct {
 	Reason string `json:"reason"`
 }
 
-// responsesOutputItem represents a polymorphic output item.
-// Type can be: "message", "reasoning", "function_call"
-type responsesOutputItem struct {
-	ID               string             `json:"id,omitempty"`
-	Type             string             `json:"type"`
-	Status           string             `json:"status,omitempty"`
-	Role             string             `json:"role,omitempty"`    // for message type
-	Content          []responsesContent `json:"content,omitempty"` // for message type
-	Summary          []responsesSummary `json:"summary,omitempty"` // for reasoning type
-	EncryptedContent string             `json:"encrypted_content,omitempty"`
-	// Function call fields
-	Name      string `json:"name,omitempty"`
-	Arguments string `json:"arguments,omitempty"`
-	CallID    string `json:"call_id,omitempty"`
-}
-
-// responsesContent represents content within an output item.
-type responsesContent struct {
-	Type    string `json:"type"` // "output_text", "refusal", etc.
-	Text    string `json:"text"`
-	Refusal string `json:"refusal,omitempty"`
-}
-
-// responsesSummary represents a reasoning summary.
-type responsesSummary struct {
-	Type string `json:"type"` // "summary_text"
-	Text string `json:"text"`
-}
+type responsesOutputItem = responses.OutputItem
+type responsesContent = responses.Content
+type responsesSummary = responses.Summary
 
 // responsesUsage represents token usage in Responses API.
 type responsesUsage struct {
