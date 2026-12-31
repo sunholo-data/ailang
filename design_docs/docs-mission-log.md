@@ -2461,3 +2461,17 @@ Parsed all three examples and checked their arguments against the handlers.
 docs-sync and the language.ail check passed. The executor check stopped on
 an undefined _bytes_to_string_checked builtin in std/bytes. The site build
 and long-run retry timed out. Removed generated changes.
+
+## 2026-12-31 — docs-15 · teaching prompt and execution routes for agents (World)
+
+The historical prompt pages are gone. Checked open PRs for overlap and corrected
+the remaining two-server description. The agent guides now distinguish the public
+`prompt_get` call from the signed-in executor's `ailang_prompt`, checking and
+execution tools. Synced the agent section of `llms-full.txt` only. The two pages
+shrank by 5 lines total. Navigation stayed at 6 navbar items and 5 sidebar
+sections with 16 categories, 150 entries and depth 3.
+
+AILANG v1.10.0 checked hello.ail and both MCP handlers. The quick start printed
+`Hello, AILANG!`. Parsed the JSON arguments and checked the linked headings.
+The llms.txt and doc review checks passed. The docs-sync example script lacked
+bin/ailang, and make docs-build stopped at the WASM step because Go was absent.

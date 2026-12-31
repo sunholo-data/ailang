@@ -9,28 +9,25 @@ reviewBy: 2027-03-30
 
 ## Quick Start
 
-[Install AILANG](/docs/guides/getting-started) and load `ailang prompt` so your coding agent uses the exact syntax supported by your installed compiler. Then check and run [hello.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/hello.ail):
+[Install AILANG](/docs/guides/getting-started) and give your agent the bundled teaching prompt. From the repository root, check and run [hello.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/hello.ail) with only the `IO` [capability](/docs/reference/effects):
 
 ```bash
 ailang --version
 ailang prompt
 ailang check examples/runnable/hello.ail
-ailang run --caps IO --entry main examples/runnable/hello.ail
+ailang run --caps IO examples/runnable/hello.ail
 ```
 
-`hello.ail` prints `Hello, AILANG!`. Its `main` function declares `! {IO}`, so the command grants only `IO` (see [Effects](/docs/reference/effects)).
+Expected output is `Hello, AILANG!`.
 
-- **Without a local compiler**, read the [current teaching prompt](/docs/prompts/current) or connect the [hosted docs MCP server](/docs/guides/agent-mcp).
-- **For single-file retrieval**, fetch [llms.txt](https://ailang.sunholo.com/llms.txt) (routing index) or [llms-full.txt](https://ailang.sunholo.com/llms-full.txt) (reference corpus + active prompt).
+Without a local compiler, sign in to the [hosted executor](/docs/guides/hosted-executor#tools) for its sandbox guide (`ailang_prompt`), type checking (`ailang_check`) and execution (`ailang_run`). For reference, use the [routing index](https://ailang.sunholo.com/llms.txt) or save [llms-full.txt](https://ailang.sunholo.com/llms-full.txt) with the full teaching prompt.
 
 ## Agent Task Routing Table
 
-The [hosted docs MCP server](/docs/guides/agent-mcp) serves read-only reference data (`mcp.ailang.sunholo.com`). For typechecking and execution, use the local CLI or attach a local execution MCP server (`ailang_check`, `ailang_run`).
-
-| Task | Local CLI | Hosted Docs MCP |
+| Task | Local CLI | [Hosted Docs MCP](/docs/guides/agent-mcp) |
 |---|---|---|
 | Onboarding & install steps | `ailang --help` | `onboarding_guide`, `install_guide` |
-| Load the [teaching prompt](/docs/prompts/current) | `ailang prompt` | `prompt_get` |
+| Load the [teaching prompt](/docs/prompts/current) | `ailang prompt` | `prompt_get` with `{"forVersion":"","kind":"full"}` for the latest release |
 | Look up [stdlib signatures](/docs/reference/stdlib) | `ailang docs --all-functions`, `ailang docs std/json` | `stdlib_search`, `stdlib_modules`, `stdlib_module` |
 | Find [working examples](/docs/examples) | `ailang examples search "<query>"` | `example_for_concept`, `example_get` |
 | Read [package & guide docs](/docs/guides/packages) | `ailang pkg docs <pkg>` | `docs_search`, `docs_nav` |
