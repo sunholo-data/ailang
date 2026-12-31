@@ -246,3 +246,58 @@ export func main() -> int ! {} { 0 }
 		}
 	}
 }
+
+// The b in Pair[b, int] belongs to the function, even though the second
+// parameter of Pair is also named b. Generating Pair[int, int] would test
+// a specialization the caller never supplied.
+func TestTypeAppFreeArgumentIsNotCaptured(t *testing.T) {
+	result := runEnsuresFromSource(t, `module free_argument
+export type Pair[a, b] = Pair(a, b)
+export pure func valid[b](p: Pair[b, int]) -> bool
+ensures { result == true } { true }
+export func main() -> int ! {} { 0 }
+`)
+	property := propertyByName(t, result, "valid_property_1")
+	if property.Status != StatusSkip || property.SkipKind != SkipKindNoGenerator || property.TestsRun != 0 {
+		t.Fatalf("property=%+v, want no_generator skip for free b", property)
+	}
+}
+
+func TestTypeAppSameNameFreeArgument(t *testing.T) {
+	r, _ := parseDeriveFixture(t, `module free_box
+export type Box[a] = Boxed(a)
+export func main() -> int ! {} { 0 }
+`)
+	// Looking up a in the newly created scope would recurse forever.
+	for _, arg := range []ast.Type{&ast.SimpleType{Name: "a"}, &ast.TypeVar{Name: "a"}} {
+		gen, shrink := r.createGeneratorForType(&ast.TypeApp{Constructor: "Box", Args: []ast.Type{arg}})
+		if gen != nil || shrink != nil || r.underivable != "a" {
+			t.Fatalf("Box[%T]: got %T, %T, reason %q, want no generator for a", arg, gen, shrink, r.underivable)
+		}
+	}
+}
+
+func TestNestedTypeAppUsesOuterBindings(t *testing.T) {
+	r, _ := parseDeriveFixture(t, `module nested_pair
+export type Pair[a, b] = Pair(a, b)
+export type Swap[a, b] = Swapped(Pair[b, a])
+export func main() -> int ! {} { 0 }
+`)
+	// Give both applications and both constructors room to descend.
+	ctx := newDeriveCtx()
+	ctx.depth = 5
+	gen, _ := r.deriveType(&ast.TypeApp{
+		Constructor: "Swap",
+		Args:        []ast.Type{&ast.SimpleType{Name: "int"}, &ast.SimpleType{Name: "bool"}},
+	}, ctx)
+	if gen == nil {
+		t.Fatalf("Swap[int, bool] has no generator: %s", r.underivable)
+	}
+	outer := gen.Generate(newRNG(42)).(*eval.TaggedValue)
+	pair := outer.Fields[0].(*eval.TaggedValue)
+	_, firstBool := pair.Fields[0].(*eval.BoolValue)
+	_, secondInt := pair.Fields[1].(*eval.IntValue)
+	if !firstBool || !secondInt {
+		t.Fatalf("got Pair[%T, %T], want Pair[bool, int]", pair.Fields[0], pair.Fields[1])
+	}
+}
