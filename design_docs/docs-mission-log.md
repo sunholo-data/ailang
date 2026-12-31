@@ -2550,3 +2550,17 @@ AILANG v1.10.0 returned ft-compact-v1 byte for byte. Checked all six
 internal links, shell syntax, pass rates, doc review and llms.txt. Go was
 unavailable for docs-build and verify-examples. Neither Ollama nor MLX
 was installed for live inference.
+
+## 2026-12-31 — docs-15 · teaching prompt comparisons in the fine-tuning overview (World)
+
+The overview now distinguishes the 18/24 full-prompt target from the published
+12B v1.0.0 result of 15/24 under ft-compact-v1. It identifies the agent change
+for v1.1.0 and explains how Qwen's two prompts reached 21/24 on different
+task mixes. Open docs PRs #3200, #3141, #3105 and #3065 leave this page untouched.
+
+The page shrank from 254 to 96 lines. Navigation stayed at six navbar items,
+five sidebar sections, 15 categories, 147 entries and depth three. Checked
+43 links, the incoming strategy anchor, study figures, doc review and llms.txt.
+AILANG v1.10.0 confirmed the registry's active ID and reproduced ft-compact-v1
+byte for byte. Go was missing for docs-build and verify-examples. The docs-sync
+example checker lacked bin/ailang. The installed CLI checked yaml_roundtrip.ail.
