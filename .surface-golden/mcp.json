@@ -570,7 +570,6 @@
       "kept": {
         "params": [
           "ailang_version={\"type\":\"string\"}",
-          "auto_dispatch={\"type\":\"boolean\"}",
           "body={\"type\":\"string\"}",
           "category={\"type\":\"string\"}",
           "contact={\"type\":\"string\"}",

@@ -77,7 +77,6 @@ func (ms *MCPServer) registerFeedbackTool() {
 				"snippet":        {Type: "string", Description: "Optional code/error snippet (≤4 KB)"},
 				"contact":        {Type: "string", Description: "Optional address for a reply. Only if the user gives one"},
 				"package":        {Type: "string", Description: "Optional vendor/name (e.g. \"sunholo/auth\") to send the report to that package's maintainers. Empty = the AILANG team."},
-				"auto_dispatch":  {Type: "boolean", Description: "Let the package maintainers' automation act on the report before a person reads it. Only if the user asks. Default false: a person triages it first."},
 			},
 			Required: []string{"title", "body", "category", "ailang_version"},
 		},

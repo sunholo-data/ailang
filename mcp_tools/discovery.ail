@@ -1,7 +1,7 @@
 -- mcp_tools/discovery.ail — docs navigation and search MCP tools.
 module mcp_tools/discovery
 
-import mcp_tools/lib (readOrError, readUnscopedOrError, errorJson, envelope, resolveVersion, readVersionedJson, unknownVersionError)
+import mcp_tools/lib (readOrError, readUnscopedOrError, errorJson, envelope, resolveVersion, readVersionedJson, unknownVersionError, isSafeSegment)
 import std/json (Json, jo, kv, js, ja, getArray, getString)
 import std/option (getOrElse)
 import std/list (filter, take, map)
@@ -77,6 +77,8 @@ pure func searchHit(p: Json, q: string) -> Json =
 export func changelogForVersion(version: string) -> Json ! {Env, FS} =
   if version == "" then
     errorJson("missing_field", "version is required")
+  else if !isSafeSegment(version) then
+    errorJson("invalid_version", "version must be a valid version identifier")
   else
     let suffix = "changelog/${version}.json" in
     readUnscopedOrError(suffix)

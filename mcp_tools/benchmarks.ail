@@ -4,7 +4,7 @@
 -- carries its own ailang_version field so callers can filter as needed.
 module mcp_tools/benchmarks
 
-import mcp_tools/lib (readUnscopedOrError, readUnscopedJson, errorJson)
+import mcp_tools/lib (readUnscopedOrError, readUnscopedJson, errorJson, isSafeSegment)
 import mcp_tools/live (safePath)
 import std/json (Json, jo, kv, js, jnum, getNumber, getObject)
 import std/option (getOrElse)
@@ -31,8 +31,12 @@ export func benchmarksForModel(model: string, version: string) -> Json ! {Env, F
   if model == "" then
     errorJson("missing_field", "model is required")
   else
-    let suffix = "benchmarks/by_model/${model}.json" in
-    readUnscopedOrError(suffix)
+    let file = replace(replace(model, "/", "_"), " ", "_") in
+    if !isSafeSegment(file) then
+      errorJson("invalid_model", "model must be a valid model identifier")
+    else
+      let suffix = "benchmarks/by_model/${file}.json" in
+      readUnscopedOrError(suffix)
 
 -- Two models side by side across every banked run: passes, runs, pass rate,
 -- cost and failures by category. Model names are as benchmarks_list gives them.

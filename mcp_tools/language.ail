@@ -5,7 +5,7 @@
 -- cross-version content leak.
 module mcp_tools/language
 
-import mcp_tools/lib (readOrError, readUnscopedOrError, errorJson, envelope, resolveVersion, readVersionedJson, unknownVersionError)
+import mcp_tools/lib (readOrError, readUnscopedOrError, errorJson, envelope, resolveVersion, readVersionedJson, unknownVersionError, isSafeRelPath)
 import std/json (Json, jo, kv, js, ja, getArray, getString, getOr, jn)
 import std/result (Result, Ok, Err)
 import std/option (getOrElse)
@@ -56,6 +56,8 @@ export func stdlibModules(forVersion: string) -> Json ! {Env, FS} =
 export func stdlibModule(name: string, forVersion: string) -> Json ! {Env, FS} =
   if name == "" then
     errorJson("missing_field", "name is required")
+  else if !isSafeRelPath(name) then
+    errorJson("invalid_module", "name must be a valid module path")
   else
     let suffix = "stdlib/${name}.json" in
     readOrError(forVersion, suffix)

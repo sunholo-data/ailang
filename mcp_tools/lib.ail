@@ -17,7 +17,24 @@ import std/fs (fileExists, readFile, listDir, isDir)
 import std/json (decode, encode, jo, kv, js, ja, jnum, jb, jn)
 import std/option (getOrElse)
 import std/result (Result, Ok, Err)
-import std/string (trim)
+import std/string (trim, length, contains, startsWith, foldChars, charCode)
+
+pure func isSegmentChar(c: string) -> bool =
+  let n = charCode(c) in
+  n >= 48 && n <= 57 || n >= 65 && n <= 90 || n >= 97 && n <= 122 || n == 45 || n == 46 || n == 95
+
+-- isSafeSegment validates a single path segment (version, model file, etc.):
+-- ASCII letters, digits, '-', '.', '_' only; rejects empty, ".", "..", and slashes.
+export pure func isSafeSegment(s: string) -> bool =
+  length(s) > 0 && length(s) <= 128 && s != "." && s != ".." && !contains(s, "..") && foldChars(\ok c. ok && isSegmentChar(c), true, s)
+
+pure func isRelPathChar(c: string) -> bool =
+  isSegmentChar(c) || charCode(c) == 47
+
+-- isSafeRelPath validates a relative snapshot path (e.g. "stdlib/std/json.json"):
+-- single or nested safe segments with no leading '/', no "//", and no "..".
+export pure func isSafeRelPath(p: string) -> bool =
+  length(p) > 0 && length(p) <= 200 && p != "." && !startsWith(p, "/") && !contains(p, "..") && !contains(p, "//") && foldChars(\ok c. ok && isRelPathChar(c), true, p)
 
 -- snapshotDir returns the snapshot root directory, configurable via env var.
 export func snapshotDir() -> string ! {Env} =
@@ -36,31 +53,40 @@ export func unscopedPath(suffix: string) -> string ! {Env} =
   "${base}/unscoped/${suffix}"
 
 -- resolveVersion returns the actual version string we'll serve for, or
--- "unknown" if the directory doesn't exist for the requested version.
+-- "unknown" if the version identifier is invalid or the directory doesn't exist.
 export func resolveVersion(forVersion: string) -> string ! {Env, FS} =
   let v = if forVersion == "" then "latest" else forVersion in
-  let base = snapshotDir() in
-  let p = "${base}/versioned/${v}" in
-  if isDir(p) then v else "unknown"
+  if !isSafeSegment(v) then "unknown"
+  else
+    let base = snapshotDir() in
+    let p = "${base}/versioned/${v}" in
+    if isDir(p) then v else "unknown"
 
 -- readVersionedJson reads a JSON file under versioned/<resolved>/<suffix>.
 -- Returns Err with a structured reason when the file is missing or unparseable.
 -- The missing: detail names the file relative to the snapshot root, never the
 -- server's own path (a listed connector must not return internal paths).
 export func readVersionedJson(forVersion: string, suffix: string) -> Result[Json, string] ! {Env, FS} =
-  let path = versionedPath(forVersion, suffix) in
-  if fileExists(path) then
-    decode(readFile(path))
+  let v = if forVersion == "" then "latest" else forVersion in
+  if !isSafeSegment(v) || !isSafeRelPath(suffix) then
+    Err("invalid_path")
   else
-    Err("missing:versioned/${if forVersion == "" then "latest" else forVersion}/${suffix}")
+    let path = versionedPath(v, suffix) in
+    if fileExists(path) then
+      decode(readFile(path))
+    else
+      Err("missing:versioned/${v}/${suffix}")
 
 -- readUnscopedJson reads a JSON file under unscoped/<suffix>.
 export func readUnscopedJson(suffix: string) -> Result[Json, string] ! {Env, FS} =
-  let path = unscopedPath(suffix) in
-  if fileExists(path) then
-    decode(readFile(path))
+  if !isSafeRelPath(suffix) then
+    Err("invalid_path")
   else
-    Err("missing:unscoped/${suffix}")
+    let path = unscopedPath(suffix) in
+    if fileExists(path) then
+      decode(readFile(path))
+    else
+      Err("missing:unscoped/${suffix}")
 
 -- envelope wraps a tool's payload with the {served_for, data} envelope used by
 -- every version-scoped tool, so callers can detect cross-version content leak.
