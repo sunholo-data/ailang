@@ -2521,3 +2521,18 @@ generated body matches the registered source byte for byte.
 World could not query open PRs. docs-sync regenerated the page, then reported
 stdlib index drift for std/args, std/jsonschema and std/numeric. All three
 source modules exist in this checkout. Reverted unrelated index reordering.
+
+## 2026-12-31 — docs-15 · Qwen4 teaching prompts (World)
+
+The Qwen4 serving guide now names the two prompts in the local study,
+v0.16.21 and ft-compact-v1. Removed the ft-mid-v1 recommendation and the
+duplicate training results. The server now starts before the model pull.
+Open docs PRs #3200, #3141, #3105 and #3065 leave this guide untouched.
+
+The page shrank by 24 lines. Navigation stayed at six navbar items, five
+sidebar sections, 15 categories, 147 entries and depth three. AILANG v1.10.0
+returned the same full prompt by default and by ID. The compact output
+matched its source byte for byte. Verified std/list lookup, both links,
+shell syntax, doc review and llms.txt. Ollama was unavailable. Missing Go
+blocked the WASM build and full example checks. The docs-sync example
+checker lacked bin/ailang, but yaml_roundtrip.ail passed with the installed CLI.
