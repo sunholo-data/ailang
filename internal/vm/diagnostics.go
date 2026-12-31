@@ -20,10 +20,14 @@ import (
 // no position, and it may cross a hundred thousand callback frames.
 func (vm *VM) errWrap(frame *Frame, prefix string, err error, inst bytecode.Instruction) *VMError {
 	if inner, ok := err.(*VMError); ok {
-		if _, limit := inner.Cause.(*eval.RecursionLimitError); limit {
+		if limit, ok := inner.Cause.(*eval.RecursionLimitError); ok {
+			if vm.fillRecursionCaller(limit) {
+				inner.Msg = limit.Error()
+			}
 			return inner
 		}
 	}
+	vm.fillRecursionCaller(err)
 	if dz, ok := err.(*ailerrors.DivByZeroError); ok && dz.Pos == "" {
 		dz.Pos = frame.Proto.DivPos[frame.IP]
 	}
@@ -133,5 +137,41 @@ func isWrapper(proto *bytecode.FuncPrototype) bool {
 	return strings.HasPrefix(proto.Name, "$prelude.") || strings.HasPrefix(proto.Name, "$builtin.")
 }
 
+func protoCallFrame(p *bytecode.FuncPrototype) eval.CallFrame {
+	if p == nil {
+		return eval.CallFrame{}
+	}
+	return eval.CallFrame{
+		Name: p.Name,
+		File: p.File,
+		Line: p.Line,
+	}
+}
+
+func (vm *VM) callFrames() []eval.CallFrame {
+	frames := make([]eval.CallFrame, 0, len(vm.Stack))
+	for _, f := range vm.Stack {
+		if f == nil || f.tailReplaced || f.Proto == nil || f.Proto.Value || isWrapper(f.Proto) {
+			continue
+		}
+		frames = append(frames, protoCallFrame(f.Proto))
+	}
+	return frames
+}
+
 // recursionLimit is RT_REC_003, the evaluator's own error for the same limit.
-func (vm *VM) recursionLimit() error { return &eval.RecursionLimitError{Limit: vm.MaxStack} }
+func (vm *VM) recursionLimit() error {
+	return vm.recursionLimitFrame(eval.CallFrame{})
+}
+
+func (vm *VM) recursionLimitProto(callee *bytecode.FuncPrototype) error {
+	return vm.recursionLimitFrame(protoCallFrame(callee))
+}
+
+func (vm *VM) recursionLimitFrame(callee eval.CallFrame) error {
+	return eval.NewRecursionLimitError(vm.MaxStack, vm.callFrames(), callee)
+}
+
+func (vm *VM) fillRecursionCaller(err error) bool {
+	return eval.FillRecursionCaller(vm.callFrames(), err)
+}

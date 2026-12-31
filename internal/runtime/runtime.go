@@ -394,10 +394,19 @@ func eachBinding(module string, expr core.CoreExpr, def definer) error {
 func (rt *ModuleRuntime) evaluatorDefiner(inst *ModuleInstance) definer {
 	evaluator := rt.GetEvaluator()
 	define := func(name string, val eval.Value) {
-		// M-VERIFY-CONTRACTS: Attach contracts to FunctionValues
-		if fn, ok := val.(*eval.FunctionValue); ok && inst.Core != nil && inst.Core.Meta != nil {
-			if meta, ok := inst.Core.Meta[name]; ok && len(meta.Contracts) > 0 {
-				attachContracts(fn, name, meta.Contracts)
+		if fn, ok := val.(*eval.FunctionValue); ok {
+			if fn.Name == "" || fn.Name == name {
+				if inst.Path != "" {
+					fn.Name = inst.Path + "." + name
+				} else {
+					fn.Name = name
+				}
+			}
+			// M-VERIFY-CONTRACTS: Attach contracts to FunctionValues
+			if inst.Core != nil && inst.Core.Meta != nil {
+				if meta, ok := inst.Core.Meta[name]; ok && len(meta.Contracts) > 0 {
+					attachContracts(fn, name, meta.Contracts)
+				}
 			}
 		}
 		inst.Bindings[name] = val

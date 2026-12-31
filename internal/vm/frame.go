@@ -36,6 +36,11 @@ type Frame struct {
 	// modes is the dynamic frame this activation pushed on the effect
 	// context (frame_mode.go), or nil. Set on entry, cleared when popped.
 	modes *bytecode.FrameMode
+
+	// tailReplaced marks a frame that handed control to a tail callee while
+	// staying on vm.Stack (compiled fallback in callAgain or foreign tail call),
+	// so RT_REC_003 stack walks skip it just as OpTailCall would.
+	tailReplaced bool
 }
 
 // acquireFrame returns a frame for proto, recycling one from the VM's free
@@ -60,6 +65,7 @@ func (vm *VM) acquireFrame(proto *bytecode.FuncPrototype, returnReg uint8, calle
 	f.IP = 0
 	f.ReturnReg = returnReg
 	f.Caller = caller
+	f.tailReplaced = false
 	if int(proto.NumRegs) > cap(f.Regs) {
 		f.Regs = make([]bytecode.Value, proto.NumRegs)
 	} else {

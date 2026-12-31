@@ -82,14 +82,17 @@ func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name
 	baseEnv, baseResolver, baseModule := e.env, e.resolver, e.module
 	defer func() { e.env, e.resolver, e.module = baseEnv, baseResolver, baseModule }()
 
+	calleeFrame := callFrameOf(fn, name)
 	if first.countDepth {
 		e.recursionDepth++
 		if e.recursionDepth > e.maxRecursionDepth {
 			e.recursionDepth--
-			return nil, &RecursionLimitError{Limit: e.maxRecursionDepth}
+			return nil, e.recursionLimit(calleeFrame)
 		}
 		defer func() { e.recursionDepth-- }()
 	}
+	e.callStack = append(e.callStack, calleeFrame)
+	defer func() { e.callStack = e.callStack[:len(e.callStack)-1] }()
 
 	// Budget charge boundaries entered per frame, restored innermost-first.
 	// Only non-no-op restores are kept; at a tail call the charge depth is 0,
@@ -177,6 +180,7 @@ func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name
 		if err == nil {
 			if tc, isTail := result.(*tailCall); isTail {
 				fn, args, name, frame = tc.fn, tc.args, tc.name, appFrame
+				e.callStack[len(e.callStack)-1] = callFrameOf(tc.fn, tc.name)
 				// A labelled tail call's extent is the rest of this loop: the
 				// frame it replaces has nothing left to run. Open the scope
 				// once, so a loop passing a secret stays constant-space.
@@ -194,6 +198,9 @@ func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name
 				}
 				// Not counted: like tailCall, it replaces this frame.
 				result, err = ft.call.Fn.Fn(ft.call.Args)
+				if err != nil {
+					e.fillRecursionCaller(err)
+				}
 				if tracing {
 					replayExits(result)
 				}

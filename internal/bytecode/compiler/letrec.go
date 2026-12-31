@@ -188,9 +188,14 @@ func (fc *funcCompiler) compileRecMembers(group []stmt.VarDecl, lams []stmt.Lamb
 	members := make(map[string]int, len(group))
 	inner := make([]*funcCompiler, len(group))
 	for i, d := range group {
+		line := d.Line
+		if line == 0 {
+			line = fc.currentLine
+		}
 		p := &bytecode.FuncPrototype{
 			Name:  fmt.Sprintf("%s$letrec$%s$%d", fc.proto.Name, d.Name, fc.nextNested()),
 			File:  fc.proto.File,
+			Line:  line,
 			Frame: frameModeOf(lams[i].FrameMode),
 			Type:  typeOf(lams[i].Inferred),
 		}

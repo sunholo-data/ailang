@@ -444,7 +444,7 @@ loop:
 				continue
 			}
 			if vm.stackFull() && !isWrapper(calleeProto) {
-				return bytecode.Value{}, vm.recursionLimit()
+				return bytecode.Value{}, vm.recursionLimitProto(calleeProto)
 			}
 			// Advance the caller's IP past the CALL before pushing the new
 			// frame so that on RETURN we resume at the next instruction.
@@ -541,7 +541,7 @@ loop:
 				}
 			}
 			if vm.stackFull() && !isWrapper(calleeProto) {
-				return bytecode.Value{}, vm.recursionLimit()
+				return bytecode.Value{}, vm.recursionLimitProto(calleeProto)
 			}
 			frame.IP++ // resume after the call
 			newF := vm.acquireFrame(calleeProto, inst.A(), frame)

@@ -79,6 +79,11 @@ func (vm *VM) callAgain(proto *bytecode.FuncPrototype, args []bytecode.Value, ta
 	if tail { // the caller's frame is still there, and must not count
 		vm.callbacks++
 		defer func() { vm.callbacks-- }()
+		if n := len(vm.Stack); n > 0 {
+			caller := vm.Stack[n-1]
+			caller.tailReplaced = true
+			defer func() { caller.tailReplaced = false }()
+		}
 	}
 	frame := vm.acquireFrame(proto, 0, nil)
 	copy(frame.Regs, args)

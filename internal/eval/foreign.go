@@ -13,9 +13,13 @@ func (e *CoreEvaluator) applyForeign(fn *BuiltinFunction, args []Value) (Value, 
 	e.recursionDepth++
 	defer func() { e.recursionDepth-- }()
 	if e.recursionDepth > e.maxRecursionDepth {
-		return nil, &RecursionLimitError{Limit: e.maxRecursionDepth}
+		return nil, e.recursionLimit(foreignCallFrame(fn))
 	}
-	return fn.Fn(args)
+	v, err := fn.Fn(args)
+	if err != nil {
+		e.fillRecursionCaller(err)
+	}
+	return v, err
 }
 
 // applyRest applies what is left of an over-applied call to the function the

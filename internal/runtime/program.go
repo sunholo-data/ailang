@@ -281,10 +281,17 @@ func (l *programLoader) define(module string, names ...string) error {
 }
 
 // loadError is an error of a top-level value. It leaves out the place that the
-// VM adds, because the text around it says which value failed.
+// VM adds, because the text around it says which value failed. RT_REC_003 keeps
+// its recursing function and caller because both engines attach them equally.
 type loadError struct{ error }
 
-func (e loadError) Error() string { return eval.ErrorText(e.error) }
+func (e loadError) Error() string {
+	var rec *eval.RecursionLimitError
+	if errors.As(e.error, &rec) {
+		return e.error.Error()
+	}
+	return eval.ErrorText(e.error)
+}
 func (e loadError) Unwrap() error { return e.error }
 
 // BindingArity returns the number of parameters of a top-level function of
