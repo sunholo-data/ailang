@@ -338,13 +338,16 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 
 	// Step 3: deduplicate surviving valid measurements within the window per
 	// (model, id, lang, seed, mode, trial) newest-first, then sort by
-	// (id, lang, trial) for deterministic PairArms output.
+	// (id, lang, trial, seed, mode) for deterministic pair output.
 	type slotKey struct {
 		ID   string
 		Lang string
 		Seed int64
 		Mode string
 		Tr   int
+	}
+	slot := func(r *BenchmarkResult) slotKey {
+		return slotKey{ID: r.ID, Lang: r.Lang, Seed: r.Seed, Mode: canonicalMode(r.EvalMode), Tr: r.Trial}
 	}
 	validByHarness := map[string][]*BenchmarkResult{}
 	benchSets := map[string]map[string]bool{}
@@ -365,7 +368,7 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 		deduped := make([]*BenchmarkResult, 0, len(cands))
 		dups := 0
 		for _, r := range cands {
-			sk := slotKey{ID: r.ID, Lang: r.Lang, Seed: r.Seed, Mode: canonicalMode(r.EvalMode), Tr: r.Trial}
+			sk := slot(r)
 			if seen[sk] {
 				dups++
 				continue
@@ -381,7 +384,13 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 			if deduped[i].Lang != deduped[j].Lang {
 				return deduped[i].Lang < deduped[j].Lang
 			}
-			return deduped[i].Trial < deduped[j].Trial
+			if deduped[i].Trial != deduped[j].Trial {
+				return deduped[i].Trial < deduped[j].Trial
+			}
+			if deduped[i].Seed != deduped[j].Seed {
+				return deduped[i].Seed < deduped[j].Seed
+			}
+			return canonicalMode(deduped[i].EvalMode) < canonicalMode(deduped[j].EvalMode)
 		})
 		validByHarness[harness] = deduped
 
@@ -428,11 +437,11 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 		}
 	}
 
-	// Step 4: paired comparisons via PairArms (motoko = ON subject, peer = OFF control).
-	rep.MotokoVsPi = PairArms(validByHarness[HarnessMotoko], validByHarness[HarnessPi])
+	// Step 4: match each Motoko run to the same trial, seed and mode on each peer.
+	rep.MotokoVsPi = pairArmsBy(validByHarness[HarnessMotoko], validByHarness[HarnessPi], slot)
 	rep.MotokoVsPi.Headroom = CheckHeadroom(rep.MotokoVsPi.OffPass, rep.MotokoVsPi.OffTotal, ceiling)
 
-	rep.MotokoVsOpenCode = PairArms(validByHarness[HarnessMotoko], validByHarness[HarnessOpenCode])
+	rep.MotokoVsOpenCode = pairArmsBy(validByHarness[HarnessMotoko], validByHarness[HarnessOpenCode], slot)
 	rep.MotokoVsOpenCode.Headroom = CheckHeadroom(rep.MotokoVsOpenCode.OffPass, rep.MotokoVsOpenCode.OffTotal, ceiling)
 
 	if rep.MotokoVsPi.Headroom.Warn {

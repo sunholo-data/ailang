@@ -105,14 +105,21 @@ type pairKey struct {
 // so a join without it would pair trial 1 of one arm against trial 2 of the
 // other and report noise as signal.
 func PairArms(on, off []*BenchmarkResult) *PairedResult {
+	return pairArmsBy(on, off, func(r *BenchmarkResult) pairKey {
+		return pairKey{r.ID, r.Lang, r.Trial}
+	})
+}
+
+// pairArmsBy lets each comparison join on the same key it used to deduplicate runs.
+func pairArmsBy[K comparable](on, off []*BenchmarkResult, key func(*BenchmarkResult) K) *PairedResult {
 	res := &PairedResult{}
 
-	offByKey := make(map[pairKey]*BenchmarkResult, len(off))
+	offByKey := make(map[K]*BenchmarkResult, len(off))
 	for _, r := range off {
-		offByKey[pairKey{r.ID, r.Lang, r.Trial}] = r
+		offByKey[key(r)] = r
 	}
 
-	matchedOff := make(map[pairKey]bool, len(off))
+	matchedOff := make(map[K]bool, len(off))
 
 	for _, o := range on {
 		res.OnTotal++
@@ -121,7 +128,7 @@ func PairArms(on, off []*BenchmarkResult) *PairedResult {
 			res.OnPass++
 		}
 
-		k := pairKey{o.ID, o.Lang, o.Trial}
+		k := key(o)
 		counterpart, ok := offByKey[k]
 		if !ok {
 			res.Unpaired++
@@ -149,7 +156,7 @@ func PairArms(on, off []*BenchmarkResult) *PairedResult {
 		if r.Passed() {
 			res.OffPass++
 		}
-		if !matchedOff[pairKey{r.ID, r.Lang, r.Trial}] {
+		if !matchedOff[key(r)] {
 			res.Unpaired++
 		}
 	}
