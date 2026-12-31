@@ -513,13 +513,14 @@ func (p *Parser) parseBlockOrExpression() ast.Expr {
 }
 
 // peekStartsBlockStatement reports whether the peek token unambiguously begins a
-// new block statement (let / letrec / if / match / identifier). Used to detect a
-// missing ';' separator between block statements (PAR020). Kept to high-signal
-// statement-starters so the hint is precise — literals/operators are excluded
-// because they're more likely a mid-expression parse error than a dropped ';'.
+// new block statement (let / letrec / if / match / not / identifier). Used to
+// detect a missing ';' separator between block statements (PAR020). Kept to
+// high-signal keyword/identifier statement-starters so the hint is precise —
+// literals and infix-capable operators are excluded because they're more likely
+// a mid-expression parse error than a dropped ';'.
 func (p *Parser) peekStartsBlockStatement() bool {
 	switch p.peekToken.Type {
-	case lexer.LET, lexer.LETREC, lexer.IF, lexer.MATCH, lexer.IDENT:
+	case lexer.LET, lexer.LETREC, lexer.IF, lexer.MATCH, lexer.NOT, lexer.IDENT:
 		return true
 	default:
 		return false
