@@ -15,10 +15,13 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/check"
 	"github.com/sunholo-data/ailang/internal/iface"
+	"github.com/sunholo-data/ailang/internal/lexer"
+	"github.com/sunholo-data/ailang/internal/parser"
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/runner"
 	"github.com/sunholo-data/ailang/internal/smt"
+	ailangTesting "github.com/sunholo-data/ailang/internal/testing"
 	"github.com/sunholo-data/ailang/internal/verification"
 )
 
@@ -240,11 +243,47 @@ func checkBinEntryCaps(module *iface.Iface, spec pkg.BinSpec) error {
 	return runner.CheckMissingEntryCaps(module, entry, caps)
 }
 
+// discoverAttestedTests counts files contributing to ordinary "ailang test".
+// The explicitly requested --package mode excludes contract-only modules.
+// Parse failures count too, since runTestFile reports them as failed tests.
+func discoverAttestedTests(absDir string) *pkg.TestsSection {
+	files, err := collectTestFiles([]string{absDir})
+	if err != nil {
+		return &pkg.TestsSection{Notes: "test discovery failed: " + err.Error()}
+	}
+	tests := &pkg.TestsSection{}
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.ail") {
+			tests.Files++
+			continue
+		}
+		source, err := os.ReadFile(path)
+		if err != nil {
+			// runTestFiles records an unreadable file as a failure.
+			tests.Files++
+			continue
+		}
+		p := parser.New(lexer.New(string(source), path))
+		file := p.ParseFile()
+		if len(p.Errors()) > 0 {
+			tests.Files++
+			continue
+		}
+		suite := ailangTesting.NewCollector(path).Collect(file)
+		if len(suite.Tests)+len(suite.Properties) > 0 {
+			tests.Files++
+		}
+	}
+	return tests
+}
+
 // discoverAttestedChecks counts test files and the smoke file without
 // executing anything (the --no-run / server-side view).
 func discoverAttestedChecks(absDir string) *pkg.AttestedBlock {
-	testFiles, _ := filepath.Glob(filepath.Join(absDir, "*_test.ail"))
-	tests := &pkg.TestsSection{Files: len(testFiles), Notes: "not run (--no-run)"}
+	tests := discoverAttestedTests(absDir)
+	if tests.Notes == "" {
+		tests.Notes = "not run (--no-run)"
+	}
 	smoke := &pkg.SmokeSection{}
 	if st, err := os.Stat(filepath.Join(absDir, pkg.SmokeFile)); err == nil && !st.IsDir() {
 		smoke.Present, smoke.NotRun, smoke.Notes = true, true, "not run (--no-run)"
@@ -262,13 +301,11 @@ func runAttestedChecks(absDir string, manifest *pkg.PackageManifest) *pkg.Attest
 		return block
 	}
 
-	// tests — `ailang test --package --format json` (files ∪ inline blocks once
-	// m-package-test-discovery lands; today *_test.ail).
-	tests := &pkg.TestsSection{}
-	testFiles, _ := filepath.Glob(filepath.Join(absDir, "*_test.ail"))
-	tests.Files = len(testFiles)
+	// Match "ailang test" in the package directory, including its derived
+	// property seeds, file order and skip/failure accounting (#3027).
+	tests := discoverAttestedTests(absDir)
 	if tests.Files > 0 {
-		cmd := exec.Command(bin, "test", "--package", "--format", "json", ".")
+		cmd := exec.Command(bin, "test", "--format", "json", ".")
 		cmd.Dir = absDir
 		cmd.Env = append(os.Environ(), "AILANG_QUIET_WARNINGS=1")
 		out, _ := cmd.Output() // exit 1 on failures still prints the report
@@ -282,8 +319,8 @@ func runAttestedChecks(absDir string, manifest *pkg.PackageManifest) *pkg.Attest
 		} else {
 			tests.Passed, tests.Failed, tests.Skipped = summary.Passed, summary.Failed, summary.Skipped
 		}
-	} else {
-		tests.Notes = "no *_test.ail files; inline test blocks are not yet discovered in package mode (m-package-test-discovery)"
+	} else if tests.Notes == "" {
+		tests.Notes = "no tests or properties discovered"
 	}
 	block.Tests = tests
 
