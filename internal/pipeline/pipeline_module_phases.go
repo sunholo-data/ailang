@@ -157,6 +157,7 @@ func (st *modulePipelineState) loadModules() error {
 		loaderBaseDir = st.cfg.BaseDir
 	}
 	modLoader := loader.NewModuleLoader(loaderBaseDir)
+	modLoader.SourceOverride = st.src.SourceOverride
 	modLoader.SetStrictSyntaxMode(st.cfg.StrictSyntaxMode)
 
 	pkgSearchDir := packageSearchDir(st.cfg.PackageDir, loaderBaseDir, st.src.Filename)

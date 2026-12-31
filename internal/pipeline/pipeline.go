@@ -126,10 +126,11 @@ type Config struct {
 
 // Source represents input source
 type Source struct {
-	Code     string
-	Filename string
-	IsREPL   bool
-	REPLNum  int // REPL snippet number
+	SourceOverride *loader.SourceOverride // optional scratch file for mutation tests
+	Code           string
+	Filename       string
+	IsREPL         bool
+	REPLNum        int // REPL snippet number
 }
 
 // Artifacts contains intermediate representations

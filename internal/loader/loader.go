@@ -22,6 +22,7 @@ import (
 
 // ModuleLoader loads and caches modules
 type ModuleLoader struct {
+	SourceOverride     *SourceOverride
 	cache              map[string]*LoadedModule
 	basePath           string              // Base directory for relative imports
 	strictSyntaxMode   bool                // When true, syntactic sugar is not allowed
@@ -299,7 +300,7 @@ func (ml *ModuleLoader) Load(path string) (*LoadedModule, error) {
 	// admission and execution then see the same bytes for the same path.
 	if content == nil {
 		var err error
-		content, err = ReadSourceFile(fullPath)
+		content, err = ml.SourceOverride.read(fullPath)
 		if err != nil {
 			if stderrors.Is(err, ErrSourceTooLarge) {
 				return nil, err

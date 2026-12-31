@@ -11,8 +11,10 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/lexer"
+	"github.com/sunholo-data/ailang/internal/loader"
 	"github.com/sunholo-data/ailang/internal/parser"
 	"github.com/sunholo-data/ailang/internal/pipeline"
+	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/smt"
 	ailangTesting "github.com/sunholo-data/ailang/internal/testing"
 )
@@ -208,7 +210,7 @@ func runOneMutantManifest(manifestPath string, opts verifyMutantsOptions) Manife
 	}
 
 	// Baseline verify of unmutated source.
-	baseReport, baseErr := verifySourceCode(sourcePath, srcCode, opts)
+	baseReport, baseErr := verifySourceCode(sourcePath, srcCode, opts, pipeline.Config{})
 	if baseErr != nil {
 		mr.Error = fmt.Sprintf("baseline compilation failed: %v", baseErr)
 		return mr
@@ -347,7 +349,11 @@ func evaluateOneMutant(
 	// 1. Try to kill by proof (smt.Verify).
 	verifyOpts := opts
 	verifyOpts.RelaxModules = true // scratch copy path won't match declared module path
-	report, compileErr := verifySourceCode(scratchSource, mutatedCode, verifyOpts)
+	// Resolve the same lock and relative dependencies as the baseline (#2876).
+	report, compileErr := verifySourceCode(scratchSource, mutatedCode, verifyOpts, pipeline.Config{
+		PackageDir:    pkg.FindManifest(filepath.Dir(sourcePath)),
+		TransientRoot: true,
+	})
 	if compileErr != nil {
 		res.Status = "INVALID"
 		res.Detail = fmt.Sprintf("mutated source failed to compile: %v", compileErr)
@@ -391,11 +397,9 @@ func evaluateOneMutant(
 	return res
 }
 
-func verifySourceCode(filename, code string, opts verifyMutantsOptions) (*smt.VerifyReport, error) {
-	cfg := pipeline.Config{
-		DryLink:      true,
-		RelaxModules: opts.RelaxModules,
-	}
+func verifySourceCode(filename, code string, opts verifyMutantsOptions, cfg pipeline.Config) (*smt.VerifyReport, error) {
+	cfg.DryLink = true
+	cfg.RelaxModules = opts.RelaxModules
 	result, err := pipeline.Run(cfg, pipeline.Source{Code: code, Filename: filename})
 	if err != nil {
 		return nil, err
@@ -426,6 +430,7 @@ type mutantTestOutcome struct {
 func runMutantTests(scratchDir, origSourcePath, scratchSource string, testPaths []string) mutantTestOutcome {
 	cfg := ailangTesting.TestConfig{
 		WorkspaceRoot: scratchDir,
+		PackageDir:    pkg.FindManifest(filepath.Dir(origSourcePath)),
 		SeedMode:      ailangTesting.SeedModeDerived,
 	}
 	var outcome mutantTestOutcome
@@ -444,21 +449,34 @@ func runMutantTests(scratchDir, origSourcePath, scratchSource string, testPaths 
 		return outcome
 	}
 
-	// Mirror sibling .ail and ailang.toml files from source directory into scratchDir
-	// (without overwriting the mutated source) so external test files resolve imports
-	// against the mutated module.
+	if cfg.PackageDir != "" {
+		// A self-import may resolve by canonical name or module prefix. Keep
+		// the original resolver, substituting only the file being tested.
+		cfg.SourceOverride = &loader.SourceOverride{Original: origSourcePath, Scratch: scratchSource}
+		for _, path := range testPaths {
+			runFile(path)
+		}
+		return outcome
+	}
+
+	// Standalone modules use a flat scratch directory for sibling imports.
 	origDir := filepath.Dir(origSourcePath)
-	origBase := filepath.Base(origSourcePath)
-	if entries, err := os.ReadDir(origDir); err == nil {
-		for _, e := range entries {
-			if e.IsDir() || e.Name() == origBase {
-				continue
-			}
-			if strings.HasSuffix(e.Name(), ".ail") || e.Name() == "ailang.toml" {
-				if data, err := os.ReadFile(filepath.Join(origDir, e.Name())); err == nil {
-					_ = os.WriteFile(filepath.Join(scratchDir, e.Name()), data, 0644)
-				}
-			}
+	entries, err := os.ReadDir(origDir)
+	if err != nil {
+		outcome.inputErrors = append(outcome.inputErrors, err.Error())
+		return outcome
+	}
+	for _, e := range entries {
+		if e.IsDir() || e.Name() == filepath.Base(origSourcePath) || !strings.HasSuffix(e.Name(), ".ail") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(origDir, e.Name()))
+		if err == nil {
+			err = os.WriteFile(filepath.Join(scratchDir, e.Name()), data, 0600)
+		}
+		if err != nil {
+			outcome.inputErrors = append(outcome.inputErrors, err.Error())
+			return outcome
 		}
 	}
 

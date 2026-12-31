@@ -60,6 +60,7 @@ func NewRunnerWithConfig(modulePath string, cfg TestConfig, moduleIdentity strin
 		config:         cfg,
 		moduleIdentity: moduleIdentity,
 	}
+	r.executor.packageDir, r.executor.sourceOverride = cfg.PackageDir, cfg.SourceOverride
 	r.executor.maxRecursionDepth = cfg.MaxRecursionDepth
 	r.executor.evaluator = cfg.Evaluator
 	r.executor.strictBytecode = cfg.StrictBytecode
