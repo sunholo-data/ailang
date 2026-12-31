@@ -9,9 +9,6 @@ import (
 // A scan shares one arena between its matches. With an arena per match, 1,000
 // small elements allocated 28 MB instead of 1 MB. B/op is stable; time is not.
 func TestXMLScanSharesOneArena(t *testing.T) {
-	if testing.Short() {
-		t.Skip("runs two benchmarks")
-	}
 	const limit = 4 << 20
 	for name, bench := range map[string]func(*testing.B){
 		"parseElements": func(b *testing.B) { benchmarkParseElements(b, 1000) },
