@@ -2413,3 +2413,17 @@ The doc sample gate passed with one existing baseline failure. Review dates
 passed with warnings. The docs-sync example script lacked bin/ailang and
 stopped at yaml_roundtrip. That example checked and ran with the installed
 CLI. No full site build because docs dependencies were absent.
+
+## 2026-12-31 — docs-15 Pilot-3 teaching prompt lookups (World, partial verification)
+
+Replaced a literal ellipsis that prevented the Let Bindings lookup from
+matching. Shortened the search and show comparison by four lines and
+linked to the current prompt. Navigation stayed at six navbar items and
+five sidebar sections with 16 categories, 150 entries and depth three.
+
+Ran search and show with AILANG v1.8.0. Both lookup patterns matched once
+each in CLI output and the site's v0.16.21 prompt. Used the local mission
+log for duplicate checks because GitHub was unavailable. Long docs-sync
+and build starts timed out. The short build timed out in webpack.
+Sandbox mktemp denials blocked verify-examples (39 failed, 9 skipped).
+Restored test reports and removed the build-created dependency symlink.
