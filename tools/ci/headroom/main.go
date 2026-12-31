@@ -175,10 +175,14 @@ func parse(data []byte) []record {
 		if len(toks) == 0 {
 			continue
 		}
-		numStr := strings.TrimSuffix(toks[0], "s")
+		numStr, ok := strings.CutSuffix(toks[0], "s")
+		if !ok {
+			continue // e.g. FAIL <pkg> [build failed]
+		}
+		// Only finite elapsed times can count toward the package floor.
 		sec, err := strconv.ParseFloat(numStr, 64)
-		if err != nil {
-			continue // e.g. `FAIL <pkg> [build failed]` — not a timing record
+		if err != nil || math.IsNaN(sec) || math.IsInf(sec, 0) || sec < 0 {
+			continue
 		}
 		records = append(records, record{
 			pkg:        pkg,
