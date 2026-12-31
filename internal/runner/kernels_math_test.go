@@ -1,7 +1,9 @@
 package runner
 
 import (
+	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
@@ -48,4 +50,57 @@ export pure func go_loop(i: int, x: float) -> float = k_loop(i, x)
 		sameOnBoth(t, on, "go_mix", bytecode.NewFloat(x))
 	}
 	sameOnBoth(t, on, "go_loop", bytecode.NewInt(500), bytecode.NewFloat(1.0))
+}
+
+// TestKernelMathPhase2Parity verifies end-to-end AILANG -> bytecode VM vs
+// compiled WebAssembly kernel parity for all 22 M-KERNEL-MATH-IN-MODULE Phase 2
+// functions (log/expm1/pow, hyperbolic, inverse trig, cbrt/hypot/round/copysign,
+// isInf/isFinite).
+func TestKernelMathPhase2Parity(t *testing.T) {
+	unary := []string{
+		"log", "log10", "log2", "log1p", "expm1",
+		"sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+		"asin", "acos", "atan", "cbrt", "round",
+	}
+	binary := []string{"pow", "atan2", "hypot", "copysign"}
+	preds := []string{"isInf", "isFinite"}
+
+	var src strings.Builder
+	var compiled []string
+	src.WriteString("import std/math as M\n")
+	for _, n := range unary {
+		fmt.Fprintf(&src, "pure func k_%s(x: float) -> float = M.%s(x)\nexport pure func go_%s(x: float) -> float = k_%s(x)\n", n, n, n, n)
+		compiled = append(compiled, "k_"+n)
+	}
+	for _, n := range binary {
+		fmt.Fprintf(&src, "pure func k_%s(a: float, b: float) -> float = M.%s(a, b)\nexport pure func go_%s(a: float, b: float) -> float = k_%s(a, b)\n", n, n, n, n)
+		compiled = append(compiled, "k_"+n)
+	}
+	for _, n := range preds {
+		fmt.Fprintf(&src, "pure func k_%s(x: float) -> bool = M.%s(x)\nexport pure func go_%s(x: float) -> bool = k_%s(x)\n", n, n, n, n)
+		compiled = append(compiled, "k_"+n)
+	}
+
+	e := kernelProgram(t, "mathp2", src.String())
+	mustCompile(t, e, compiled...)
+	on := bothEngines(t, e)
+
+	unaryInputs := []float64{
+		0, math.Copysign(0, -1), -2.5, -1, -0.5, -1e-12, 1e-12, 0.5, 0.7, 1, 1.5, 2, 10, 25,
+		math.SmallestNonzeroFloat64, math.Inf(1), math.Inf(-1), math.NaN(),
+	}
+	for _, n := range append(append([]string(nil), unary...), preds...) {
+		for _, x := range unaryInputs {
+			sameOnBoth(t, on, "go_"+n, bytecode.NewFloat(x))
+		}
+	}
+	pairInputs := [][2]float64{
+		{0, 0}, {math.Copysign(0, -1), -3}, {2, 10}, {1.7, 3.3}, {-2, 3}, {-2, 0.5},
+		{3, 4}, {-1, -2}, {1e200, 1e200}, {math.Inf(1), math.NaN()}, {math.Inf(-1), 2}, {math.NaN(), -1},
+	}
+	for _, n := range binary {
+		for _, p := range pairInputs {
+			sameOnBoth(t, on, "go_"+n, bytecode.NewFloat(p[0]), bytecode.NewFloat(p[1]))
+		}
+	}
 }

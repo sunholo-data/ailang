@@ -14,6 +14,7 @@
 //   - Memory is freed by copying what is still in use, see memory.go. There is no
 //     reference from compiled code to a Go value or back.
 //   - The module imports poll, floatToInt's out-of-range fallback, string
-//     helpers, and the remaining unported pure maths (sin, cos, tan, exp run
-//     in-module as lazy helpers — see math.go), nothing else.
+//     helpers, and the three remaining unported special functions (lgamma, erf,
+//     erfc; all everyday std/math functions run in-module as lazy helpers —
+//     see math.go), nothing else.
 package kernel
