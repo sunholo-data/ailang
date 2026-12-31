@@ -4,6 +4,7 @@
 module std/net
 
 import std/result (Result)
+import std/string (startsWith)
 
 -- Network error types
 --
@@ -13,10 +14,27 @@ import std/result (Result)
 --     Err(e) => encode(jo([kv("error", js(show(e)))]))
 -- To branch on the cause instead, match the variants (see the httpRequest example below).
 export type NetError =
-  | Transport(string)      -- DNS, timeout, TLS, connection errors
+  | Transport(string)      -- Includes destination refusals. Check isPolicyRefusal before retrying.
   | DisallowedHost(string) -- Domain not in allowlist
   | InvalidHeader(string)  -- Blocked or malformed header
   | BodyTooLarge(string) deriving (Eq)   -- Response exceeds size limit
+
+-- True when network policy refused the destination, including a redirect hop.
+-- Retrying the same address under the same policy will not help. False does
+-- not guarantee a retry is safe, for example after an invalid header.
+-- Match only the leading category emitted by the destination authorizer.
+export pure func isPolicyRefusal(err: NetError) -> bool =
+  match err {
+    DisallowedHost(_) => true,
+    Transport(msg) =>
+      startsWith(msg, "E_NET_IP_BLOCKED:") ||
+      startsWith(msg, "E_NET_DOMAIN_BLOCKED:") ||
+      startsWith(msg, "E_NET_PROTOCOL_BLOCKED:") ||
+      startsWith(msg, "E_NET_DNS_REBINDING:") ||
+      startsWith(msg, "E_NET_PROXY_REFUSED:"),
+    InvalidHeader(_) => false,
+    BodyTooLarge(_) => false
+  }
 
 -- HTTP response with full metadata
 export type HttpResponse = {

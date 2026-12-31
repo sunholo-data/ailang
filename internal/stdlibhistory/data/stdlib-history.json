@@ -3304,6 +3304,12 @@
     },
     {
       "module": "std/net",
+      "name": "isPolicyRefusal",
+      "kind": "func",
+      "introduced": "v1.11.0"
+    },
+    {
+      "module": "std/net",
       "name": "parseQuery",
       "kind": "func",
       "introduced": "v0.30.0"
