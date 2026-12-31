@@ -25,9 +25,6 @@ fi
 # Extract dev version from CHANGELOG.md (first unreleased version)
 DEV_VERSION=$(grep -m1 "^## \[Unreleased - v" CHANGELOG.md | sed 's/.*\[Unreleased - \(v[0-9.]*\)\].*/\1/' || echo "v0.4.4")
 
-# Extract test coverage from make target
-COVERAGE=$(make test-coverage-badge 2>/dev/null | grep -o "[0-9.]*%" | head -1 || echo "37.2%")
-
 # Generate JavaScript constants file
 cat > docs/src/constants/version.js << EOF
 /**
@@ -40,7 +37,6 @@ cat > docs/src/constants/version.js << EOF
  *   - ACTIVE_PROMPT: prompts/versions.json
  *   - STABLE_RELEASE: git tag -l 'v*.*.*' (latest)
  *   - DEV_VERSION: CHANGELOG.md (unreleased)
- *   - COVERAGE: make test-coverage-badge
  */
 
 /** Current git version (e.g., v0.4.3-12-gc0be3540) */
@@ -55,9 +51,6 @@ export const STABLE_RELEASE = '${STABLE_RELEASE}';
 /** Next development version (e.g., v0.4.4) */
 export const DEV_VERSION = '${DEV_VERSION}';
 
-/** Test coverage percentage (e.g., 37.2%) */
-export const COVERAGE = '${COVERAGE}';
-
 /** Short version for display (e.g., v0.4.3) */
 export const AILANG_VERSION = '${STABLE_RELEASE}';
 
@@ -71,4 +64,3 @@ echo "   GIT_VERSION = ${GIT_VERSION}"
 echo "   ACTIVE_PROMPT = ${ACTIVE_PROMPT}"
 echo "   STABLE_RELEASE = ${STABLE_RELEASE}"
 echo "   DEV_VERSION = ${DEV_VERSION}"
-echo "   COVERAGE = ${COVERAGE}"

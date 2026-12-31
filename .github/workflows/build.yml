@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    name: Build ${{ matrix.os }}
+    name: Build ${{ matrix.label || matrix.os }}
     runs-on: ${{ matrix.os }}
     # 45, matching ci.yml's `test` job. At 30 the job was cancelled mid-suite with no
     # failing test: dev runs take 9-18 min but have reached 27, and one package alone
@@ -31,7 +31,12 @@ jobs:
             goarch: amd64
             binary_name: ailang
             artifact_name: ailang-linux-amd64
-          - os: macos-latest
+          # Cross-compiled on Linux, without tests. Both Mac legs used to run the whole
+          # suite on the same ARM runner, and Mac runners are scarce: jobs queued there
+          # for up to an hour. cgo is off for a cross build on either system.
+          - os: ubuntu-latest
+            label: darwin-amd64 (build only)
+            build_only: true
             goos: darwin
             goarch: amd64
             binary_name: ailang
@@ -60,11 +65,13 @@ jobs:
     # `uv run --python <PinnedPythonVersion>` and fails loudly if uv is missing
     # (see internal/eval_harness/python.go). Must match ci.yml.
     - name: Set up uv
+      if: ${{ !matrix.build_only }}
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     # Prepare the eval runner's pin before tests poison network access.
     # Keep this request in sync with PinnedPythonVersion in python.go.
     - name: Prefetch Python for offline eval-harness tests
+      if: ${{ !matrix.build_only }}
       timeout-minutes: 5
       run: uv python install 3.14
 
@@ -72,9 +79,11 @@ jobs:
       run: go mod download all
 
     - name: Install ailang binary for integration tests
+      if: ${{ !matrix.build_only }}
       run: go install ./cmd/ailang
 
     - name: Run tests
+      if: ${{ !matrix.build_only }}
       shell: bash
       env:
         HTTP_PROXY: http://127.0.0.1:9
