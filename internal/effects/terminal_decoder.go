@@ -298,16 +298,17 @@ func (d *terminalDecoder) resetString() {
 
 func (d *terminalDecoder) finishString(consumed int, now time.Time) (eval.Value, error) {
 	overflow := d.stringOverflow
-	var payload string
-	if !overflow {
-		payload = string(d.stringBuf)
-	}
+	payload := d.stringBuf
 	d.resetString()
 	if overflow {
 		return d.reject(consumed, now, "terminal reply too long")
 	}
+	// Validate the complete reply because a rune can span device reads.
+	if !utf8.Valid(payload) {
+		return d.reject(consumed, now, "invalid UTF-8 in terminal reply")
+	}
 	d.consume(consumed, now)
-	return terminalReply(payload), nil
+	return terminalReply(string(payload)), nil
 }
 
 // An oversized CSI or SS3 may span reads. Discard through its final byte,
