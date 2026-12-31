@@ -443,3 +443,33 @@ func TestAnalyzeHarnessKPI_PairsOnlyMatchingSeedsAndModes(t *testing.T) {
 		t.Errorf("unmatched runs must still count in arm totals, got %+v", oc)
 	}
 }
+
+func TestFormatHarnessKPIMatchedDelta(t *testing.T) {
+	cfg := LocalQwen4HarnessKPIConfig(time.Time{})
+	rows := []*BenchmarkResult{
+		makeKPIRow("win", cfg.MotokoModel, 1, time.Time{}, true, "", nil),
+		makeKPIRow("win", cfg.PiModel, 1, time.Time{}, false, "timeout", nil),
+		makeKPIRow("tie", cfg.MotokoModel, 1, time.Time{}, true, "", nil),
+		makeKPIRow("tie", cfg.PiModel, 1, time.Time{}, true, "", nil),
+		makeKPIRow("pi-only", cfg.PiModel, 1, time.Time{}, true, "", nil),
+		makeKPIRow("oc-only", cfg.OpenCodeModel, 1, time.Time{}, false, "timeout", nil),
+	}
+	rep, err := AnalyzeHarnessKPI(rows, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The aggregate deltas include unmatched runs. Neither is the paired effect.
+	md := FormatHarnessKPI(rep)
+	for _, want := range []string{
+		"| Matched delta (pp) |",
+		"| motoko vs pi | 2 | 1 | 0 | 1 | +50.0 |",
+		"| motoko vs opencode | 0 | 0 | 0 | 3 | — |",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("missing %q in report:\n%s", want, md)
+		}
+	}
+	if rep.MotokoVsOpenCode.DeltaPP != 100 {
+		t.Errorf("aggregate delta changed to %v, want 100", rep.MotokoVsOpenCode.DeltaPP)
+	}
+}
