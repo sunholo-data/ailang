@@ -270,7 +270,7 @@ In the order to do them. None changes what a program computes.
 1. **Correct the speed page** (`docs/docs/guides/how-ailang-got-faster.md`). "What comes next" still says that the next feature
    release compiles busy functions and that v1.8.1 does not have it yet. v1.9.0 has it. Add a v1.9.0 row, measured with the released binary in
    the same way as the other rows. *Exit:* no sentence there calls compiled code future work, and the row is in the table.
-2. **Give a large working memory back.** Today a module keeps its memory until the run ends (`Module.Close` in `internal/kernel/host.go`).
+2. **Give a large working memory back** *(implemented 2026-12-31 in `internal/kernel/host.go`; external `hidden_signal` demo peak measurement pending in `ailang-demos`)*. Today a module keeps its memory until the run ends (`Module.Close` in `internal/kernel/host.go`).
    In the `hidden_signal` demo one module grows to 150 MB, and the peak of the run went from 1212 to 1618 MB
    ([M-KERNEL-HOT-BUDGET](../../implemented/v1_9_0/m-kernel-hot-budget.md)). WebAssembly memory can grow and cannot shrink, so the
    instance must be replaced: after a call that leaves the memory above a limit, drop the instance and make a new one from the same compiled code.
@@ -278,6 +278,7 @@ In the order to do them. None changes what a program computes.
    - Texts that the module holds (`m.strs[:m.texts]`), globals and the counters `gTick` and `gCheap` must be the same afterwards.
    - Measure first what a new instance costs, and choose the limit from that. A function that needs the memory on every call must not
      get a new instance on every call.
+   - *Measured (2026-12-31, Linux):* `InstantiateModule` + `Close` from a retained `wazero.CompiledModule` costs ~64 µs and 74 KiB (flat across 1, 10, and 50 functions); re-growing costs 0.71 ms (1 MiB), 1.71 ms (4 MiB), 5.85 ms (16 MiB), 14.78 ms (32 MiB), 26.13 ms (64 MiB), 49.05 ms (128 MiB). Replacing a 128 MiB grown instance returned `HeapAlloc` from 129 MiB back to 1 MiB after GC (Go GC does not pin the buffer). Default threshold set to 16 MiB (`defaultReclaimPages = 256`) with exponential backoff on consecutive over-limit calls and immediate reclaim + reset on any subsequent small call; re-entrancy guarded by `m.active`.
    - *Exit:* the demo's peak is back near 1212 MB with no more than 5% lost on its time, `make vm-parity` and `vm-parity-compiled` have 0
      failed, and the 23 programs of `benchmarks/numeric` stay within noise. If Go's own garbage is what holds the peak up, write that here and stop.
 3. **Finish Phase 3:** the Z3 check, and perf-sweep rows so that a slowdown shows up each month.

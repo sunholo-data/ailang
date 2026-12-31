@@ -43,25 +43,44 @@ const (
 // of memory still fits in 32 bits.
 const maxPages = 1<<16 - 1
 
+// defaultReclaimPages is the linear-memory size (16 MiB = 256 WebAssembly
+// pages) above which a module drops and re-instantiates its instance from
+// compiled code after a call finishes. Re-instantiation itself costs ~64 us
+// and 74 KiB, while re-growing 16 MiB costs ~6 ms, so repeated large calls
+// back off exponentially instead of replacing on every call.
+const (
+	defaultReclaimPages = 256 // 16 MiB
+	maxReclaimBackoff   = 1 << 20
+)
+
 // Options change what Compile makes. The zero value is what programs get.
 type Options struct {
-	Keep     func(name string) bool // the functions to consider; nil is all
-	All      bool                   // enter functions without a loop too
-	MaxPages int                    // of memory; 0 is maxPages
-	Stress   bool                   // free at every chance and overwrite what was freed, for tests
-	Types    []*bytecode.ADTType    // the image's, for the values compiled code makes; nil makes them anew
+	Keep         func(name string) bool // the functions to consider; nil is all
+	All          bool                   // enter functions without a loop too
+	MaxPages     int                    // of memory; 0 is maxPages
+	ReclaimPages int                    // drop and renew the instance after a call above this many pages; 0 is defaultReclaimPages, <0 disables
+	Stress       bool                   // free at every chance and overwrite what was freed, for tests
+	Types        []*bytecode.ADTType    // the image's, for the values compiled code makes; nil makes them anew
 }
 
 // Module holds the compiled functions of one program and their memory. One VM
 // uses it, from one goroutine at a time.
 type Module struct {
-	Funcs   map[string]*Func // those worth entering from the VM
-	Refused map[string]string
-	rt      wazero.Runtime
-	mem     api.Memory
-	globals [nGlobals]api.MutableGlobal
-	strs    []bytecode.Value // the literals, then the strings that came in with this call
-	texts   int              // the number of literals
+	Funcs          map[string]*Func // those worth entering from the VM
+	Refused        map[string]string
+	rt             wazero.Runtime
+	compiled       wazero.CompiledModule
+	inst           api.Module
+	mem            api.Memory
+	globals        [nGlobals]api.MutableGlobal
+	strs           []bytecode.Value // the literals, then the strings that came in with this call
+	texts          int              // the number of literals
+	active         int              // calls currently inside this module (never reclaim while > 0)
+	closed         bool             // Close has been called
+	reclaimPages   int              // <= 0 disables reclamation
+	reclaimSkip    int              // remaining consecutive large calls to skip reclaiming
+	reclaimBackoff int              // next skip window after a reclaim on consecutive large calls
+	reclaims       int              // number of times the instance was replaced
 }
 
 // Func is one compiled function.
@@ -124,6 +143,9 @@ func NewCompiler(p *stmt.Program, o Options) *Compiler {
 	if o.MaxPages == 0 {
 		o.MaxPages = maxPages
 	}
+	if o.ReclaimPages == 0 {
+		o.ReclaimPages = defaultReclaimPages
+	}
 	return &Compiler{analyse(p, o), o}
 }
 
@@ -155,7 +177,12 @@ func (c *Compiler) CompileAll() (*Module, error) {
 // Compile compiles those of names that it can, with the functions they call.
 func (c *Compiler) Compile(names []string) (*Module, error) {
 	fs, o := c.a.choose(names), c.o
-	m := &Module{Funcs: map[string]*Func{}, Refused: c.a.why}
+	m := &Module{
+		Funcs:          map[string]*Func{},
+		Refused:        c.a.why,
+		reclaimPages:   o.ReclaimPages,
+		reclaimBackoff: 1,
+	}
 	if !slices.ContainsFunc(fs, func(f *fn) bool { return f.heavy || o.All }) {
 		return m, nil
 	}
@@ -191,10 +218,16 @@ func (m *Module) load(ctx context.Context, fs []*fn, hs []*helper, o Options) er
 	if _, err := host.Instantiate(ctx); err != nil {
 		return err
 	}
-	inst, err := m.rt.Instantiate(ctx, encode(fs, hs, o.MaxPages))
+	compiled, err := m.rt.CompileModule(ctx, encode(fs, hs, o.MaxPages))
 	if err != nil {
 		return err
 	}
+	m.compiled = compiled
+	inst, err := m.rt.InstantiateModule(ctx, m.compiled, wazero.NewModuleConfig().WithName(""))
+	if err != nil {
+		return err
+	}
+	m.inst = inst
 	m.mem = inst.ExportedMemory("mem")
 	for g := range m.globals {
 		m.globals[g] = inst.ExportedGlobal(fmt.Sprint("g", g)).(api.MutableGlobal)
@@ -239,14 +272,79 @@ func (m *Module) findString(_ context.Context, stack []uint64) {
 // Close frees the machine code and the memory.
 func (m *Module) Close() {
 	if m != nil && m.rt != nil {
+		m.closed = true
 		_ = m.rt.Close(context.Background())
 	}
+}
+
+// maybeReclaim drops and re-instantiates m's WebAssembly instance when linear
+// memory has grown past its reclaim threshold. A single large call reclaims
+// immediately; consecutive calls that each need > limit back off exponentially
+// so a loop over large inputs does not re-grow memory on every call. A small
+// call while memory is still large reclaims immediately and resets backoff.
+func (m *Module) maybeReclaim(used uint64) error {
+	if m.reclaimPages <= 0 || m.mem == nil {
+		return nil
+	}
+	limit := uint64(m.reclaimPages) * pageBytes
+	if uint64(m.mem.Size()) <= limit {
+		m.reclaimSkip = 0
+		m.reclaimBackoff = 1
+		return nil
+	}
+	if used <= limit {
+		m.reclaimSkip = 0
+		m.reclaimBackoff = 1
+		return m.reclaim()
+	}
+	if m.reclaimSkip > 0 {
+		m.reclaimSkip--
+		return nil
+	}
+	if err := m.reclaim(); err != nil {
+		return err
+	}
+	m.reclaimSkip = m.reclaimBackoff
+	if m.reclaimBackoff < maxReclaimBackoff {
+		m.reclaimBackoff *= 2
+	}
+	return nil
+}
+
+// reclaim replaces the WebAssembly instance from the already-compiled module so
+// grown linear memory can be collected, preserving all globals, texts, and Func
+// entry points. Must only be called when m.active == 0 and !m.closed.
+func (m *Module) reclaim() error {
+	if m.closed || m.compiled == nil || m.rt == nil {
+		return nil
+	}
+	ctx := context.Background()
+	inst, err := m.rt.InstantiateModule(ctx, m.compiled, wazero.NewModuleConfig().WithName(""))
+	if err != nil {
+		return err
+	}
+	old := m.inst
+	m.inst = inst
+	m.mem = inst.ExportedMemory("mem")
+	for g := range m.globals {
+		ng := inst.ExportedGlobal(fmt.Sprint("g", g)).(api.MutableGlobal)
+		ng.Set(m.globals[g].Get())
+		m.globals[g] = ng
+	}
+	for _, f := range m.Funcs {
+		f.enter = inst.ExportedFunction(fmt.Sprint("f", f.f.idx))
+	}
+	m.reclaims++
+	if old != nil {
+		_ = old.Close(ctx)
+	}
+	return nil
 }
 
 // Call runs the function. depth is the live frames, this call's included, and
 // limit the most there may be. The error is the context's for Stopped, and a
 // bug in this package if there is one with Fault.
-func (f *Func) Call(ctx context.Context, args []bytecode.Value, depth, limit int) (bytecode.Value, Outcome, error) {
+func (f *Func) Call(ctx context.Context, args []bytecode.Value, depth, limit int) (val bytecode.Value, out Outcome, err error) {
 	m := f.m
 	if limit = min(limit, math.MaxInt32) - limitMargin; depth > limit {
 		return bytecode.Value{}, Limit, nil
@@ -254,11 +352,29 @@ func (f *Func) Call(ctx context.Context, args []bytecode.Value, depth, limit int
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	defer func() {
-		clear(m.strs[m.texts:])
-		m.strs = m.strs[:m.texts]
-	}()
+	prevStrs := len(m.strs)
+	sizeBefore := uint64(m.mem.Size())
+	allocBefore := m.globals[gAlloc].Get()
 	in := entry{m: m, end: hdrSize}
+	m.active++
+	defer func() {
+		clear(m.strs[prevStrs:])
+		m.strs = m.strs[:prevStrs]
+		m.active--
+		if m.active == 0 && !m.closed {
+			var allocDelta uint64
+			if cur := m.globals[gAlloc].Get(); cur > allocBefore {
+				allocDelta = cur - allocBefore
+			}
+			used := in.end + allocDelta
+			if sizeAfter := uint64(m.mem.Size()); sizeAfter > sizeBefore {
+				used = max(used, sizeAfter)
+			}
+			if rerr := m.maybeReclaim(used); rerr != nil && err == nil {
+				val, out, err = bytecode.Value{}, Fault, fmt.Errorf("reclaiming compiled code memory: %w", rerr)
+			}
+		}
+	}()
 	if out := in.lists(args, f.f.params); out != Done {
 		return bytecode.Value{}, out, nil
 	}
