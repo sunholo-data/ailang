@@ -171,6 +171,11 @@ func FuncOf(v eval.Value) *bytecode.FuncPrototype {
 
 // runClosure is Run for a closure of the same program.
 func (vm *VM) runClosure(closure bytecode.Value, args []eval.Value) (eval.Value, error) {
+	cancelCleanup, err := vm.armCancel()
+	if err != nil {
+		return nil, err
+	}
+	defer cancelCleanup()
 	argv, err := vm.hostArgs(closure, args)
 	if err != nil {
 		return nil, err
@@ -291,6 +296,11 @@ func (vm *VM) CallEvaluator(fn eval.Value, args []bytecode.Value) (bytecode.Valu
 	}
 	result, tail, err := func() (eval.Value, *eval.ForeignTail, error) {
 		defer vm.awaitHost()()
+		if ctx := vm.activeContext(); ctx != nil {
+			prevCtx := vm.Evaluator.Context()
+			vm.Evaluator.SetContext(ctx)
+			defer vm.Evaluator.SetContext(prevCtx)
+		}
 		result, tail, err := vm.Evaluator.CallAtDepth(fn, argv, depth)
 		if tail != nil {
 			if home, ok := tail.Fn.Foreign.(*vmFunc); !ok || home.vm != vm {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -265,6 +266,151 @@ export pure func tenth() -> float
 		}
 		if !strings.Contains(stderr, "--exercise") {
 			t.Errorf("stderr = %q, want mention of --exercise", stderr)
+		}
+	})
+}
+
+// TestVerifyExercise_TimeLimit_TST_INTENT_17 (M-INTENT-ASSURANCE S1 / TST-INTENT-17):
+// Given hang.ail, `ailang verify --exercise --timeout 2s` ends soon after the
+// limit, reports the function as not exercised because the time limit was hit,
+// and stops the evaluation cleanly with no background goroutines left running.
+func TestVerifyExercise_TimeLimit_TST_INTENT_17(t *testing.T) {
+	requireZ3(t)
+	bin := buildAilang(t)
+
+	fixture, err := filepath.Abs(filepath.Join("..", "..", "design_docs", "planned", "v1_11_0", "evidence", "m-intent-assurance", "hang.ail"))
+	if err != nil {
+		t.Fatalf("resolve fixture path: %v", err)
+	}
+	if _, err := os.Stat(fixture); err != nil {
+		t.Fatalf("evidence fixture missing at %s: %v", fixture, err)
+	}
+
+	t.Run("cli_human_ends_promptly", func(t *testing.T) {
+		start := time.Now()
+		stdout, stderr, code := runAilangBin(t, bin, "verify", "--exercise", "--timeout", "2s", "--relax-modules", fixture)
+		elapsed := time.Since(start)
+		if elapsed > 10*time.Second {
+			t.Fatalf("verify --exercise --timeout 2s hang.ail took %v, expected soon after 2s", elapsed)
+		}
+		if code != 0 {
+			t.Fatalf("exit %d, want 0\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+		}
+		for _, want := range []string{
+			"VERIFIED",
+			"not exercised:",
+			"timed out",
+		} {
+			if !strings.Contains(stdout, want) {
+				t.Errorf("stdout missing %q:\n%s", want, stdout)
+			}
+		}
+	})
+
+	t.Run("cli_json_reports_not_exercised_timeout", func(t *testing.T) {
+		start := time.Now()
+		stdout, stderr, code := runAilangBin(t, bin, "verify", "--exercise", "--timeout", "1s", "--json", "--relax-modules", fixture)
+		elapsed := time.Since(start)
+		if elapsed > 8*time.Second {
+			t.Fatalf("verify --exercise --timeout 1s --json hang.ail took %v, expected soon after 1s", elapsed)
+		}
+		if code != 0 {
+			t.Fatalf("exit %d, want 0\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+		}
+		var rep struct {
+			Results []struct {
+				Function string              `json:"function"`
+				Status   string              `json:"status"`
+				Exercise *smt.ExerciseResult `json:"exercise"`
+			} `json:"results"`
+		}
+		if err := json.Unmarshal([]byte(stdout), &rep); err != nil {
+			t.Fatalf("invalid JSON: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
+		}
+		found := false
+		for _, r := range rep.Results {
+			if r.Function == "f" {
+				found = true
+				if r.Status != "verified" || r.Exercise == nil || r.Exercise.Status != "not_exercised" || !strings.Contains(r.Exercise.Reason, "timed out") {
+					t.Errorf("f JSON row = %+v (ex=%+v), want verified/not_exercised with 'timed out'", r, r.Exercise)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("function f not found in JSON results: %s", stdout)
+		}
+	})
+
+	t.Run("in_process_does_not_leak_and_exercises_siblings", func(t *testing.T) {
+		src := `module hang_and_ok
+
+pure func spin(n: int) -> int ! {} = if n == 0 - 1 then 0 else spin(n + 0)
+
+export pure func f(x: int) -> bool ! {}
+  ensures { result || !result }
+{
+  spin(x) >= 0
+}
+
+export pure func okDouble(x: int) -> int ! {}
+  requires { x >= 0 }
+  ensures { result == x + x }
+{
+  x * 2
+}
+`
+		dir := t.TempDir()
+		filename := filepath.Join(dir, "hang_and_ok.ail")
+		if err := os.WriteFile(filename, []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		res, err := pipeline.Run(pipeline.Config{DryLink: true, RelaxModules: true}, pipeline.Source{
+			Code:     src,
+			Filename: filename,
+		})
+		if err != nil || len(res.Errors) > 0 {
+			t.Fatalf("compile failed: err=%v errors=%v", err, res.Errors)
+		}
+		report := &smt.VerifyReport{
+			Evidence: verification.EncodedEvidence(),
+			Verified: 2,
+			Results: []smt.VerifyResult{
+				{Function: "f", Status: "verified"},
+				{Function: "okDouble", Status: "verified"},
+			},
+		}
+		opts := smt.VerifyOptions{
+			CoreTI:  res.Artifacts.CoreTI,
+			Timeout: 200 * time.Millisecond,
+		}
+		beforeGoroutines := runtime.NumGoroutine()
+		start := time.Now()
+		exerciseVerifiedReport(report, filename, res, opts)
+		if elapsed := time.Since(start); elapsed > 3*time.Second {
+			t.Fatalf("exerciseVerifiedReport took %v, expected close to 200ms", elapsed)
+		}
+		leaked := true
+		for range 20 {
+			runtime.GC()
+			runtime.Gosched()
+			if runtime.NumGoroutine() <= beforeGoroutines {
+				leaked = false
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if leaked {
+			t.Errorf("goroutine leak after timed-out exerciseVerifiedReport: before=%d after=%d", beforeGoroutines, runtime.NumGoroutine())
+		}
+		byFunc := map[string]smt.VerifyResult{}
+		for _, r := range report.Results {
+			byFunc[r.Function] = r
+		}
+		if r := byFunc["f"]; r.Status != "verified" || r.Exercise == nil || r.Exercise.Status != "not_exercised" || !strings.Contains(r.Exercise.Reason, "timed out") {
+			t.Errorf("f: got %+v (ex=%+v), want verified/not_exercised/timed out", r, r.Exercise)
+		}
+		if r := byFunc["okDouble"]; r.Status != "verified" || r.Exercise == nil || r.Exercise.Status != "exercised" || r.Exercise.Inputs != 100 {
+			t.Errorf("okDouble: got %+v (ex=%+v), want verified/exercised/100", r, r.Exercise)
 		}
 	})
 }

@@ -1,6 +1,7 @@
 package testing
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -159,6 +160,12 @@ type contractUnderTest struct {
 
 // contractOf finds the contract of a function of the module under test.
 func (e *Executor) contractOf(name string) (*contractUnderTest, error) {
+	return e.contractOfCtx(context.Background(), name)
+}
+
+// contractOfCtx is contractOf with a cancellation context for module loading
+// (e.g., top-level value bindings evaluated when loading the VM program).
+func (e *Executor) contractOfCtx(ctx context.Context, name string) (*contractUnderTest, error) {
 	in, err := e.contractCompile()
 	if err != nil {
 		return nil, fmt.Errorf("failed to compile the module of %s: %w", name, err)
@@ -177,7 +184,7 @@ func (e *Executor) contractOf(name string) (*contractUnderTest, error) {
 	}
 	var call contractCall
 	onEvaluator, err := e.choose(func() error {
-		program, err := in.vm(e.maxRecursionDepth)
+		program, err := in.vmCtx(ctx, e.maxRecursionDepth)
 		if err == nil {
 			call, err = program.vmContractCall(name, clauseNames(name, in.res.Artifacts.Core.Meta[name]))
 		}
@@ -186,11 +193,11 @@ func (e *Executor) contractOf(name string) (*contractUnderTest, error) {
 	if onEvaluator {
 		call, err = e.evaluatorContract(in, name, predicates)
 	}
-	c.call = func(kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
+	c.call = func(callCtx context.Context, kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
 		if err != nil {
 			return nil, e.mappedTo(in, namedEntry{}, err)
 		}
-		v, err := call(kind, index, args)
+		v, err := call(callCtx, kind, index, args)
 		if err != nil {
 			return nil, e.mappedTo(in, namedEntry{}, err)
 		}
@@ -201,7 +208,11 @@ func (e *Executor) contractOf(name string) (*contractUnderTest, error) {
 
 // clause computes a clause, for ensures after calling the function.
 func (c *contractUnderTest) clause(kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
-	v, err := c.call(kind, index, args)
+	return c.clauseCtx(context.Background(), kind, index, args)
+}
+
+func (c *contractUnderTest) clauseCtx(ctx context.Context, kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
+	v, err := c.call(ctx, kind, index, args)
 	if err != nil {
 		return nil, fmt.Errorf("ensures harness evaluation failed: %w", err)
 	}
@@ -211,8 +222,12 @@ func (c *contractUnderTest) clause(kind core.ContractKind, index int, args []eva
 // requiresHold computes the requires clauses in source order and stops at the
 // first that is false. An error, or a result that is no bool, fails loudly.
 func (c *contractUnderTest) requiresHold(args []eval.Value) (bool, error) {
+	return c.requiresHoldCtx(context.Background(), args)
+}
+
+func (c *contractUnderTest) requiresHoldCtx(ctx context.Context, args []eval.Value) (bool, error) {
 	for i := range c.requires {
-		value, err := c.clause(core.RequiresKind, i, args)
+		value, err := c.clauseCtx(ctx, core.RequiresKind, i, args)
 		if err != nil {
 			return false, fmt.Errorf("requires predicate evaluation failed: %w", err)
 		}
@@ -300,7 +315,7 @@ func (e *Executor) evaluatorContract(c *testCompile, name string, predicates map
 			break
 		}
 	}
-	return func(kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
+	return func(ctx context.Context, kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
 		params := make([]EnsuresParam, len(args))
 		for i, v := range args {
 			lit, err := valueToLiteral(v)
@@ -317,10 +332,12 @@ func (e *Executor) evaluatorContract(c *testCompile, name string, predicates map
 		if kind == core.EnsuresKind {
 			harness = BuildEnsuresPropertyHarnessFromCore(binding, params, predicates[kind][index])
 		}
-		ev, err := e.newHarnessEvaluator()
+		ev, err := e.newHarnessEvaluatorWithContext(ctx)
 		if err != nil {
 			return nil, err
 		}
+		ev.SetContext(ctx)
+		defer ev.SetContext(nil)
 		return ev.EvalCoreProgram(&core.Program{Decls: []core.CoreExpr{harness}})
 	}, nil
 }

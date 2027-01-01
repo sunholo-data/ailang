@@ -49,10 +49,7 @@ func (vm *VM) callElsewhere(frame *Frame, proto *bytecode.FuncPrototype, inst by
 	if !tail {
 		depth++
 	}
-	var ctx context.Context
-	if vm.Effects != nil {
-		ctx = vm.Effects.GoCtx
-	}
+	ctx := vm.activeContext()
 	args := frame.Regs[int(inst.A())+1 : int(inst.A())+1+int(inst.B())]
 	v, outcome, err := f.Call(ctx, args, depth, vm.MaxStack)
 	if outcome != CompiledDone {
@@ -61,6 +58,8 @@ func (vm *VM) callElsewhere(frame *Frame, proto *bytecode.FuncPrototype, inst by
 	switch {
 	case err != nil:
 		return v, true, vm.errWrap(frame, "", err, inst)
+	case outcome == CompiledStopped:
+		return v, true, vm.errWrap(frame, "", vm.cancelErr(), inst)
 	case outcome == CompiledDone || outcome == CompiledLast:
 		return v, true, nil
 	case outcome == CompiledSkipped:

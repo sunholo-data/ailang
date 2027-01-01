@@ -20,6 +20,8 @@ package testing
 // the harness has a bug, and the notice says to report it.
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"github.com/sunholo-data/ailang/internal/strutil"
 	"os"
@@ -52,8 +54,11 @@ type testCompile struct {
 
 // vm loads the functions for tests, and the functions with a contract, on the VM.
 func (c *testCompile) vm(maxDepth int) (*vmProgram, error) {
+	return c.vmCtx(nil, maxDepth)
+}
+
+func (c *testCompile) vmCtx(ctx context.Context, maxDepth int) (*vmProgram, error) {
 	if !c.loaded {
-		c.loaded = true
 		functions := c.functions
 		for name, meta := range c.res.Artifacts.Core.Meta {
 			if clauses := clauseNames(name, meta); len(clauses) > 0 {
@@ -63,7 +68,13 @@ func (c *testCompile) vm(maxDepth int) (*vmProgram, error) {
 				}
 			}
 		}
-		c.program, c.programErr = loadVMProgram(c.res, maxDepth, functions)
+		prog, err := loadVMProgramCtx(c.res, ctx, maxDepth, functions)
+		// Do not permanently cache a transient cancellation/deadline error.
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			return nil, err
+		}
+		c.loaded = true
+		c.program, c.programErr = prog, err
 	}
 	return c.program, c.programErr
 }

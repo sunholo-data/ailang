@@ -1,6 +1,8 @@
 package testing
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -19,6 +21,7 @@ type ExerciseRun struct {
 	Discarded       int
 	RuntimeErrors   int
 	Violated        bool
+	TimedOut        bool
 	Input           string
 	Reason          string
 	SkipKind        string
@@ -113,6 +116,30 @@ func isUnitOnlyParams(params []*ast.Param) bool {
 	return true
 }
 
+func (ex *ContractExerciser) exerciseContext() (context.Context, context.CancelFunc) {
+	if ex.timeout > 0 {
+		return context.WithTimeout(context.Background(), ex.timeout)
+	}
+	return context.Background(), func() {}
+}
+
+func (ex *ContractExerciser) timeoutRun(run ExerciseRun) ExerciseRun {
+	run.TimedOut = true
+	run.SkipKind = SkipKindTimeout
+	run.Reason = fmt.Sprintf("timed out after %v", ex.timeout)
+	return run
+}
+
+func isContextTimeout(ctx context.Context, err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return true
+	}
+	return ctx != nil && ctx.Err() != nil
+}
+
 // ExerciseRandom runs funcName's ensures clauses on random inputs drawn with
 // `ailang test`'s generators and derived seed.
 func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
@@ -140,10 +167,16 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 		generators[i] = gen
 	}
 
+	ctx, cancel := ex.exerciseContext()
+	defer cancel()
+
 	before := ex.runner.executor.engine
-	contract, err := ex.runner.executor.contractOf(funcName)
+	contract, err := ex.runner.executor.contractOfCtx(ctx, funcName)
 	engine := engineDelta(before, ex.runner.executor.engine)
 	if err != nil {
+		if isContextTimeout(ctx, err) {
+			return ex.timeoutRun(ExerciseRun{Engine: engine})
+		}
 		return ExerciseRun{Engine: engine, SkipKind: SkipKindUnsupported, Reason: fmt.Sprintf("could not load %s: %v", funcName, err)}
 	}
 	if contract.ensures == 0 {
@@ -162,13 +195,19 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 	run.Engine = engine
 
 	for run.Accepted < target && run.Generated < attempts {
+		if ctx.Err() != nil {
+			return ex.timeoutRun(run)
+		}
 		run.Generated++
 		values := make([]eval.Value, len(generators))
 		for i, gen := range generators {
 			values[i] = gen.Generate(rng)
 		}
-		holds, err := contract.requiresHold(values)
+		holds, err := contract.requiresHoldCtx(ctx, values)
 		if err != nil {
+			if isContextTimeout(ctx, err) {
+				return ex.timeoutRun(run)
+			}
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
 				run.FirstRuntimeErr = err.Error()
@@ -181,8 +220,11 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 		}
 
 		inputStr := formatInputValues(params, values)
-		violated, clauseIdx, clauseErr := checkAllEnsures(contract, values)
+		violated, clauseIdx, clauseErr := checkAllEnsuresCtx(ctx, contract, values)
 		if clauseErr != nil {
+			if isContextTimeout(ctx, clauseErr) {
+				return ex.timeoutRun(run)
+			}
 			// Under partial correctness (e.g. a % 0, out-of-range charAt), a
 			// runtime error is not a postcondition contradiction.
 			run.RuntimeErrors++
@@ -215,10 +257,16 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 // ExerciseConcrete runs funcName's ensures clauses on concrete Z3-synthesized
 // inputs, checking requiresHold and every ensures clause on each input.
 func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]ReplayArg) ExerciseRun {
+	ctx, cancel := ex.exerciseContext()
+	defer cancel()
+
 	before := ex.runner.executor.engine
-	contract, err := ex.runner.executor.contractOf(funcName)
+	contract, err := ex.runner.executor.contractOfCtx(ctx, funcName)
 	engine := engineDelta(before, ex.runner.executor.engine)
 	if err != nil {
+		if isContextTimeout(ctx, err) {
+			return ex.timeoutRun(ExerciseRun{Engine: engine})
+		}
 		return ExerciseRun{Engine: engine, SkipKind: SkipKindUnsupported, Reason: fmt.Sprintf("could not load %s: %v", funcName, err)}
 	}
 	if contract.ensures == 0 {
@@ -228,6 +276,9 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 	var run ExerciseRun
 	run.Engine = engine
 	for _, args := range inputs {
+		if ctx.Err() != nil {
+			return ex.timeoutRun(run)
+		}
 		run.Generated++
 		values := make([]eval.Value, len(args))
 		shown := make([]string, len(args))
@@ -253,8 +304,11 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 			inputStr = strings.Join(shown, ", ")
 		}
 
-		holds, err := contract.requiresHold(values)
+		holds, err := contract.requiresHoldCtx(ctx, values)
 		if err != nil {
+			if isContextTimeout(ctx, err) {
+				return ex.timeoutRun(run)
+			}
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
 				run.FirstRuntimeErr = err.Error()
@@ -266,8 +320,11 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 			continue
 		}
 
-		violated, clauseIdx, clauseErr := checkAllEnsures(contract, values)
+		violated, clauseIdx, clauseErr := checkAllEnsuresCtx(ctx, contract, values)
 		if clauseErr != nil {
+			if isContextTimeout(ctx, clauseErr) {
+				return ex.timeoutRun(run)
+			}
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
 				run.FirstRuntimeErr = clauseErr.Error()
@@ -285,9 +342,9 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 	return run
 }
 
-func checkAllEnsures(contract *contractUnderTest, values []eval.Value) (violated bool, clauseIdx int, err error) {
+func checkAllEnsuresCtx(ctx context.Context, contract *contractUnderTest, values []eval.Value) (violated bool, clauseIdx int, err error) {
 	for i := range contract.ensures {
-		raw, err := contract.clause(core.EnsuresKind, i, values)
+		raw, err := contract.clauseCtx(ctx, core.EnsuresKind, i, values)
 		if err != nil {
 			return false, i, err
 		}

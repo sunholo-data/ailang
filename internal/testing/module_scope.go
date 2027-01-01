@@ -27,6 +27,7 @@ package testing
 //     in the root module's scope and reference its functions by bare name.
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"sort"
@@ -65,7 +66,14 @@ func (e *Executor) cacheModules(res *pipeline.Result) {
 // source file's ADT constructors. A top-level value binding that fails to
 // evaluate is an error, as it is for `ailang run`.
 func (e *Executor) newHarnessEvaluator() (*eval.CoreEvaluator, error) {
+	return e.newHarnessEvaluatorWithContext(nil)
+}
+
+func (e *Executor) newHarnessEvaluatorWithContext(ctx context.Context) (*eval.CoreEvaluator, error) {
 	evaluator := e.newEvaluator()
+	if ctx != nil {
+		evaluator.SetContext(ctx)
+	}
 	builtins := runtime.NewBuiltinRegistry(evaluator)
 	env := evaluator.Env()
 	own, valueLets := e.injectModuleBindings(env, builtins)

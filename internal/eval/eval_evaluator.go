@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"context"
 	"fmt"
 	"sync/atomic"
 
@@ -163,6 +164,9 @@ type CoreEvaluator struct {
 	closureMetaCache      map[literalKey]closureMeta // Cached effect metadata per lambda
 	declLetRec            *core.LetRec               // the top-level declaration Eval/EvalCoreProgram is evaluating, if a LetRec (see evalCoreLetRec)
 	dictCache             dictRefCache               // class dictionaries already built from registry (see evalDictRef)
+	ctx                   context.Context            // Optional cancellation context (SetContext)
+	stopFlag              *atomic.Bool               // Per-run stop flag bound to ctx while evaluating
+	cancelTick            uint32                     // Periodic check counter in evalCoreT
 }
 
 // Env returns the current environment (for module evaluation)
@@ -336,6 +340,11 @@ func (e *CoreEvaluator) GetEnvironmentBindings() map[string]Value {
 //   - The result value from executing the function
 //   - An error if execution fails
 func (e *CoreEvaluator) CallFunction(fn *FunctionValue, args []Value) (retVal Value, err error) {
+	cancelCleanup, err := e.armCancel()
+	if err != nil {
+		return nil, err
+	}
+	defer cancelCleanup()
 	// M-ZERO-ARG-SURFACES (v0.22.0): zero-arg exports (`export func f() -> T`)
 	// compile to a single implicit unit param named "_" (parser convention in
 	// internal/parser/parser_func.go). External callers (apiserver, WASM
@@ -495,6 +504,11 @@ func (e *CoreEvaluator) CallValueN(fn Value, args []Value) (Value, error) {
 //
 // This is called by the module runtime when loading module declarations.
 func (e *CoreEvaluator) EvalLetRecBindings(letrec *core.LetRec) (map[string]Value, error) {
+	cancelCleanup, err := e.armCancel()
+	if err != nil {
+		return nil, err
+	}
+	defer cancelCleanup()
 	// Phase 1: Pre-allocate indirection cells and extend environment
 	recEnv := e.env.NewChildEnvironment()
 	cells := make(map[string]*RefCell, len(letrec.Bindings))
@@ -575,11 +589,21 @@ func (e *CoreEvaluator) SetResolver(resolver GlobalResolver) {
 // bindings stay visible in the evaluator's environment afterwards, so a
 // later Eval (the next REPL line, the next module declaration) can use them.
 func (e *CoreEvaluator) Eval(expr core.CoreExpr) (Value, error) {
+	cancelCleanup, err := e.armCancel()
+	if err != nil {
+		return nil, err
+	}
+	defer cancelCleanup()
 	return e.evalDecl(expr)
 }
 
 // EvalCoreProgram evaluates a Core program, each declaration as by Eval.
 func (e *CoreEvaluator) EvalCoreProgram(prog *core.Program) (Value, error) {
+	cancelCleanup, err := e.armCancel()
+	if err != nil {
+		return nil, err
+	}
+	defer cancelCleanup()
 	var lastResult Value = &UnitValue{}
 
 	for _, decl := range prog.Decls {

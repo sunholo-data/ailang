@@ -1,6 +1,7 @@
 package testing
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -180,7 +181,7 @@ ensures { result == true } { true }
 }
 
 func TestEnsuresRequiresEvaluationErrorFailsLoudly(t *testing.T) {
-	contract := &contractUnderTest{requires: 1, call: func(core.ContractKind, int, []eval.Value) (eval.Value, error) {
+	contract := &contractUnderTest{requires: 1, call: func(context.Context, core.ContractKind, int, []eval.Value) (eval.Value, error) {
 		return &eval.IntValue{Value: 1}, nil
 	}}
 	_, err := contract.requiresHold(nil)

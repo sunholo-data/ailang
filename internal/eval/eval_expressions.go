@@ -41,6 +41,12 @@ func (e *CoreEvaluator) evalCore(expr core.CoreExpr) (Value, error) {
 // is an argument rather than evaluator state so it can never leak into a
 // builtin callback that re-enters the evaluator mid-expression.
 func (e *CoreEvaluator) evalCoreT(expr core.CoreExpr, tail bool) (Value, error) {
+	if e.stopFlag != nil {
+		if e.cancelTick&0x3ff == 0 && e.stopFlag.Load() {
+			return nil, e.cancelErr()
+		}
+		e.cancelTick++
+	}
 	e.evalDepth++
 	var v Value
 	var err error

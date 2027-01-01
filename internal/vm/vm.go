@@ -39,6 +39,7 @@ type VM struct {
 	// interopState is what calls to and from the evaluator need (interop.go).
 	interopState
 	compiledState
+	cancelState
 	trace traceState
 
 	// framePool is the free list of frames popped by RETURN, reused by every
@@ -51,23 +52,20 @@ type VM struct {
 	load            *Loader // nil: a top-level value is computed when it is first read
 }
 
-// NewVM constructs a VM bound to an image. The image is not validated here;
-// the caller should call img.Validate() upfront for hand-assembled images.
-func NewVM(img *bytecode.BytecodeImage) *VM {
-	return &VM{
-		Image:         img,
-		MaxStack:      DefaultMaxStack,
-		compiledState: compiledState{compileAt: never, sampleAt: never},
-	}
-}
-
 // run is the dispatch loop. It executes from the given frame until a
 // top-level RETURN unwinds the stack to nothing, then returns the result.
 func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 	var cond bool     // result of a comparison, for the compared label
 	var condReg uint8 // and its register
+	var steps uint32
 loop:
 	for {
+		if vm.stopFlag != nil {
+			if steps&0x3fff == 0 && vm.stopFlag.Load() {
+				return bytecode.Value{}, vm.cancelErr()
+			}
+			steps++
+		}
 		if frame.IP < 0 || frame.IP >= len(frame.Proto.Instructions) {
 			return bytecode.Value{}, vm.errAt(frame, "instruction pointer out of range", bytecode.Instruction(0))
 		}

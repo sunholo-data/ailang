@@ -7,6 +7,16 @@ import (
 	"github.com/sunholo-data/ailang/internal/bytecode"
 )
 
+// NewVM constructs a VM bound to an image. The image is not validated here;
+// the caller should call img.Validate() upfront for hand-assembled images.
+func NewVM(img *bytecode.BytecodeImage) *VM {
+	return &VM{
+		Image:         img,
+		MaxStack:      DefaultMaxStack,
+		compiledState: compiledState{compileAt: never, sampleAt: never},
+	}
+}
+
 // Run executes proto with the given args and returns the result. Used as the
 // VM's primary entry point. The entry frame's ReturnReg is unused.
 func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecode.Value, error) {
@@ -19,10 +29,15 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 			Func: proto.Name,
 		}
 	}
+	cancelCleanup, err := vm.armCancel()
+	if err != nil {
+		return bytecode.Value{}, err
+	}
+	defer cancelCleanup()
 	if proto.WideParams > 0 {
 		args = []bytecode.Value{bytecode.NewTuple(args)}
 	}
-	proto, err := vm.startTrace(proto)
+	proto, err = vm.startTrace(proto)
 	if err != nil {
 		return bytecode.Value{}, err
 	}

@@ -1,9 +1,9 @@
 package testing
 
 import (
+	"context"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -20,7 +20,6 @@ type WitnessReplayer struct {
 	exec    *Executor
 	file    *ast.File
 	timeout time.Duration
-	loading sync.Mutex // a replay that did not finish in time still runs
 }
 
 // ReplayArg is one input: the parameter name and its value as a literal.
@@ -52,29 +51,21 @@ func (w *WitnessReplayer) Replay(funcName string, args []ReplayArg) (violated bo
 // held and every ensures returned true (held=true). Unconvertible inputs,
 // unsatisfied requires, runtime errors, and timeouts return both false.
 func (w *WitnessReplayer) ReplayStatus(funcName string, args []ReplayArg) (violated, held bool, detail string) {
-	type outcome struct {
-		violated bool
-		held     bool
-		detail   string
+	ctx := context.Background()
+	var cancel context.CancelFunc
+	if w.timeout > 0 {
+		ctx, cancel = context.WithTimeout(ctx, w.timeout)
+		defer cancel()
 	}
-	done := make(chan outcome, 1)
-	go func() {
-		v, h, d := w.replay(funcName, args)
-		done <- outcome{v, h, d}
-	}()
-	select {
-	case o := <-done:
-		return o.violated, o.held, o.detail
-	case <-time.After(w.timeout):
-		return false, false, fmt.Sprintf("did not finish within %s", w.timeout)
-	}
+	return w.replay(ctx, funcName, args)
 }
 
-func (w *WitnessReplayer) replay(funcName string, args []ReplayArg) (violated, held bool, detail string) {
-	w.loading.Lock()
-	contract, err := w.exec.contractOf(funcName)
-	w.loading.Unlock()
+func (w *WitnessReplayer) replay(ctx context.Context, funcName string, args []ReplayArg) (violated, held bool, detail string) {
+	contract, err := w.exec.contractOfCtx(ctx, funcName)
 	if err != nil {
+		if isContextTimeout(ctx, err) {
+			return false, false, fmt.Sprintf("did not finish within %s", w.timeout)
+		}
 		return false, false, fmt.Sprintf("could not load %s: %v", funcName, err)
 	}
 	if contract.requires+contract.ensures == 0 {
@@ -90,16 +81,22 @@ func (w *WitnessReplayer) replay(funcName string, args []ReplayArg) (violated, h
 	}
 	input := strings.Join(shown, ", ")
 
-	holds, err := contract.requiresHold(values)
+	holds, err := contract.requiresHoldCtx(ctx, values)
 	if err != nil {
+		if isContextTimeout(ctx, err) {
+			return false, false, fmt.Sprintf("did not finish within %s", w.timeout)
+		}
 		return false, false, fmt.Sprintf("requires could not be evaluated on %s: %v", input, err)
 	}
 	if !holds {
 		return false, false, fmt.Sprintf("the solver's input %s does not satisfy requires at runtime", input)
 	}
 	for i := range contract.ensures {
-		v, err := contract.clause(core.EnsuresKind, i, values)
+		v, err := contract.clauseCtx(ctx, core.EnsuresKind, i, values)
 		if err != nil {
+			if isContextTimeout(ctx, err) {
+				return false, false, fmt.Sprintf("did not finish within %s", w.timeout)
+			}
 			// A runtime error is not a postcondition failure in the verifier's
 			// partial-correctness model; it decides nothing here.
 			return false, false, fmt.Sprintf("running %s on %s raised: %v", funcName, input, err)

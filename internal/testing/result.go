@@ -21,6 +21,8 @@ const (
 	// SkipKindEffectful: a contract property on a function that needs a
 	// capability. Test properties run pure, so it could never pass (#2588).
 	SkipKindEffectful = "effectful"
+	// SkipKindTimeout: contract exercising hit its configured time limit.
+	SkipKindTimeout = "timeout"
 )
 
 // Contract property draw-discard-retry bounds shared by requires and ensures paths.
