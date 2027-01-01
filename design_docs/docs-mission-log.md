@@ -2614,3 +2614,15 @@ No live tasks or merges ran. Doc review and llms.txt checks passed.
 The docs-sync quick check lacked bin/ailang. All five samples passed direct
 ailang check with v1.10.0 against std v1.10.1. Missing Go blocked
 make docs-build and make verify-examples.
+
+## 2027-01-01 — docs-16 · Collaboration Hub startup (World)
+
+The quick start now requires ailang-ops, links to agent validation and sends
+readers to the configured inbox example. Removed duplicate service commands
+and the stale claim that Firestore is planned. The guide shrank by 78 lines.
+
+Checked all eight relative Markdown links and six distinct Make targets against
+the checkout. Confirmed command delegation in cmd/ailang/ops_absent.go.
+The site build timed out, verify-examples could not create temporary files
+and docs-sync reported stdlib drift with the World CLI at v1.8.0. Restored
+generated files. The offline profile provided no PR list or Git commit command.

@@ -9,19 +9,10 @@ reviewBy: 2027-02-26
 
 # Collaboration Hub Guide
 
-The AILANG Collaboration Hub is the coordinator daemon plus the dashboard server (`ailang serve`).
-It provides visibility into autonomous agent execution, approval workflows, and multi-agent
-pipelines.
-
 ## Overview
 
-:::note The dashboard has no web UI
-Since November 2026 `ailang serve` is a **headless API**: telemetry ingest (OTLP, Claude Code
-hooks, exec sessions), observatory and chains reads, secret-approval intake, the `/benchmarks/`
-data the docs site reads, and `/health`. The React dashboard was removed
-([design doc](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/m-dashboard-headless-api.md)).
-Use the CLI below, `ailang chains`, and `ailang chains dashboard` to inspect work.
-:::
+The coordinator runs agent tasks. The headless dashboard API (`ailang serve`) receives
+[telemetry](./telemetry.md) and serves execution data to `ailang chains dashboard`.
 
 ### CLI
 
@@ -31,74 +22,32 @@ Use the [coordinator CLI](./coordinator.md#workflow-pipelines--approvals) to rev
 
 ## Installation
 
-### Building from Source
-
-```bash
-# Build ailang
-make build
-
-# Install to $GOPATH/bin (makes it available system-wide)
-make install
-```
-
-After installation, verify it works:
-
-```bash
-ailang --version
-ailang coordinator status
-```
+From the AILANG checkout, run `make install` and put `~/.local/bin` on your `PATH`.
+This installs the language CLI. [Install the separate `ailang-ops` executable](./agent-messaging.md)
+for `serve`, `coordinator`, `messages` and `chains`. Check for the `Ops:` line in
+`ailang version`, then [configure and validate an agent](./coordinator-setup.md#configure-the-agent).
 
 ## Quick Start
 
-### Using Make (Recommended)
-
-The easiest way to start everything:
+From the checkout root, start the API and coordinator together. The Make targets
+use curl and jq. The server writes to `~/.ailang/logs/server.log`.
 
 ```bash
-# Start both server and coordinator daemon
+mkdir -p ~/.ailang/logs
 make services-start
-
-# Check status
 make services-status
-
-# Stop all services
-make services-stop
+curl -fsS http://127.0.0.1:1957/health
 ```
+
+Check that the coordinator is running as well as the API. [Send a task to the
+configured inbox](./coordinator-setup.md#start-and-verify) and follow it with
+`ailang chains`. Use `make services-stop` when finished or `make services-restart`
+to rebuild the CLI and restart both services.
 
 ### Manual Start
 
-#### 1. Start the Server
-
-```bash
-ailang serve
-```
-
-This starts the dashboard API on `http://127.0.0.1:1957` (no UI; `GET /health` answers when it
-is up). It receives telemetry from Claude Code hooks, the coordinator and eval runs, and serves
-the reads behind `ailang chains dashboard`.
-
-#### 2. Start the Coordinator Daemon
-
-In a separate terminal:
-
-```bash
-ailang coordinator start
-```
-
-The coordinator:
-- Watches for new messages automatically
-- Executes tasks in isolated git worktrees
-- Streams progress to the dashboard in real-time (see [Telemetry](/docs/guides/telemetry) for Observatory integration)
-- Stores results in SQLite
-
-#### 3. Send a Task
-
-From the CLI:
-```bash
-ailang messages send coordinator "Create a hello.go file" --title "New file"
-```
-
-Follow it with `ailang chains` (or `ailang coordinator status`).
+Run `make serve` in the checkout to set `AILANG_PROJECT_ROOT` and keep the API
+in the foreground. In a second terminal, run `ailang coordinator start`.
 
 ## Architecture
 
@@ -223,22 +172,6 @@ ailang coordinator stop
 
 # Start with options
 ailang coordinator start --poll-interval 10s --max-worktrees 5
-```
-
-### Service Management (Make)
-
-```bash
-# Start both server and coordinator
-make services-start
-
-# Stop both
-make services-stop
-
-# Restart with fresh build
-make services-restart
-
-# Check status of both
-make services-status
 ```
 
 ## Database Schema
@@ -503,20 +436,9 @@ With `auto_approve_handoffs: false`, the next agent waits for [approval](#multi-
 
 ## Current Limitations
 
-:::info Status
-The Collaboration Hub is functional with the coordinator daemon providing real-time streaming and multi-agent workflows.
-:::
-
-**Completed:**
-- Task event streaming to the dashboard API
-- Service management via Make targets
-- Coordinator daemon with auto-retry queue
-- Multi-agent workflows with approval gates
-- GitHub issue sync integration
-- Session continuity across agent handoffs
-
-**Planned improvements:**
-- Cloud storage backends (Firestore, DynamoDB)
+The database examples above assume local SQLite. For Firestore, check the
+[active messaging backend](./agent-messaging.md#storage-backends-local-sqlite-vs-canonical-cloud)
+and the [cloud coordinator configuration](./coordinator.md#cloud-mode-cloud-run--pubsub--firestore).
 
 ## See Also
 
