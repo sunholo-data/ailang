@@ -34,6 +34,7 @@ const (
 	EnvMetricsVerbose       = "AILANG_METRICS_VERBOSE"
 	EnvHubURL               = "AILANG_HUB_URL"
 	EnvDumpSMT              = "AILANG_DUMP_SMT"
+	EnvVerifyCache          = "AILANG_VERIFY_CACHE"
 	EnvNoVersionWarnings    = "AILANG_NO_VERSION_WARNINGS"
 	EnvQuietWarnings        = "AILANG_QUIET_WARNINGS"
 	EnvGOGC                 = "GOGC"
@@ -68,7 +69,8 @@ var compilerVars = []Var{
 	{EnvMetricsDebug, "0", AreaCompiler, "1 prints the raw phase-timing map to stderr."},
 	{EnvMetricsVerbose, "0", AreaCompiler, "1 prints a metrics summary to stderr at the end of the run."},
 	{EnvHubURL, "", AreaCompiler, "Collaboration-hub URL the metrics collector POSTs to; unset sends nothing."},
-	{EnvDumpSMT, "", AreaCompiler, "Set to anything to keep the SMT-LIB file handed to Z3 instead of deleting it."},
+	{EnvDumpSMT, "", AreaCompiler, "Set to anything to keep the SMT-LIB file handed to Z3 instead of deleting it (on cache misses; set AILANG_VERIFY_CACHE=off to force Z3)."},
+	{EnvVerifyCache, "on", AreaCompiler, "off disables the per-function Z3 verification result cache under AILANG_STATE_DIR/verify-cache."},
 	{EnvNoVersionWarnings, "", AreaCompiler, "Set to anything to suppress the stdlib version-mismatch warning."},
 	{EnvQuietWarnings, "", AreaCompiler, "Set by the CLI in JSON and quiet modes to suppress the stdlib version warning and the notice that --evaluator is deprecated."},
 	{EnvGOGC, "", AreaCompiler, "Go's GC percent; when unset the run and exec commands raise it to 500 for a faster compile."},
@@ -204,6 +206,17 @@ func HubURL() string { return get(EnvHubURL) }
 
 // DumpSMT reports whether AILANG_DUMP_SMT is set.
 func DumpSMT() bool { return get(EnvDumpSMT) != "" }
+
+// VerifyCacheEnabled reports whether the Z3 verification result cache is on
+// (everything except AILANG_VERIFY_CACHE=off, 0, or false; default on).
+func VerifyCacheEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(getOr(EnvVerifyCache))) {
+	case "off", "0", "false":
+		return false
+	default:
+		return true
+	}
+}
 
 // NoColor reports whether NO_COLOR is set to a non-empty value
 // (https://no-color.org: any non-empty value disables colour).
