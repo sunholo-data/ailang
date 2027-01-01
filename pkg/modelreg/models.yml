@@ -2391,20 +2391,14 @@ models:
     # 65536 ACCEPTED; 131072 REJECTED ("supported range is from 1 to 65535").
     max_output_tokens: 65536
     pricing:
-      # ⚠️  REPRICED 2026-08-13 (was 0.0015 / 0.0075). When Gemini 3.7 Flash launched,
-      # Google extended its 50% introductory cut ACROSS the Flash line, and the pricing
-      # page now quotes 3.6 Flash at the same promo rate as 3.7. These constants EXPIRE
-      # 2026-12-31 and revert to $1.50/$7.50 on 2027-01-01 — update them then or every
-      # cost figure for this model is silently half the true spend.
-      # Rows banked BEFORE 2026-08-13 are correct at the old $1.50/$7.50: the promo did
-      # not exist on 2026-07-21 (the launch note below reasons from a $9.00 -> $7.50 cut,
-      # which only holds at the pre-promo rate). Do NOT re-derive old costs at this rate.
-      input_per_1k: 0.00075    # $0.75 per 1M through 2026-12-31 → $1.50 from 2027-01-01
-      output_per_1k: 0.00375   # $3.75 per 1M through 2026-12-31 → $7.50 from 2027-01-01 (thinking billed as output)
-      expires: "2026-12-31"    # last day the rates above are billed; enforced by TestModels_PricingScheduleIsHonoured
-      next:
-        input_per_1k: 0.0015   # $1.50 per 1M from 2027-01-01
-        output_per_1k: 0.0075  # $7.50 per 1M from 2027-01-01
+      # Standard rate since 2027-01-01. The introductory rate, $0.75/$3.75 per 1M,
+      # ended 2026-12-31; costs banked up to that date at that rate are correct, so do
+      # NOT re-derive them at this one.
+      # Rows banked before 2026-08-13 are also correct at $1.50/$7.50: the promo did
+      # not exist yet.
+      # Checked 2027-01-01: from Google's pricing page.
+      input_per_1k: 0.0015     # $1.50 per 1M
+      output_per_1k: 0.0075    # $7.50 per 1M (thinking billed as output)
     notes: |
       Google's newest Flash model (released July 21, 2026), successor to Gemini 3.5 Flash.
       SUPERSEDED 2026-08-13 by gemini-3-7-flash (a refinement of this model, not a new
@@ -2866,16 +2860,12 @@ models:
     max_output_tokens: 65536
     model_family: "gemini-3-flash"
     pricing:
-      # ⚠️  INTRODUCTORY PRICING — identical schedule to 3.7 Flash. These constants
-      # EXPIRE 2026-12-31; on 2027-01-01 the rates DOUBLE to $1.50/$7.50 per 1M. If
-      # they are not updated then, every cost figure banked for this model is
-      # silently half the true spend.
-      input_per_1k: 0.00075    # $0.75 per 1M through 2026-12-31 → $1.50 from 2027-01-01
-      output_per_1k: 0.00375   # $3.75 per 1M through 2026-12-31 → $7.50 from 2027-01-01
-      expires: "2026-12-31"    # enforced by TestModels_PricingScheduleIsHonoured
-      next:
-        input_per_1k: 0.0015   # $1.50 per 1M from 2027-01-01
-        output_per_1k: 0.0075  # $7.50 per 1M from 2027-01-01
+      # Standard rate since 2027-01-01. The introductory rate, $0.75/$3.75 per 1M,
+      # ended 2026-12-31; costs banked up to that date at that rate are correct, so do
+      # NOT re-derive them at this one.
+      # Checked 2027-01-01: from Google's pricing page.
+      input_per_1k: 0.0015     # $1.50 per 1M
+      output_per_1k: 0.0075    # $7.50 per 1M (thinking billed as output)
     notes: |
       Google's newest Flash model, listed 2026-09-02 (OpenRouter `created` 1788362056).
       1M token input context, 64K max output (65536 ceiling, verified by API rejection
@@ -2917,15 +2907,12 @@ models:
     # 65537 (exclusive)"). Same 64K ceiling as 3.6 Flash.
     max_output_tokens: 65536
     pricing:
-      # ⚠️  INTRODUCTORY PRICING — these constants EXPIRE 2026-12-31. On 2027-01-01
-      # the rates DOUBLE to $1.50/$7.50 per 1M. If they are not updated then, every
-      # cost figure banked for this model is silently half the true spend.
-      input_per_1k: 0.00075    # $0.75 per 1M through 2026-12-31 → $1.50 from 2027-01-01
-      output_per_1k: 0.00375   # $3.75 per 1M through 2026-12-31 → $7.50 from 2027-01-01
-      expires: "2026-12-31"    # last day the rates above are billed; enforced by TestModels_PricingScheduleIsHonoured
-      next:
-        input_per_1k: 0.0015   # $1.50 per 1M from 2027-01-01
-        output_per_1k: 0.0075  # $7.50 per 1M from 2027-01-01
+      # Standard rate since 2027-01-01. The introductory rate, $0.75/$3.75 per 1M,
+      # ended 2026-12-31; costs banked up to that date at that rate are correct, so do
+      # NOT re-derive them at this one.
+      # Checked 2027-01-01: 3.7 requests are served as 3.8 Flash, so its rate applies.
+      input_per_1k: 0.0015     # $1.50 per 1M
+      output_per_1k: 0.0075    # $7.50 per 1M (thinking billed as output)
     notes: |
       Google's newest Flash model (released August 13, 2026), a refinement of 3.6 Flash
       rather than a new pretraining run. 1M token input context, 64K max output
