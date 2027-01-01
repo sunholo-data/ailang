@@ -1,4 +1,4 @@
-package main
+package clikit
 
 import (
 	"os"
@@ -29,7 +29,7 @@ func fakeCgroup(t *testing.T, files map[string]string) string {
 
 func TestCgroupLimitV2(t *testing.T) {
 	root := fakeCgroup(t, map[string]string{"memory.max": "1073741824\n"})
-	got, src, err := cgroupMemoryLimitFrom(root)
+	got, src, err := CgroupMemoryLimitFrom(root)
 	if err != nil || got != 1<<30 || !strings.Contains(src, "memory.max") {
 		t.Fatalf("got %d %q %v", got, src, err)
 	}
@@ -37,7 +37,7 @@ func TestCgroupLimitV2(t *testing.T) {
 
 func TestCgroupLimitV2MaxMeansNone(t *testing.T) {
 	root := fakeCgroup(t, map[string]string{"memory.max": "max\n"})
-	got, src, err := cgroupMemoryLimitFrom(root)
+	got, src, err := CgroupMemoryLimitFrom(root)
 	if err != nil || got != 0 || !strings.Contains(src, "no limit") {
 		t.Fatalf("got %d %q %v", got, src, err)
 	}
@@ -45,19 +45,19 @@ func TestCgroupLimitV2MaxMeansNone(t *testing.T) {
 
 func TestCgroupLimitV1FallbackAndSentinel(t *testing.T) {
 	root := fakeCgroup(t, map[string]string{"memory/memory.limit_in_bytes": "536870912\n"})
-	got, _, err := cgroupMemoryLimitFrom(root)
+	got, _, err := CgroupMemoryLimitFrom(root)
 	if err != nil || got != 512<<20 {
 		t.Fatalf("v1: got %d %v", got, err)
 	}
 	root = fakeCgroup(t, map[string]string{"memory/memory.limit_in_bytes": "9223372036854771712\n"})
-	got, src, err := cgroupMemoryLimitFrom(root)
+	got, src, err := CgroupMemoryLimitFrom(root)
 	if err != nil || got != 0 || !strings.Contains(src, "no limit") {
 		t.Fatalf("v1 sentinel: got %d %q %v", got, src, err)
 	}
 }
 
 func TestCgroupLimitMissingIsNoLimitNotError(t *testing.T) {
-	got, src, err := cgroupMemoryLimitFrom(t.TempDir())
+	got, src, err := CgroupMemoryLimitFrom(t.TempDir())
 	if err != nil || got != 0 || !strings.Contains(src, "no limit") {
 		t.Fatalf("got %d %q %v", got, src, err)
 	}
@@ -65,42 +65,43 @@ func TestCgroupLimitMissingIsNoLimitNotError(t *testing.T) {
 
 func TestResolveMemoryLimitPrecedence(t *testing.T) {
 	root := fakeCgroup(t, map[string]string{"memory.max": "1000000000\n"})
-	setCgroupRootForTest(root)
-	t.Cleanup(func() { setCgroupRootForTest("") })
+	previous := CgroupRootForTest
+	CgroupRootForTest = root
+	t.Cleanup(func() { CgroupRootForTest = previous })
 
 	// Nothing asked: nothing applied.
 	t.Setenv("AILANG_MEMLIMIT", "")
-	if n, src, err := resolveMemoryLimit(""); err != nil || n != 0 || src != "none" {
+	if n, src, err := ResolveMemoryLimit(""); err != nil || n != 0 || src != "none" {
 		t.Fatalf("default: %d %q %v", n, src, err)
 	}
 	// Explicit size.
-	if n, _, err := resolveMemoryLimit("256MB"); err != nil || n != 256<<20 {
+	if n, _, err := ResolveMemoryLimit("256MB"); err != nil || n != 256<<20 {
 		t.Fatalf("size: %d %v", n, err)
 	}
 	// Opt-in cgroup: x0.9.
-	n, src, err := resolveMemoryLimit("cgroup")
+	n, src, err := ResolveMemoryLimit("cgroup")
 	if err != nil || n != 900000000 || !strings.Contains(src, "cgroup") {
 		t.Fatalf("cgroup: %d %q %v", n, src, err)
 	}
 	// Env spelling, same values.
 	t.Setenv("AILANG_MEMLIMIT", "cgroup")
-	if n, _, err := resolveMemoryLimit(""); err != nil || n != 900000000 {
+	if n, _, err := ResolveMemoryLimit(""); err != nil || n != 900000000 {
 		t.Fatalf("env cgroup: %d %v", n, err)
 	}
 	t.Setenv("AILANG_MEMLIMIT", "64MB")
-	if n, _, err := resolveMemoryLimit(""); err != nil || n != 64<<20 {
+	if n, _, err := ResolveMemoryLimit(""); err != nil || n != 64<<20 {
 		t.Fatalf("env size: %d %v", n, err)
 	}
 	// Flag beats env.
-	if n, _, err := resolveMemoryLimit("128MB"); err != nil || n != 128<<20 {
+	if n, _, err := ResolveMemoryLimit("128MB"); err != nil || n != 128<<20 {
 		t.Fatalf("flag over env: %d %v", n, err)
 	}
 	// Malformed is an error, not a fallback.
-	if _, _, err := resolveMemoryLimit("lots"); err == nil {
+	if _, _, err := ResolveMemoryLimit("lots"); err == nil {
 		t.Fatal("malformed accepted")
 	}
 	t.Setenv("AILANG_MEMLIMIT", "lots")
-	if _, _, err := resolveMemoryLimit(""); err == nil {
+	if _, _, err := ResolveMemoryLimit(""); err == nil {
 		t.Fatal("malformed env accepted")
 	}
 }
