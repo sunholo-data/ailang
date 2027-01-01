@@ -63,6 +63,7 @@ func Run(args []string, setupAI AISetupFunc) error {
 	aiMaxTokensFlag := fs.Int("ai-max-tokens", 0, "Cap per-call AI output tokens across providers (also AILANG_AI_MAX_TOKENS)")
 	verifyContractsFlag := fs.Bool("verify-contracts", false, "Enable runtime contract validation (requires/ensures)")
 	mcpFlag := fs.Bool("mcp", false, "Run as MCP stdio server (for Claude Desktop, Cursor, etc.)")
+	mcpEntryOnlyFlag := fs.Bool("mcp-entry-only", false, "Limit MCP tools to exports from the selected files and directories")
 	mcpHTTPFlag := fs.Bool("mcp-http", false, "Enable MCP HTTP endpoint at /mcp/")
 	a2aFlag := fs.Bool("a2a", false, "Enable A2A protocol endpoints (/.well-known/agent.json, /a2a/)")
 	a2aMessageFlag := fs.String("a2a-message", "", "With --a2a: the export (fn or module/path.fn, one string param) that answers A2A v0.3 message/send and message/stream")
@@ -126,6 +127,9 @@ func Run(args []string, setupAI AISetupFunc) error {
 	serverInfo, err := apiserver.ParseServerInfo(*serverInfoFlag)
 	if err != nil {
 		return err
+	}
+	if *mcpEntryOnlyFlag && !*mcpFlag && !*mcpHTTPFlag {
+		return fmt.Errorf("--mcp-entry-only needs --mcp or --mcp-http")
 	}
 	if *mcpConnectOnlyFlag && *mcpFlag {
 		return fmt.Errorf("--mcp-connect-only is an HTTP mode; it cannot be combined with --mcp (stdio)")
@@ -218,6 +222,7 @@ func Run(args []string, setupAI AISetupFunc) error {
 		NoFeedbackTool: *noFeedbackToolFlag,
 		OAuthIssuer:    *oauthIssuerFlag,
 		MCPConnectOnly: *mcpConnectOnlyFlag,
+		MCPEntryOnly:   *mcpEntryOnlyFlag,
 		ServerInfo:     serverInfo,
 		WS:             wsCfg,
 
@@ -289,6 +294,7 @@ func PrintHelp() {
 	fmt.Println("  --evaluator          Deprecated: run programs on the evaluator, not on the bytecode VM")
 	fmt.Println("  --mcp                Run as MCP stdio server (for Claude Desktop, Cursor)")
 	fmt.Println("                       Local imports can also expose tools. Use @nomcp to hide an export from MCP.")
+	fmt.Println("  --mcp-entry-only     Exclude tools from imports outside the selected files and directories (MCP only)")
 	fmt.Println("  --mcp-http           Enable MCP HTTP endpoint at /mcp/")
 	fmt.Println("  --a2a                Enable A2A protocol (/.well-known/agent.json, /a2a/)")
 	fmt.Println("  --a2a-message FN     With --a2a: the export (one string param) answering A2A v0.3")

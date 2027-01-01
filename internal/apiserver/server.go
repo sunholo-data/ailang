@@ -89,10 +89,11 @@ type Server struct {
 	logLevel       int                 // minimum severity for Debug output
 	oauthIssuer    string              // --oauth-issuer: required by @mcp_auth("oauth2") tools
 	mcpConnectOnly bool                // --mcp-connect-only: tools only on the gated /mcp/connect/
-	issuerMeta     issuerMetaCache     // --oauth-issuer's RFC 8414 endpoints, for the A2A card (a2a_security.go)
-	routesOnly     bool                // only expose @route-annotated functions
-	noFeedbackTool bool                // suppress the built-in submit_feedback MCP tool
-	ws             *wsState            // WebSocket route sessions (routes_ws.go)
+	mcpEntryOnly   bool
+	issuerMeta     issuerMetaCache // --oauth-issuer's RFC 8414 endpoints, for the A2A card (a2a_security.go)
+	routesOnly     bool            // only expose @route-annotated functions
+	noFeedbackTool bool            // suppress the built-in submit_feedback MCP tool
+	ws             *wsState        // WebSocket route sessions (routes_ws.go)
 
 	// M-SERVEAPI-OPERATOR-SURFACE
 	noIntrospection bool // --no-introspection: no /api/_meta/* and no /api/_health
@@ -184,6 +185,8 @@ type Config struct {
 	// it says "noauth", and plain HTTP serves @nomcp exports alone. For a
 	// public service whose tools must never be reached without a token.
 	MCPConnectOnly bool
+	// MCPEntryOnly limits module tools to files selected by LoadModules.
+	MCPEntryOnly bool
 	// ServerInfo is the service's identity (--server-info): MCP serverInfo on
 	// both surfaces, the A2A card version and OpenAPI info.version. Empty
 	// fields take DefaultServerInfo. M-MCP-OAUTH-CLIENT-MODELS D7.
@@ -276,6 +279,7 @@ func New(basePath string, cfg Config) *Server {
 		routesOnly:         cfg.RoutesOnly,
 		oauthIssuer:        cfg.OAuthIssuer,
 		mcpConnectOnly:     cfg.MCPConnectOnly,
+		mcpEntryOnly:       cfg.MCPEntryOnly,
 		noFeedbackTool:     cfg.NoFeedbackTool,
 		ws:                 newWSState(cfg.WS),
 		noIntrospection:    cfg.NoIntrospection,
