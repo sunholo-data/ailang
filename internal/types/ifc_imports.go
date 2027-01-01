@@ -31,6 +31,9 @@ type IFCImports struct {
 	// imported record, alias or ADT is a source label exactly as a local
 	// one is (ifc_imported_types.go). nil: no imported types in scope.
 	Types *IFCTypeEnv
+	// EgressForbid is the declaring package's opt-in [ifc] egress_forbid list
+	// (#2591). Non-empty only for the package's own modules; never widens silently.
+	EgressForbid []string
 }
 
 // Add records one resolved imported binding.
@@ -60,6 +63,13 @@ func (im IFCImports) validate() *TypeCheckError {
 			}
 		}
 	}
+	if err := validateIFCEgressForbid(im.EgressForbid); err != nil {
+		return &TypeCheckError{
+			Kind:       IFCAnalysisLimitError,
+			Message:    fmt.Sprintf("information-flow egress policy is invalid: %v", err),
+			Suggestion: "fix [ifc] egress_forbid in ailang.toml to list distinct valid label identifiers (no empty entries or \"*\")",
+		}
+	}
 	return nil
 }
 
@@ -75,6 +85,9 @@ func (im IFCImports) canonical(local string) string {
 // otherwise unannotated module's calls ill-flowing, so the module's local
 // summaries must be built (moduleHasIFCRequirements alone would skip them).
 func (im IFCImports) hasRequirements() bool {
+	if len(im.EgressForbid) > 0 {
+		return true
+	}
 	for _, s := range im.Sigs {
 		if s != nil && !s.IsUnlabelled() {
 			return true
@@ -104,6 +117,7 @@ func (c *ifcChecker) useImports(imports IFCImports) {
 	c.imports = imports.Sigs
 	c.importNames = imports.Names
 	c.importDemands = imports.hasRequirements()
+	c.egressForbid = canonicalSortedLabels(imports.EgressForbid)
 }
 
 // importedFn is the callable of an imported function value: an opaque
@@ -111,12 +125,17 @@ func (c *ifcChecker) useImports(imports IFCImports) {
 // conservative fallback) that carries the library's declared demands.
 func (c *ifcChecker) importedFn(local string, s *ImportedIFCSig) *ifcFn {
 	name := local
-	if canonical := c.importNames[local]; canonical != "" {
+	canonical := c.importNames[local]
+	if canonical != "" {
 		name = "imported function " + canonical
 	}
-	f := &ifcFn{kind: fnOpaque, name: name, imported: s}
+	egress := len(c.egressForbid) > 0 && isIFCEgressSink(canonical)
+	f := &ifcFn{kind: fnOpaque, name: name, imported: s, egressPolicy: egress}
 	for _, p := range s.Params {
 		d := ifcDemand{param: p.Name, forbid: append([]string(nil), p.Forbidden...)}
+		if egress {
+			d.policyForbid = append([]string(nil), c.egressForbid...)
+		}
 		if l := p.Label.Decode(); !LabelEqual(l, LabelBottom()) || p.StrictBottom {
 			d.covers = []Label{l}
 		}

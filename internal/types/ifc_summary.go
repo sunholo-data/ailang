@@ -179,6 +179,9 @@ func AnalyzeModuleIFCWithImports(file *ast.File, all IFCImports) (out map[string
 			return nil, fmt.Errorf("import %s: %w", name, err)
 		}
 	}
+	if err := validateIFCEgressForbid(all.EgressForbid); err != nil {
+		return nil, err
+	}
 	c := newIFCCheckerWithTypes(file, all.Types)
 	c.useImports(all)
 	c.exportSummaries = true
@@ -291,6 +294,12 @@ func (c *ifcChecker) exportParams(sig *ifcSig, sum *ifcSummary) []IFCParam {
 							continue
 						}
 						for _, f := range dm.forbid {
+							if forbid[r.idx] == nil {
+								forbid[r.idx] = map[string]bool{}
+							}
+							forbid[r.idx][f] = true
+						}
+						for _, f := range dm.policyForbid {
 							if forbid[r.idx] == nil {
 								forbid[r.idx] = map[string]bool{}
 							}

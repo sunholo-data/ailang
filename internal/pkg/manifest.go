@@ -22,6 +22,7 @@ type PackageManifest struct {
 	DevDeps      map[string]Dependency   `toml:"dependencies_dev"`
 	Overrides    map[string]Override     `toml:"overrides"` // Root-only resolution overrides (#2687); see internal/pkg/overrides.go
 	Effects      EffectConfig            `toml:"effects"`
+	IFC          IFCConfig               `toml:"ifc"` // M-IFC-PHASE2-EGRESS-DX (#2591); see internal/pkg/manifest_ifc.go
 	Metadata     map[string]interface{}  `toml:"metadata"`
 	Stability    StabilityConfig         `toml:"stability"`
 	Cascade      CascadeConfig           `toml:"cascade"`     // M-PKG-AUTONOMOUS-CASCADE-SAFE M3
@@ -441,6 +442,11 @@ func (m *PackageManifest) Validate() error {
 		default:
 			return fmt.Errorf("invalid stability level %q, must be experimental|stable|frozen", m.Stability.Level)
 		}
+	}
+
+	// Validate [ifc] block (M-IFC-PHASE2-EGRESS-DX, #2591)
+	if err := validateIFCConfig(m.IFC); err != nil {
+		return err
 	}
 
 	// Validate [[ai_provider]] blocks (M-AI-PROVIDER-CONFIG, v0.16.0)

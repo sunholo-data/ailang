@@ -46,6 +46,14 @@ func (p *packageContext) effectsMax() []string {
 	return p.manifest.Effects.Max
 }
 
+// ifcEgressForbid is the package's [ifc].egress_forbid; nil when none is declared.
+func (p *packageContext) ifcEgressForbid() []string {
+	if p == nil || p.manifest == nil || len(p.manifest.IFC.EgressForbid) == 0 {
+		return nil
+	}
+	return append([]string(nil), p.manifest.IFC.EgressForbid...)
+}
+
 // prefixMap is module_prefix by package name; nil outside a package.
 func (p *packageContext) prefixMap() map[string]string {
 	if p == nil {

@@ -53,6 +53,11 @@ func (st *modulePipelineState) moduleKeyInputs(mod *loader.LoadedModule, modID s
 	if digest, ok := ceilingCacheDigest(st.cfg.pkg, modID); ok {
 		inputs["$effects.max"] = digest
 	}
+	// An own-package module's IFC verdict and exported wrapper summaries depend
+	// on [ifc].egress_forbid (M-IFC-PHASE2-EGRESS-DX, #2591).
+	if digest, ok := egressForbidCacheDigest(st.cfg.pkg, modID); ok {
+		inputs["$ifc.egress_forbid"] = digest
+	}
 	// A root's test-only bodies are type-checked, a dependency's are not
 	// (#2232). The test harness's root has them only probed for the numeric
 	// variants its rows call (#2392). Three compiles, three entries.

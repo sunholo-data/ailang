@@ -138,6 +138,14 @@ func checkPackageWithContext(dir string, strictSyntax bool, relaxModules bool, t
 
 	// Output results
 	if jsonFlag {
+		jsonFiles := make([]checkJSONFileResult, 0, len(report.Files))
+		for _, fr := range report.Files {
+			jsonFiles = append(jsonFiles, checkJSONFileResult{
+				File:       filepath.ToSlash(fr.Rel),
+				Status:     checkFileStatusString(fr.Status),
+				ErrorCount: len(fr.Errors),
+			})
+		}
 		jsonErrors := make([]checkJSONError, 0, len(allErrors)+len(warnings))
 		for i, e := range allErrors {
 			jsonErrors = append(jsonErrors, errorEntryFor(e, report.ErrorCauses[i]))
@@ -152,6 +160,7 @@ func checkPackageWithContext(dir string, strictSyntax bool, relaxModules bool, t
 			File:       absDir,
 			Passed:     failed == 0,
 			ErrorCount: len(allErrors),
+			Files:      jsonFiles,
 			Errors:     jsonErrors,
 			// Coded compile warnings (TC_DEPRECATED_001, ...) in their own
 			// field, as single-file `check --json` reports them; `errors`
@@ -203,5 +212,24 @@ func checkPackageWithContext(dir string, strictSyntax bool, relaxModules bool, t
 			}
 		}
 		os.Exit(1)
+	}
+}
+
+func checkFileStatusString(st check.FileStatus) string {
+	switch st {
+	case check.FilePassed:
+		return "passed"
+	case check.FileReadError:
+		return "read_error"
+	case check.FileTimeout:
+		return "timeout"
+	case check.FileCompileError:
+		return "compile_error"
+	case check.FileInterrefError:
+		return "interref_error"
+	case check.FileStrictFallback:
+		return "strict_fallback"
+	default:
+		return fmt.Sprintf("unknown(%d)", int(st))
 	}
 }

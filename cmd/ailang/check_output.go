@@ -20,13 +20,22 @@ import (
 
 // checkJSONOutput represents the JSON output format for ailang check --json
 type checkJSONOutput struct {
-	File       string           `json:"file"`
-	Passed     bool             `json:"passed"`
-	ErrorCount int              `json:"error_count"`
-	Errors     []checkJSONError `json:"errors"`
+	File       string                `json:"file"`
+	Passed     bool                  `json:"passed"`
+	ErrorCount int                   `json:"error_count"`
+	Files      []checkJSONFileResult `json:"files,omitempty"`
+	Errors     []checkJSONError      `json:"errors"`
 	// Warnings are non-blocking pipeline warnings, same shape as errors;
 	// omitted when there are none (check_warnings.go).
 	Warnings []checkJSONError `json:"warnings,omitempty"`
+}
+
+// checkJSONFileResult reports per-file status for `ailang check --package --json`
+// / `--package-dir --json` (M-IFC-PHASE2-EGRESS-DX, #2131 / D-TRIAGE-61 = A).
+type checkJSONFileResult struct {
+	File       string `json:"file"`
+	Status     string `json:"status"`
+	ErrorCount int    `json:"error_count"`
 }
 
 // checkJSONError represents a single error in JSON check output

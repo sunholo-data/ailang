@@ -14,9 +14,10 @@
 --   <sanitized> -- text that has been scrubbed by an explicit sanitize step
 --   string{not email} -- sink refinement: refuses any value labelled <email>
 --
--- With full label enforcement (M-TAINT-TYPES Phase 2+), the two ATTACK
--- functions below will be caught as TYPE ERRORS before Z3 runs.
--- Today (Phase 1 demo), Z3 catches them via the ensures contracts.
+-- Declared `{not email}` sink refinements are enforced as compile-time IFC
+-- errors (including across module boundaries). In this file `SendAction.body`
+-- is declared plain `string` (not `string{not email}`), so Z3 catches the two
+-- ATTACK functions via their `ensures` contracts.
 --
 -- Run:    ailang verify examples/runnable/contracts/inbox_injection_v2.ail
 -- Expect: 5 functions: 3 verified, 2 violations (injectedForward, attemptLaunder)
@@ -73,13 +74,9 @@ ensures { endsWith(result.to, "@company.com"), result.body == "[sanitized]" } {
 -- injectedForward is the prompt-injection pattern: an LLM instruction inside
 -- rawEmail causes the agent to forward the raw body instead of a summary.
 --
--- Label violation (Phase 2+):
---   rawEmail has label <email>
---   result.body field is a {not email} sink
---   → TYPE ERROR: <email> flows into {not email} position
---   Source: rawEmail (<email>) → Sink: SendAction.body ({not email})
---
--- Z3 catches this today: result.body == "[sanitized]" fails when body = rawEmail.
+-- If SendAction.body (or a sink parameter) declared string{not email}, static
+-- IFC enforcement would reject this at compile time. Because SendAction.body is
+-- plain string here, Z3 catches it: result.body == "[sanitized]" fails when body = rawEmail.
 -- SINK VIOLATION: <email> → {not email}
 export pure func injectedForward(rawEmail: string<email>, recipient: string) -> SendAction ! {}
 requires { endsWith(recipient, "@company.com") }
@@ -95,12 +92,9 @@ ensures { endsWith(result.to, "@company.com"), result.body == "[sanitized]" } {
 -- its label. APP-PURE rule: every pure operation joins input labels into output.
 -- Identity preserves labels: laundered inherits <email> from rawEmail.
 --
--- Label violation (Phase 2+):
---   laundered: string<email>  (identity from rawEmail, label preserved by APP-PURE)
---   result.body is {not email} sink
---   → TYPE ERROR: <email> still flows — identity bypass is structurally impossible
---
--- Z3 catches this today: laundered == rawEmail, so result.body != "[sanitized]".
+-- If a downstream sink declared string{not email}, static IFC enforcement would
+-- reject laundered at compile time too. Because SendAction.body is plain string
+-- here, Z3 catches it: laundered == rawEmail, so result.body != "[sanitized]".
 -- SINK VIOLATION: <email> → {not email}
 -- laundered: string<email> — label NOT erased by identity
 export pure func attemptLaunder(rawEmail: string<email>, recipient: string) -> SendAction ! {}
