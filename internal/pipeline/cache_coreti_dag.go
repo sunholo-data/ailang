@@ -325,7 +325,7 @@ func writeBudgetKey(b *strings.Builder, tag string, m map[string]*int) {
 
 func decodeCoreTIDAG(data []byte) (types.CoreTypeInfo, error) {
 	var blob coreTIBlob
-	if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&blob); err != nil {
+	if err := decodeGobArtifact(data, &blob); err != nil {
 		return nil, err
 	}
 	if blob.Format != coreTIDAGFormat {

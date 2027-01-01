@@ -1,8 +1,6 @@
 package pipeline
 
 import (
-	"bytes"
-	"encoding/gob"
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/core"
@@ -10,7 +8,7 @@ import (
 
 func decodeCoreFlat(data []byte) (*core.Program, error) {
 	var blob coreFlatBlob
-	if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&blob); err != nil {
+	if err := decodeGobArtifact(data, &blob); err != nil {
 		return nil, err
 	}
 	if blob.Format != coreFlatFormat {

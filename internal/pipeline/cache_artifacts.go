@@ -3,6 +3,7 @@ package pipeline
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/gob"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -178,6 +179,19 @@ type cacheArtifactCodec struct {
 	decodeIface        func([]byte) (*iface.Iface, error)
 	decodeConstructors func([]byte) (map[string]*ConstructorInfo, error)
 	decodeMatchWarns   func([]byte) ([]*types.MatchWarning, error)
+}
+
+// Each gob artifact contains one value. bytes.Reader implements io.ByteReader,
+// so gob reads directly from it without buffering a trailing stream.
+func decodeGobArtifact(data []byte, dst any) error {
+	r := bytes.NewReader(data)
+	if err := gob.NewDecoder(r).Decode(dst); err != nil {
+		return err
+	}
+	if r.Len() != 0 {
+		return fmt.Errorf("gob artifact has %d trailing bytes", r.Len())
+	}
+	return nil
 }
 
 func productionCacheArtifactCodec() cacheArtifactCodec {
