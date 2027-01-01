@@ -1,20 +1,16 @@
 ---
 tier: internal
-reviewed: 2026-11-26
-reviewBy: 2027-02-26
+reviewed: 2027-01-01
+reviewBy: 2027-04-01
 ---
 
 # Setting Up the Coordinator for External Projects
 
-Start with one local agent in a Git checkout. Once it handles a test message, you can import GitHub issues into the same inbox.
-
 ## Configure the agent
 
-Before configuring an agent, [install the messaging and coordinator CLI](./agent-messaging.md) and run `ailang version`. Look for an `Ops:` line with the companion’s version and path. If it’s missing, check that `ailang-ops` is discoverable and responds to `--version` within two seconds.
+[Install `ailang-ops`](./agent-messaging.md) and check the `Ops:` line in `ailang version`. Authenticate Claude Code and confirm that the target Git checkout contains `.claude/skills/design-doc-creator/SKILL.md`.
 
-Authenticate Claude Code and check that the target repository contains `.claude/skills/design-doc-creator/SKILL.md`. Substitute your own skill name if needed.
-
-Edit `~/.ailang/config.yaml` (or the file selected by `AILANG_CONFIG`). If you already have a `coordinator.agents` list, append the agent to it. Replace the absolute checkout path and set `merge_branch` to an existing branch in that repository.
+Append this agent to `coordinator.agents` in `~/.ailang/config.yaml` or the file selected by `AILANG_CONFIG`. Use the checkout’s absolute path and an existing branch. If you omit `merge_branch`, the agent inherits `coordinator.merge_branch` (default `dev`).
 
 ```yaml
 coordinator:
@@ -30,25 +26,26 @@ coordinator:
       auto_merge: false
 ```
 
-An agent without `merge_branch` inherits `coordinator.merge_branch`, which defaults to `dev`. For [workflow handoffs](./coordinator.md), define the downstream agent before adding its ID to `trigger_on_complete`.
-
-For other [invocation modes](./coordinator.md#invocation-modes), replace the example’s `invoke` block.
+See [invocation modes](./coordinator.md#invocation-modes) to run a different skill, prompt or script.
 
 ## Start and verify
 
+Check the file before starting the daemon. Lint catches missing handoff targets in `trigger_on_complete`. Inspect the agent’s effective inbox, workspace, branch and skill.
+
 ```bash
-ailang coordinator start
+registry="${AILANG_CONFIG:-$HOME/.ailang/config.yaml}"
+ailang coordinator lint --registry "$registry"
+ailang coordinator agents --registry "$registry" my-project-design-doc
 ```
 
-In another terminal, confirm that the registry lists `my-project-design-doc` before sending a task. The message recipient must match the agent’s `inbox`.
+These checks read the file even when the daemon is stopped. Once they pass, run `ailang coordinator start`. In another terminal with the same environment, check the daemon and send a task to the configured `inbox`.
 
 ```bash
 ailang coordinator status
-ailang coordinator agents --registry "${AILANG_CONFIG:-$HOME/.ailang/config.yaml}" my-project-design-doc
 ailang messages send my-project-design-doc "Create design doc for auth" --title "Feature: Auth" --from "test"
 ```
 
-After the agent finishes, use `ailang coordinator pending` to check for work awaiting approval.
+After the next poll, look for the task in `ailang coordinator list`. Use [`ailang coordinator pending`](./coordinator.md#workflow-pipelines--approvals) to review work awaiting approval.
 
 ## Import GitHub issues (optional)
 
@@ -73,11 +70,8 @@ For label-based rerouting, set `resync_labels: true` under `github_sync` and add
 
 | Symptom | Fix |
 |---|---|
-| Agent ignores messages | Verify `ailang messages list --inbox <inbox>`, `ailang coordinator status`, and matching `inbox:` in `~/.ailang/config.yaml` |
+| `go-sqlite3 requires cgo` | Install an `ailang-ops` build with CGO enabled for local SQLite. Registry checks can pass without opening the database. |
+| Agent ignores messages | Verify `ailang messages list --inbox <inbox>`, `ailang coordinator status`, and the `inbox` in the file you checked |
 | Skill not found | Ensure `<workspace>/.claude/skills/<skill-name>/SKILL.md` exists (with optional `scripts/` subdir) |
 | `fatal: not a valid object name: 'dev'` | Set the agent’s `merge_branch` to an existing branch |
 | GitHub sync failing | Check `gh auth status` and `owner/repo` spelling |
-
-## Related Documentation
-
-- [Coordinator Guide](./coordinator.md) · [Telemetry & Tracing](./telemetry.md) · [Agent Messaging](./agent-messaging.md) · [Collaboration Hub](./collaboration-hub.md) · [Debugging Guide](./debugging.md)

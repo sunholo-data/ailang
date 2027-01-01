@@ -2567,3 +2567,18 @@ active and fine-tuning prompts. Doc review and llms.txt checks passed.
 Missing Go blocked docs-build and verify-examples. The docs-sync script
 lacked bin/ailang. Its first reported failure, yaml_roundtrip.ail, passed
 with the installed checker.
+
+## 2027-01-01 — docs-16 · local coordinator setup (World)
+
+Historical prompt pages are retired. PR #3065 covers the messaging guides.
+The setup guide now separates offline registry checks from daemon status
+and task delivery. It also covers the SQLite error reproduced with the
+installed CGO-disabled ops binary. The page shrank from 83 to 77 lines.
+Navigation stayed at six navbar items, five sidebar sections, 15 categories,
+147 entries and depth three.
+
+AILANG Ops v1.10.0 read the sample agent and passed registry lint. Adding
+an undeclared sprint-planner target failed with edge-target-exists. All
+three links, doc review and llms.txt checks passed. Missing Go blocked
+docs-build and verify-examples. The docs-sync quick check lacked bin/ailang.
+The installed checker passed yaml_roundtrip.ail. No live task was sent.
