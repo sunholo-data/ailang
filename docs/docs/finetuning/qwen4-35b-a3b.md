@@ -208,3 +208,62 @@ When parking `AILANG 35B-A3B`, we pruned **`526 GiB`** of derived cloud blobs (`
   1. **`$0.12` CPU merge-time LoRA α scaling (`0.25×` / `0.50×` interpolation):** Tests without GPU retraining whether attenuating the `v3` delta retains its Stretch synthesis wins (`+parse_prec_climb`, `+cp_60197`) without overriding stock Qwen4's Step-0 `ailang docs` habit.
   2. **Warm-starting narrow compiler-symbiosis specialists:** Tasks like `(source.ail, compiler/Z3 error) → minimal EditFile patch` or `(pure func) → Z3 requires/ensures contract` do not depend on open-ended CLI exploration and benefit directly from `v3`'s AILANG syntax/contract fluency.
 - **For general-agent Verifiable RL (`GRPO` / `RLOO` against `ailang check + test + ai-check`):** Start directly from **clean `Qwen4-35B-A3B` base (`21/24 = 87.5%`, `2,270` ELO)** (or an α-interpolated checkpoint only if it first clears `≥ 21/24` on Stage-0), reusing `qwen4_sft.py`'s single-H100 PLE runtime and our harvested task prompts so RL begins at `87.5%` with intact exploration and updates only on the `12.5%` failure frontier.
+
+---
+
+## 7. Round 4 — `$0` On-Device Apple Silicon MLX Verifiable RL (`Dr. GRPO`, `2026-12-28 → 2027-01-01`)
+
+Following `D-FT-29` and [design doc `M-FINETUNE-QWEN4-ONDEVICE-GRPO`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_7_0/m-finetune-qwen4-ondevice-grpo.md) (hardened across 9 `ailang design-quorum` rounds), we built and ran a **100% on-device verifiable `Dr. GRPO` RL pipeline** on our `128 GB` Apple M4 Max Mac Studio using `mlx 0.33.0` + `mlx-lm` (`qwen4_exp`) against `mlx-community/Qwen4-35B-A3B-4bit` (`29.97 GiB` on NVMe, `r=32, α=64`, `42.33M` strict `mx.float32` LoRA parameters across Attention + `GatedDeltaNet` + all 40 always-active `shared_expert` MLPs, zero-RAM `LoRALinear.scale = 0.0` `π_ref` KL anchor, chunkwise WY `GatedDeltaNet` + `2×2` block-Schur `unit_lower_tri_inv`, and crash-safe single-pointer `CURRENT` per-step checkpointing). All RL tooling lives in private `sunholo-data/ailang-ops/tools/finetune/qwen4_grpo_mlx/` (`#2974`).
+
+### Pre-Training Verification Gates (All 10/10 Passed Before Step 1)
+
+| Gate | What Was Verified | Measured Result |
+|---|---|---|
+| `V7b` | Quarantine-clean T3 Studio external-oracle pool (original passes, stub fails) | **PASS** — `44` well-posed T3 + `49` YAML (`61` Train, `12` Val, `6` Canary, `20` frozen Blind Hard) |
+| `V13` Part 1 | Exact Qwen4 token-ID parity (`rollout_env.py` vs live `mk-20261228` Motoko capture through turn 3) | **PASS** — **`15 / 15` exact token-ID match** (`first_diff_index: null`, `tool_schema_tokens = 1,065`) |
+| `V13` Part 2 | Val-12 pass-rate parity at matched 6-step budget (`rollout_env.py` vs live Motoko) | **PASS** — `50.0%` vs `55.6%` (**`11 / 12` tasks exact match**, `abs_diff = 5.56pp ≤ 8.33pp`) |
+| `V14` | Cooperative `rig.lock` OS `SIGKILL` watchdog, RAM admission, & crash-safe `CURRENT` recovery | **PASS** — `SIGSTOP`-hung child killed & lock released in `12.95s` (`0 MiB` RSS); lease-authenticated `X-Rig-Lease` idle Ollama unload freed `104–112 GiB` |
+| `V15/b/c` | Confinement (`ailang run --policy fs_sandbox`, Mode-1 static `FS` refusal, Mode-2 zero-oracle `ws_grade`, macOS `sandbox-exec` Seatbelt) | **PASS** — all escape vectors denied (`rc=1` / `rc=2`) |
+| `V17/V17b` | Native `mx.float32` LoRA/AdamW movement on live `Qwen4-35B-A3B` (calibrated `lr = 5e-6`) | **PASS** — `‖Δlora_a‖₂ = 0.800`, `‖Δlora_b‖₂ = 0.939`, `mean_lp -0.539 → -0.198`, `KL = 0.124` |
+| `V11` | Stratified served-harness rollout pre-screen (`max_turns=6`, `max_turn_tokens=1280`, `S=8192`) | **PASS** — **`0 / 40` (`0.0%`) overflow**, `p50 = 5,500`, `p95 = 6,690`, **`5 / 10` (`50%`) mixed variance** |
+| `V12` | Control M0 banked on `N = 44` blind benchmarks (`3` seeds = `132` runs, live Motoko `ft-compact-v1`) | **PASS** — Held-Out 24 `43/72 (59.7%)` + Blind Hard `22/60 (36.7%, 14/20 headroom ≥ 12)` |
+
+### Stage 1 Accuracy-Only Training (`100 / 100` Durable Mixed-Outcome Steps, `$0.00` Cloud Spend)
+
+- **Volume:** `370` task groups (`1,480` multi-turn tool rollouts), **`100` durable mixed-outcome optimizer steps**, `82` `4/4` mastered skips, `181` `0/4` skips, and only **`7 / 370` (`1.89%`) overflow groups** (`< 10%` gate).
+- **Stability & safety:** **`Mean KL = 0.0149`**, `Final rolling-10 KL = 0.0165`, `Max KL = 0.1202`, `beta_kl = 0.040`, **`0` NaNs**, **`0` BST repetition loops** (`Step-75 canary 3/6`, `Step-100 canary 4/6`, `bst_loop_detected = false`).
+- **Online active-frontier cooldown:** Cooling twice-skipped `0/4` and `4/4` tasks for 2 epochs cut wall-clock per durable step from `~19m → ~7.7m` (`2.5×` speedup) and let `t3/docparse/services/pdf_pages` break through from `0/4 → 1/4` while `typed_stream_pipeline`, `t3/sunholo/auth/keys`, `binary_tree_sum`, `nested_records`, and `explicit_state_threading` graduated to `4/4`.
+
+### Validation-12 Checkpoint Selection (Zero Peeks at Blind Sets)
+
+| Checkpoint (`3` seeds × `12` Val tasks, `rollout_env.py`) | Passes | Pass Rate | Delta vs Stock | Task Wins / Losses | Med Pass Wall | Med Pass Tokens |
+|---|---:|---:|---:|---:|---:|---:|
+| **Stock Control M0 (`Qwen4-35B-A3B-MLX-4bit`)** | `18 / 36` | `50.00%` | — | — | `34.8s` | `740` |
+| `ckpt_step_25` | `15 / 36` | `41.67%` | `-8.33pp` | `1 / 2` | `28.8s` | `579` |
+| `ckpt_step_50` | `13 / 36` | `36.11%` | `-13.89pp` | `0 / 4` | `34.8s` | `599` |
+| **`ckpt_step_75` (Selected Winner)** | **`19 / 36`** | **`52.78%`** | **`+2.78pp`** | **`2 / 1`** | **`32.4s` (`-6.9%`)** | **`616` (`-16.8%`)** |
+| `ckpt_step_100` | `17 / 36` | `47.22%` | `-2.78pp` | `1 / 2` | `21.6s` | `536` |
+
+`ckpt_step_75` was the **first Qwen4 fine-tune across all four rounds (`v1`–`v3` SFT + `GRPO`) to beat untrained `Qwen4-35B-A3B` on an unseen split**, flipping `yaml/intent_annotated_solver` (`0/3 → 2/3`) and unseen Studio module `t3/docparse/services/mcp/request` (`0/3 → 1/3`). Because `+2.78pp < +15pp` Stage-2 threshold, we skipped Stage 2 and evaluated exported `80.8 MiB` BF16 adapter `winner_step_75_mlx_bf16` **once** unfused on the `N = 44` independent blind benchmarks (`132` runs) via live `mk-20261228` Motoko (`ollama_35b_mlx`, `ft-compact-v1`).
+
+### Final Single-Shot Blind-44 Evaluation (`132` vs `132` Trials) & Honest Verdict (`D-FT-30`)
+
+| Blind Split (`3` seeds/benchmark, live Motoko `ft-compact-v1`) | Control M0 (Stock) | `GRPO ckpt_step_75` | Delta | Task Record (W / L / T) |
+|---|---:|---:|---:|---:|
+| **Held-Out 24 — Core** (`12` benchmarks × `3`) | **`31 / 36` (`86.1%`)** | `27 / 36` (`75.0%`) | `-11.1pp` | `2 / 4 / 6` |
+| **Held-Out 24 — Stretch** (`12` benchmarks × `3`) | `12 / 36` (`33.3%`) | **`15 / 36` (`41.7%`)** | **`+8.3pp`** | **`4 / 2 / 6`** |
+| **Held-Out 24 Subtotal (`ailang eval-suite`)** | `43 / 72` (`59.7%`) | `42 / 72` (`58.3%`) | `-1.4pp` | `6 / 6 / 12` |
+| **Blind Hard (`8` YAML + `12` unseen T3 Studio modules × `3`)** | `22 / 60` (`36.7%`) | **`27 / 60` (`45.0%`)** | **`+8.3pp`** | **`6 / 2 / 12`** |
+| **Combined Hard + Stretch (`32` hard blind benchmarks)** | `34 / 96` (`35.4%`) | **`42 / 96` (`43.8%`)** | **`+8.3pp`** | **`10 / 4 / 18`** |
+| **All Blind Benchmarks Combined (`N = 44`, `132` trials)** | `65 / 132` (`49.2%`) | **`69 / 132` (`52.3%`)** | **`+3.0pp`** | **`12 / 8 / 24`** |
+
+- **Official Promotion Verdict (`promote_eval.py`):** **`NEGATIVE_RESULT`** — **zero weights published (`D-FT-K`, `D-FT-30`)**.
+  - **Gate 1 (Zero Core regressions):** Failed — Held-Out Core slipped `-4/36` (`api_call_json` `3→1`, `pipeline` `3→1`, `ast_patch_roundtrip` `3→2`, `contract_roman_numeral` `2→1`).
+  - **Gate 2 (Task-level significance on `N = 44`):** Failed — `12` wins vs `8` losses (`24` ties), exact binomial sign `p = 0.503`, paired Wilcoxon accuracy `p = 0.337`. `ailang eval-paired` on Held-Out 24: `only_M0 = 8` vs `only_RL = 7` (`McNemar p = 1.000`).
+  - **Gate 4 (Loop & KL Safety):** **PASSED** — `0` BST loops, `0.0%` malformed tool calls, `mean KL = 0.0149 ≤ 0.15`.
+  - **Emergent token efficiency (without Stage 2 bonus):** **`-30.46%` output tokens** on jointly-passing benchmarks (`Wilcoxon p = 0.0668`), `-3.04%` wall delta.
+- **Why this is a breakthrough despite `NEGATIVE_RESULT` — and exact levers for Round 5:**
+  1. **On-device `$0` `Dr. GRPO` beat cloud SFT (`v1`–`v3`, `~$115`) by `~10–15pp` and beat stock `Qwen4-35B-A3B` overall (`+3.0pp` on `N=44`, **`+8.3pp` across all `32` Hard+Stretch blind benchmarks**)** — flipping **`log_file_analyzer` (`0→2`), `dep_resolver_backtrack` (`0→1`), `parse_prec_climb` (`0→1`), `stream_lcg_topk` (`1→2`), `no_runtime_crashes_option` (`0→2`), `json_transform` (`0→1`), `typed_refusal` (`2→3`), `t3/docparse/services/ifc_model` (`0→1`), `t3/sunholo/auth/bearer` (`0→1`), and `t3/sunholo/agui/events` (`1→2`)**.
+  2. **Root cause of the `-4/36` Core regression:** Training strictly under `max_turns = 6` (`S = 8,192`) with `skip_all_pass = True` and zero Core replay shifted the policy toward shorter (`-30.5%` tokens) aggressive edits — boosting hard multi-step synthesis (`+8.3pp`) while causing occasional timeouts/over-edits on `api_call_json` and `pipeline`.
+  3. **Exact Round-5 recipe when resumed:** Keep the proven `$0` MLX `Dr. GRPO` engine (`ailang-ops/tools/finetune/qwen4_grpo_mlx/`) unchanged, add **(a) Core KL-preservation replay** (periodically anchoring on `4/4` Core/IO-HTTP trajectories at `beta_kl = 0.08`), **(b) `max_turns = 8–10` at `S = 12,288`** (matching Motoko's multi-turn horizon), and **(c) `250–300` durable steps** with `ckpt_step_75`-style validation selection.
+- **Preserved Round-4 artifacts (`~2.9 GiB` local NVMe, `$0.00` cloud cost):** `~/models/finetune/qwen4_grpo_runs/stage1/{checkpoints/ckpt_step_{25,50,75,100}, winner_step_75_mlx_bf16/, telemetry.jsonl, canary.jsonl, val12_selection/}` and `~/models/finetune/eval_qwen4_35b_banked/{control_m0_mlx4bit/, grpo_stage1_step75_mlx4bit/}`.
