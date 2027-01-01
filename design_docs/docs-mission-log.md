@@ -2567,3 +2567,26 @@ active and fine-tuning prompts. Doc review and llms.txt checks passed.
 Missing Go blocked docs-build and verify-examples. The docs-sync script
 lacked bin/ailang. Its first reported failure, yaml_roundtrip.ail, passed
 with the installed checker.
+
+## 2027-01-01 — docs-18 · module reference and stdlib capabilities (World, partial verification)
+
+The module reference said `export import` was unsupported. It now shows the
+syntax and links to the rules. Corrected the missing-import error and added
+the JSON argument that `--entry factorial` needs. Replaced the copied stdlib
+sections with a link to the Stdlib Index and moved their size limits there.
+The index now lists the capabilities missing from eight modules (zip, tar,
+gzip, embedding, sem, ai, stream, dom). Applied the same edits to
+`llms-full.txt`. The module page went from 563 to 415 lines. Navigation is
+unchanged.
+
+AILANG v1.8.0 ran the reexport_facade example and reproduced the import error
+and the argument failure. Checked capabilities against the effect rows in std/
+and the limits against internal/builtins. All 29 benchmark tests passed. The
+site build timed out in webpack and the long start exceeded its deadline.
+verify-examples timed out and was not retried. No .ail files changed.
+docs-sync reported std/args, std/jsonschema and std/numeric as removed because
+the installed binary predates them. All three exist in this checkout. Reverted
+its index reordering. Live PRs could not be queried.
+
+Follow-up: `llms-full.txt` predates the index rows for std/args, std/jsonschema
+and std/numeric. Regenerate it with `tools/generate-llms-txt.sh`.

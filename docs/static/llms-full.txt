@@ -1285,13 +1285,13 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 |---|---|---|
 | `std/json` | JSON encode/decode. Integer literals that fit int64 decode as exact `JInt(int)`, other numbers as `JNumber(float)`; `decode` rejects trailing data. Through text the numeric value round-trips, the constructor does not: a whole-number `JNumber` encodes as `3`, so `decode(encode(jnum(3.0)))` is `Ok(JInt(3))`; `decodeFloatArray` parses a flat number array straight into an `Array[float]` with no `Json` tree | — |
 | `std/yaml` | [Decode YAML into the same `Json` ADT as `std/json`](./std-yaml) via a pure, WASM-portable YAML→JSON bridge (`yamlToJson`, `decode`) and encode ordered, quoted block YAML (`encode`) | — |
-| `std/xml` | Parse XML strings into `XmlNode` trees, query elements. v0.21.0+ also ships [tree-walk performance builtins](./std-xml) (`foldChildren`, `getAttrMap`, `nodeKind`). | — |
-| `std/html` | Lenient HTML5 parse (WHATWG-spec) into the same `XmlNode` ADT as `std/xml` | — |
-| `std/gzip` | Gzip compress/decompress (base64-encoded I/O) | — |
+| `std/xml` | Parse XML strings into `XmlNode` trees, query elements, and walk large trees with [performance builtins](./std-xml) (`foldChildren`, `getAttrMap`, `nodeKind`). Limits: 50 MB input, depth 256 | — |
+| `std/html` | Lenient HTML5 parse (WHATWG-spec) into the same `XmlNode` ADT and limits as `std/xml`, so its query functions work on HTML too | — |
+| `std/gzip` | Gzip compress/decompress (base64-encoded I/O) | — (`FS` for `decompressFile`) |
 | `std/deflate` | Raw deflate (RFC 1951) and zlib-wrapped (RFC 1950) primitives — PDF FlateDecode, HTTP `Content-Encoding: deflate`, PNG IDAT | — |
 | `std/audio` | [PCM to WAV (pure AILANG) and PCM to Ogg Opus](./std-audio) (`wavFromPcm`, `durationMs`, deterministic `encode`) | — |
-| `std/zip` | Read/write ZIP archives (including `.docx`, `.xlsx`, `.epub`) | — |
-| `std/tar` | Read entries from uncompressed tar archives | — |
+| `std/zip` | Read, write and stream ZIP archives (including `.docx`, `.xlsx`, `.epub`), by path or in memory. Limits: 10,000 entries, 100 MB decompressed | `FS` (none in memory) |
+| `std/tar` | List, read and extract tar archives; read single entries from `.tar.gz` | `FS` |
 | `std/jwt` | Parse and verify JSON Web Tokens | — |
 | `std/crypto` | Hash, HMAC, symmetric/asymmetric primitives | — |
 
@@ -1312,15 +1312,15 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 |---|---|---|
 | `std/net` | HTTP GET/POST; HTTPS by default, DNS rebinding prevention | `Net` |
 | `std/web` | Web search and page fetch through the fixed Ollama backend | `Net` |
-| `std/stream` | WebSocket (bidirectional), SSE (server-sent events) | `Stream` |
+| `std/stream` | WebSocket (bidirectional), SSE (server-sent events), subprocess output | `Stream`, plus `Process` for subprocess sources |
 
 ## AI & Semantic
 
 | Module | Purpose | Capability |
 |---|---|---|
-| `std/ai` | General-purpose AI oracle: `string -> string`, JSON variants | `AI` |
-| `std/embedding` | Pure `[float]` vector math, native loops: `dot`, `cosine`, `magnitude`, `normalize`, `scale`, `add_vectors`, `axpy`, `euclidean_distance`, `cosine_encoded`, and the `[float]` binary codecs `encodeF64LE`/`decodeF64LE` (exact), `encodeF32LE`/`decodeF32LE` (lossy) | none (pure) |
-| `std/sem` | Semantic frame caching primitives | `Clock`, `SharedMem` |
+| `std/ai` | General-purpose AI oracle: `string -> string`, JSON variants | `AI`, plus `FS` for image files |
+| `std/embedding` | Pure `[float]` vector math, native loops: `dot`, `cosine`, `magnitude`, `normalize`, `scale`, `add_vectors`, `axpy`, `euclidean_distance`, `cosine_encoded`, and the `[float]` binary codecs `encodeF64LE`/`decodeF64LE` (exact), `encodeF32LE`/`decodeF32LE` (lossy) | — (`IO` for the `ollamaEmbed*Result` calls) |
+| `std/sem` | Semantic frame caching primitives | `Clock`, `SharedMem`, `SharedIndex` |
 | `std/sharedmem` | Key-value shared memory (effect wrappers for caching) | `SharedMem` |
 | `std/sharedindex` | Namespace-partitioned similarity search index | `SharedIndex` |
 | `std/simhash` | SimHash fingerprints for near-duplicate detection | — |
@@ -1337,7 +1337,7 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 
 | Module | Purpose | Capability |
 |---|---|---|
-| `std/dom` | Canonical DOM patches for replayable UI mutations (`AddPanel`, `ApplyPatch`, etc.) | `DOM` |
+| `std/dom` | Canonical DOM patches for replayable UI mutations (`AddPanel`, `ApplyPatch`, etc.) | `DOM`, plus `Cog` for `subscribe` |
 | `std/cognition` | Lamport-clocked Msg fabric (`sendMsgResult`, `recvMsg`) + event-log sinks | `Msg`, `Cog` |
 
 ## Tracing & Debug
@@ -2001,12 +2001,11 @@ export func main() -> () ! {IO, FS} {
 
 **Why?** Explicit imports prevent hidden dependencies and ensure each module clearly declares what it uses.
 
-**Common error:**
-```text
-failed to resolve global std/fs.fileExists: module std/fs not imported
-```
+A missing import is a check-time error that names the fix:
 
-**Fix:** Add the missing import to your module. See the [Imports section](#imports) above for syntax examples.
+```text
+undefined variable: fileExists at myapp/main.ail:6:16 — add `import std/fs (fileExists)`
+```
 
 ### The implicit Option/Result prelude
 
@@ -2080,170 +2079,23 @@ export func map[a, b](f: a -> b, opt: Option[a]) -> Option[b] {
 }
 ```
 
-*(Note: AILANG does not support `export import` re-export syntax. To expose an imported function from a facade module, define an `export func` wrapper.)*
+### Re-exporting Imports
+
+Use `export import` to make listed names from another module part of this module's exports.
+They keep their original identity, and `as` renames them:
+
+```ailang parse
+module shapes/api
+export import shapes/core (Shape, Circle, Square as Box, area)
+```
+
+See [Re-exports](/docs/reference/language-syntax#re-exports-export-import) for the rules and the
+[runnable facade example](https://github.com/sunholo-data/ailang/tree/dev/examples/runnable/reexport_facade).
 
 ## Standard Library
 
-AILANG includes a standard library with common utilities (run `ailang docs <module>` for full signatures):
-
-### std/io
-
-Console I/O operations.
-
-```ailang
-module examples/io_demo
-
-import std/io (println, print, readLine)
-
-export func main() -> () ! {IO} {
-  print("Enter name: ");
-  let name = readLine();
-  println("Hello, ${name}!")
-}
-```
-
-### std/fs
-
-File system operations.
-
-```ailang
-module examples/fs_demo
-
-import std/fs (readFile, writeFile, fileExists)
-
-export func main() -> () ! {FS} {
-  if fileExists("config.json") then {
-    let config = readFile("config.json");
-    writeFile("config.backup.json", config)
-  } else {
-    writeFile("config.json", "{}")
-  }
-}
-```
-
-### std/list
-
-List operations.
-
-```ailang
-module examples/list_demo
-
-import std/io (println)
-import std/list (map, filter, foldl, length, head, tail)
-
-export func main() -> () ! {IO} {
-  let numbers = [1, 2, 3, 4, 5];
-
-  let doubled = map(\x. x * 2, numbers);
-  let evens = filter(\x. x % 2 == 0, doubled);
-  let sum = foldl(\acc x. acc + x, 0, evens);
-
-  println("Sum of doubled evens: ${show(sum)}")
-}
-```
-
-### std/zip
-
-ZIP archive operations (requires `FS` effect for file I/O; pure `buildArchive` also available).
-
-```ailang
-import std/zip (listEntries, readEntry, readEntryBytes)
-
-func inspectZip(path: string, entry: string) -> Result[([string], string, string), string] ! {FS} {
-  match listEntries(path) {
-    Err(e) => Err(e),
-    Ok(entries) => match readEntry(path, entry) {
-      Err(e) => Err(e),
-      Ok(text) => match readEntryBytes(path, entry) {
-        Err(e) => Err(e),
-        Ok(b64) => Ok((entries, text, b64))
-      }
-    }
-  }
-}
-```
-
-**Functions:**
-
-| Function | Type | Description |
-|----------|------|-------------|
-| `listEntries` | `string -> Result[[string], string] ! {FS}` | List all entry paths in a ZIP archive |
-| `readEntry` | `(string, string) -> Result[string, string] ! {FS}` | Read a text entry (UTF-8) from a ZIP |
-| `readEntryBytes` | `(string, string) -> Result[string, string] ! {FS}` | Read a binary entry as base64 string |
-
-**Security:** Path traversal rejected, 10K entry limit, 100MB decompressed size limit.
-
-### std/xml
-
-XML parsing operations (pure functions, no effect required).
-
-```ailang
-import std/xml (XmlNode, parse, findAll, findFirst, getText, getAttr, getChildren, getTag)
-
-func parseDemo() -> Result[(string, [XmlNode], Option[XmlNode], string), string] {
-  match parse("<root><item id=\"1\">Hello</item></root>") {
-    Err(e) => Err(e),
-    Ok(node) => {
-      let tag = getTag(node);
-      let items = findAll(node, "item");
-      let first = findFirst(node, "item");
-      let text = getText(node);
-      Ok((tag, items, first, text))
-    }
-  }
-}
-```
-
-**Functions:**
-
-| Function | Type | Description |
-|----------|------|-------------|
-| `parse` | `string -> Result[XmlNode, string]` | Parse XML string into `XmlNode` tree |
-| `findAll` | `(XmlNode, string) -> [XmlNode]` | Find all descendant elements by tag name |
-| `findFirst` | `(XmlNode, string) -> Option[XmlNode]` | Find first descendant element by tag name |
-| `getText` | `XmlNode -> string` | Extract text content from a node |
-| `getAttr` | `(XmlNode, string) -> Option[string]` | Get attribute value by name |
-| `getChildren` | `XmlNode -> [XmlNode]` | Get child nodes of an element |
-| `getTag` | `XmlNode -> string` | Get tag name (empty string for text/comment nodes) |
-
-**XmlNode ADT:** `Element(string, [{ name: string, value: string }], [XmlNode]) | Text(string) | Comment(string)`
-
-### std/html
-
-Lenient HTML5 parsing (pure functions, no effect required). Wraps `golang.org/x/net/html` (WHATWG-spec). Returns the **same `XmlNode` ADT as `std/xml`**, so every `std/xml` query — `findAll`, `findFirst`, `getText`, `getAttr`, `getTag`, `getChildren` — works unchanged on HTML trees.
-
-```ailang
-import std/html (parse, parseFragment)
-import std/xml (XmlNode, findAll, getText, getAttr)
-
-func htmlDemo() -> (Result[XmlNode, string], Result[[XmlNode], string]) {
-  -- Parse a full document. Handles unclosed tags, boolean attrs, mixed case.
-  let doc = parse("<p>first<p>second<input disabled>");
-
-  -- Parse a fragment (no <html>/<body> wrapper synthesized).
-  let frag = parseFragment("<p>a</p><p>b</p>");
-
-  (doc, frag)
-}
-```
-
-**Functions:**
-
-| Function | Type | Description |
-|----------|------|-------------|
-| `parse` | `string -> Result[XmlNode, string]` | Lenient HTML5 document parse; returns the `<html>` element |
-| `parseFragment` | `string -> Result[[XmlNode], string]` | HTML5 fragment parse; list of top-level nodes |
-
-**Security:** 256 depth limit, 50MB input size limit (same as `std/xml`).
-
-### std/prelude
-
-Common utilities automatically available:
-
-- Type classes: `Num`, `Eq`, `Ord`, `Show`
-- Operators: `+`, `-`, `*`, `/`, `==`, `<`, `>`, `++`
-- Functions: `show`, `compare`
-- Types/constructors: `Option` (`Some`, `None`), `Result` (`Ok`, `Err`)
+The [Stdlib Index](/docs/reference/stdlib) lists every module with its purpose and capability.
+Run `ailang docs std/<module>` for signatures, or `ailang docs prelude` for the names that need no import.
 
 ## Entry Points
 
@@ -2268,7 +2120,7 @@ ailang run --caps IO --entry main examples/hello.ail
 
 ### Custom Entry Points
 
-Any exported function can be an entry point:
+Any exported function with zero or one parameter can be an entry point:
 
 ```ailang
 module examples/calc
@@ -2288,8 +2140,8 @@ export func main() -> () ! {IO} {
 # Run main
 ailang run --caps IO --entry main examples/calc.ail
 
-# Run factorial directly (pure function, no caps needed)
-ailang run --entry factorial examples/calc.ail
+# Run factorial directly with a JSON argument (pure function, no caps needed)
+ailang run --entry factorial --args-json 10 examples/calc.ail
 ```
 
 ## Module Organization
