@@ -21,29 +21,38 @@ flowchart LR
 
 ## Core Capabilities
 
-| Capability | Command / Target | What It Produces |
+| Capability | Command or Make target | What It Produces |
 |---|---|---|
 | **AI self-repair** | `ailang eval --benchmark fizzbuzz --model claude-sonnet-4-5 --self-repair` | Single-shot retry guided by `PAR_001`, `TC_REC_001`, `TC_INT_001`, `EQ_001`, `CAP_001`, `MOD_001` hints |
-| **Prompt A/B testing** | `make eval-prompt-ab A=baseline B=candidate` | 0-shot vs repaired success comparison; frozen prompts checked by `make check-prompt-freeze` against `cmd/ailang/prompts/` |
-| **Fix validation** | `make eval-diff BASELINE=baselines/prev NEW=after_fix` | Per-benchmark delta (`Fixed`, `Broken`, `Still passing/failing`) |
+| **Prompt A/B testing** | `eval-prompt-ab` (see below) | Two result directories, one per teaching prompt, with self-repair off |
+| **Fix validation** | `eval-diff` (see below) | Per-benchmark delta (`Fixed`, `Broken`, `Still passing/failing`) |
 | **Failure analysis** | `ailang eval-analyze -results eval_results/current -dry-run` | Categorized compile/runtime/logic clusters and design-doc proposals |
-| **JSONL & matrix export** | `make eval-summary` / `make eval-matrix` | Machine-readable `summary.jsonl` and `performance_tables/*.json` |
+| **JSONL & matrix export** | `eval-summary` (`DIR`) / `eval-matrix` (`DIR`, `VERSION`) | Machine-readable `summary.jsonl` and `performance_tables/*.json` |
 | **Auto-improve** | `make eval-auto-improve` / `make eval-auto-improve-apply` | Generates `.eval_auto_improve_task.md`, runs tests, diffs results (dry-run by default) |
 
 ## End-to-End Validation Workflow
 
+From the repository root, run `make eval-prompt-list` to see the registered [teaching prompts](../../prompts/index.md). Use the IDs exactly as listed. For example, the ID for `prompts/v0.3.0.md` is `v0.3.0-baseline`.
+
+The following comparison requires `ailang-ops` and model credentials. **Both runs are metered.** The wrapper runs every benchmark twice with the same model, language and seed. Only the prompt changes.
+
 ```bash
-# 1. Capture baseline & optional prompt A/B test
-make eval-baseline
-make eval-prompt-ab A=baseline B=hints
+make eval-prompt-ab A=v0.3.0-baseline B=v0.3.0-hints MODEL=gpt5-mini LANGS=ailang
+```
 
-# 2. Implement language/stdlib fix and test
+To measure a compiler or library fix instead, keep the prompt fixed. Choose fresh baseline names and use the same suite settings for both metered runs.
+
+```bash
+make eval-baseline EVAL_VERSION=before_fix
+# Apply the fix, then run the tests.
 make test
+make eval-baseline EVAL_VERSION=after_fix
 
-# 3. Analyze failures, diff against baseline, record performance matrix
-ailang eval-analyze -results eval_results/current -dry-run
-make eval-diff BASELINE=baselines/prev NEW=after_fix
-make eval-matrix DIR=after_fix VERSION=current
+before=eval_results/baselines/before_fix
+after=eval_results/baselines/after_fix
+ailang eval-analyze -results "$after" -dry-run
+make eval-diff BASELINE="$before" NEW="$after"
+make eval-matrix DIR="$after" VERSION=current
 ```
 
 <details>
