@@ -4,8 +4,9 @@
 -- Bearer gate:
 --   * _auth is never in the tool's inputSchema, and whatever a client sends
 --     under that name is overwritten;
---   * the tool is served only on the gated /mcp/connect/ surface. It is not on
---     /mcp/, REST, OpenAPI or A2A, because no other path has a verified identity;
+--   * the tool is served only on the gated /mcp/connect/ surface, not on /mcp/,
+--     REST, OpenAPI or A2A. To serve it over HTTP too, add @route
+--     (serve_api_route_identity.ail);
 --   * None, or Some with an empty subject, is a rejected token (HTTP 401).
 -- --mcp-subject-rpm limits calls per signed-in subject (429 + Retry-After).
 -- Run with:

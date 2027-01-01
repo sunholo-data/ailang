@@ -1,0 +1,60 @@
+-- serve_api_route_identity.ail - routes that say who may call them
+-- A route that takes `_auth` gets the caller the server has verified:
+--   * serve-api reads "Authorization: Bearer", calls the @mcp_token_verifier
+--     and passes the result as _auth;
+--   * no token, or a rejected one, is HTTP 401 and the function does not run;
+--   * an _auth sent by the client is HTTP 400, so nobody can claim an identity.
+-- Other routes say so with @access: "public" (anyone) or "handler" (the
+-- function checks the request itself). With --require-access, serve-api does not
+-- start on a public address while an export says nothing.
+-- Run with:
+--   ailang serve-api --require-access examples/runnable/serve_api_route_identity.ail
+-- Then:
+--   curl -H "Authorization: Bearer demo_alice" http://localhost:8080/me/orders
+module examples/runnable/serve_api_route_identity
+import std/io (println)
+import std/json (Json, getString)
+import std/option (Option, Some, None)
+import std/string (length, startsWith, substring)
+
+export type Caller = { subject: string, client_id: string, scopes: [string] }
+
+-- A real service looks the token up in its store, or checks a signed token.
+@mcp_token_verifier
+export pure func verifyToken(token: string) -> Option[Caller] =
+  if startsWith(token, "demo_") && length(token) > 5
+  then Some({ subject: substring(token, 5, length(token)), client_id: "demo", scopes: ["read"] })
+  else None
+
+-- The ID comes from the verified caller. There is no ID parameter to forge.
+@route("GET", "/me/orders")
+export pure func myOrders(_auth: Caller) -> string = "orders for ${_auth.subject}"
+
+-- Anyone may ask whether the service is up.
+@access("public")
+@route("GET", "/status")
+export pure func status() -> string = "up"
+
+-- A webhook has no signed-in user: the handler checks the request.
+@access("handler")
+@raw
+@route("POST", "/webhook")
+export pure func webhook(req: { body: string, headers: Json }) -> string =
+  match getString(req.headers, "X-Signature") {
+    Some(sig) => if sig == "demo-signature" then "accepted" else "bad signature",
+    None => "missing signature"
+  }
+
+-- Entry point for `ailang run`; not served.
+@noexpose
+@nomcp
+export func main() -> unit ! {IO} {
+  match verifyToken("demo_alice") {
+    Some(caller) => println(myOrders(caller)),
+    None => println("rejected")
+  };
+  match verifyToken("nonsense") {
+    Some(caller) => println(myOrders(caller)),
+    None => println("rejected")
+  }
+}

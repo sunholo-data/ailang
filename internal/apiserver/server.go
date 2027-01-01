@@ -32,6 +32,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/platform/originpolicy"
 	"github.com/sunholo-data/ailang/pkg/embed"
+	"github.com/sunholo-data/ailang/serveapi/protocol"
 )
 
 // DefaultMaxUploadSize is the default maximum upload size (50MB).
@@ -101,6 +102,9 @@ type Server struct {
 	staticCache     string         // --static-cache: the Cache-Control value for --static 2xx/304 ("" = none)
 	identity        ServerIdentity // --server-info (empty fields = DefaultServerInfo)
 	subjectLimit    subjectLimit   // --mcp-subject-rpm/--mcp-subject-burst (mcp_identity.go)
+	requireAccess   bool           // --require-access (access.go)
+	routeGateOnce   sync.Once
+	routeGate       *protocol.BearerGate // verifies the caller of an _auth route (route_identity.go)
 }
 
 // ModuleInfo holds metadata about a loaded AILANG module.
@@ -142,6 +146,10 @@ type ModuleInfo struct {
 	// extraction and by the extract* helpers during registration.
 	File *ast.File `json:"-"`
 
+	// restartIssue refuses HTTP calls after a hot reload that changed who may
+	// call an export (reloadAccessIssue). Guarded by Server.mu.
+	restartIssue string
+
 	// Iface is the type-checked interface from the pipeline. Used by
 	// callFunction for signature lookup and by the MCP schema generator.
 	Iface *iface.Iface `json:"-"`
@@ -166,6 +174,7 @@ type Config struct {
 	APIKeyHeader   string      // HTTP header for API key auth (empty = no auth)
 	APIKeyEnv      string      // env var containing expected API key
 	LogLevel       int         // minimum severity for Debug output (0=DEBUG, 1=INFO, 2=WARN, 3=ERROR, 4=NONE)
+	RequireAccess  bool        // refuse a public address while an export has no access class
 	RoutesOnly     bool        // only expose @route-annotated functions as HTTP endpoints
 	NoFeedbackTool bool        // suppress the built-in submit_feedback MCP tool; user exports unaffected
 	WS             WSConfig    // @route("WS") session limits (M-SERVEAPI-WS-BRIDGE)
@@ -277,6 +286,7 @@ func New(basePath string, cfg Config) *Server {
 		effCtx:             storedEffCtx,
 		logLevel:           cfg.LogLevel,
 		routesOnly:         cfg.RoutesOnly,
+		requireAccess:      cfg.RequireAccess,
 		oauthIssuer:        cfg.OAuthIssuer,
 		mcpConnectOnly:     cfg.MCPConnectOnly,
 		mcpEntryOnly:       cfg.MCPEntryOnly,
@@ -404,6 +414,16 @@ func (s *Server) loadFile(path string) error {
 		return fmt.Errorf("compilation errors for %s: %v", path, result.Errors)
 	}
 
+	// Before the runtime takes the new code: a reload may not change who may
+	// call an export, because registered metadata is not recomputed.
+	for _, loaded := range result.Modules {
+		if loaded != nil && loaded.File != nil {
+			if err := s.reloadAccessIssue(physicalPathOf(loaded.File.Path), loaded.File); err != nil {
+				return err
+			}
+		}
+	}
+
 	// Preload every transitively resolved module into the runtime, then
 	// register every local one via registerModule. registerModule's
 	// under-basePath filter handles local-vs-package classification.
@@ -484,6 +504,9 @@ func (s *Server) Start() error {
 		return err
 	}
 	if err := s.ValidateA2A(); err != nil {
+		return err
+	}
+	if err := s.ValidateAccess(); err != nil {
 		return err
 	}
 	mux := s.buildRoutes()
@@ -650,7 +673,7 @@ func (s *Server) printStartupBanner(addr string) {
 			if exp.Arity < 0 {
 				continue
 			}
-			if !s.isExposed(exp) {
+			if !s.isHTTPServed(exp) {
 				filtered++
 				continue
 			}
@@ -670,6 +693,9 @@ func (s *Server) printStartupBanner(addr string) {
 
 	if hint := s.routesOnlyHint(); hint != "" {
 		log.Println(hint)
+	}
+	for _, warning := range s.publicAddressWarnings() {
+		log.Println(warning)
 	}
 
 	log.Println()

@@ -40,6 +40,21 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 		opt = opts[0]
 	}
 
+	if issue := s.restartIssue(modulePath); issue != "" {
+		refuseRoute(w, http.StatusServiceUnavailable, modulePath, funcName, issue)
+		return
+	}
+
+	// _auth: know who is calling before reading anything they sent.
+	authSlot := authParamIndex(opt.ParamNames)
+	var identity map[string]any
+	if authSlot >= 0 {
+		var admitted bool
+		if identity, admitted = s.admitRoute(w, r); !admitted {
+			return
+		}
+	}
+
 	if opt.Raw {
 		// @raw routes: pass full HttpRequest record instead of parsed args
 		body, err := readRequestBody(r, 1<<20) // 1MB limit
@@ -71,6 +86,13 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 			})
 			return
 		}
+		if authSlot >= 0 {
+			if issue := clientAuthIssue(r, nil, authSlot); issue != "" {
+				_ = r.MultipartForm.RemoveAll()
+				refuseRoute(w, http.StatusBadRequest, modulePath, funcName, issue)
+				return
+			}
+		}
 		var cleanup func()
 		var parseErr error
 		args, cleanup, parseErr = parseMultipartArgsWithNames(r, maxSize, opt.ParamNames, opt.ParamTypes, opt.ParamZeros)
@@ -96,6 +118,13 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 				Error:  "failed to read request body",
 			})
 			return
+		}
+
+		if authSlot >= 0 {
+			if issue := clientAuthIssue(r, body, authSlot); issue != "" {
+				refuseRoute(w, http.StatusBadRequest, modulePath, funcName, issue)
+				return
+			}
 		}
 
 		// resolveArgs owns the precedence: body → query (when body source
@@ -131,6 +160,11 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 	// query data still reaches handlers that bypassed JSON-body parsing.
 	if len(args) == 0 && len(r.URL.Query()) > 0 {
 		args = parseQueryArgs(r.URL.Query())
+	}
+
+	// Last, so that nothing above can put a client's value in the slot.
+	if authSlot >= 0 {
+		args = bindRouteIdentity(opt, args, authSlot, identity)
 	}
 
 	// Flush Debug ghost effect output after each request

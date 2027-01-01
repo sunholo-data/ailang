@@ -9,22 +9,32 @@ func loadedExportMember(routesOnly bool, export ExportInfo) bool {
 		return false
 	}
 	// --routes-only keeps undeclared helpers off every surface; @route and an
-	// _auth param are both explicit declarations. An _auth export cannot take
-	// @route (it is served only on the gated /mcp/connect/), so without this
-	// a --routes-only service could never serve one (the executor runs both).
+	// _auth param are both explicit declarations. Most _auth exports are gated
+	// MCP tools with no @route, so without this a --routes-only service could
+	// never serve one (the executor runs both).
 	return !routesOnly || export.RoutePath != "" || export.NeedsIdentity
 }
 
-// isExposed is the HTTP projection of the loaded-export gateway: function
-// dispatch, @route registration, OpenAPI, A2A and _meta. It is the gateway
+// isExposed is the projection of the loaded-export gateway for surfaces with no
+// verified caller: A2A today, and any transport added later. It is the gateway
 // narrowed by connectOnlyHidden and by NeedsIdentity; the MCP surfaces use
-// loadedExportMember.
+// loadedExportMember, and plain HTTP uses isHTTPServed.
 //
-// An export that declares _auth is never on HTTP: _auth binds only from the
-// verified identity of a gated /mcp/connect/ call (mcp_identity.go), and no
-// HTTP path has one. The MCP agent surface omits it in registerTools.
+// An export that declares _auth is never here: _auth binds only from a
+// verified identity. The MCP agent surface omits it in registerTools.
 func (s *Server) isExposed(export ExportInfo) bool {
 	return loadedExportMember(s.routesOnly, export) && !s.connectOnlyHidden(export) && !export.NeedsIdentity
+}
+
+// isHTTPServed is isExposed for plain HTTP: function dispatch, OpenAPI, _meta
+// and the startup banner. HTTP differs in one way: callFunction verifies the
+// caller of an _auth export (route_identity.go), so one that asks for an HTTP
+// address with @route gets it. An _auth export without @route stays MCP-only.
+func (s *Server) isHTTPServed(export ExportInfo) bool {
+	if !export.NeedsIdentity {
+		return s.isExposed(export)
+	}
+	return export.RoutePath != "" && loadedExportMember(s.routesOnly, export) && !s.connectOnlyHidden(export)
 }
 
 // connectOnlyHidden reports whether --mcp-connect-only keeps export off plain

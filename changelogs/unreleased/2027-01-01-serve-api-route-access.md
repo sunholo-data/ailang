@@ -1,0 +1,18 @@
+### Added — `serve-api` routes can require a verified caller and declare who may call them (2027-01-01)
+
+- **`_auth` on `@route`:** the server checks the Bearer token with the service's `@mcp_token_verifier` and passes the
+  caller to the function. No token or a rejected one is 401, a failing verifier is 503, and an `_auth` sent by the client is
+  400. The function does not run in any of those cases. The automatic `/api/{module}/{function}` address has the same check.
+- **`@access("public")` and `@access("handler")`:** say that anyone may call an export, or that it checks the request itself.
+  `/api/_meta/modules` reports each export's class as `access`.
+- **`--require-access`:** on a public address, refuse to start while an export served over HTTP does not say who may call it.
+  Loopback is not affected.
+
+### Changed — `serve-api` warns about open endpoints and unlimited file or network access (2027-01-01)
+
+On an address other than loopback, startup now names the exports that do not say who may call them. It also warns when `FS`
+is granted without `AILANG_FS_SANDBOX`, and when `Net` is granted without `--net-allow-domains`. Nothing is refused
+without `--require-access`.
+
+With `--watch`, an edit that changes `_auth` or `@access` on a function now needs a restart. Until then that module answers
+503, because a reload does not recompute who may call it.

@@ -46,14 +46,10 @@ func (s *Server) registerModule(loaded *loader.LoadedModule) (string, bool, erro
 	}
 
 	// Compute identity: symlink-resolved absolute path.
-	absFile, err := filepath.Abs(loaded.File.Path)
-	if err != nil {
+	absFile := physicalPathOf(loaded.File.Path)
+	if absFile == "" {
 		return "", false, nil
 	}
-	if resolved, err := filepath.EvalSymlinks(absFile); err == nil {
-		absFile = resolved
-	}
-	absFile = filepath.Clean(absFile)
 
 	// Under-basePath filter — the ONLY filter. If the physical file
 	// doesn't live under s.normalizedBasePath on disk, it's a package
@@ -146,6 +142,9 @@ func (s *Server) registerModule(loaded *loader.LoadedModule) (string, bool, erro
 	if err := extractAuthParams(info, loaded.File); err != nil {
 		return "", false, fmt.Errorf("%s: %w", absFile, err)
 	}
+	if err := extractAccessAnnotations(info, loaded.File); err != nil {
+		return "", false, fmt.Errorf("%s: %w", absFile, err)
+	}
 
 	// Write.
 	s.mu.Lock()
@@ -161,6 +160,22 @@ func (s *Server) registerModule(loaded *loader.LoadedModule) (string, bool, erro
 
 	log.Printf("  Registered: %s (%d exports)", rel, len(info.Exports))
 	return physicalPath, true, nil
+}
+
+// physicalPathOf is a module's identity: its symlink-resolved absolute path
+// ("" when it has none).
+func physicalPathOf(path string) string {
+	if path == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = resolved
+	}
+	return filepath.Clean(abs)
 }
 
 func validateRouteIfaceExports(loaded *loader.LoadedModule, sourcePath string) error {

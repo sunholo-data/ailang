@@ -253,8 +253,8 @@ func sseData(body string) string {
 	return body
 }
 
-// No HTTP path binds _auth: no /api/ endpoint, no OpenAPI operation, no A2A
-// skill.
+// An _auth tool without @route is not on HTTP: no /api/ endpoint, no OpenAPI
+// operation, no A2A skill.
 func TestAuthExportNoRESTRoute(t *testing.T) {
 	hs, _ := identityHTTP(t, Config{A2A: true})
 	if st, body := httpDo(t, http.MethodPost, hs.URL+"/api/test/api/ident/whoami", `{"note":"n"}`); st == 200 || strings.Contains(body, "|n") {
@@ -298,10 +298,13 @@ export func t1(_auth: McpIdentity) -> string ! {IO} = _auth.subject`, `@optional
 @mcp_auth("oauth2")
 @mcp_secret("_auth")
 export func t1(_auth: McpIdentity) -> string ! {IO} = _auth.subject`, `@mcp_secret("_auth")`},
-		{"route", `
-@mcp_auth("oauth2")
+		{"raw", `
+@raw
 @route("POST", "/api/who")
-export func t1(_auth: McpIdentity) -> string ! {IO} = _auth.subject`, "_auth with @route"},
+export func t1(_auth: McpIdentity) -> string ! {IO} = _auth.subject`, "_auth with @raw"},
+		{"websocket", `
+@route("WS", "/live")
+export func t1(_auth: McpIdentity) -> string ! {IO} = _auth.subject`, `_auth with @route("WS", ...)`},
 		{"nomcp", `
 @nomcp
 export func t1(_auth: McpIdentity) -> string ! {IO} = _auth.subject`, "_auth with @nomcp"},

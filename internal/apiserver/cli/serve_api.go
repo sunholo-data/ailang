@@ -72,6 +72,7 @@ func Run(args []string, setupAI AISetupFunc) error {
 	apiKeyHeaderFlag := fs.String("api-key-header", "", "HTTP header name for API key authentication")
 	apiKeyEnvFlag := fs.String("api-key-env", "", "Environment variable containing the expected API key")
 	routesOnlyFlag := fs.Bool("routes-only", false, "Only expose @route-annotated functions as HTTP endpoints")
+	requireAccessFlag := fs.Bool("require-access", false, "On a public address, refuse to start while an export served over HTTP does not say who may call it (_auth, @access or an API key)")
 	noIntrospectionFlag := fs.Bool("no-introspection", false, "Serve no /api/_meta/* (module list, OpenAPI, Swagger UI, ReDoc) and no /api/_health")
 	staticCacheFlag := fs.String("static-cache", "", "Cache-Control for --static files: 'immutable' (public, max-age=31536000, immutable) or a max-age in seconds")
 	noFeedbackToolFlag := fs.Bool("no-feedback-tool", false, "Suppress the built-in submit_feedback MCP tool (exact tool surface)")
@@ -133,6 +134,9 @@ func Run(args []string, setupAI AISetupFunc) error {
 	}
 	if *mcpConnectOnlyFlag && *mcpFlag {
 		return fmt.Errorf("--mcp-connect-only is an HTTP mode; it cannot be combined with --mcp (stdio)")
+	}
+	if *requireAccessFlag && *mcpFlag {
+		return fmt.Errorf("--require-access checks HTTP endpoints; it cannot be combined with --mcp (stdio)")
 	}
 	if (*mcpSubjectRPMFlag != 0 || *mcpSubjectBurstFlag != 0) && *mcpFlag {
 		return fmt.Errorf("--mcp-subject-rpm limits gated /mcp/connect/ calls; it cannot be combined with --mcp (stdio)")
@@ -219,6 +223,7 @@ func Run(args []string, setupAI AISetupFunc) error {
 		APIKeyEnv:      *apiKeyEnvFlag,
 		LogLevel:       logLevel,
 		RoutesOnly:     *routesOnlyFlag,
+		RequireAccess:  *requireAccessFlag,
 		NoFeedbackTool: *noFeedbackToolFlag,
 		OAuthIssuer:    *oauthIssuerFlag,
 		MCPConnectOnly: *mcpConnectOnlyFlag,
@@ -304,6 +309,8 @@ func PrintHelp() {
 	fmt.Println("  --api-key-header H   HTTP header name for API key authentication")
 	fmt.Println("  --api-key-env VAR    Environment variable containing the expected API key")
 	fmt.Println("  --routes-only        Only expose @route-annotated functions (skip auto-generated endpoints)")
+	fmt.Println("  --require-access     On a public address, refuse to start while an export served over HTTP does not")
+	fmt.Println("                       say who may call it (_auth, @access or an API key). Loopback is not affected")
 	fmt.Println("  --no-introspection   Serve no /api/_meta/* and no /api/_health (the paths stay reserved)")
 	fmt.Println("  --no-feedback-tool   Suppress the built-in submit_feedback MCP tool (exact tool surface)")
 	fmt.Println("  --oauth-issuer URL   OAuth authorization server for @mcp_auth(\"oauth2\") tools on /mcp/connect/")
@@ -343,6 +350,13 @@ func PrintHelp() {
 	fmt.Println("  runs once per connection and gets the browser leg as a StreamConn:")
 	fmt.Println("    @route(\"WS\", \"/live\")")
 	fmt.Println("    export func live(client: StreamConn) -> unit ! {Stream}")
+	fmt.Println()
+	fmt.Println("  Take _auth on a route to get the verified caller (needs one @mcp_token_verifier);")
+	fmt.Println("  a request without a valid Bearer token gets 401 and the function does not run:")
+	fmt.Println("    @route(\"GET\", \"/me/orders\")")
+	fmt.Println("    export func myOrders(_auth: {subject: string, client_id: string, scopes: [string]}) -> string")
+	fmt.Println("  Use @access(\"public\") when anyone may call it, or @access(\"handler\") when the")
+	fmt.Println("  function checks the request itself (a signed webhook)")
 	fmt.Println()
 	fmt.Println("  Use @noexpose to hide exported functions from HTTP (still importable by other modules):")
 	fmt.Println("    @noexpose")

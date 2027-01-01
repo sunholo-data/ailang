@@ -174,6 +174,10 @@ func (ms *MCPServer) registerTools() {
 				logIdentityOmitted(modPath, export) // _auth: only the gated listed surface
 				continue
 			}
+			if export.NeedsIdentity && export.RoutePath != "" && !identityGated(export, ms.server.mcpConnectOnly) {
+				logIdentityOmitted(modPath, export) // an HTTP route, never declared a gated tool
+				continue
+			}
 
 			dedupKey := export.Name + "|" + export.Type
 			candidate := toolCandidate{modPath, export}
