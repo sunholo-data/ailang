@@ -2542,6 +2542,18 @@
   "trace": "50e4d642df5afec5",
   "depth": 1
  },
+ "examples/runnable/serve_api_route_identity.ail": {
+  "exit": 0,
+  "stdout": [
+   "orders for alice",
+   "rejected"
+  ],
+  "trace": "7e0e115d7fd95308",
+  "uses": {
+   "IO": 2
+  },
+  "depth": 2
+ },
  "examples/runnable/serve_api_typed_args.ail": {
   "exit": 0,
   "stdout": [
