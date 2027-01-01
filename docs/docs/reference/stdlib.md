@@ -75,13 +75,13 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 | `std/json` | JSON encode/decode. Integer literals that fit int64 decode as exact `JInt(int)`, other numbers as `JNumber(float)`; `decode` rejects trailing data. Through text the numeric value round-trips, the constructor does not: a whole-number `JNumber` encodes as `3`, so `decode(encode(jnum(3.0)))` is `Ok(JInt(3))`; `decodeFloatArray` parses a flat number array straight into an `Array[float]` with no `Json` tree | — |
 | `std/jsonschema` | Validate `std/json` values against JSON Schema Draft 2020-12 (local `$ref` only; unknown keywords are refused) | — |
 | `std/yaml` | [Decode YAML into the same `Json` ADT as `std/json`](./std-yaml) via a pure, WASM-portable YAML→JSON bridge (`yamlToJson`, `decode`) and encode ordered, quoted block YAML (`encode`) | — |
-| `std/xml` | Parse XML strings into `XmlNode` trees, query elements. v0.21.0+ also ships [tree-walk performance builtins](./std-xml) (`foldChildren`, `getAttrMap`, `nodeKind`). | — |
-| `std/html` | Lenient HTML5 parse (WHATWG-spec) into the same `XmlNode` ADT as `std/xml` | — |
-| `std/gzip` | Gzip compress/decompress (base64-encoded I/O) | — |
+| `std/xml` | Parse XML strings into `XmlNode` trees, query elements, and walk large trees with [performance builtins](./std-xml) (`foldChildren`, `getAttrMap`, `nodeKind`). Limits: 50 MB input, depth 256 | — |
+| `std/html` | Lenient HTML5 parse (WHATWG-spec) into the same `XmlNode` ADT and limits as `std/xml`, so its query functions work on HTML too | — |
+| `std/gzip` | Gzip compress/decompress (base64-encoded I/O) | — (`FS` for `decompressFile`) |
 | `std/deflate` | Raw deflate (RFC 1951) and zlib-wrapped (RFC 1950) primitives — PDF FlateDecode, HTTP `Content-Encoding: deflate`, PNG IDAT | — |
 | `std/audio` | [PCM to WAV (pure AILANG) and PCM to Ogg Opus](./std-audio) (`wavFromPcm`, `durationMs`, deterministic `encode`) | — |
-| `std/zip` | Read/write ZIP archives (including `.docx`, `.xlsx`, `.epub`) | — |
-| `std/tar` | Read entries from uncompressed tar archives | — |
+| `std/zip` | Read, write and stream ZIP archives (including `.docx`, `.xlsx`, `.epub`), by path or in memory. Limits: 10,000 entries, 100 MB decompressed | `FS` (none in memory) |
+| `std/tar` | List, read and extract tar archives; read single entries from `.tar.gz` | `FS` |
 | `std/jwt` | Parse and verify JSON Web Tokens | — |
 | `std/crypto` | Hash, HMAC, symmetric/asymmetric primitives | — |
 
@@ -103,15 +103,15 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 |---|---|---|
 | `std/net` | HTTP GET/POST; HTTPS by default, DNS rebinding prevention | `Net` |
 | `std/web` | Web search and page fetch through the fixed Ollama backend | `Net` |
-| `std/stream` | WebSocket (bidirectional), SSE (server-sent events) | `Stream` |
+| `std/stream` | WebSocket (bidirectional), SSE (server-sent events), subprocess output | `Stream`, plus `Process` for subprocess sources |
 
 ## AI & Semantic
 
 | Module | Purpose | Capability |
 |---|---|---|
-| `std/ai` | General-purpose AI oracle: `string -> string`, JSON variants | `AI` |
-| `std/embedding` | Pure `[float]` vector math, native loops: `dot`, `cosine`, `magnitude`, `normalize`, `scale`, `add_vectors`, `axpy`, `euclidean_distance`, `cosine_encoded`, and the `[float]` binary codecs `encodeF64LE`/`decodeF64LE` (exact), `encodeF32LE`/`decodeF32LE` (lossy) | none (pure) |
-| `std/sem` | Semantic frame caching primitives | `Clock`, `SharedMem` |
+| `std/ai` | General-purpose AI oracle: `string -> string`, JSON variants | `AI`, plus `FS` for image files |
+| `std/embedding` | Pure `[float]` vector math, native loops: `dot`, `cosine`, `magnitude`, `normalize`, `scale`, `add_vectors`, `axpy`, `euclidean_distance`, `cosine_encoded`, and the `[float]` binary codecs `encodeF64LE`/`decodeF64LE` (exact), `encodeF32LE`/`decodeF32LE` (lossy) | — (`IO` for the `ollamaEmbed*Result` calls) |
+| `std/sem` | Semantic frame caching primitives | `Clock`, `SharedMem`, `SharedIndex` |
 | `std/sharedmem` | Key-value shared memory (effect wrappers for caching) | `SharedMem` |
 | `std/sharedindex` | Namespace-partitioned similarity search index | `SharedIndex` |
 | `std/simhash` | SimHash fingerprints for near-duplicate detection | — |
@@ -128,7 +128,7 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 
 | Module | Purpose | Capability |
 |---|---|---|
-| `std/dom` | Canonical DOM patches for replayable UI mutations (`AddPanel`, `ApplyPatch`, etc.) | `DOM` |
+| `std/dom` | Canonical DOM patches for replayable UI mutations (`AddPanel`, `ApplyPatch`, etc.) | `DOM`, plus `Cog` for `subscribe` |
 | `std/cognition` | Lamport-clocked Msg fabric (`sendMsgResult`, `recvMsg`) + event-log sinks | `Msg`, `Cog` |
 
 ## Tracing & Debug

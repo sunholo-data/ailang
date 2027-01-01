@@ -219,12 +219,11 @@ export func main() -> () ! {IO, FS} {
 
 **Why?** Explicit imports prevent hidden dependencies and ensure each module clearly declares what it uses.
 
-**Common error:**
-```text
-failed to resolve global std/fs.fileExists: module std/fs not imported
-```
+A missing import is a check-time error that names the fix:
 
-**Fix:** Add the missing import to your module. See the [Imports section](#imports) above for syntax examples.
+```text
+undefined variable: fileExists at myapp/main.ail:6:16 — add `import std/fs (fileExists)`
+```
 
 ### The implicit Option/Result prelude
 
@@ -298,170 +297,23 @@ export func map[a, b](f: a -> b, opt: Option[a]) -> Option[b] {
 }
 ```
 
-*(Note: AILANG does not support `export import` re-export syntax. To expose an imported function from a facade module, define an `export func` wrapper.)*
+### Re-exporting Imports
+
+Use `export import` to make listed names from another module part of this module's exports.
+They keep their original identity, and `as` renames them:
+
+```ailang parse
+module shapes/api
+export import shapes/core (Shape, Circle, Square as Box, area)
+```
+
+See [Re-exports](/docs/reference/language-syntax#re-exports-export-import) for the rules and the
+[runnable facade example](https://github.com/sunholo-data/ailang/tree/dev/examples/runnable/reexport_facade).
 
 ## Standard Library
 
-AILANG includes a standard library with common utilities (run `ailang docs <module>` for full signatures):
-
-### std/io
-
-Console I/O operations.
-
-```ailang
-module examples/io_demo
-
-import std/io (println, print, readLine)
-
-export func main() -> () ! {IO} {
-  print("Enter name: ");
-  let name = readLine();
-  println("Hello, ${name}!")
-}
-```
-
-### std/fs
-
-File system operations.
-
-```ailang
-module examples/fs_demo
-
-import std/fs (readFile, writeFile, fileExists)
-
-export func main() -> () ! {FS} {
-  if fileExists("config.json") then {
-    let config = readFile("config.json");
-    writeFile("config.backup.json", config)
-  } else {
-    writeFile("config.json", "{}")
-  }
-}
-```
-
-### std/list
-
-List operations.
-
-```ailang
-module examples/list_demo
-
-import std/io (println)
-import std/list (map, filter, foldl, length, head, tail)
-
-export func main() -> () ! {IO} {
-  let numbers = [1, 2, 3, 4, 5];
-
-  let doubled = map(\x. x * 2, numbers);
-  let evens = filter(\x. x % 2 == 0, doubled);
-  let sum = foldl(\acc x. acc + x, 0, evens);
-
-  println("Sum of doubled evens: ${show(sum)}")
-}
-```
-
-### std/zip
-
-ZIP archive operations (requires `FS` effect for file I/O; pure `buildArchive` also available).
-
-```ailang
-import std/zip (listEntries, readEntry, readEntryBytes)
-
-func inspectZip(path: string, entry: string) -> Result[([string], string, string), string] ! {FS} {
-  match listEntries(path) {
-    Err(e) => Err(e),
-    Ok(entries) => match readEntry(path, entry) {
-      Err(e) => Err(e),
-      Ok(text) => match readEntryBytes(path, entry) {
-        Err(e) => Err(e),
-        Ok(b64) => Ok((entries, text, b64))
-      }
-    }
-  }
-}
-```
-
-**Functions:**
-
-| Function | Type | Description |
-|----------|------|-------------|
-| `listEntries` | `string -> Result[[string], string] ! {FS}` | List all entry paths in a ZIP archive |
-| `readEntry` | `(string, string) -> Result[string, string] ! {FS}` | Read a text entry (UTF-8) from a ZIP |
-| `readEntryBytes` | `(string, string) -> Result[string, string] ! {FS}` | Read a binary entry as base64 string |
-
-**Security:** Path traversal rejected, 10K entry limit, 100MB decompressed size limit.
-
-### std/xml
-
-XML parsing operations (pure functions, no effect required).
-
-```ailang
-import std/xml (XmlNode, parse, findAll, findFirst, getText, getAttr, getChildren, getTag)
-
-func parseDemo() -> Result[(string, [XmlNode], Option[XmlNode], string), string] {
-  match parse("<root><item id=\"1\">Hello</item></root>") {
-    Err(e) => Err(e),
-    Ok(node) => {
-      let tag = getTag(node);
-      let items = findAll(node, "item");
-      let first = findFirst(node, "item");
-      let text = getText(node);
-      Ok((tag, items, first, text))
-    }
-  }
-}
-```
-
-**Functions:**
-
-| Function | Type | Description |
-|----------|------|-------------|
-| `parse` | `string -> Result[XmlNode, string]` | Parse XML string into `XmlNode` tree |
-| `findAll` | `(XmlNode, string) -> [XmlNode]` | Find all descendant elements by tag name |
-| `findFirst` | `(XmlNode, string) -> Option[XmlNode]` | Find first descendant element by tag name |
-| `getText` | `XmlNode -> string` | Extract text content from a node |
-| `getAttr` | `(XmlNode, string) -> Option[string]` | Get attribute value by name |
-| `getChildren` | `XmlNode -> [XmlNode]` | Get child nodes of an element |
-| `getTag` | `XmlNode -> string` | Get tag name (empty string for text/comment nodes) |
-
-**XmlNode ADT:** `Element(string, [{ name: string, value: string }], [XmlNode]) | Text(string) | Comment(string)`
-
-### std/html
-
-Lenient HTML5 parsing (pure functions, no effect required). Wraps `golang.org/x/net/html` (WHATWG-spec). Returns the **same `XmlNode` ADT as `std/xml`**, so every `std/xml` query — `findAll`, `findFirst`, `getText`, `getAttr`, `getTag`, `getChildren` — works unchanged on HTML trees.
-
-```ailang
-import std/html (parse, parseFragment)
-import std/xml (XmlNode, findAll, getText, getAttr)
-
-func htmlDemo() -> (Result[XmlNode, string], Result[[XmlNode], string]) {
-  -- Parse a full document. Handles unclosed tags, boolean attrs, mixed case.
-  let doc = parse("<p>first<p>second<input disabled>");
-
-  -- Parse a fragment (no <html>/<body> wrapper synthesized).
-  let frag = parseFragment("<p>a</p><p>b</p>");
-
-  (doc, frag)
-}
-```
-
-**Functions:**
-
-| Function | Type | Description |
-|----------|------|-------------|
-| `parse` | `string -> Result[XmlNode, string]` | Lenient HTML5 document parse; returns the `<html>` element |
-| `parseFragment` | `string -> Result[[XmlNode], string]` | HTML5 fragment parse; list of top-level nodes |
-
-**Security:** 256 depth limit, 50MB input size limit (same as `std/xml`).
-
-### std/prelude
-
-Common utilities automatically available:
-
-- Type classes: `Num`, `Eq`, `Ord`, `Show`
-- Operators: `+`, `-`, `*`, `/`, `==`, `<`, `>`, `++`
-- Functions: `show`, `compare`
-- Types/constructors: `Option` (`Some`, `None`), `Result` (`Ok`, `Err`)
+The [Stdlib Index](/docs/reference/stdlib) lists every module with its purpose and capability.
+Run `ailang docs std/<module>` for signatures, or `ailang docs prelude` for the names that need no import.
 
 ## Entry Points
 
@@ -486,7 +338,7 @@ ailang run --caps IO --entry main examples/hello.ail
 
 ### Custom Entry Points
 
-Any exported function can be an entry point:
+Any exported function with zero or one parameter can be an entry point:
 
 ```ailang
 module examples/calc
@@ -506,8 +358,8 @@ export func main() -> () ! {IO} {
 # Run main
 ailang run --caps IO --entry main examples/calc.ail
 
-# Run factorial directly (pure function, no caps needed)
-ailang run --entry factorial examples/calc.ail
+# Run factorial directly with a JSON argument (pure function, no caps needed)
+ailang run --entry factorial --args-json 10 examples/calc.ail
 ```
 
 ## Module Organization
