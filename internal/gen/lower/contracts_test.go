@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/core"
@@ -35,10 +36,15 @@ func TestAddContracts(t *testing.T) {
 	}
 }
 
+// unknownExpr is an expression that lowering does not know, so lowering panics.
+// Do not use a nil node for that: recovering from a nil dereference can crash the
+// test binary on Windows (golang/go#81238).
+type unknownExpr struct{ *core.Lit }
+
 // What cannot be checked on the VM is left to the evaluator, and says why.
 func TestContractThatCannotBeLowered(t *testing.T) {
 	decls := []stmt.FuncDecl{{Name: "f"}}
-	if checks := AddContracts(decls, contractOf(core.EnsuresKind, (*core.If)(nil)), nil); len(checks) != 0 || decls[0].LowerError == "" {
+	if checks := AddContracts(decls, contractOf(core.EnsuresKind, unknownExpr{&core.Lit{}}), nil); len(checks) != 0 || !strings.Contains(decls[0].LowerError, "unhandled Core expression type") {
 		t.Errorf("a broken expression: %d functions, error %q", len(checks), decls[0].LowerError)
 	}
 	p := contractOf(core.EnsuresKind, &core.Lit{Kind: core.BoolLit, Value: true})
