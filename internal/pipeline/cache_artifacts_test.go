@@ -190,6 +190,36 @@ func TestCacheArtifacts_ReadSnapshot(t *testing.T) {
 	}
 }
 
+func TestCacheArtifacts_RejectTrailingGobData(t *testing.T) {
+	for _, name := range []string{artifactCoreName, artifactCoreTIName} {
+		t.Run(name, func(t *testing.T) {
+			cs := newArtifactTestStore(t)
+			const module, key = "trailing/module", "trailing-key"
+			mustStoreArtifacts(t, cs, module, key, testCachedModule(module, 42))
+			if _, err := cs.LoadArtifacts(module, key); err != nil {
+				t.Fatalf("load original entry: %v", err)
+			}
+
+			dir := cs.entryDir(key)
+			path := filepath.Join(dir, name)
+			data := mustRead(t, path)
+			data = append(data, data...)
+			mustWriteArtifactTest(t, path, data)
+			// Keep verification valid so the decoder sees both streams.
+			mutateStamp(func(stamp *artifactStamp) {
+				stamp.SHA256[name] = fmt.Sprintf("%x", sha256.Sum256(data))
+			})(t, cs, filepath.Join(dir, artifactStampName))
+
+			got, err := cs.LoadArtifacts(module, key)
+			var failure *cacheArtifactError
+			if got != nil || !errors.As(err, &failure) || failure.Stage != "decoding" ||
+				failure.Path != path || !strings.Contains(err.Error(), "trailing") {
+				t.Fatalf("want trailing data error decoding %s, got module=%t err=%v", name, got != nil, err)
+			}
+		})
+	}
+}
+
 func TestCacheArtifacts_ByteLimits(t *testing.T) {
 	if maxArtifactBlobBytes != 64<<20 || maxArtifactStampBytes != 64<<10 || maxModuleArtifactBytes != 128<<20 {
 		t.Fatalf("production limits changed: blob=%d stamp=%d module=%d", maxArtifactBlobBytes, maxArtifactStampBytes, maxModuleArtifactBytes)
