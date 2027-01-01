@@ -27,6 +27,14 @@ func (s *Server) isExposed(export ExportInfo) bool {
 	return loadedExportMember(s.routesOnly, export) && !s.connectOnlyHidden(export) && !export.NeedsIdentity
 }
 
+// hasAutoAddress reports whether export answers at the automatic
+// /api/{module}/{function} address. Under --routes-only nothing does. A @raw
+// export never does: only its @route path builds the request record it takes,
+// so here the client's JSON would stand in for that record.
+func (s *Server) hasAutoAddress(export ExportInfo) bool {
+	return !s.routesOnly && !export.IsRaw && s.isExposed(export)
+}
+
 // connectOnlyHidden reports whether --mcp-connect-only keeps export off plain
 // HTTP. Under that flag a tool is reachable only through the gated
 // /mcp/connect/, so HTTP serves @nomcp exports alone (the OAuth and sign-in
