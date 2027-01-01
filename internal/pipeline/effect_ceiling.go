@@ -104,6 +104,23 @@ func ceilingCacheDigest(pc *packageContext, modID string) (string, bool) {
 	return pkgName + ":[" + strings.Join(maxEffects, ",") + "]", true
 }
 
+// egressForbidCacheDigest is the compile-cache key component for modID's opt-in
+// [ifc].egress_forbid policy (M-IFC-PHASE2-EGRESS-DX, #2591). A module that
+// compiled under an absent or weaker policy must miss when [ifc].egress_forbid
+// changes. Returns ok=false when no policy applies to modID.
+func egressForbidCacheDigest(pc *packageContext, modID string) (string, bool) {
+	forbid := pc.ifcEgressForbid()
+	if len(forbid) == 0 {
+		return "", false
+	}
+	pkgName := pc.name()
+	if !isOwnPackageModule(modID, pkgName) {
+		return "", false
+	}
+	sort.Strings(forbid)
+	return pkgName + ":[" + strings.Join(forbid, ",") + "]", true
+}
+
 // validateEffectCeiling enforces the current package's [effects].max on one
 // compiled module. Only applies when an ailang.toml with a ceiling exists.
 func validateEffectCeiling(pc *packageContext, surfaceAST *ast.File, prog *core.Program, coreTI types.CoreTypeInfo, modID string) error {

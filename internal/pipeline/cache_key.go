@@ -109,7 +109,10 @@ import (
 // v22 -> v23: the information-flow check covers top-level values and pattern
 // lets. A module an earlier compiler accepted must be checked again, and its
 // calls marked again for traces.
-const cacheKeyVersion = "v23"
+// v23 -> v24 (M-IFC-PHASE2-EGRESS-DX): if conditions and match guards join
+// their labels into the selected value (#2131 / D-TRIAGE-60 = A), so modules
+// accepted or summarised under v23 must be re-checked and re-summarised.
+const cacheKeyVersion = "v24"
 
 // CacheFormatVersion is cacheKeyVersion, for code outside the package that
 // names the cache's format directory, so a bump cannot leave a stale copy behind.

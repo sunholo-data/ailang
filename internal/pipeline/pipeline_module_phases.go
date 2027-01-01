@@ -421,6 +421,11 @@ func (st *modulePipelineState) compileFreshModule(mod *loader.LoadedModule, modI
 	// The IFC gate and the export summaries read imported types' declared
 	// labels through the same scope.
 	imports.IFC.Types = ifcImportedTypes(scope, st.modLinker, reach, modID, imports)
+	// M-IFC-PHASE2-EGRESS-DX (#2591): opt-in [ifc].egress_forbid binds only
+	// the declaring package's own modules (same trust boundary as [effects].max).
+	if isOwnPackageModule(modID, st.cfg.pkg.name()) {
+		imports.IFC.EgressForbid = st.cfg.pkg.ifcEgressForbid()
+	}
 
 	elaborator := elaborate.NewElaboratorWithPath(modID)
 	elaborator.SetTypeScope(scope)

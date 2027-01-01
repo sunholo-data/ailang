@@ -172,6 +172,7 @@ type ifcChecker struct {
 	imports         map[string]*ImportedIFCSig
 	importNames     map[string]string // local import name -> canonical module.symbol (diagnostics)
 	importDemands   bool              // some import carries IFC facts: build local summaries
+	egressForbid    []string          // sorted opt-in [ifc] egress_forbid labels (#2591)
 	types           *ifcTypes         // module-local type declarations (ifc_static_type.go)
 	sigs            map[string]*ifcSig
 	errs            []*TypeCheckError
@@ -285,8 +286,8 @@ func (c *ifcChecker) flowValOf(expr ast.Expr, env ifcEnv) ifcVal {
 	case *ast.Block:
 		return c.walkBlock(e, env, c.valueOf)
 	case *ast.If:
-		c.labelOf(e.Condition, env)
-		return joinVals(c.valueOf(e.Then, env), c.valueOf(e.Else, env))
+		cond := c.labelOf(e.Condition, env)
+		return joinCondLabel(cond, joinVals(c.valueOf(e.Then, env), c.valueOf(e.Else, env)))
 	case *ast.Match:
 		// Every pattern variable gets the scrutinee's FULL label (flow and
 		// declared) and its callable: destructuring is conservative, not
@@ -295,10 +296,11 @@ func (c *ifcChecker) flowValOf(expr ast.Expr, env ifcEnv) ifcVal {
 		result := bottom
 		for _, cs := range e.Cases {
 			armEnv := bindPattern(env, cs.Pattern, scrut)
+			var guard Label
 			if cs.Guard != nil {
-				c.labelOf(cs.Guard, armEnv)
+				guard = c.labelOf(cs.Guard, armEnv)
 			}
-			result = joinVals(result, c.valueOf(cs.Body, armEnv))
+			result = joinVals(result, joinCondLabel(guard, c.valueOf(cs.Body, armEnv)))
 		}
 		return result
 	case *ast.Record:
@@ -382,6 +384,9 @@ func (c *ifcChecker) identVal(name string, env ifcEnv) ifcVal {
 		// synthetic declared-return metadata; no new producer kind or codec.
 		fact := IFCSummaryFromScheme(&Scheme{Type: &TFunc2{Params: []Type{TString}, Return: WithLabel(TString, LabelConst(source))}})
 		return ifcVal{label: fact.Return.Decode(), fn: single(&ifcFn{kind: fnOpaque, name: name, imported: fact})}
+	}
+	if v, ok := c.preludeEgressVal(name); ok {
+		return v
 	}
 	// Imported names have no constructor evidence in this surface-only pass.
 	// Capitalized functions are legal, so every unknown name takes F2 fallback.
@@ -491,8 +496,8 @@ func (c *ifcChecker) handOffVal(e ast.Expr, t ast.Type, env ifcEnv) ifcVal {
 			return c.handOffVal(x.Body, t, extendEnv(env, x.Name, c.bindValue(x.Value, x.Type, env)))
 		}
 	case *ast.If:
-		c.labelOf(x.Condition, env)
-		return joinVals(c.handOffVal(x.Then, t, env), c.handOffVal(x.Else, t, env))
+		cond := c.labelOf(x.Condition, env)
+		return joinCondLabel(cond, joinVals(c.handOffVal(x.Then, t, env), c.handOffVal(x.Else, t, env)))
 	}
 	if sameType(c.staticType(e, env), t) {
 		return c.flowVal(e, env)

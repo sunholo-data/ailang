@@ -70,43 +70,56 @@ const (
 )
 
 type ifcFn struct {
-	imported *ImportedIFCSig // an imported function's exported summary; params carry its demands
-	kind     fnKind
-	name     string      // display name for diagnostics
-	params   []ifcDemand // positional demands (fnTop, fnLambda, fnDeclared)
-	owner    string      // summary key: fnLambda's own, fnProbe's owner
-	idx      int         // fnProbe: parameter index
-	res      int         // fnProbe: applications already taken
-	deferred []ifcDeferred
-	result   *ifcCallable // fnLambda, fnDeclared: callable of the result
-	key      string       // memoised identity (see fnKey)
+	imported     *ImportedIFCSig // an imported function's exported summary; params carry its demands
+	egressPolicy bool            // true when [ifc] egress_forbid applies to this callable (#2591)
+	kind         fnKind
+	name         string      // display name for diagnostics
+	params       []ifcDemand // positional demands (fnTop, fnLambda, fnDeclared)
+	owner        string      // summary key: fnLambda's own, fnProbe's owner
+	idx          int         // fnProbe: parameter index
+	res          int         // fnProbe: applications already taken
+	deferred     []ifcDeferred
+	result       *ifcCallable // fnLambda, fnDeclared: callable of the result
+	key          string       // memoised identity (see fnKey)
 }
 
 // ifcDemand is what one parameter position requires of its argument.
 type ifcDemand struct {
-	param  string
-	typ    ast.Type // declared parameter type, for messages (may be nil)
-	forbid []string // {not ℓ}
-	covers []Label  // positive <ℓ>: the argument must be covered by each
+	param        string
+	typ          ast.Type // declared parameter type, for messages (may be nil)
+	forbid       []string // {not ℓ}
+	policyForbid []string // [ifc] egress_forbid policy labels (#2591)
+	covers       []Label  // positive <ℓ>: the argument must be covered by each
 }
 
 // canonicalDemand keeps forbidden labels as a sorted set. Positive covers are
 // a conjunction: nil means no cover, while []Label{bottom} permits only bottom.
 // This is the meet representation, preserving absent versus explicit bottom.
 func canonicalDemand(d ifcDemand) ifcDemand {
-	set := map[string]bool{}
-	for _, name := range d.forbid {
-		set[name] = true
-	}
-	d.forbid = nil
-	for name := range set {
-		d.forbid = append(d.forbid, name)
-	}
-	sort.Strings(d.forbid)
+	d.forbid = canonicalStringSet(d.forbid)
+	d.policyForbid = canonicalStringSet(d.policyForbid)
 	return d
 }
 
-func (d ifcDemand) empty() bool { return len(d.forbid) == 0 && len(d.covers) == 0 }
+func canonicalStringSet(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	set := make(map[string]bool, len(in))
+	for _, name := range in {
+		set[name] = true
+	}
+	out := make([]string, 0, len(set))
+	for name := range set {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (d ifcDemand) empty() bool {
+	return len(d.forbid) == 0 && len(d.policyForbid) == 0 && len(d.covers) == 0
+}
 
 // violation reports the first constituent of arg that d rejects, or "".
 func (d ifcDemand) violation(arg Label) string {
@@ -120,11 +133,19 @@ func (d ifcDemand) violation(arg Label) string {
 			return f
 		}
 	}
+	for _, f := range d.policyForbid {
+		if CheckSinkLabel(arg, f) != nil {
+			return f
+		}
+	}
 	return ""
 }
 
 func (d ifcDemand) String() string {
-	return fmt.Sprintf("%s{%s|%v}", d.param, strings.Join(d.forbid, ","), d.covers)
+	if len(d.policyForbid) == 0 {
+		return fmt.Sprintf("%s{%s|%v}", d.param, strings.Join(d.forbid, ","), d.covers)
+	}
+	return fmt.Sprintf("%s{%s|p:%s|%v}", d.param, strings.Join(d.forbid, ","), strings.Join(d.policyForbid, ","), d.covers)
 }
 
 // ifcDeferred is an application recorded while a body was summarised whose
@@ -233,6 +254,19 @@ func joinVals(vals ...ifcVal) ifcVal {
 	return out
 }
 
+// joinCondLabel propagates an `if` condition or `match` guard label into the
+// selected value (conservative implicit flow, #2131 / D-TRIAGE-60 = A). Bottom
+// is a no-op; a non-bottom condition clears shape so field-level sink checks
+// fall back to the tainted whole-value label.
+func joinCondLabel(cond Label, v ifcVal) ifcVal {
+	if cond == nil || LabelEqual(cond, LabelBottom()) {
+		return v
+	}
+	v.label = LabelJoin(cond, v.label)
+	v.shape = nil
+	return v
+}
+
 // fnKey is a canonical identity for an alternative, content-addressed for
 // lambdas because substitution produces new instances of the same literal.
 func fnKey(f *ifcFn) string {
@@ -252,6 +286,8 @@ func fnKey(f *ifcFn) string {
 	case fnOpaque:
 		if f.imported != nil {
 			k = "I:" + f.name
+		} else if f.egressPolicy {
+			k = "E:" + f.name + demandsKey(f.params)
 		} else {
 			k = "O"
 		}
@@ -403,7 +439,9 @@ func demandErrors(call *ast.FuncCall, callee string, d ifcDemand, arg Label, via
 			Suggestion: "relabel explicitly through a scoped declassifier before the value reaches this function, or widen the parameter's declared label",
 		})
 	}
+	declaredForbid := make(map[string]bool, len(d.forbid))
 	for _, f := range d.forbid {
+		declaredForbid[f] = true
 		if CheckSinkLabel(arg, f) == nil {
 			continue
 		}
@@ -419,6 +457,12 @@ func demandErrors(call *ast.FuncCall, callee string, d ifcDemand, arg Label, via
 			Suggestion: fmt.Sprintf("declassify the value through a function declaring ! {Declassify} before it reaches %s; the {not %s} requirement holds through aliases, higher-order functions and wrappers",
 				callee, f),
 		})
+	}
+	for _, f := range d.policyForbid {
+		if declaredForbid[f] || CheckSinkLabel(arg, f) == nil {
+			continue
+		}
+		out = append(out, newEgressPolicyError(call, callee, d.param, f, arg, via))
 	}
 	return out
 }

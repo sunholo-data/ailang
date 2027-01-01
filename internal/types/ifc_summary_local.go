@@ -249,11 +249,12 @@ func (c *ifcChecker) applyCallable(fn *ifcCallable, args []ifcVal, at *ast.FuncC
 			}
 			result = joinCallable(result, probe(a.owner, a.idx, nextProbeRes(a.res)))
 		case fnOpaque:
-			if a.imported != nil {
-				// An imported function's exported demands (#1134, #2187): Checks
-				// A/C exactly as for a local callee. Callable arguments also
-				// receive any concrete labels the library applies them to
-				// (IFCParam.Applied) alongside the conservative arg-join fallback.
+			if a.imported != nil || a.egressPolicy {
+				// An imported function's exported demands (#1134, #2187) or an
+				// [ifc] egress_forbid policy sink (#2591): Checks A/C exactly as
+				// for a local callee. Callable arguments also receive any concrete
+				// labels the library applies them to (IFCParam.Applied) alongside
+				// the conservative arg-join fallback.
 				c.checkDemands(a, args, at, via)
 			}
 			result = joinCallable(result, c.applyOpaque(a.imported, args, at, calleeLabel, via, depth))
@@ -271,8 +272,18 @@ func (c *ifcChecker) applyCallable(fn *ifcCallable, args []ifcVal, at *ast.FuncC
 // checkDemands runs Checks A/C for one alternative and, when an argument's
 // label is symbolic, records the demand on the innermost summary (inference).
 func (c *ifcChecker) checkDemands(a *ifcFn, args []ifcVal, at *ast.FuncCall, via []string) {
+	params := a.params
+	if a.egressPolicy && len(params) == 0 && len(c.egressForbid) > 0 && len(args) > 0 {
+		params = make([]ifcDemand, len(args))
+		for i := range args {
+			params[i] = canonicalDemand(ifcDemand{
+				param:        fmt.Sprintf("#%d", i+1),
+				policyForbid: append([]string(nil), c.egressForbid...),
+			})
+		}
+	}
 	symbolic := false
-	for i, d := range a.params {
+	for i, d := range params {
 		if i >= len(args) || d.empty() {
 			continue
 		}
@@ -287,7 +298,7 @@ func (c *ifcChecker) checkDemands(a *ifcFn, args []ifcVal, at *ast.FuncCall, via
 		}
 	}
 	if symbolic {
-		c.recordDeferred(single(&ifcFn{kind: fnDeclared, name: a.name, params: a.params}), args, via, false)
+		c.recordDeferred(single(&ifcFn{kind: fnDeclared, name: a.name, params: params}), args, via, false)
 	}
 }
 
