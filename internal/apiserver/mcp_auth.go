@@ -247,7 +247,12 @@ func (ms *MCPServer) gatedHandler(next http.Handler, maxBody int64) http.Handler
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		var firstID json.RawMessage
 		gatedCalls := 0
-		for _, c := range protocol.ToolCalls(body) {
+		calls, err := protocol.ToolCalls(body)
+		if err != nil {
+			refuseUnreadableCall(w, err)
+			return
+		}
+		for _, c := range calls {
 			if ms.gated[c.Name] {
 				if gatedCalls == 0 {
 					firstID = c.ID
