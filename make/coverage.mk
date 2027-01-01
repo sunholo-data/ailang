@@ -16,7 +16,7 @@ COVERAGE_THRESHOLD := 70
 # The packages the coverage % counts. ONE definition: test-coverage tests exactly
 # these, and coverage-from-profile cuts CI's whole-suite profile down to them, so
 # the gate and SonarCloud measure the same set either way.
-COVERAGE_PKGS_CMD = $(GOCMD) list -f '{{if .TestGoFiles}}{{.ImportPath}}{{end}}' ./... | grep -v /scripts | grep -v /examples/agents
+COVERAGE_PKGS_CMD = $(GOCMD) list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./... | grep -v /scripts | grep -v /examples/agents
 
 # Generate coverage report
 test-coverage: ## Run tests with coverage
