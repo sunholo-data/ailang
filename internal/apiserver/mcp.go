@@ -45,7 +45,7 @@ func mcpError(msg string) *mcp.CallToolResult {
 }
 
 // NewMCPServer creates an MCP server from an apiserver.Server.
-// All loaded modules' exported functions are registered as MCP tools.
+// By default imported modules also contribute tools.
 //
 // Unless suppressed by Config.NoFeedbackTool, the submit_feedback tool is
 // registered and rate-limited per-client-IP via env vars
@@ -139,6 +139,13 @@ func (ms *MCPServer) registerTools() {
 	}
 	ms.verifier = verifier
 
+	// Filter before deduplication so a dependency cannot displace or
+	// rename an entry tool. Token verifiers still see the full module set.
+	entries := make(map[string]bool, len(ms.server.watchPaths))
+	for _, path := range ms.server.watchPaths {
+		entries[path] = true
+	}
+
 	// Phase 1: dedup by name+type across modules (handles package-loaded duplicates).
 	type toolCandidate struct {
 		modPath string
@@ -147,6 +154,9 @@ func (ms *MCPServer) registerTools() {
 	best := make(map[string]toolCandidate) // dedupKey -> best candidate
 
 	for modPath, modInfo := range modules {
+		if ms.server.mcpEntryOnly && !entries[modInfo.PhysicalPath] {
+			continue
+		}
 		for _, export := range modInfo.Exports {
 			if export.Arity < 0 {
 				continue
@@ -198,12 +208,6 @@ func (ms *MCPServer) registerTools() {
 	}
 
 	// Phase 3: register tools with MCP-compliant names.
-	// A file or directory argument selects entry files. Imports are also
-	// registered for compatibility, so report those that actually add tools.
-	entries := make(map[string]bool, len(ms.server.watchPaths))
-	for _, path := range ms.server.watchPaths {
-		entries[path] = true
-	}
 	imported := make(map[string]bool)
 	usedNames := make(map[string]bool, len(best)) // catch any residual collisions
 	var unhinted []string                         // effectful tools with no @mcp_hints (one summary warning)
@@ -311,7 +315,7 @@ func (ms *MCPServer) registerTools() {
 			names = append(names, name)
 		}
 		sort.Strings(names)
-		log.Printf("  WARN: MCP tools from imported modules: %s. Use @nomcp to hide individual exports from MCP.", strings.Join(names, ", "))
+		log.Printf("  WARN: MCP tools from imported modules: %s. Use --mcp-entry-only to exclude imports or @nomcp to hide individual exports from MCP.", strings.Join(names, ", "))
 	}
 	if len(unhinted) > 0 {
 		// Not an error — the tool still works — but MCP directories (Anthropic,

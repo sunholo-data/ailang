@@ -154,6 +154,12 @@ By default `serve-api` runs only pure functions. Grant capabilities explicitly w
 
 Serve exported functions as MCP tools via stdio (`--mcp`) or HTTP (`--mcp-http` → `/mcp/`).
 
+Local imports can add tools by default. To expose only a wrapper's tools, run
+`ailang serve-api --mcp --mcp-entry-only --no-feedback-tool wrapper.ail`.
+The wrapper can still call its dependencies. A directory argument selects all
+discovered modules under it. The entry filter applies to MCP tools only.
+HTTP routes, MCP resources and the built-in feedback tool have separate controls.
+
 ```bash
 # Stdio (IDE) or HTTP with directory-ready identity
 ailang serve-api --mcp --routes-only --no-feedback-tool ./api/
