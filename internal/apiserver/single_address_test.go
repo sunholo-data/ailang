@@ -130,6 +130,10 @@ func TestA2AFailureTextOnPublicAddress(t *testing.T) {
 }
 
 func TestA2AMessageFailureTextOnPublicAddress(t *testing.T) {
+	var logged bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(prev) })
 	ts := newA2AServerOn(t, "reply", "0.0.0.0")
 	task := a2aPost(t, ts.URL, "message/send", a2aUserMessage("x"))["result"].(map[string]any)
 	events, _ := a2aStream(t, ts.URL, "x")
@@ -141,5 +145,9 @@ func TestA2AMessageFailureTextOnPublicAddress(t *testing.T) {
 		if !strings.Contains(string(b), internalFailure) || strings.Contains(string(b), "division") {
 			t.Errorf("%s failure = %s, want only the general message", name, b)
 		}
+	}
+	// The A2A log never holds what a caller sent, and an engine error can quote it.
+	if strings.Contains(logged.String(), "division") {
+		t.Errorf("the log holds the engine's text: %s", logged.String())
 	}
 }

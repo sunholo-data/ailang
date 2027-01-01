@@ -137,7 +137,7 @@ Declare `_headers: Json` on non-`@raw` `@route` or MCP functions to read HTTP he
 
 Without `--routes-only`, an exported function also answers at `/api/{module}/{function}`, even when it has a `@route`. With `--routes-only`, only the declared `@route` paths answer, and everything else is a 404.
 
-When a function fails while running, the reply is a 500. On loopback it carries the engine's error text. On any other address it says only that the function failed, and the details are in the server log. An `Err(...)` that your function returns is always sent as you wrote it.
+When a function fails while running, the reply is a 500. On loopback it carries the engine's error text. On any other address it says only that the function failed, and the details are in the server log. A2A replies follow the same rule, but the log records only that the call failed, because it never holds what a caller sent. An `Err(...)` that your function returns is always sent as you wrote it.
 
 ## Capabilities & Security
 

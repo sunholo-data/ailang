@@ -193,7 +193,7 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 		goErr, convErr := embed.ToGo(errPayload)
 		if convErr != nil {
 			convErr = fmt.Errorf("result conversion failed: %w", convErr)
-			log.Printf("[API] %s/%s failed: %v", modulePath, funcName, convErr)
+			log.Printf("[API] %s/%s failed: %q", modulePath, funcName, convErr)
 			goErr = s.failureText(convErr)
 		}
 
@@ -231,7 +231,7 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 	goResult, err := embed.ToGo(result)
 	if err != nil {
 		err = fmt.Errorf("result conversion failed: %w", err)
-		log.Printf("[API] %s/%s failed: %v", modulePath, funcName, err)
+		log.Printf("[API] %s/%s failed: %q", modulePath, funcName, err)
 		httpjson.Write(w, http.StatusInternalServerError, FunctionCallResponse{
 			Module: modulePath, Func: funcName,
 			Error: s.failureText(err), ElapsedMs: elapsed,

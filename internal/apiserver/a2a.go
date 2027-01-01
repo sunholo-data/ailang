@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"sort"
 	"strings"
@@ -273,7 +272,6 @@ func (s *Server) handleA2ATaskSend(w http.ResponseWriter, req *a2aRequest) {
 	}
 
 	if callErr != nil && !isCleanExit(callErr) {
-		log.Printf("[A2A] %s/%s failed: %v", modulePath, funcName, callErr)
 		a2aResult(w, req.ID, map[string]any{
 			"id":     taskID,
 			"status": map[string]any{"state": "failed", "message": s.failureText(callErr)},
@@ -287,7 +285,6 @@ func (s *Server) handleA2ATaskSend(w http.ResponseWriter, req *a2aRequest) {
 		goResult, err = embed.ToGo(result)
 		if err != nil {
 			err = fmt.Errorf("result conversion: %w", err)
-			log.Printf("[A2A] %s/%s failed: %v", modulePath, funcName, err)
 			a2aResult(w, req.ID, map[string]any{
 				"id":     taskID,
 				"status": map[string]any{"state": "failed", "message": s.failureText(err)},

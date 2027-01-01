@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -245,7 +244,6 @@ func parseA2AMessage(req *a2aRequest) (*a2aCall, error) {
 func (s *Server) runA2AHandler(r *http.Request, text string) (answer string, failure error) {
 	defer func() {
 		if failure != nil {
-			log.Printf("[A2A] message handler failed: %v", failure)
 			failure = errors.New(s.failureText(failure))
 		}
 	}()

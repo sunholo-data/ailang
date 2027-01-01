@@ -118,11 +118,13 @@ func writeRouterErrorWithDispatch(w http.ResponseWriter, status int, code, msg, 
 
 // internalFailure is what a client on a public address is told when a function
 // fails inside the server.
-const internalFailure = "the function failed; the server log has the details"
+const internalFailure = "the function failed"
 
 // failureText is the client-facing text of a server-side failure. Engine errors
 // name argument types, record fields and source positions, so a server on a
-// public address keeps them in its log. On loopback the developer sees them.
+// public address does not send them. HTTP calls log them; A2A calls do not,
+// because that log never holds what a caller sent (a2a_log.go) and an engine
+// error can quote it. On loopback the developer sees them in the reply.
 func (s *Server) failureText(err error) string {
 	if isLoopbackHost(s.bindHost()) {
 		return err.Error()
