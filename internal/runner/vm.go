@@ -9,7 +9,6 @@ import (
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/bytecode/compiler"
-	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/gen/lower"
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
 	"github.com/sunholo-data/ailang/internal/pipeline"
@@ -184,9 +183,7 @@ func runWithBridge(rt *runtime.ModuleRuntime, params ModuleExecParams, compiled 
 	if err != nil {
 		return true, &executionError{err}
 	}
-	if !params.NoPrint && params.Print && result != nil && result.Type() != "unit" {
-		fmt.Println(eval.Show(result))
-	}
+	printResult(result, params)
 	return true, nil
 }
 
@@ -253,16 +250,4 @@ func runEntryOnVM(rt *runtime.ModuleRuntime, params ModuleExecParams, compiled *
 	}
 	printVMResult(result, params)
 	return true, nil
-}
-
-// printVMResult mirrors the evaluator path's print policy for VM-side
-// results: skip Unit, honor --no-print, and render the return value with
-// `show` (vm.Show, the same renderer as the evaluator path's eval.Show), so
-// the two engines print byte-identical text (M-V1-SHOW-TOTAL M4).
-// bytecode.Value.String() is debug-oriented and never reaches stdout.
-func printVMResult(v bytecode.Value, params ModuleExecParams) {
-	if params.NoPrint || v.Tag == bytecode.TagUnit || !params.Print {
-		return
-	}
-	fmt.Println(vm.Show(v))
 }

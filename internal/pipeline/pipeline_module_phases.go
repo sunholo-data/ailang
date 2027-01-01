@@ -436,7 +436,7 @@ func (st *modulePipelineState) compileFreshModule(mod *loader.LoadedModule, modI
 	elaborator.SetClosureConstructors(imports.MatchUniverse) // diagnostics only
 
 	var err error
-	unit.Core, err = elaborator.ElaborateFile(mod.File)
+	unit.Core, err = elaborator.ElaborateFile(elaborate.FoldScript(mod.File))
 	if err != nil {
 		return err
 	}

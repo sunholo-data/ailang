@@ -402,7 +402,8 @@ func resolved(path string) string {
 }
 
 // Eval compiles and evaluates an AILANG expression, as `ailang run` does with a
-// file that has no module line. It has no capabilities.
+// file that has no module line. Top-level lets may precede it, and the value of
+// several expressions is the tuple of their values. It has no capabilities.
 func (e *Engine) Eval(code string) (eval.Value, error) {
 	if e.closed.Load() {
 		return nil, errClosed

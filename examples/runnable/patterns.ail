@@ -27,7 +27,7 @@ match 42 {
   42 => "forty-two",
   _ => "other"
 }
--- Output: "forty-two"
+-- Output: forty-two
 
 -- String literals
 match "hello" {
@@ -35,14 +35,14 @@ match "hello" {
   "goodbye" => "farewell",
   _ => "unknown"
 }
--- Output: "greeting"
+-- Output: greeting
 
 -- Boolean literals
 match true {
   true => "yes",
   false => "no"
 }
--- Output: "yes"
+-- Output: yes
 
 -- =======================
 -- VARIABLE PATTERNS
@@ -64,7 +64,7 @@ match 999 {
   1 => "one",
   _ => "many"
 }
--- Output: "many"
+-- Output: many
 
 -- =======================
 -- ADT CONSTRUCTOR PATTERNS

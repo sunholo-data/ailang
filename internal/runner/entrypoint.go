@@ -123,13 +123,7 @@ func ExecuteModuleEntrypoint(rt *runtime.ModuleRuntime, params ModuleExecParams)
 		return &executionError{err}
 	}
 
-	// Print result if not Unit and not suppressed
-	if execResult.Type() != "unit" && !params.NoPrint {
-		if params.Print {
-			fmt.Println(eval.Show(execResult))
-		}
-	}
-
+	printResult(execResult, params)
 	return nil
 }
 
