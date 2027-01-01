@@ -22,15 +22,14 @@ export const LOCAL_MODELS = [
     statusLabel: 'Available Now',
     license: 'Apache 2.0',
     base: 'Fine-tuned Gemma 4 12B (dense)',
-    tagline:
-      'Runs locally on 16–24 GB laptops with a 2k-token compact prompt (13× smaller than the 27k teaching prompt) using runtime ailang docs lookup and Z3 contract checks.',
+    tagline: 'On a 16–24 GB Mac, use the 4-bit build below. Ollama includes the compact teaching prompt.',
     accent: '#e73c17',
     stats: [
-      { label: 'Held-Out Core', value: '75.0%', detail: 'Motoko agent (2k prompt)' },
-      { label: 'Agent ELO', value: '1,686', detail: 'Zero-leak held-out panel' },
-      { label: 'Footprint', value: '7–13 GB', detail: 'nvfp4 / mxfp8 / MLX 4-bit' },
+      { label: 'Held-Out Tasks', value: '15/24', detail: '62.5% passed' },
+      { label: 'Core', value: '9/12', detail: '75.0% passed' },
+      { label: 'Stretch', value: '6/12', detail: '50.0% passed' },
     ],
-    command: 'ollama run marked/ailang-gemma-4-12b',
+    command: 'ollama run marked/ailang-gemma-4-12b:nvfp4',
     links: [
       {
         label: 'Model Guide & Uses',
@@ -57,22 +56,21 @@ export const LOCAL_MODELS = [
   },
   {
     id: 'ailang-35b-a3b',
-    name: 'Qwen4 35B-A3B (Tier-2 Study)',
+    name: 'Qwen4 35B-A3B',
     version: 'Stock Base',
     status: 'evaluating',
-    statusLabel: 'SFT Parked · Stock Base Recommended',
+    statusLabel: 'Stock Model Recommended',
     license: 'Apache 2.0',
-    base: 'Untrained Qwen4 35B-A3B MoE (3B active) · 3 SFT rounds logged',
-    tagline:
-      'We only publish fine-tunes that beat the untrained base: stock qwen4:35b-a3b already hits 87.5% Held-Out 24 (2,270 ELO) at 84.6 tok/s (23 GB VRAM @ 4×128k), outperforming three LoRA SFT rounds (16/24).',
+    base: 'Mixture of experts (3B active parameters)',
+    tagline: 'For multi-file edits on a Mac with 32 GB or more, use stock Qwen4. Its best AILANG fine-tune passed 16 of 24 tasks.',
     accent: '#2c7a7b',
     stats: [
-      { label: 'Stock Held-Out 24', value: '87.5%', detail: '21/24 (2,270 Agent ELO)' },
-      { label: 'Local Speed', value: '84.6 tok/s', detail: '104.1 tok/s @ 4×128k (23 GB)' },
-      { label: '3-Round SFT Study', value: 'Parked', detail: 'v3 16/24 · RL/GRPO next' },
+      { label: 'Held-Out Tasks', value: '21/24', detail: '87.5% passed' },
+      { label: 'Core', value: '12/12', detail: '100.0% passed' },
+      { label: 'Stretch', value: '9/12', detail: '75.0% passed' },
     ],
     command: 'ollama run qwen4:35b-a3b',
-    commandNote: 'Requires Ollama >= 0.40.21 on internal NVMe SSD (stock upstream weights)',
+    commandNote: 'Use Ollama 0.40.21 or later and store the weights on the internal SSD.',
     links: [
       {
         label: '3-Round Field Notes',
@@ -83,11 +81,6 @@ export const LOCAL_MODELS = [
       {
         label: 'Tier-2 Serving Guide',
         to: '/docs/models/ailang-35b-a3b',
-        external: false,
-      },
-      {
-        label: 'Open-Model ELO',
-        to: '/docs/benchmarks/os-model-leaderboard',
         external: false,
       },
     ],
@@ -115,8 +108,8 @@ export default function LocalModels() {
           </div>
           <h2 className="local-models-title">Run AILANG Models Locally</h2>
           <p className="local-models-subtitle">
-            Purpose-trained open-weight models that know AILANG natively — no 27k-token system
-            prompt required. Run offline on Apple Silicon or desktop GPUs with Ollama and MLX.
+            In the <Link to="/docs/finetuning/qwen4-35b-a3b">local model study</Link>,
+            Motoko tested both models on the same 24 tasks with the compact teaching prompt.
           </p>
         </div>
 
@@ -218,7 +211,7 @@ export default function LocalModels() {
             </Link>
             <Link to="/docs/benchmarks/os-model-leaderboard" className="local-models-footer-link">
               <BarChart3 size={16} />
-              <span>Local Model Leaderboard &amp; ELO</span>
+              <span>Local Model Leaderboard</span>
               <ArrowRight size={14} />
             </Link>
             <Link to="/docs/finetuning" className="local-models-footer-link">
@@ -228,8 +221,8 @@ export default function LocalModels() {
             </Link>
           </div>
           <p className="local-models-footnote">
-            System prompt CLI: <code>ailang prompt --version ft-compact-v1</code> · Gemma is a
-            trademark of Google LLC.
+            <Link to="/docs/models#teaching-prompts">Export the study prompt</Link> with{' '}
+            <code>ailang prompt --version ft-compact-v1</code>. Gemma is a trademark of Google LLC.
           </p>
         </div>
       </div>
