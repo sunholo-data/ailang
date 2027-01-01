@@ -46,6 +46,13 @@ export func openTool(x: string) -> string ! {IO} = "open:${x}"
 
 func gatedServer(t *testing.T, slowURL string) *httptest.Server {
 	t.Helper()
+	hs := httptest.NewServer(gatedBackend(t, slowURL).buildRoutes())
+	t.Cleanup(hs.Close)
+	return hs
+}
+
+func gatedBackend(t *testing.T, slowURL string) *Server {
+	t.Helper()
 	// The module imports std/net, so pin the stdlib per test: an earlier test
 	// in this package os.Setenv's AILANG_STDLIB_PATH to a directory without it.
 	root, err := filepath.Abs(filepath.Join("..", ".."))
@@ -72,9 +79,7 @@ func gatedServer(t *testing.T, slowURL string) *httptest.Server {
 	if err := srv.LoadModules([]string{modPath}); err != nil {
 		t.Fatalf("LoadModules: %v", err)
 	}
-	hs := httptest.NewServer(srv.buildRoutes())
-	t.Cleanup(hs.Close)
-	return hs
+	return srv
 }
 
 // rpc posts one JSON-RPC message and returns status, headers and body.

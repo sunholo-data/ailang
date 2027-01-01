@@ -130,21 +130,6 @@ func TestBearerGate_SaturationBoundsGoroutines(t *testing.T) {
 	}
 }
 
-func TestToolCallNames(t *testing.T) {
-	cases := map[string][]string{
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"parse"}}`:                                              {"parse"},
-		`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`:                                                                        nil,
-		`[{"method":"tools/list"},{"method":"tools/call","params":{"name":"a"}},{"method":"tools/call","params":{"name":"b"}}]`: {"a", "b"},
-		`not json`: nil,
-	}
-	for body, want := range cases {
-		got := ToolCallNames([]byte(body))
-		if strings.Join(got, ",") != strings.Join(want, ",") {
-			t.Errorf("ToolCallNames(%s) = %v, want %v", body, got, want)
-		}
-	}
-}
-
 func TestBearerToken(t *testing.T) {
 	for in, want := range map[string]string{"Bearer abc": "abc", "bearer abc": "abc", "Basic abc": "", "Bearer": "", "": "", "Bearer a b": ""} {
 		if got := BearerToken(in); got != want {

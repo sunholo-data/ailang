@@ -57,17 +57,6 @@ func TestBearerGate_AdmitCallCarriesChallengeMeta(t *testing.T) {
 	}
 }
 
-func TestToolCalls(t *testing.T) {
-	batch := `[{"jsonrpc":"2.0","id":1,"method":"tools/list"},{"jsonrpc":"2.0","id":"a","method":"tools/call","params":{"name":"x"}}]`
-	calls := ToolCalls([]byte(batch))
-	if len(calls) != 1 || calls[0].Name != "x" || string(calls[0].ID) != `"a"` {
-		t.Fatalf("ToolCalls(batch) = %+v", calls)
-	}
-	if names := ToolCallNames([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"y"}}`)); len(names) != 1 || names[0] != "y" {
-		t.Fatalf("ToolCallNames = %v", names)
-	}
-}
-
 func TestMetaChallenge(t *testing.T) {
 	const h = `Bearer resource_metadata="https://x/.well-known/oauth-protected-resource/mcp/connect/"`
 	cases := []struct{ header, code, want string }{

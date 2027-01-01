@@ -72,6 +72,9 @@ type request struct {
 	ctx     context.Context
 	session protocol.Session
 	surface *protocol.AuthorizedSurface
+	// admitted is set by the Bearer gate alone. callTool refuses a gated tool
+	// without it.
+	admitted bool
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -108,17 +111,30 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"unsupported MCP-Protocol-Version %q (supported: %s)", version, strings.Join(SupportedVersions, ", ")))
 		return
 	}
-	if !h.admitGatedCalls(w, r, req.surface, body) {
+	if !h.admitGatedCalls(w, r, &req, body) {
 		return
 	}
 	h.serveBody(w, req, id, version, bytes.TrimSpace(body))
 }
 
 // admitGatedCalls runs the Bearer gate once when the body calls any gated
-// tool. It returns false when the refusal has been written.
-func (h *handler) admitGatedCalls(w http.ResponseWriter, r *http.Request, surface *protocol.AuthorizedSurface, body []byte) bool {
-	for _, name := range protocol.ToolCallNames(body) {
-		d, ok := surface.Lookup(name)
+// tool, and records the admission on req. It returns false when the refusal
+// has been written.
+func (h *handler) admitGatedCalls(w http.ResponseWriter, r *http.Request, req *request, body []byte) bool {
+	if !hasGatedTool(req.surface) {
+		return true
+	}
+	calls, err := protocol.ToolCalls(body)
+	if err != nil {
+		code := codeInvalidRequest
+		if errors.Is(err, protocol.ErrNotJSON) {
+			code = codeParseError
+		}
+		writeTransportError(w, http.StatusBadRequest, errorResponse(nil, code, "invalid MCP request: %v", err))
+		return false
+	}
+	for _, c := range calls {
+		d, ok := req.surface.Lookup(c.Name)
 		if !ok || d.Auth != protocol.ToolAuthOAuth2 {
 			continue
 		}
@@ -127,9 +143,19 @@ func (h *handler) admitGatedCalls(w http.ResponseWriter, r *http.Request, surfac
 			http.Error(w, "token_verification_unavailable: gated tool with no gate configured", http.StatusServiceUnavailable)
 			return false
 		}
-		return h.config.Gate.Admit(w, r)
+		req.admitted = h.config.Gate.Admit(w, r)
+		return req.admitted
 	}
 	return true
+}
+
+func hasGatedTool(surface *protocol.AuthorizedSurface) bool {
+	for _, d := range surface.All() {
+		if d.Auth == protocol.ToolAuthOAuth2 {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *handler) authorize(w http.ResponseWriter, r *http.Request, id json.RawMessage) (request, bool) {

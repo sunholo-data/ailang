@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/effects"
+	"github.com/sunholo-data/ailang/internal/httpjson"
 	"github.com/sunholo-data/ailang/pkg/embed"
 	"github.com/sunholo-data/ailang/serveapi/protocol"
 )
@@ -40,6 +41,9 @@ const (
 	// identityHeader carries the verified identity from the gate to the tool
 	// handler on one request. serve-api's own: stripped on entry.
 	identityHeader = "X-Ailang-Mcp-Identity"
+	// admittedHeader says that the gate admitted this request. A gated tool
+	// does not run without it. serve-api's own: stripped on entry.
+	admittedHeader = "X-Ailang-Mcp-Admitted"
 	// identityShape names the one accepted record, in error messages.
 	identityShape = "{subject: string, client_id: string, scopes: [string]}"
 )
@@ -332,11 +336,13 @@ func decodeIdentityOption(val any) (*protocol.Identity, error) {
 	return id, nil
 }
 
-// withoutIdentityHeader deletes any client-sent identityHeader before
-// anything else sees the request: only the gate, after a verify, sets it.
+// withoutIdentityHeader deletes any client-sent identityHeader and
+// admittedHeader before anything else sees the request: only the gate, after a
+// verify, sets them.
 func withoutIdentityHeader(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Del(identityHeader)
+		r.Header.Del(admittedHeader)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -346,7 +352,11 @@ func withoutIdentityHeader(next http.Handler) http.Handler {
 // the request may proceed; otherwise the refusal is written.
 func admitGated(gate *protocol.BearerGate, identity bool, limit *IPRateLimiter, calls int, w http.ResponseWriter, r *http.Request, callID json.RawMessage) bool {
 	if !identity {
-		return gate.AdmitCall(w, r, callID)
+		if !gate.AdmitCall(w, r, callID) {
+			return false
+		}
+		r.Header.Set(admittedHeader, "1")
+		return true
 	}
 	id, ok := gate.AdmitCallIdentity(w, r, callID)
 	if !ok {
@@ -362,7 +372,30 @@ func admitGated(gate *protocol.BearerGate, identity bool, limit *IPRateLimiter, 
 	}
 	b, _ := json.Marshal(id) // strings and a string slice: cannot fail
 	r.Header.Set(identityHeader, string(b))
+	r.Header.Set(admittedHeader, "1")
 	return true
+}
+
+// gateAdmitted reports whether the gate admitted the request this call came
+// in. The gate reads the body before the MCP library does, so this check, at
+// the tool itself, is what keeps a gated tool closed if the two ever disagree
+// about which tool a body calls.
+func gateAdmitted(req *mcp.CallToolRequest) bool {
+	extra := req.GetExtra()
+	return extra != nil && extra.Header != nil && extra.Header.Get(admittedHeader) != ""
+}
+
+// refuseUnreadableCall answers a body the gate could not read, or that could
+// be read in more than one way.
+func refuseUnreadableCall(w http.ResponseWriter, err error) {
+	code := -32600
+	if errors.Is(err, protocol.ErrNotJSON) {
+		code = -32700
+	}
+	httpjson.Write(w, http.StatusBadRequest, map[string]any{
+		"jsonrpc": "2.0", "id": nil,
+		"error": map[string]any{"code": code, "message": "invalid MCP request: " + err.Error()},
+	})
 }
 
 // identityArg is the _auth value for this call: the identity the gate

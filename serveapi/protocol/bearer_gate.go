@@ -1,7 +1,6 @@
 package protocol
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -289,55 +288,6 @@ func BearerToken(authorization string) string {
 		return ""
 	}
 	return fields[1]
-}
-
-// ToolCallNames returns the tool names of every tools/call in a JSON-RPC body,
-// a single message or a batch. A body that is not JSON-RPC yields none and is
-// left for the MCP handler to reject.
-func ToolCallNames(body []byte) []string {
-	var names []string
-	for _, c := range ToolCalls(body) {
-		names = append(names, c.Name)
-	}
-	return names
-}
-
-// ToolCall is one tools/call in a JSON-RPC body: the tool and the request id.
-type ToolCall struct {
-	Name string
-	ID   json.RawMessage
-}
-
-// ToolCalls returns every tools/call in a JSON-RPC body, a single message or
-// a batch, in order.
-func ToolCalls(body []byte) []ToolCall {
-	type call struct {
-		ID     json.RawMessage `json:"id"`
-		Method string          `json:"method"`
-		Params struct {
-			Name string `json:"name"`
-		} `json:"params"`
-	}
-	var msgs []call
-	trimmed := bytes.TrimSpace(body)
-	if len(trimmed) > 0 && trimmed[0] == '[' {
-		if json.Unmarshal(trimmed, &msgs) != nil {
-			return nil
-		}
-	} else {
-		var one call
-		if json.Unmarshal(trimmed, &one) != nil {
-			return nil
-		}
-		msgs = []call{one}
-	}
-	var calls []ToolCall
-	for _, m := range msgs {
-		if m.Method == "tools/call" {
-			calls = append(calls, ToolCall{Name: m.Params.Name, ID: m.ID})
-		}
-	}
-	return calls
 }
 
 // ProtectedResourceMetadata is the RFC 9728 document for an MCP resource.
