@@ -30,13 +30,18 @@ export func count(n: int) -> int = n
 
 func newA2AServer(t *testing.T, handler string) *httptest.Server {
 	t.Helper()
+	return newA2AServerOn(t, handler, "127.0.0.1")
+}
+
+func newA2AServerOn(t *testing.T, handler, bind string) *httptest.Server {
+	t.Helper()
 	eff := effects.NewEffContext(nil)
 	eff.Grant(effects.NewCapability("Clock"))
 	id, err := ParseServerInfo("name=agent,title=Test agent,icon=/icon.png")
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, ts := newSurfaceServer(t, Config{A2A: true, A2AMessage: handler, EffCtx: eff, ServerInfo: id},
+	srv, ts := newSurfaceServer(t, Config{Bind: bind, A2A: true, A2AMessage: handler, EffCtx: eff, ServerInfo: id},
 		map[string]string{"agent.ail": a2aAgentSrc})
 	if err := srv.ValidateA2A(); err != nil {
 		t.Fatalf("ValidateA2A: %v", err)

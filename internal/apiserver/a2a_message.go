@@ -241,7 +241,12 @@ func parseA2AMessage(req *a2aRequest) (*a2aCall, error) {
 // runA2AHandler calls the handler with the caller's text. The call's effect
 // context carries the request context, so a Net or AI call it makes stops
 // when the caller goes away.
-func (s *Server) runA2AHandler(r *http.Request, text string) (string, error) {
+func (s *Server) runA2AHandler(r *http.Request, text string) (answer string, failure error) {
+	defer func() {
+		if failure != nil {
+			failure = errors.New(s.failureText(failure))
+		}
+	}()
 	h := s.a2aHandlerFn
 	args, err := bindCallArgs(h.export, []any{text})
 	if err != nil {

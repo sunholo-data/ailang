@@ -97,7 +97,7 @@ Fractional/out-of-range ints, non-finite floats, and mismatched record/list fiel
 | Annotation | Effect |
 |---|---|
 | `@route("METHOD", "/path")` | Custom path (`GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD`, `OPTIONS`, `WS`) |
-| `@raw` | Pass `{body, headers, method, path, query}` record instead of parsed args |
+| `@raw` | Pass `{body, headers, method, path, query}` record instead of parsed args. Served only at its `@route` path |
 | `@nowrap` | Return raw JSON without envelope; auto-unwraps JSON object/array strings; strips `_headers` field into HTTP headers |
 | `@noexpose` | Hide from HTTP/OpenAPI/A2A/MCP (re-exposed if `@route` is present) |
 | `@nomcp` | Hide from MCP `tools/list` & `tools/call` only (survives `@route`) |
@@ -132,6 +132,12 @@ export pure func download() -> {_body: bytes, _status: int, _headers: Json} =
 ```
 
 Declare `_headers: Json` on non-`@raw` `@route` or MCP functions to read HTTP headers without advertising them in schemas. Return `Result[T, E]` to map `Ok(v)` → `200` (unwrapped) and `Err("msg")` → `400`, or `Err({_status: 404, message: "..."})` for custom HTTP status codes (and MCP `isError: true`).
+
+### One Address per Route
+
+Without `--routes-only`, an exported function also answers at `/api/{module}/{function}`, even when it has a `@route`. With `--routes-only`, only the declared `@route` paths answer, and everything else is a 404.
+
+When a function fails while running, the reply is a 500. On loopback it carries the engine's error text. On any other address it says only that the function failed, and the details are in the server log. A2A replies follow the same rule, but the log records only that the call failed, because it never holds what a caller sent. An `Err(...)` that your function returns is always sent as you wrote it.
 
 ## Capabilities & Security
 

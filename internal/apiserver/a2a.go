@@ -274,7 +274,7 @@ func (s *Server) handleA2ATaskSend(w http.ResponseWriter, req *a2aRequest) {
 	if callErr != nil && !isCleanExit(callErr) {
 		a2aResult(w, req.ID, map[string]any{
 			"id":     taskID,
-			"status": map[string]any{"state": "failed", "message": callErr.Error()},
+			"status": map[string]any{"state": "failed", "message": s.failureText(callErr)},
 		})
 		return
 	}
@@ -284,9 +284,10 @@ func (s *Server) handleA2ATaskSend(w http.ResponseWriter, req *a2aRequest) {
 		var err error
 		goResult, err = embed.ToGo(result)
 		if err != nil {
+			err = fmt.Errorf("result conversion: %w", err)
 			a2aResult(w, req.ID, map[string]any{
 				"id":     taskID,
-				"status": map[string]any{"state": "failed", "message": "result conversion: " + err.Error()},
+				"status": map[string]any{"state": "failed", "message": s.failureText(err)},
 			})
 			return
 		}
