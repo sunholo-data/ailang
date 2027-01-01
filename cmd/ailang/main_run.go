@@ -23,6 +23,10 @@ func runCommand() {
 	defer completeRunLifetime()
 	// Parse run subcommand flags
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), runUsage)
+		fs.PrintDefaults()
+	}
 	var semanticFlags semanticStoreFlags
 	semanticFlags.register(fs)
 	traceFlag := fs.Bool("trace", false, "Enable execution tracing")
@@ -287,8 +291,7 @@ func runCommand() {
 	// Check for filename argument
 	if fs.NArg() < 1 {
 		fmt.Fprintf(os.Stderr, "%s: missing file argument\n", red("Error"))
-		fmt.Println("Usage: ailang run [--caps IO] [--entry main] [--args-json '<json>'] <file.ail>")
-		fmt.Println("Note: Flags must come BEFORE the filename")
+		fmt.Println(runUsage)
 		exitRunLifetime(1)
 	}
 

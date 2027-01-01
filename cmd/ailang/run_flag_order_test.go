@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"strings"
 	"testing"
 )
 
@@ -27,5 +28,25 @@ func TestMisplacedRunFlag(t *testing.T) {
 		if got := misplacedRunFlag(fs, c.after); got != c.want {
 			t.Errorf("misplacedRunFlag(%q) = %q, want %q", c.after, got, c.want)
 		}
+	}
+}
+
+func TestRunProgramArgumentGuidance(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		code int
+		want string
+	}{
+		{"help", []string{"run", "--help"}, 0, "<file.ail> [-- <program arguments>]"},
+		{"missing file", []string{"run"}, 1, "<file.ail> [-- <program arguments>]"},
+		{"flag collision", []string{"run", "args.ail", "report", "--seed", "7"}, 1, "immediately after the file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, stderr, code := runCLI(t, tc.args...)
+			if code != tc.code || !strings.Contains(out+stderr, tc.want) {
+				t.Fatalf("exit %d, want %d and %q in output: %.400s", code, tc.code, tc.want, out+stderr)
+			}
+		})
 	}
 }

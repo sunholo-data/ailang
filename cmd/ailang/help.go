@@ -415,6 +415,5 @@ func printHelp() {
 	fmt.Printf("  %s        # JS: Load module\n", cyan("repl.loadModule('math', 'let add = \\\\x. \\\\y. x + y')"))
 	fmt.Printf("  %s             # JS: Call function\n", cyan("repl.call('math', 'add', 1, 2)"))
 	fmt.Println()
-	fmt.Println(yellow("Note: For 'run' command, flags must come BEFORE the filename"))
-	fmt.Println(yellow("      Example: ailang run --caps IO file.ail  (NOT: ailang run file.ail --caps IO)"))
+	fmt.Println(yellow(runUsage))
 }
