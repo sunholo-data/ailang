@@ -25,16 +25,7 @@ Use the CLI below, `ailang chains`, and `ailang chains dashboard` to inspect wor
 
 ### CLI
 
-```bash
-# View pending approvals
-ailang coordinator pending
-
-# Interactive approval with diff viewer
-ailang coordinator approve <task-id>
-
-# Reject with feedback
-ailang coordinator reject <task-id> -f "Needs error handling"
-```
+Use the [coordinator CLI](./coordinator.md#workflow-pipelines--approvals) to review local or cloud diffs, approve a task or request changes.
 
 ![AILANG Collaboration Hub - CLI Dashboard](/img/aitana-dashboard-cli.png)
 
@@ -163,12 +154,12 @@ Agent: [Detected: Net capability required]
        [Created approval request]
        [Waiting 60s for approval...]
 
-CLI: `ailang coordinator pending` shows the request:
+Local CLI: `ailang coordinator pending` shows the request:
     - Requested capability: Net
     - Target URL: api.example.com
     - Estimated cost: $0.05
 
-User: ailang coordinator approve <task-id>
+User: ailang coordinator approve <task-id> --remote local
 
 Agent: [Approval received]
        [Executing directive...]
@@ -177,17 +168,11 @@ Agent: [Approval received]
 
 ### Multi-Channel Approvals
 
-Approvals can come from multiple sources:
-
-| Source | How to Use |
-|--------|------------|
-| **CLI** | `ailang coordinator approve/reject <task-id>` (add `--remote gcp` for the cloud plane) |
-| **GitHub** | Add `ailang:approved` or `ailang:needs-revision` labels |
+Review the task in the [local or cloud queue](./coordinator.md#workflow-pipelines--approvals). For GitHub approvals, use `ailang:approved` or `ailang:needs-revision`.
 
 #### Iteration Tracking
 
-When tasks are rejected with feedback, they're re-queued for another attempt (up to three
-iterations). The harvested feedback from previous rejections is passed to the next attempt.
+On a local retry, the agent receives feedback from previous rejections.
 
 ## CLI Reference
 
@@ -408,11 +393,7 @@ curl -X POST http://localhost:1957/api/coordinator/events \
 
 ### Approvals
 
-Coordinator task approvals are decided with the CLI — `ailang coordinator pending`,
-`ailang coordinator approve <task-id>`, `ailang coordinator reject <task-id> -f "..."` (add
-`--remote gcp` for the cloud plane). The dashboard's `/api/approvals` routes serve **secret**
-approvals only: intake and status poll for cloud jobs, and the signed Approve/Deny links in the
-ntfy push (see [Secret approvals](/docs/guides/secret-approvals)).
+The dashboard’s `/api/approvals` routes handle [secret approvals](/docs/guides/secret-approvals) only. Cloud jobs submit requests and poll for status there. The signed Approve and Deny links in ntfy notifications use the same routes. For task approvals, use the [CLI](#cli).
 
 ### Reads
 
@@ -518,16 +499,7 @@ See [Coordinator Guide](/docs/guides/coordinator) for full configuration referen
 
 ### Approval Gates
 
-When `auto_approve_handoffs: false`, an approval request is created before the next agent is triggered:
-
-1. Agent completes task → Approval request created
-2. `ailang coordinator pending` lists it, and `ailang coordinator approve <task-id>` shows:
-   - Worktree path
-   - Git diff viewer
-   - Session ID for continuity
-3. Human reviews and approves/rejects
-4. Approved → Next agent triggered with session context
-5. Rejected → Worktree preserved, no handoff
+With `auto_approve_handoffs: false`, the next agent waits for [approval](#multi-channel-approvals). Review the diff before approving the handoff. Rejection preserves the worktree and blocks the handoff.
 
 ## Current Limitations
 
