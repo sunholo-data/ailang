@@ -93,6 +93,34 @@ func TestFrameMode_OsRandHasNoFrame(t *testing.T) {
 	}
 }
 
+func TestFrameMode_ClockFSNetModesCarriedAndDefaultsOmitted(t *testing.T) {
+	effectRow := func(effect, mode string) *types.Row {
+		row := &types.Row{Kind: types.EffectRow, Labels: map[string]types.Type{effect: types.Unit()}}
+		if mode != "" {
+			row.Params = map[string]map[string]string{effect: {"mode": mode}}
+		}
+		return row
+	}
+	for _, tc := range []struct {
+		effect, mode, want string
+	}{
+		{"Clock", "pinned", "Clock[mode=pinned]"},
+		{"Clock", "wall", ""},
+		{"Clock", "", ""},
+		{"FS", "fixture", "FS[mode=fixture]"},
+		{"FS", "real", ""},
+		{"FS", "", ""},
+		{"Net", "recorded", "Net[mode=recorded]"},
+		{"Net", "live", ""},
+		{"Net", "", ""},
+	} {
+		prog, cti := singleFnProgram(intFn(effectRow(tc.effect, tc.mode)))
+		if got := frameOf(t, prog, cti); got != tc.want {
+			t.Errorf("%s[mode=%q]: frame = %q, want %q", tc.effect, tc.mode, got, tc.want)
+		}
+	}
+}
+
 func TestFrameMode_BudgetsCarried(t *testing.T) {
 	two, one := 2, 1
 	cases := map[string]*types.Row{

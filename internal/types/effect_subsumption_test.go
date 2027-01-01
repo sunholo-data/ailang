@@ -3,13 +3,16 @@ package types
 import "testing"
 
 func TestSubsumptionEdgesAreExactlyRatifiedEdges(t *testing.T) {
-	if len(subsumptionEdges) != 3 {
-		t.Fatalf("got %d edges, want exactly 3: %#v", len(subsumptionEdges), subsumptionEdges)
+	if len(subsumptionEdges) != 6 {
+		t.Fatalf("got %d edges, want exactly 6: %#v", len(subsumptionEdges), subsumptionEdges)
 	}
 	want := map[subsumptionEdge]bool{
 		{Effect: "Rand", Declared: "seeded", Required: "os"}:     true,
 		{Effect: "Rand", Declared: "crypto", Required: "os"}:     true,
 		{Effect: "AI", Declared: "routeable", Required: "fixed"}: true,
+		{Effect: "Clock", Declared: "pinned", Required: "wall"}:  true,
+		{Effect: "FS", Declared: "fixture", Required: "real"}:    true,
+		{Effect: "Net", Declared: "recorded", Required: "live"}:  true,
 	}
 	for _, edge := range subsumptionEdges {
 		if !want[edge] {
@@ -28,6 +31,20 @@ func TestSubsumptionEdgesAreExactlyRatifiedEdges(t *testing.T) {
 	}
 	if ModeSubsumes("AI", "replay-only", "fixed") {
 		t.Error("AI replay-only must not subsume fixed without an explicit edge")
+	}
+	for _, tc := range []struct {
+		effect, alt, def string
+	}{
+		{"Clock", "pinned", "wall"},
+		{"FS", "fixture", "real"},
+		{"Net", "recorded", "live"},
+	} {
+		if !ModeSubsumes(tc.effect, tc.alt, tc.def) {
+			t.Errorf("%s %s must subsume %s", tc.effect, tc.alt, tc.def)
+		}
+		if ModeSubsumes(tc.effect, tc.def, tc.alt) {
+			t.Errorf("%s %s must not subsume %s (edge is one-way)", tc.effect, tc.def, tc.alt)
+		}
 	}
 	for _, effect := range []string{"Clock", "Net", "FS"} {
 		if ModeSubsumes(effect, "routeable", "fixed") {

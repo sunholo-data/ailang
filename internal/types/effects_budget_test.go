@@ -160,7 +160,7 @@ func TestFormatEffectRowWithBudgets(t *testing.T) {
 				{Name: "IO", Budget: intPtr(5)},
 				{Name: "FS", Budget: nil},
 			},
-			expected: "! {FS, IO @limit=5}",
+			expected: "! {FS[mode=real], IO @limit=5}",
 		},
 		{
 			name: "all effects with budgets sorted",
@@ -168,7 +168,7 @@ func TestFormatEffectRowWithBudgets(t *testing.T) {
 				{Name: "Net", Budget: intPtr(3)},
 				{Name: "IO", Budget: intPtr(5)},
 			},
-			expected: "! {IO @limit=5, Net @limit=3}",
+			expected: "! {IO @limit=5, Net[mode=live] @limit=3}",
 		},
 		{
 			name: "zero budget",

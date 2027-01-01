@@ -281,6 +281,9 @@ func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*Funct
 				fn.EffectBudgets = meta.budgets
 				fn.EffectMinBudgets = meta.minBudgets
 				fn.EffectRandMode = meta.randMode
+				fn.EffectClockMode = meta.clockMode
+				fn.EffectFSMode = meta.fsMode
+				fn.EffectNetMode = meta.netMode
 				fn.EffectNetScope = meta.netScope
 				return fn, nil
 			}
@@ -290,6 +293,9 @@ func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*Funct
 				budgets:    extractEffectBudgets(t),
 				minBudgets: extractEffectMinBudgets(t), // M-DX25 M4
 				randMode:   extractRandMode(t),         // M-EFFECT-REPLAY-CONTRACTS
+				clockMode:  extractClockMode(t),        // M-EFFECT-CLOCK-NET-FS-MODES
+				fsMode:     extractFSMode(t),           // M-EFFECT-CLOCK-NET-FS-MODES
+				netMode:    extractNetMode(t),          // M-EFFECT-CLOCK-NET-FS-MODES
 				netScope:   extractNetScope(t),         // M-NET-SCOPE-PUBLIC
 			}
 			if lam.NodeID != 0 {
@@ -301,6 +307,9 @@ func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*Funct
 			fn.EffectBudgets = meta.budgets
 			fn.EffectMinBudgets = meta.minBudgets
 			fn.EffectRandMode = meta.randMode
+			fn.EffectClockMode = meta.clockMode
+			fn.EffectFSMode = meta.fsMode
+			fn.EffectNetMode = meta.netMode
 			fn.EffectNetScope = meta.netScope
 		}
 	}
@@ -315,17 +324,22 @@ func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*Funct
 // nothing, so bare/os-mode functions leave the mode stack untouched and draw
 // from the unchanged global source. Only an explicit non-os mode (seeded/crypto)
 // yields a non-empty result that the evaluator pushes at lambda entry.
-func extractRandMode(t types.Type) string {
+func extractEffectMode(t types.Type, effectName, defaultMode string) string {
 	fn, ok := t.(*types.TFunc2)
 	if !ok || fn.EffectRow == nil {
 		return ""
 	}
-	mode, ok := types.EffectModeFor(fn.EffectRow, "Rand")
-	if !ok || mode == "os" {
+	mode, ok := types.EffectModeFor(fn.EffectRow, effectName)
+	if !ok || mode == defaultMode {
 		return ""
 	}
 	return mode
 }
+
+func extractRandMode(t types.Type) string  { return extractEffectMode(t, "Rand", "os") }
+func extractClockMode(t types.Type) string { return extractEffectMode(t, "Clock", "wall") }
+func extractFSMode(t types.Type) string    { return extractEffectMode(t, "FS", "real") }
+func extractNetMode(t types.Type) string   { return extractEffectMode(t, "Net", "live") }
 
 // extractNetScope reads the declared Net scope from a function type's effect
 // row (M-NET-SCOPE-PUBLIC, #1522). "" for bare Net or no Net; "public" for

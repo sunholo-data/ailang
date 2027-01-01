@@ -42,8 +42,8 @@ func InvokeEffect(ctx *effects.EffContext, spec *BuiltinSpec, args []eval.Value)
 		defer ctx.EndBudgetChargeScope()
 	}
 	result, err := spec.Impl(ctx, args)
-	if err == nil && ctx != nil && spec.Effect == "Rand" {
-		recordModedRandTrace(ctx, spec.Name, args, result)
+	if err == nil && ctx != nil {
+		recordModedBuiltinTrace(ctx, spec.Effect, spec.Name, args, result)
 	}
 	return result, err
 }
@@ -81,33 +81,45 @@ func EnforcedEffects(spec *BuiltinSpec) []string {
 	return out
 }
 
-// randTraceOps maps Rand draw builtins to their trace op name. _rand_seed and
-// _uuid4 are intentionally excluded: _rand_seed is not a draw (it reseeds the os
-// source) and _uuid4 has its own crypto source independent of the mode stack.
-var randTraceOps = map[string]string{
-	"_rand_int":   "rand_int",
-	"_rand_float": "rand_float",
-	"_rand_bool":  "rand_bool",
+// directModedTraceOps maps effect builtins that bypass effects.Call (and thus
+// would not otherwise emit a trace event) to their trace op name. Builtins
+// that delegate to effects.Call (e.g. FS ops) are traced there instead.
+var directModedTraceOps = map[string]struct {
+	effect string
+	op     string
+}{
+	"_rand_int":                 {"Rand", "rand_int"},
+	"_rand_float":               {"Rand", "rand_float"},
+	"_rand_bool":                {"Rand", "rand_bool"},
+	"_clock_now":                {"Clock", "now"},
+	"_clock_sleep":              {"Clock", "sleep"},
+	"_net_httpRequest":          {"Net", "httpRequest"},
+	"_net_httpRequestBytes":     {"Net", "httpRequestBytes"},
+	"_net_httpRequestWith":      {"Net", "httpRequestWith"},
+	"_net_httpRequestBytesWith": {"Net", "httpRequestBytesWith"},
 }
 
-// recordModedRandTrace emits a moded-effect trace event for a Rand draw op,
-// carrying the resolved mode and its replay-contract label
-// (M-EFFECT-REPLAY-CONTRACTS). No-op when tracing is off or the op is not a
-// draw. Contract is left empty (omitted) if the (Rand, mode) pair has no
-// registered contract: no silent fallback label.
-func recordModedRandTrace(ctx *effects.EffContext, builtinName string, args []eval.Value, result eval.Value) {
-	op, isDraw := randTraceOps[builtinName]
-	if !isDraw || !ctx.HasTraceCollector() {
+// recordModedBuiltinTrace emits a moded-effect trace event carrying the
+// resolved mode and its replay-contract label (M-EFFECT-REPLAY-CONTRACTS,
+// M-EFFECT-CLOCK-NET-FS-MODES). No-op when tracing is off or the builtin is
+// traced via effects.Call. Contract is left empty if unregistered: no silent
+// fallback label.
+func recordModedBuiltinTrace(ctx *effects.EffContext, effectName, builtinName string, args []eval.Value, result eval.Value) {
+	entry, ok := directModedTraceOps[builtinName]
+	if !ok || entry.effect != effectName || !ctx.HasTraceCollector() {
 		return
 	}
-	mode := ctx.CurrentRandMode()
+	mode, hasMode := ctx.CurrentEffectMode(entry.effect)
+	if !hasMode {
+		return
+	}
 	contract := ""
-	if c, ok := replay.ContractFor("Rand", mode); ok {
+	if c, ok := replay.ContractFor(entry.effect, mode); ok {
 		contract = string(c)
 	}
 	argStrs := make([]string, len(args))
 	for i, a := range args {
 		argStrs[i] = ctx.RenderTraceValue(a)
 	}
-	ctx.RecordModedEffect("Rand", op, argStrs, ctx.RenderTraceValue(result), mode, contract)
+	ctx.RecordModedEffect(entry.effect, entry.op, argStrs, ctx.RenderTraceValue(result), mode, contract)
 }

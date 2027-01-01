@@ -48,28 +48,33 @@ var effectSchema = map[string]map[string]map[string]struct{}{
 	},
 	// M-NET-SCOPE-PUBLIC (#1522): Net[scope=public] forces loopback and the
 	// metadata server off for every Net call in the frame's dynamic extent.
-	// A narrowing param (see narrowingParams), with no default: bare Net stays bare.
+	// M-EFFECT-CLOCK-NET-FS-MODES (Phase 5): Clock, FS, and Net modes unlock
+	// deterministic/replayable effect annotations alongside Rand and AI.
 	"Net": {
+		"mode":  {"live": {}, "recorded": {}},
 		"scope": {"public": {}},
 	},
-	// Future (Phase 5 ports edit HERE; adding a row unlocks that effect's params):
-	// "Clock": {"mode": {"wall": {}, "sim": {}}},
-	// "FS":    {"mode": {"real": {}, "virtual": {}}},
+	"Clock": {
+		"mode": {"wall": {}, "pinned": {}},
+	},
+	"FS": {
+		"mode": {"real": {}, "fixture": {}},
+	},
 }
 
 // defaultEffectModes is the per-effect default-mode lookup table.
 // When a bare effect (no params) is elaborated, if its name has an entry
 // here, the elaborator desugars to the parameterised form.
 //
-// v0.15.0 ships two entries:
-//   - Rand: pilot from M-EFFECT-REFINEMENT-PHASE1
-//   - AI:   M-AI-EFFECT-MODES — bare !{AI} desugars to !{AI[mode=fixed]};
-//     !{AI[mode=routeable]} attests routing intent at the type level
-//     and skips M-AI-OPENROUTER's --allow-routing runtime gate.
+// Registered defaults:
+//   - Rand:  mode=os    (M-EFFECT-REFINEMENT-PHASE1)
+//   - AI:    mode=fixed (M-AI-EFFECT-MODES)
+//   - Clock: mode=wall  (M-EFFECT-CLOCK-NET-FS-MODES)
+//   - FS:    mode=real  (M-EFFECT-CLOCK-NET-FS-MODES)
+//   - Net:   mode=live  (M-EFFECT-CLOCK-NET-FS-MODES)
 //
-// Other effects (Clock, Net, FS) intentionally have no entry — their bare
-// forms continue to type-check unchanged (back-compat). Their port sprints
-// (Phase 5 of M-EFFECT-REFINEMENT v1.0.0) add rows here.
+// Other effects (IO, Env, DB, Process, ...) intentionally have no entry — their
+// bare forms continue to type-check unchanged (back-compat).
 //
 // This is intentional, not a fallback (per CLAUDE.md no-silent-fallbacks).
 // Effects without entries stay bare; they don't silently get a default.
@@ -77,12 +82,11 @@ var effectSchema = map[string]map[string]map[string]struct{}{
 // INVARIANT (enforced by TestEffectSchemaDefaultsConsistent): every (Key, Value)
 // here is a member of effectSchema[effect][Key] — a default must itself be legal.
 var defaultEffectModes = map[string]struct{ Key, Value string }{
-	"Rand": {Key: "mode", Value: "os"},
-	"AI":   {Key: "mode", Value: "fixed"},
-	// Future:
-	// "Clock": {Key: "mode", Value: "wall"},
-	// "Net":   {Key: "mode", Value: "live"},
-	// "FS":    {Key: "mode", Value: "real"},
+	"Rand":  {Key: "mode", Value: "os"},
+	"AI":    {Key: "mode", Value: "fixed"},
+	"Clock": {Key: "mode", Value: "wall"},
+	"FS":    {Key: "mode", Value: "real"},
+	"Net":   {Key: "mode", Value: "live"},
 }
 
 // validateEffectParams enforces the closed effectSchema for an effect's
@@ -111,7 +115,7 @@ func validateEffectParams(effectName string, params map[string]string) error {
 		keys := strutil.SortedKeys(params)
 		return fmt.Errorf(
 			"EFF_PARAMS_NOT_SUPPORTED: effect '%s' does not support parameters (found: %s). "+
-				"Only Rand, AI, Net[scope] and Declassify[label] accept parameters; Clock/FS modes are tracked in m-effect-clock-net-fs-modes.\n"+
+				"Only Rand, AI, Clock, FS, Net and Declassify[label] accept parameters.\n"+
 				"  Fix: drop the parameter and use the bare effect '%s'.",
 			effectName, strings.Join(keys, ", "), effectName)
 	}
@@ -223,13 +227,28 @@ func paramsOf(r *Row, effectName string) map[string]string {
 // with rows built inside the elaborator (which applies defaults). Phase 1 ships
 // only the Rand default; effects without entries return nil unchanged.
 func effectiveParamsOf(r *Row, effectName string) map[string]string {
-	if p := paramsOf(r, effectName); len(p) > 0 {
+	p := paramsOf(r, effectName)
+	k, v, hasDefault := DefaultModeFor(effectName)
+	if len(p) == 0 {
+		if hasDefault {
+			return map[string]string{k: v}
+		}
+		return nil
+	}
+	if !hasDefault {
 		return p
 	}
-	if k, v, ok := DefaultModeFor(effectName); ok {
-		return map[string]string{k: v}
+	if _, hasKey := p[k]; hasKey {
+		return p
 	}
-	return nil
+	// Preserve explicit non-default params (e.g. Net[scope=public]) while
+	// still supplying the effect's registered default mode (mode=live).
+	merged := make(map[string]string, len(p)+1)
+	for pk, pv := range p {
+		merged[pk] = pv
+	}
+	merged[k] = v
+	return merged
 }
 
 // paramMapsEqual compares two effect-parameter maps for invariant unification.

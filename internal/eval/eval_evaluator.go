@@ -89,6 +89,19 @@ type NetScopeEnforcer interface {
 	PopNetScope(scope string)
 }
 
+// ClockFSNetModeEnforcer is implemented by effect contexts that support
+// Clock[mode=pinned], FS[mode=fixture], and Net[mode=recorded] frame modes
+// (M-EFFECT-CLOCK-NET-FS-MODES). Same unwind-safe push/pop discipline as
+// RandModeEnforcer.
+type ClockFSNetModeEnforcer interface {
+	PushClockMode(mode string)
+	PopClockMode(mode string)
+	PushFSMode(mode string)
+	PopFSMode(mode string)
+	PushNetMode(mode string)
+	PopNetMode(mode string)
+}
+
 // budgetChargeScoper is implemented by effect contexts that maintain a budget
 // charge-scope depth (M-BUDGET-SCOPING-BUG). The evaluator resets this depth
 // across AILANG function-call boundaries so a builtin's charge scope does not
@@ -144,6 +157,9 @@ type closureMeta struct {
 	budgets    map[string]int
 	minBudgets map[string]int
 	randMode   string
+	clockMode  string
+	fsMode     string
+	netMode    string
 	netScope   string
 }
 
@@ -441,6 +457,40 @@ func (e *CoreEvaluator) deferredPopRandMode(mode string) {
 	}
 	if enforcer, ok := e.effContext.(RandModeEnforcer); ok {
 		enforcer.PopRandMode(mode)
+	}
+}
+
+// pushClockFSNetModesIfDeclared pushes any non-default Clock/FS/Net modes
+// declared on fn and returns a single unwind-safe pop closure (or nil when
+// nothing was pushed). Pops run in reverse push order (Net, FS, Clock).
+func (e *CoreEvaluator) pushClockFSNetModesIfDeclared(fn *FunctionValue) func() {
+	if fn.EffectClockMode == "" && fn.EffectFSMode == "" && fn.EffectNetMode == "" {
+		return nil
+	}
+	enforcer, ok := e.effContext.(ClockFSNetModeEnforcer)
+	if !ok {
+		return nil
+	}
+	clockMode, fsMode, netMode := fn.EffectClockMode, fn.EffectFSMode, fn.EffectNetMode
+	if clockMode != "" {
+		enforcer.PushClockMode(clockMode)
+	}
+	if fsMode != "" {
+		enforcer.PushFSMode(fsMode)
+	}
+	if netMode != "" {
+		enforcer.PushNetMode(netMode)
+	}
+	return func() {
+		if netMode != "" {
+			enforcer.PopNetMode(netMode)
+		}
+		if fsMode != "" {
+			enforcer.PopFSMode(fsMode)
+		}
+		if clockMode != "" {
+			enforcer.PopClockMode(clockMode)
+		}
 	}
 }
 

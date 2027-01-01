@@ -60,6 +60,13 @@ func clockNowImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error
 		return nil, err
 	}
 
+	if v, handled, err := ctx.ClockPinnedNow("_clock_now"); handled {
+		if err != nil {
+			return nil, err
+		}
+		return &eval.IntValue{Value: int(v)}, nil
+	}
+
 	if now, ok := ctx.VirtualNow(); ok { // --virtual-time
 		return &eval.IntValue{Value: int(now)}, nil
 	}
@@ -114,6 +121,13 @@ func clockSleepImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, err
 	ms := args[0].(*eval.IntValue).Value
 	if ms < 0 {
 		ms = 0 // Treat negative values as 0 (no sleep)
+	}
+
+	if handled, err := ctx.ClockPinnedSleep("_clock_sleep", int64(ms)); handled {
+		if err != nil {
+			return nil, err
+		}
+		return &eval.UnitValue{}, nil
 	}
 
 	if ctx.VirtualSleep(int64(ms)) { // --virtual-time

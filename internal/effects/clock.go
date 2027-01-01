@@ -68,6 +68,13 @@ func clockNow(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 		return nil, fmt.Errorf("E_CLOCK_TYPE_ERROR: now: expected 0 arguments, got %d", len(args))
 	}
 
+	if v, handled, err := ctx.ClockPinnedNow("Clock.now"); handled {
+		if err != nil {
+			return nil, err
+		}
+		return &eval.IntValue{Value: int(v)}, nil
+	}
+
 	// Deterministic mode: use virtual time (starts at epoch 0)
 	if ctx.Env.Seed != 0 || ctx.Clock.pinned.Load() {
 		return &eval.IntValue{Value: int(ctx.Clock.virtual.Load())}, nil
@@ -115,6 +122,13 @@ func clockSleep(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 
 	if ms.Value < 0 {
 		return nil, fmt.Errorf("E_CLOCK_NEGATIVE_SLEEP: sleep: negative duration %d", ms.Value)
+	}
+
+	if handled, err := ctx.ClockPinnedSleep("Clock.sleep", int64(ms.Value)); handled {
+		if err != nil {
+			return nil, err
+		}
+		return &eval.UnitValue{}, nil
 	}
 
 	// Deterministic mode: advance virtual time (no actual sleep)

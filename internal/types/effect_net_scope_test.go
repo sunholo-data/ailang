@@ -16,15 +16,19 @@ func TestNetScopePublic_SchemaLegal(t *testing.T) {
 	if got := row.Params["Net"]["scope"]; got != "public" {
 		t.Fatalf("scope param not carried on the row: %#v", row.Params)
 	}
-	// Bare Net stays bare: no default is registered, so rows print unchanged.
+	// Bare Net desugars to its registered default mode=live (M-EFFECT-CLOCK-NET-FS-MODES),
+	// without adding a scope parameter.
 	bare, err := ElaborateEffectRow([]string{"Net"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(bare.Params["Net"]) != 0 {
-		t.Fatalf("bare Net gained params: %#v", bare.Params)
+	if got := bare.Params["Net"]["mode"]; got != "live" {
+		t.Fatalf("bare Net default mode = %q, want live (%#v)", got, bare.Params)
 	}
-	if FormatEffectRow(bare) != "! {Net}" {
+	if _, hasScope := bare.Params["Net"]["scope"]; hasScope {
+		t.Fatalf("bare Net must not gain scope param: %#v", bare.Params)
+	}
+	if FormatEffectRow(bare) != "! {Net[mode=live]}" {
 		t.Fatalf("bare Net renders as %q", FormatEffectRow(bare))
 	}
 }
@@ -34,9 +38,9 @@ func TestNetScope_UnknownValueRejected(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "EFF_UNKNOWN_MODE") || !strings.Contains(err.Error(), "public") {
 		t.Fatalf("Net[scope=internal] must be EFF_UNKNOWN_MODE listing public, got %v", err)
 	}
-	_, err = ElaborateEffectRowWithBudgets(ann("Net", "mode", "live"))
+	_, err = ElaborateEffectRowWithBudgets(ann("Net", "flavor", "hot"))
 	if err == nil || !strings.Contains(err.Error(), "EFF_UNKNOWN_PARAM_KEY") {
-		t.Fatalf("Net[mode=live] must be EFF_UNKNOWN_PARAM_KEY, got %v", err)
+		t.Fatalf("Net[flavor=hot] must be EFF_UNKNOWN_PARAM_KEY, got %v", err)
 	}
 }
 
