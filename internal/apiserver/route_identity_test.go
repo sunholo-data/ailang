@@ -393,3 +393,20 @@ export func who(x: McpIdentity) -> string = x.subject
 		t.Fatalf("after reverting: %d %s", st, body)
 	}
 }
+
+// An _auth route keeps the automatic address only without --routes-only, and
+// that address has the same check.
+func TestRouteIdentityAutomaticAddress(t *testing.T) {
+	const auto = "/api/test/api/routes/me"
+	open := routeServer(t, routeModule, Config{})
+	if st, _, body := bearer(t, http.MethodPost, open.URL+auto, "", "application/json", "{}"); st != http.StatusUnauthorized {
+		t.Errorf("no token: %d %s, want 401", st, body)
+	}
+	only := routeServer(t, routeModule, Config{RoutesOnly: true})
+	if st, _, body := bearer(t, http.MethodPost, only.URL+auto, "", "application/json", "{}"); st != http.StatusNotFound {
+		t.Errorf("--routes-only: %d %s, want 404", st, body)
+	}
+	if st, _, body := bearer(t, http.MethodGet, only.URL+"/me", "", "", ""); st != http.StatusUnauthorized {
+		t.Errorf("--routes-only declared route: %d %s, want 401", st, body)
+	}
+}

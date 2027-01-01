@@ -2567,3 +2567,50 @@ active and fine-tuning prompts. Doc review and llms.txt checks passed.
 Missing Go blocked docs-build and verify-examples. The docs-sync script
 lacked bin/ailang. Its first reported failure, yaml_roundtrip.ail, passed
 with the installed checker.
+
+## 2027-01-01 — docs-16 · local coordinator setup (World)
+
+Historical prompt pages are retired. PR #3065 covers the messaging guides.
+The setup guide now separates offline registry checks from daemon status
+and task delivery. It also covers the SQLite error reproduced with the
+installed CGO-disabled ops binary. The page shrank from 83 to 77 lines.
+Navigation stayed at six navbar items, five sidebar sections, 15 categories,
+147 entries and depth three.
+
+AILANG Ops v1.10.0 read the sample agent and passed registry lint. Adding
+an undeclared sprint-planner target failed with edge-target-exists. All
+three links, doc review and llms.txt checks passed. Missing Go blocked
+docs-build and verify-examples. The docs-sync quick check lacked bin/ailang.
+The installed checker passed yaml_roundtrip.ail. No live task was sent.
+
+## 2027-01-01 — docs-16 · local and cloud approval queues (World)
+
+The coordinator guide now distinguishes local pending and diff commands
+from the Firestore approvals queue. Collaboration Hub links to that workflow.
+PR #3105 edits other sections of the Hub guide. The two pages shrank from
+761 to 733 lines. Navigation stayed at six navbar items, five sidebar sections,
+15 categories, 147 entries and depth three.
+
+AILANG Ops v1.10.0 rejected --remote on pending and diff and refused -f
+for cloud rejection. Both rejection help screens list --feedback. Isolated
+probes reached the expected store gates (missing credentials and SQLite
+without CGO). No live decisions were made. Anchor, doc review and llms.txt
+checks passed. The docs-sync quick script exited at its first success, so
+all five sampled files were checked directly with ailang check and passed.
+Missing Go blocked docs-build and verify-examples.
+
+## 2027-01-01 — docs-16 · coordinator registry examples (World)
+
+The original docs-writer entry failed registry lint with “agent inbox is required”.
+The guide now shows how to apply auto-merge and intent fields to a configured
+agent. It also distinguishes the flags shown by agents from ladder rows.
+The guide shrank from 205 to 203 lines. Navigation stayed at six navbar items,
+five sidebar sections, 15 categories, 147 entries and depth three.
+
+AILANG Ops v1.10.0 accepted all four YAML blocks in separate local registries
+based on Coordinator Setup, with sprint-planner registered for the handoff.
+Lint reported no findings and agents showed the expected paths and flags.
+No live tasks or merges ran. Doc review and llms.txt checks passed.
+The docs-sync quick check lacked bin/ailang. All five samples passed direct
+ailang check with v1.10.0 against std v1.10.1. Missing Go blocked
+make docs-build and make verify-examples.

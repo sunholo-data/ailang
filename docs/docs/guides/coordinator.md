@@ -6,13 +6,9 @@ reviewBy: 2027-02-26
 
 # Coordinator Daemon
 
-The AILANG Coordinator is an always-on daemon that watches message inboxes, routes tasks to configured AI or script agents in isolated git worktrees (or Cloud Run Jobs), and enforces human-in-the-loop approval gates.
-
 ## Quick Start
 
-Follow [Coordinator Setup](./coordinator-setup.md) to register an agent and [send a test task](./coordinator-setup.md#start-and-verify) to its configured inbox.
-
-To run the dashboard API and coordinator together, [check the CLI prerequisites](./coordinator-setup.md#configure-the-agent) first. Both services require `ailang-ops`. From an AILANG checkout with curl and jq installed, run
+[Set up an agent and send a test task](./coordinator-setup.md). To start both the coordinator and dashboard API from a checkout, install `ailang-ops`, curl and jq, then run
 
 ```bash
 mkdir -p ~/.ailang/logs
@@ -20,7 +16,7 @@ make services-start
 make services-status
 ```
 
-The start target reinstalls the language CLI. Check both the dashboard health and coordinator status in the last command’s output. The startup banner can appear even if the dashboard failed.
+The start target reinstalls the language CLI. Check both services with `make services-status` even if startup looked successful.
 
 ## Architecture
 
@@ -30,7 +26,9 @@ The dashboard API on port 1957 receives events over HTTP (`/api/coordinator/even
 
 ## Agent Configuration (`~/.ailang/config.yaml`)
 
-Follow [Coordinator Setup](./coordinator-setup.md) for a working agent configuration and optional GitHub polling. Use the fields below to extend it. For example, to chain a planner after the design agent, add these fields to the design agent once `sprint-planner` is registered.
+Start with [a configured agent](./coordinator-setup.md#configure-the-agent). Each YAML block below shows fields to set on an existing entry in `coordinator.agents`. Keep its `id`, `inbox` and `workspace`, replace any matching fields, then [lint the registry](./coordinator-setup.md#start-and-verify).
+
+To chain a planner after the design agent, register `sprint-planner` first. On the design agent, set
 
 ```yaml
 output_markers: ["DESIGN_DOC_PATH:"]
@@ -72,26 +70,27 @@ If you omit `invoke`, the coordinator uses the default for the agent ID. If ther
 Prompt templates support literal substitutions such as `{{.Content}}`, `{{.TaskID}}`, `{{.GithubIssue}}`, `{{.Stage}}` and `{{.OutputMarkers}}`.
 
 <details>
-<summary>Script agents, plugins, and declared cloud task inputs</summary>
+<summary>Script agents, cloud task inputs and auto-merge examples</summary>
 
 - **Script agents (`invoke.type: script`)**: Run deterministic shell scripts (`$0.00` AI cost). With `env_from_payload: true`, JSON payload keys become uppercase env vars alongside `AILANG_TASK_ID`, `AILANG_MESSAGE_ID`, and `AILANG_WORKSPACE` (see `scripts/coordinator/echo_payload.sh`).
 - **Cloud task inputs (`AILANG_TASK_INPUTS`)**: [Send up to 16 inputs](./agent-messaging.md#cloud-task-inputs--tag-routing) totaling 256 MiB or less, including manifests. Before the agent starts, the job rejects symlinks, path traversal and overwrites. An optional `sha256` pins one file. A directory’s `manifest.sha256` pins only the files it lists. See the [staging rules](https://github.com/sunholo-data/ailang/tree/dev/examples/task_inputs).
-- **Auto-merge examples** (docs-only vs check-gated code PRs):
+
+For a docs writer, restrict auto-merge to Markdown under `documents/`.
 
 ```yaml
-- id: docs-writer
-  auto_merge: true
-  artifact_patterns: ["documents/**/*.md"]
+auto_merge: true
+artifact_patterns: ["documents/**/*.md"]
 ```
 
+For code under `site/`, use your required check names, approver secret name and a reviewer identity distinct from the PR author.
+
 ```yaml
-- id: site-agent
-  auto_merge: true
-  auto_merge_code: true
-  artifact_patterns: ["site/**"]
-  auto_merge_required_checks: ["site-wellformed", "image-size"]
-  auto_merge_approver_secret: site-approver-token
-  auto_merge_approver_identity: sunholo-voight-approver
+auto_merge: true
+auto_merge_code: true
+artifact_patterns: ["site/**"]
+auto_merge_required_checks: ["site-wellformed", "image-size"]
+auto_merge_approver_secret: site-approver-token
+auto_merge_approver_identity: sunholo-voight-approver
 ```
 
 </details>
@@ -106,16 +105,16 @@ flowchart LR
     SE -->|"merge-approved"| Merged["Merged to dev & issue closed"]
 ```
 
-| Channel / Command | Action |
+| Queue | Review before deciding |
 |---|---|
-| `ailang coordinator pending` | List pending approvals and retry iteration (`1..3`) |
-| `ailang coordinator diff <task-id>` | Inspect worktree diff before deciding |
-| `ailang coordinator approve <task-id>` | Merge worktree to target branch, trigger downstream handoff, clean worktree (`--remote gcp` for cloud) |
-| `ailang coordinator reject <task-id> -f "..."` | Preserve worktree, record `human_feedback`, re-queue with `--resume` |
-| `ailang coordinator cancel <task-id> [--remote gcp]` | Cancel queued `pending` task |
-| status `escalated` (reason `cap_reached`) | A run stopped on a cap (output length, turns/steps, cost, token ceiling). Not a failure: its work is pushed to the task branch (no PR), and a claude run leaves handoff notes from one resumed turn in the stage error (`ailang chains view`) |
-| `ailang coordinator ladder list\|approve\|reject\|harm [--remote gcp]` | Autonomy ladder: each intent row's tier and evidence; answer a promotion proposal (one tier up, operator only); report an after-the-fact H2/H3, which demotes the row one tier |
-| GitHub labels | `design-approved`, `sprint-approved`, `merge-approved`, `needs-revision`, `ailang:approved`, `ailang:needs-revision` |
+| Local SQLite | List tasks with `ailang coordinator pending`, then inspect the worktree with `ailang coordinator diff <task-id>`. Both commands reject `--remote`. |
+| Cloud Firestore | Run `ailang coordinator approvals --remote gcp`. Add `--full` to see the complete diff for each approval. |
+
+Append `--remote local` or `--remote gcp` to each decision to match the queue you reviewed.
+
+- `ailang coordinator approve <task-id>` can merge changes and trigger downstream agents.
+- `ailang coordinator reject <task-id> --feedback "Add error handling"` requests changes. The `-f` shorthand works only locally. Local rejection requeues the task by default (up to three iterations) unless you add `--no-retrigger`.
+- `ailang coordinator cancel <task-id>` applies only to queued tasks that haven’t started.
 
 <details>
 <summary>Approval telemetry attributes and local SQLite layout</summary>
@@ -132,14 +131,13 @@ flowchart LR
 
 ## Intent Rows, Tiers and Reason Codes
 
-Every outward effect is a **write intent** of one of eight kinds: `push_branch`, `push_direct`, `open_pr`, `merge_pr`, `approval_card`, `handoff`, `send_message`, `post_comment`. An agent's autonomy is a set of **intent rows**, one per (intent, kind, optional target), each with a **tier**. A kind with no row is `propose`. The rules live in the AILANG policy module `internal/mission/policy/intents.ail`; Go gathers facts and calls it, with no Go fallback.
+An agent’s `intents` assign a tier to each kind of write. The kinds are `push_branch`, `push_direct`, `open_pr`, `merge_pr`, `approval_card`, `handoff`, `send_message` and `post_comment`. Omitted kinds default to `propose`. On an existing agent, this configuration allows handoffs, holds code merges for review and permits the specific `pkg.bump.A` merge.
 
 ```yaml
-- id: pkg-example
-  intents:
-    - {kind: handoff, tier: act}                                  # every handoff edge
-    - {kind: merge_pr, target: code_paths, tier: propose}         # code PRs wait for a person
-    - {intent: pkg.bump.A, kind: merge_pr, tier: act}             # only this change class
+intents:
+  - {kind: handoff, tier: act}
+  - {kind: merge_pr, target: code_paths, tier: propose}
+  - {intent: pkg.bump.A, kind: merge_pr, tier: act}
 ```
 
 | Tier | What a write intent does |
@@ -149,11 +147,11 @@ Every outward effect is a **write intent** of one of eight kinds: `push_branch`,
 | `propose` | Held: an approval card waits for a person |
 | `act` | Executes, within the row's caps (`cap_exceeded` otherwise) |
 
-The five autonomy flags (`skip_approval`, `auto_merge`, `auto_merge_code`, `auto_approve_handoffs`, `auto_approve_handoff_to`) are **derived** from rows, or rows from flags; the mapping is lossless. `ailang coordinator agents <id>` shows both. Tiers move on the **autonomy ladder** (`ailang coordinator ladder list`): the policy proposes one tier up from shadow and outcome evidence, only an operator approves it, and a demotion is automatic (an H2/H3 harm, an `outcome_unknown` streak).
+Use `ailang coordinator agents <id>` to inspect the derived flags, including `auto_merge` and `auto_approve_handoffs`. Read individual rows and promotion proposals with `ailang coordinator ladder list`. An operator approves promotions. H2/H3 harm or repeated `outcome_unknown` results can demote a row automatically.
 
-**The gate.** Each intent runs: intake (schema; a wait must carry a deadline) → eligibility (live state, read just before the effect: PR still open and head unchanged, branch ahead, files inside `artifact_patterns`, inbox served or declared, comment names an issue) → idempotency (the key `sha256(task ‖ kind ‖ target ‖ payload)` is claimed in the task's finalisation ledger; a replay returns the stored outcome and executes nothing) → the tier's decision → a record on the ledger under `intent:<key>` saying who decided, under which rule, and what happened. The job's own effects (push, open PR, enable auto-merge) are decided in the job and sent home in the completion's `intents`. The coordinator's approval notices and its GitHub issue comments are `send_message` / `post_comment` intents at tier `act`: a notice to a person is itself the proposal. A message or comment an agent sends itself from inside its run is not yet routed.
+Before a write, the coordinator or job validates the request and checks live state, including the PR head, allowed paths and destination inbox. A replay with the same task, kind, target and payload returns the recorded outcome. The task ledger stores the decision, rule and outcome under `intent:<key>`. Jobs report branch pushes, PR creation and auto-merge decisions in the completion’s `intents`. Coordinator approval notices and issue comments run at tier `act`. Messages and comments sent directly inside an agent run bypass this gate.
 
-Every non-success ends in one **reason code** from a closed set; the code picks the queue:
+Each failure code selects a queue.
 
 | Queue | Codes | Goes to |
 |---|---|---|
@@ -161,7 +159,7 @@ Every non-success ends in one **reason code** from a closed set; the code picks 
 | `maybe` | `out_of_policy_plausible`, `declined_<why>` | The `user` approvals surface |
 | `system` | `effect_failed_after_retries`, `outcome_unknown`, `cap_reached`, `await_deadline_exceeded` | Ops, and the weekly histogram |
 
-A run that stops on a cap ends **escalated** with `cap_reached`, not failed. A wait (an armed auto-merge waiting on CI) carries a deadline (`ci_green` → 2h, at most 24h), and a wait past it resolves `await_deadline_exceeded`. Each run is also classed for harm: H0 wasted, H1 spend outside its lane or cap, H2 shared-state harm, H3 a wrong effect outside the org (blocking). The Monday post to `user` lists the week's top 10 codes with queue, owner lane, harm-weighted cost and the doc tracking each; a code in the top 10 three weeks running with nothing tracking it is flagged ⚑.
+A run that hits a cap ends **escalated** with `cap_reached`. Look for work on the task branch and handoff notes in `ailang chains view`. A wait (an armed auto-merge waiting on CI) carries a deadline (`ci_green` → 2h, at most 24h), and a wait past it resolves `await_deadline_exceeded`. Each run is also classed for harm: H0 wasted, H1 spend outside its lane or cap, H2 shared-state harm, H3 a wrong effect outside the org (blocking). The Monday post to `user` lists the week's top 10 codes with queue, owner lane, harm-weighted cost and the doc tracking each; a code in the top 10 three weeks running with nothing tracking it is flagged ⚑.
 
 ## Cloud Mode (Cloud Run + Pub/Sub + Firestore)
 
@@ -202,4 +200,4 @@ Export `OTLP_GOOGLE_CLOUD_PROJECT=your-project-id` before starting to emit Cloud
 
 ## See Also
 
-- [Coordinator Setup](./coordinator-setup.md) · [Collaboration Hub](./collaboration-hub.md) · [Agent Messaging](./agent-messaging.md) · [Telemetry](./telemetry.md)
+[Collaboration Hub](./collaboration-hub.md) and [Agent Messaging](./agent-messaging.md).

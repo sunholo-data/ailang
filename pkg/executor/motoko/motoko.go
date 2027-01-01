@@ -271,6 +271,7 @@ func (e *MotokoExecutor) executeStreaming(ctx context.Context, task *executor.Ta
 	if err := requireProfileInRepo(e.motokoRepo, effectiveProfile); err != nil {
 		return nil, fmt.Errorf("motoko profile preflight refused: %w", err)
 	}
+	warnCompactionModel(e.motokoRepo, effectiveProfile, e.getModel(task), os.Stderr)
 	ctx, span := telemetry.StartSpan(ctx, motokoTracer, "motoko.execute",
 		trace.WithAttributes(
 			attribute.String("executor.name", "motoko"),

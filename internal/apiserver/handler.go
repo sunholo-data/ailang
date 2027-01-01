@@ -74,7 +74,9 @@ func (s *Server) handleFunctionCall(w http.ResponseWriter, r *http.Request) {
 	modInfo, ok := s.findModuleByRelPath(modulePath)
 	s.mu.RUnlock()
 
-	if !ok {
+	// --routes-only has no automatic addresses: a function is served at its
+	// @route path alone, so this one is an unknown route whatever it names.
+	if !ok || s.routesOnly {
 		// Fallback 1: check if the URL matches a custom @route from a package
 		// module. Package modules use paths like "pkg/owner/repo/mod" which
 		// don't match the URL-based module/function parsing above.
@@ -103,7 +105,7 @@ func (s *Server) handleFunctionCall(w http.ResponseWriter, r *http.Request) {
 		//     → MODULE_NOT_LOADED. Preserves historical behavior for non-
 		//       @route deployments that dispatch via /api/{module}/{func}.
 		customRoutes := s.getCustomRoutes()
-		if len(customRoutes) > 0 {
+		if len(customRoutes) > 0 || s.routesOnly {
 			suggestedFix, available := suggestRoutes(r.Method, r.URL.Path, customRoutes)
 			msg := fmt.Sprintf("No route registered for %s %s", r.Method, r.URL.Path)
 			writeRouterError(w, http.StatusNotFound, ErrCodeRouteNotFound, msg, suggestedFix, available)
@@ -127,9 +129,11 @@ func (s *Server) handleFunctionCall(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if foundExport == nil {
-		exports := make([]string, len(modInfo.Exports))
-		for i, e := range modInfo.Exports {
-			exports[i] = e.Name
+		exports := make([]string, 0, len(modInfo.Exports))
+		for _, e := range modInfo.Exports {
+			if s.hasAutoAddress(e) {
+				exports = append(exports, e.Name)
+			}
 		}
 		writeRouterErrorWithDispatch(w, http.StatusNotFound,
 			ErrCodeFunctionNotFound,
@@ -139,10 +143,10 @@ func (s *Server) handleFunctionCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Check if function is hidden from HTTP via @noexpose or --routes-only.
+	// Check if function is hidden from HTTP, or served only at its @route path.
 	// Intentionally use the same FUNCTION_NOT_FOUND code so @noexpose stays
 	// indistinguishable from a genuinely missing function.
-	if !s.isHTTPServed(*foundExport) {
+	if !s.hasAutoAddress(*foundExport) {
 		writeRouterErrorWithDispatch(w, http.StatusNotFound,
 			ErrCodeFunctionNotFound,
 			fmt.Sprintf("function %q not found in module %q", funcName, modulePath),

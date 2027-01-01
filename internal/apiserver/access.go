@@ -106,15 +106,16 @@ func (s *Server) undeclaredExports() []string {
 
 const howToDeclareAccess = `take _auth (a verified caller), or add @access("public") (anyone) or @access("handler") (the function checks the request itself)`
 
-// ValidateAccess is --require-access: a server on a public address does not
-// start while an export it serves over HTTP has no access class. Run it after
+// ValidateAccess is --require-access: a server does not start while an export
+// it serves over HTTP has no access class. Loopback is not exempt: behind a
+// reverse proxy, a server on loopback is public and cannot tell. Run it after
 // ValidateA2A, which resolves the --a2a-message handler.
 func (s *Server) ValidateAccess() error {
-	if !s.requireAccess || isLoopbackHost(s.bindHost()) {
+	if !s.requireAccess {
 		return nil
 	}
 	if s.watch {
-		return errors.New("--require-access on a public address cannot be combined with --watch: a reload could add an endpoint after the check")
+		return errors.New("--require-access cannot be combined with --watch: a reload could add an endpoint after the check")
 	}
 	if names := s.undeclaredExports(); len(names) > 0 {
 		return fmt.Errorf("--require-access: %d export(s) served on %s do not say who may call them:\n  - %s\nFor each one, %s",

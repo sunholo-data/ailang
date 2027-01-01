@@ -6,7 +6,7 @@
 --   * an _auth sent by the client is HTTP 400, so nobody can claim an identity.
 -- Other routes say so with @access: "public" (anyone) or "handler" (the
 -- function checks the request itself). With --require-access, serve-api does not
--- start on a public address while an export says nothing.
+-- start while an export says nothing.
 -- Run with:
 --   ailang serve-api --require-access examples/runnable/serve_api_route_identity.ail
 -- Then:

@@ -97,7 +97,7 @@ Fractional/out-of-range ints, non-finite floats, and mismatched record/list fiel
 | Annotation | Effect |
 |---|---|
 | `@route("METHOD", "/path")` | Custom path (`GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD`, `OPTIONS`, `WS`) |
-| `@raw` | Pass `{body, headers, method, path, query}` record instead of parsed args |
+| `@raw` | Pass `{body, headers, method, path, query}` record instead of parsed args. Served only at its `@route` path |
 | `@nowrap` | Return raw JSON without envelope; auto-unwraps JSON object/array strings; strips `_headers` field into HTTP headers |
 | `@noexpose` | Hide from HTTP/OpenAPI/A2A/MCP (re-exposed if `@route` is present) |
 | `@nomcp` | Hide from MCP `tools/list` & `tools/call` only (survives `@route`) |
@@ -168,9 +168,9 @@ On a route that takes `_auth`, `serve-api` reads `Authorization: Bearer` and cal
 | The client sends its own `_auth` (body, form or query) | `400` |
 | Valid token | The function runs with the verified caller in `_auth` |
 
-The automatic `/api/{module-path}/{func}` address has the same check. `_auth` does not work with `@raw`, `WS` routes or A2A. `_auth` says who is calling, not what they may see: your code still decides whether `alice` may read order 7.
+Without `--routes-only`, the automatic `/api/{module-path}/{func}` address has the same check. `_auth` does not work with `@raw`, `WS` routes or A2A. `_auth` says who is calling, not what they may see: your code still decides whether `alice` may read order 7.
 
-On an address other than loopback, `serve-api` warns at startup about each export that does not say who may call it. `--require-access` refuses to start instead. An export says so in one of these ways, and `/api/_meta/modules` reports it as `access`:
+On an address other than loopback, `serve-api` warns at startup about each export that does not say who may call it. `--require-access` refuses to start instead, on any address: a service behind a reverse proxy listens on loopback and is still public. It cannot be combined with `--watch`. An export says so in one of these ways, and `/api/_meta/modules` reports it as `access`:
 
 | `access` | Declared by |
 |---|---|
@@ -184,6 +184,12 @@ It also warns when `FS` is granted without `AILANG_FS_SANDBOX`, and when `Net` i
 
 With `--watch`, an edit that changes `_auth` or `@access` on a function needs a restart; until then the module answers `503`.
 
+### One Address per Route
+
+Without `--routes-only`, an exported function also answers at `/api/{module}/{function}`, even when it has a `@route`. With `--routes-only`, only the declared `@route` paths answer, and everything else is a 404.
+
+When a function fails while running, the reply is a 500. On loopback it carries the engine's error text. On any other address it says only that the function failed, and the details are in the server log. A2A replies follow the same rule, but the log records only that the call failed, because it never holds what a caller sent. An `Err(...)` that your function returns is always sent as you wrote it.
+
 ## Capabilities & Security
 
 By default `serve-api` runs only pure functions. Grant capabilities explicitly with `--caps`; `--caps` gates execution, not endpoint/tool discovery.
@@ -196,7 +202,7 @@ By default `serve-api` runs only pure functions. Grant capabilities explicitly w
 | `--net-timeout D` / `--net-max-bytes N` | Per-request Net timeout (default `30s`) and response-body cap (default 5 MB), as in `ailang run` |
 | `! {Net[scope=public]}` | Blocks loopback, link-local (`169.254.169.254`), and private IPs at connect time (redirect hops are always checked) |
 | `--api-key-header H --api-key-env VAR` | Require header or `Authorization: Bearer`; bypasses `/api/_health`, `/api/_meta/*`, MCP, A2A |
-| `--require-access` | On a public address, refuse to start while an export served over HTTP does not say who may call it ([details](#who-may-call-a-route)) |
+| `--require-access` | Refuse to start while an export served over HTTP does not say who may call it ([details](#who-may-call-a-route)) |
 | `--bind ADDR` | Defaults to `127.0.0.1` (`0.0.0.0` when `PORT` env is set); binds before printing startup banner |
 | `--cors` / `--cors-origin ORIGIN` | Default off; `--cors-origin` enforces allowlist and returns **403** pre-dispatch on unlisted non-GET/HEAD `Origin`s |
 | `--static DIR` / `--static-cache` | Serves static assets with `X-Frame-Options: DENY`, `CSP: frame-ancestors 'none'`, `nosniff`, `no-referrer` (override via `--static-header`) |

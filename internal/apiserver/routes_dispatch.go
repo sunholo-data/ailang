@@ -200,8 +200,8 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 		httpjson.Write(w, http.StatusInternalServerError, FunctionCallResponse{
 			Module:      modulePath,
 			Func:        funcName,
-			Error:       callErr.Error(),
-			ErrorDetail: runtimeErrorDetail(callErr),
+			Error:       s.failureText(callErr),
+			ErrorDetail: s.runtimeErrorDetail(callErr),
 			ElapsedMs:   elapsed,
 		})
 		return
@@ -226,7 +226,9 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 	if errStatus, errPayload, isErr := resultErrStatus(result); isErr {
 		goErr, convErr := embed.ToGo(errPayload)
 		if convErr != nil {
-			goErr = fmt.Sprintf("result conversion failed: %v", convErr)
+			convErr = fmt.Errorf("result conversion failed: %w", convErr)
+			log.Printf("[API] %s/%s failed: %q", modulePath, funcName, convErr)
+			goErr = s.failureText(convErr)
 		}
 
 		if opt.Nowrap {
@@ -262,9 +264,11 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 	// Convert only after extracting response metadata from the typed value.
 	goResult, err := embed.ToGo(result)
 	if err != nil {
+		err = fmt.Errorf("result conversion failed: %w", err)
+		log.Printf("[API] %s/%s failed: %q", modulePath, funcName, err)
 		httpjson.Write(w, http.StatusInternalServerError, FunctionCallResponse{
 			Module: modulePath, Func: funcName,
-			Error: fmt.Sprintf("result conversion failed: %v", err), ElapsedMs: elapsed,
+			Error: s.failureText(err), ElapsedMs: elapsed,
 		})
 		return
 	}

@@ -116,18 +116,34 @@ func writeRouterErrorWithDispatch(w http.ResponseWriter, status int, code, msg, 
 	})
 }
 
+// internalFailure is what a client on a public address is told when a function
+// fails inside the server.
+const internalFailure = "the function failed"
+
+// failureText is the client-facing text of a server-side failure. Engine errors
+// name argument types, record fields and source positions, so a server on a
+// public address does not send them. HTTP calls log them; A2A calls do not,
+// because that log never holds what a caller sent (a2a_log.go) and an engine
+// error can quote it. On loopback the developer sees them in the reply.
+func (s *Server) failureText(err error) string {
+	if isLoopbackHost(s.bindHost()) {
+		return err.Error()
+	}
+	return internalFailure
+}
+
 // runtimeErrorDetail returns the structured envelope for a user-code runtime
 // error that carries a registered code, or nil. Today that is RT001 (integer
 // division or modulo by zero, #1449); other runtime errors keep the flat
 // `error` string only, as before.
-func runtimeErrorDetail(err error) *RouterErrorDetail {
+func (s *Server) runtimeErrorDetail(err error) *RouterErrorDetail {
 	var dz *ailerrors.DivByZeroError
 	if !errors.As(err, &dz) {
 		return nil
 	}
 	return &RouterErrorDetail{
 		Code:         dz.Code(),
-		Message:      err.Error(),
+		Message:      s.failureText(err),
 		SuggestedFix: "guard the divisor before dividing (if d == 0 then ... else n / d)",
 	}
 }

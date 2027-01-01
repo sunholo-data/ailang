@@ -63,7 +63,7 @@ func startError(t *testing.T, srv *Server) error {
 	}
 }
 
-// TST-SRVID-06: on a public address, --require-access refuses to start and
+// TST-SRVID-06: on any address, loopback included, --require-access refuses to start and
 // names each undeclared export, before it listens.
 func TestRequireAccessRefusesUndeclared(t *testing.T) {
 	srv := accessServer(t, accessModule, Config{Bind: publicBind, RequireAccess: true})
@@ -87,10 +87,8 @@ func TestRequireAccessRefusesUndeclared(t *testing.T) {
 func TestRequireAccessAllows(t *testing.T) {
 	t.Setenv("ACCESS_TEST_KEY", "k")
 	for name, cfg := range map[string]Config{
-		"loopback":    {Bind: "127.0.0.1", RequireAccess: true},
-		"no flag":     {Bind: publicBind},
-		"shared key":  {Bind: publicBind, RequireAccess: true, APIKeyHeader: "X-Key", APIKeyEnv: "ACCESS_TEST_KEY"},
-		"watch local": {Bind: "127.0.0.1", RequireAccess: true, Watch: true},
+		"no flag":    {Bind: publicBind},
+		"shared key": {Bind: publicBind, RequireAccess: true, APIKeyHeader: "X-Key", APIKeyEnv: "ACCESS_TEST_KEY"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := accessServer(t, accessModule, cfg).ValidateAccess(); err != nil {
@@ -104,10 +102,12 @@ func TestRequireAccessAllows(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	t.Run("public watch refused", func(t *testing.T) {
-		err := accessServer(t, accessModule, Config{Bind: publicBind, RequireAccess: true, Watch: true}).ValidateAccess()
-		if err == nil || !strings.Contains(err.Error(), "--watch") {
-			t.Fatalf("error = %v", err)
+	t.Run("watch refused", func(t *testing.T) {
+		for _, bind := range []string{publicBind, "127.0.0.1"} {
+			err := accessServer(t, accessModule, Config{Bind: bind, RequireAccess: true, Watch: true}).ValidateAccess()
+			if err == nil || !strings.Contains(err.Error(), "--watch") {
+				t.Errorf("%s: error = %v", bind, err)
+			}
 		}
 	})
 }
@@ -161,6 +161,36 @@ export func live(client: StreamConn) -> unit ! {Stream} = ()
 			t.Errorf("undeclared = %v", got)
 		}
 	})
+}
+
+// Behind a reverse proxy a public service listens on loopback, so
+// --require-access refuses there too, before it listens.
+func TestRequireAccessAppliesOnLoopback(t *testing.T) {
+	srv := accessServer(t, accessModule, Config{Bind: "127.0.0.1", RequireAccess: true})
+	if err := startError(t, srv); err == nil || !strings.Contains(err.Error(), "test/api/routes/forgot") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+// Under --mcp-connect-only some tools have no HTTP address. None of them is
+// open without the author saying so: a tool is either gated or declared
+// @mcp_auth("noauth"), so undeclaredExports has no MCP-only export to name.
+func TestConnectOnlyToolsAreGatedOrDeclaredOpen(t *testing.T) {
+	srv, _ := connectOnlyServer(t, Config{MCP: true, OAuthIssuer: gateIssuer, MCPConnectOnly: true, RequireAccess: true})
+	if got := srv.undeclaredExports(); !slices.Equal(got, []string{"test/api/conn/oauthMeta"}) {
+		t.Errorf("undeclared = %v, want the one HTTP route", got)
+	}
+	gated := NewListedMCPServer(srv).gated
+	for _, info := range srv.GetModules() {
+		for _, e := range info.Exports {
+			if e.IsNoMCP || e.IsTokenVerifier {
+				continue
+			}
+			if !gated[e.Name] && e.MCPAuth != mcpAuthNoAuth {
+				t.Errorf("%s is open on /mcp/connect/ and nothing declares it", e.Name)
+			}
+		}
+	}
 }
 
 // /api/_meta reports each export's class.
