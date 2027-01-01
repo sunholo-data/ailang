@@ -47,6 +47,7 @@ type aiVerifySection struct {
 	Inconclusive int                `json:"inconclusive"`
 	Skipped      int                `json:"skipped"`
 	Errors       int                `json:"errors"`
+	Cached       int                `json:"cached,omitempty"`
 	Results      []smt.VerifyResult `json:"results"`
 	// UncontractedRequires are the uncontracted exports (left out of Results)
 	// with an advisory requires_violation caveat: a call that may break its
@@ -311,6 +312,7 @@ func aiVerifySectionFromReport(report *smt.VerifyReport) aiVerifySection {
 		Inconclusive:   report.Inconclusive,
 		Skipped:        report.Skipped,
 		Errors:         report.Errors,
+		Cached:         report.Cached,
 		Results:        make([]smt.VerifyResult, 0, len(report.Results)),
 	}
 	for _, r := range report.Results {

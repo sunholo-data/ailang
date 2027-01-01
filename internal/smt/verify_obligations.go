@@ -43,12 +43,15 @@ func checkCallObligations(vr VerifyResult, funcName string, enc *EncodeResult, c
 		if err != nil {
 			return VerifyResult{Function: funcName, Status: "error", Reason: fmt.Sprintf("solver error checking %s: %v", obligationLabel(ob.Callee), err), ReasonCode: verification.VerifierError}
 		}
+		allCached := vr.Cached && sr.Cached
 		r := solverVerifyResult(funcName, sr, boundedDepth, opts.Verbose)
 		if r.Status == "verified" {
+			vr.Cached = allCached
 			continue
 		}
 		if ob.Callee == obligationInt64 && !intChecked &&
 			!enc.isBV64Timeout(r) {
+			vr.Cached = allCached
 			// D2 a′: reported on the verified result, never a verdict change.
 			c := Caveat{Kind: CaveatIntOverflow, Detail: intOverflowDetail}
 			if r.Status == "counterexample" || (r.Status == "inconclusive" && r.ReasonCode != verification.InvalidModel) {
@@ -86,6 +89,7 @@ func checkCallObligations(vr VerifyResult, funcName string, enc *EncodeResult, c
 			r.SMTLib = ob.SMTLib
 		}
 		r.Duration += vr.Duration
+		r.Cached = allCached
 		r.RequiresChecked = vr.RequiresChecked
 		return r
 	}

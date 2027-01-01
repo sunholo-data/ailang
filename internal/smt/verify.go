@@ -56,6 +56,9 @@ type VerifyResult struct {
 	// Exercise holds the runtime agreement check for a VERIFIED function when
 	// `ailang verify --exercise` runs (M-VERIFY-RUNTIME-AGREEMENT M3).
 	Exercise *ExerciseResult `json:"exercise,omitempty"`
+	// Cached is true when every solver query deciding this result hit the
+	// local verify result cache (M-VERIFY-RESULT-CACHE M1).
+	Cached bool `json:"cached,omitempty"`
 }
 
 // ExerciseResult records the outcome of running a VERIFIED function's contract
@@ -124,6 +127,9 @@ type VerifyReport struct {
 	// Uncontracted counts exported functions that carry no contract at all;
 	// they appear in Results with Status "uncontracted".
 	Uncontracted int
+	// Cached counts functions whose solver queries all hit the local verify
+	// result cache (M-VERIFY-RESULT-CACHE M1).
+	Cached int
 	// ExerciseEngine names the runtime engine used by `--exercise`
 	// ("vm", "evaluator", or "vm+evaluator"); empty when not exercised.
 	ExerciseEngine string
@@ -421,6 +427,9 @@ func (r *VerifyReport) tally(vr VerifyResult) {
 	default:
 		panic(fmt.Sprintf("smt: verify status %q has no report counter", vr.Status))
 	}
+	if vr.Cached {
+		r.Cached++
+	}
 	r.Results = append(r.Results, vr)
 }
 
@@ -448,7 +457,7 @@ func (r *VerifyReport) tally(vr VerifyResult) {
 //
 // M-VERIFY-BOUNDED-UNROLLING-FALSE-COUNTEREXAMPLE.
 func solverVerifyResult(name string, result *SolverResult, boundedDepth int, verbose bool) VerifyResult {
-	r := VerifyResult{Function: name, Status: result.Status.String(), Duration: result.Duration, ReasonCode: result.ReasonCode, BoundedDepth: boundedDepth}
+	r := VerifyResult{Function: name, Status: result.Status.String(), Duration: result.Duration, ReasonCode: result.ReasonCode, BoundedDepth: boundedDepth, Cached: result.Cached}
 	switch result.Status {
 	case StatusCounterexample:
 		if boundedDepth > 0 {

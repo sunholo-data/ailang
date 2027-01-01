@@ -34,7 +34,7 @@ func solveChecked(script string, cfg SolverConfig) (*SolverResult, error) {
 		return &SolverResult{Status: StatusError, ReasonCode: verification.VerifierError, SMTLib: script,
 			Error: fmt.Sprintf("the encoder built a script in which %v; this is a bug in ailang verify", err)}, nil
 	}
-	return Solve(input, cfg)
+	return solveCached(input, cfg)
 }
 
 // emittedOperators are the Z3 symbols the encoder writes. An operator missing here

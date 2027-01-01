@@ -1,0 +1,3 @@
+### Added
+
+- **Per-function Z3 verify result cache (`M-VERIFY-RESULT-CACHE` M1)**: `ailang verify` and `ailang ai-check` now memoize Z3 solver outcomes (`unsat`, `sat`, and `unknown`/timeout keyed by timeout) in a content-addressed store under `$AILANG_STATE_DIR/verify-cache` (`~/.ailang/state/verify-cache` by default), keyed by SHA-256 of the checked SMT-LIB script, Z3 version, AILANG build identity, timeout, and platform. Cached results preserve original verdicts, witness-replay S-expression terms, and banked durations, render `(cached)` in human output, expose additive `"cached"` fields in JSON output, and can be disabled with `AILANG_VERIFY_CACHE=off`.
