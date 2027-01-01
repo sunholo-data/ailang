@@ -271,3 +271,20 @@ func TestStreamRefusal(t *testing.T) {
 		})
 	}
 }
+
+func TestChatGPTTerminalItems(t *testing.T) {
+	const reasoning = `{"type":"reasoning","encrypted_content":"opaque"}`
+	const call = `{"type":"function_call","call_id":"c","name":"read","arguments":"{}"}`
+	const final = "data: " + `{"type":"response.completed","response":{"output":[` + reasoning + "," + call + "]}}\n"
+	const done = "data: " + `{"type":"response.output_item.done","item":` + call + "}\n"
+	for _, stream := range []string{final, done + final} {
+		got, err := parseStream(strings.NewReader(stream), "test", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.FinishReason != "tool_calls" || len(got.ToolCalls) != 1 || got.ToolCalls[0].ID != "c" ||
+			len(got.ReasoningItems) != 1 || string(got.ReasoningItems[0]) != reasoning {
+			t.Errorf("finish=%q calls=%+v reasoning=%s", got.FinishReason, got.ToolCalls, got.ReasoningItems)
+		}
+	}
+}

@@ -233,3 +233,46 @@ func TestResponsesStreamFailureAfterRefusal(t *testing.T) {
 		t.Fatalf("got %+v, %v, want server error", got, err)
 	}
 }
+
+func TestResponsesTerminalItems(t *testing.T) {
+	const reasoning = `{"type":"reasoning","id":"r","encrypted_content":"opaque","extra":42}`
+	const first = `{"type":"function_call","call_id":"c1","name":"read","arguments":"{}"}`
+	const second = `{"type":"function_call","call_id":"c2","name":"write","arguments":"{\"n\":2}"}`
+	const done = "data: " + `{"type":"response.output_item.done","item":` + reasoning + "}" + "\n" +
+		"data: " + `{"type":"response.output_item.done","item":` + first + "}" + "\n"
+	const final = "data: " + `{"type":"response.completed","response":{"output":[` + reasoning + "," + first + "," + second + "]}}\n"
+	for name, stream := range map[string]string{
+		"terminal only":       final,
+		"partial item events": done + final,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := ParseResponsesStepSSEStream(strings.NewReader(stream), "gpt-6-luna", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.FinishReason != "tool_calls" || len(got.ToolCalls) != 2 || got.ToolCalls[0].ID != "c1" ||
+				got.ToolCalls[1].ID != "c2" || got.ToolCalls[1].Name != "write" || got.ToolCalls[1].Arguments != `{"n":2}` {
+				t.Errorf("finish=%q calls=%+v", got.FinishReason, got.ToolCalls)
+			}
+			if len(got.ReasoningItems) != 1 || string(got.ReasoningItems[0]) != reasoning {
+				t.Errorf("reasoning=%s", got.ReasoningItems)
+			}
+		})
+	}
+}
+
+func TestResponsesIncompleteSnapshotDoesNotPromotePartialCall(t *testing.T) {
+	const stream = `data: {"type":"response.incomplete","response":{"output":[{"type":"function_call","status":"incomplete","call_id":"c","name":"read","arguments":"{"}]}}`
+	got, err := ParseResponsesStepSSEStream(strings.NewReader(stream), "test", nil)
+	if err != nil || got.FinishReason != "length" || len(got.ToolCalls) != 0 {
+		t.Fatalf("got %+v, %v, want length without a callable tool", got, err)
+	}
+}
+
+func TestResponsesCompletedSnapshotRejectsUnfinishedCall(t *testing.T) {
+	const stream = `data: {"type":"response.completed","response":{"output":[{"type":"function_call","status":"incomplete","call_id":"c","name":"read","arguments":"{"}]}}`
+	got, err := ParseResponsesStepSSEStream(strings.NewReader(stream), "test", nil)
+	if got != nil || err == nil || err.Code != ai.CodeProtocolError || err.Retryable {
+		t.Fatalf("got %+v, %v, want non-retryable protocol error", got, err)
+	}
+}

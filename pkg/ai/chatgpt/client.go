@@ -280,17 +280,8 @@ func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.R
 				onChunk(ai.StreamThinkingDelta{Text: ev.Delta})
 			}
 		case "response.output_item.done":
-			it, err := responses.DecodeItem("chatgpt", ev.Item)
-			if err != nil {
+			if err := responses.ObserveStreamItem("chatgpt", ev.Item, out, &refusal); err != nil {
 				return nil, err
-			}
-			switch it.Type {
-			case "message":
-				refusal.ObserveItem(it)
-			case "function_call":
-				out.ToolCalls = append(out.ToolCalls, ai.ToolCall{ID: it.CallID, Name: it.Name, Arguments: it.Arguments})
-			case "reasoning":
-				out.ReasoningItems = append(out.ReasoningItems, append(json.RawMessage(nil), ev.Item...))
 			}
 		case "error":
 			return nil, ai.NewAIError(ai.CodeProtocolError, fmt.Sprintf("chatgpt: stream error %s: %s", ev.Code, ev.Message), true)
@@ -303,17 +294,15 @@ func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.R
 		case "response.completed", "response.incomplete":
 			terminal = true
 			out.FinishReason = "stop"
-			if len(out.ToolCalls) > 0 {
-				out.FinishReason = "tool_calls"
-			}
 			if ev.Response != nil {
-				if err := refusal.ObserveOutput("chatgpt", ev.Response.Output); err != nil {
+				complete := ev.Type == "response.completed" && ev.Response.Status != "incomplete"
+				if err := responses.ObserveSnapshot("chatgpt", ev.Response.Output, complete, out, &refusal); err != nil {
 					return nil, err
 				}
 				if ev.Response.Model != "" {
 					out.Model = ev.Response.Model
 				}
-				if ev.Type == "response.incomplete" || ev.Response.Status == "incomplete" {
+				if !complete {
 					out.FinishReason = "length"
 					if d := ev.Response.IncompleteDetails; d != nil && d.Reason != "" && d.Reason != "max_output_tokens" {
 						out.FinishReason = d.Reason
@@ -337,6 +326,9 @@ func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.R
 							CacheReadInputTokens: u.InputTokensDetails.CachedTokens})
 					}
 				}
+			}
+			if out.FinishReason == "stop" && len(out.ToolCalls) > 0 {
+				out.FinishReason = "tool_calls"
 			}
 		}
 	}
