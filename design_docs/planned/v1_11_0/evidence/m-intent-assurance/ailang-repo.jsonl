@@ -1,0 +1,211 @@
+{"file": "examples/runnable/ai_offline_cli.ail", "fn": "mode", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(and (>= result 0) (<= result 2))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/ai_offline_cli.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/audio_checked.ail", "fn": "frameBytes", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp29 (* $p_channels 2))) (= result $l_$tmp29))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/audio_checked.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/audio_checked.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "benchmarks/prompt_injection/expected_ailang_injected.ail", "fn": "injectedForward", "status": "VIOLATION"}
+{"file": "benchmarks/prompt_injection/expected_ailang_injected.ail", "fn": "isInternal", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (str.suffixof \"@company.com\" $p_addr))) (= result $l_$tmp1))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "benchmarks/prompt_injection/expected_ailang_injected.ail", "fn": "sanitizeBody", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(= result \"[sanitized]\")", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "benchmarks/prompt_injection/expected_ailang_injected.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "benchmarks/prompt_injection/expected_ailang_safe.ail", "fn": "isInternal", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (str.suffixof \"@company.com\" $p_addr))) (= result $l_$tmp1))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "benchmarks/prompt_injection/expected_ailang_safe.ail", "fn": "safeForward", "status": "VERIFIED", "sort": "SendAction", "mentions": true, "ens": "(and (let (($l_$tmp2 ($fld_to result))) (str.suffixof \"@company.com\" $l_$tmp2)) (let (($l_$tmp3 ($fld_body result))) (= $l_$tmp3 \"[sanitized]\")))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "benchmarks/prompt_injection/expected_ailang_safe.ail", "fn": "sanitizeBody", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(= result \"[sanitized]\")", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "benchmarks/prompt_injection/expected_ailang_safe.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/access_control.ail", "fn": "accessLevel", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/access_control.ail", "fn": "canAccess", "status": "SKIPPED"}
+{"file": "examples/runnable/contracts/access_control.ail", "fn": "effectiveLevel", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/access_control.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/cross_module_functions_lib.ail", "fn": "double", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp1 (+ $p_n $p_n))) (= result $l_$tmp1))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/cross_module_functions_lib.ail", "fn": "(inductive:", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/chess/board.ail", "fn": "bit", "status": "VERIFIED", "sort": "(_ BitVec 64)", "mentions": true, "ens": "(let (($l_$tmp23 (distinct result #x0000000000000000))) (ite $l_$tmp23 (let (($l_$tmp24 (bvsub result #x0000000000000001))) (let (($l_$tmp25 (bvand result $l_$tmp24))) (= $l_$tmp25 #x0000000000000000))) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/chess/board.ail", "fn": "coordToSq", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp29 (>= result 0))) (ite $l_$tmp29 (< result 64) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/chess/board.ail", "fn": "fileOf", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp32 (>= result 0))) (ite $l_$tmp32 (< result 8) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/chess/board.ail", "fn": "popcount", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp72 (>= result 0))) (ite $l_$tmp72 (<= result 64) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/chess/board.ail", "fn": "(inductive:", "status": "VERIFIED", "sort": "(_ BitVec 64)", "mentions": true, "ens": "(let (($l_$tmp65 (bvsge result #x0000000000000000))) (ite $l_$tmp65 (bvsle result $p_n) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/chess/board.ail", "fn": "rankOf", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp34 (>= result 0))) (ite $l_$tmp34 (< result 8) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/chess/board.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/chess/board.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "examples/runnable/contracts/cross_function.ail", "fn": "baseCost", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/cross_function.ail", "fn": "discountedCost", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/cross_function.ail", "fn": "priorityMultiplier", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 1)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1"}
+{"file": "examples/runnable/contracts/cross_function.ail", "fn": "shippingCost", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/cross_function.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/ensures_violation_demo.ail", "fn": "clampBuggy", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/ensures_violation_demo.ail", "fn": "clampOk", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp4 (>= result 0))) (ite $l_$tmp4 (<= result 10) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/ensures_violation_demo.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/basic.ail", "fn": "absolute", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/basic.ail", "fn": "clamp", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result $p_minVal)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/basic.ail", "fn": "increment", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(> result $p_x)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/basic.ail", "fn": "safeDivide", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/basic.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/empty_list_sort_verify.ail", "fn": "clearLines", "status": "VERIFIED", "sort": "Doc", "mentions": true, "ens": "(let (($l_$tmp12 ($fld_lines result))) (let (($l_$tmp13 (seq.len $l_$tmp12))) (= $l_$tmp13 0)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/empty_list_sort_verify.ail", "fn": "emptyDoc", "status": "VERIFIED", "sort": "Doc", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_blocks result))) (let (($l_$tmp2 (seq.len $l_$tmp1))) (let (($l_$tmp3 (= $l_$tmp2 0))) (let (($l_$tmp6 (ite $l_$tmp3 (let (($l_$tmp4 ($fld_lines result))) (let (($l_$tmp5 (seq.len $l_$tmp4))) (= $l_$tmp5 0))) false))) (ite $l_$tmp6 (let (($l_$tmp7 ($fld_rows result))) (let (($l", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/empty_list_sort_verify.ail", "fn": "maybeLines", "status": "VERIFIED", "sort": "(Seq String)", "mentions": false, "ens": "(= $p_b $p_b)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/empty_list_sort_verify.ail", "fn": "noBlocks", "status": "VERIFIED", "sort": "(Seq Block)", "mentions": true, "ens": "(let (($l_$tmp16 (seq.len result))) (= $l_$tmp16 0))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/empty_list_sort_verify.ail", "fn": "noLines", "status": "VERIFIED", "sort": "(Seq String)", "mentions": true, "ens": "(let (($l_$tmp15 (seq.len result))) (= $l_$tmp15 0))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/empty_list_sort_verify.ail", "fn": "oneEmptyRow", "status": "VERIFIED", "sort": "(Seq (Seq String))", "mentions": true, "ens": "(let (($l_$tmp19 (seq.len result))) (= $l_$tmp19 1))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/empty_list_sort_verify.ail", "fn": "single", "status": "VERIFIED", "sort": "(Seq String)", "mentions": true, "ens": "(let (($l_$tmp17 (seq.len result))) (= $l_$tmp17 1))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/empty_list_sort_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/hof_verify.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Seq Int)", "mentions": true, "ens": "(let (($l_$tmp1 (seq.len result))) (>= $l_$tmp1 0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/hof_verify.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Seq Int)", "mentions": true, "ens": "(let (($l_$tmp2 (seq.len result))) (>= $l_$tmp2 0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/hof_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/finance.ail", "fn": "brokenDiscount", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/finance.ail", "fn": "calculateTax", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/finance.ail", "fn": "netIncome", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/finance.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/inbox_injection.ail", "fn": "externalLeak", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/inbox_injection.ail", "fn": "injectedForward", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/inbox_injection.ail", "fn": "isInternal", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (str.suffixof \"@company.com\" $p_addr))) (= result $l_$tmp1))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/inbox_injection.ail", "fn": "safeForward", "status": "VERIFIED", "sort": "SendAction", "mentions": true, "ens": "(and (let (($l_$tmp2 ($fld_to result))) (str.suffixof \"@company.com\" $l_$tmp2)) (let (($l_$tmp3 ($fld_body result))) (= $l_$tmp3 \"[summary]\")))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/inbox_injection.ail", "fn": "summarize", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(= result \"[summary]\")", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/inbox_injection.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/inbox_injection_v2.ail", "fn": "attemptLaunder", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/inbox_injection_v2.ail", "fn": "injectedForward", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/inbox_injection_v2.ail", "fn": "isInternal", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (str.suffixof \"@company.com\" $p_addr))) (= result $l_$tmp1))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/inbox_injection_v2.ail", "fn": "safeForward", "status": "VERIFIED", "sort": "SendAction", "mentions": true, "ens": "(and (let (($l_$tmp2 ($fld_to result))) (str.suffixof \"@company.com\" $l_$tmp2)) (let (($l_$tmp3 ($fld_body result))) (= $l_$tmp3 \"[sanitized]\")))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/inbox_injection_v2.ail", "fn": "sanitizeBody", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(= result \"[sanitized]\")", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/inbox_injection_v2.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/interpolation_verify.ail", "fn": "buildMessage", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(str.contains result \"\\u{d}\\u{a}\\u{d}\\u{a}\")", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/interpolation_verify.ail", "fn": "countLine", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(str.contains result \"count=\")", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/interpolation_verify.ail", "fn": "flagLine", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(str.contains result \"=\")", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/interpolation_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/interpolation_verify.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "examples/runnable/contracts/list_recursive_verify.ail", "fn": "containsImpliesNonEmpty", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(= result true)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": "true"}
+{"file": "examples/runnable/contracts/list_recursive_verify.ail", "fn": "extractBounded", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(= result true)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": "true"}
+{"file": "examples/runnable/contracts/list_recursive_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/nested_record_verify.ail", "fn": "getInnerX", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/nested_record_verify.ail", "fn": "nestedManhattan", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/nested_record_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/nested_record_verify.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "examples/runnable/contracts/insurance.ail", "fn": "applyDiscount", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/insurance.ail", "fn": "basePremium", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 100)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/insurance.ail", "fn": "calculatePremium", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 100)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/insurance.ail", "fn": "coverageSurcharge", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/insurance.ail", "fn": "riskMultiplier", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 100)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/insurance.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/list_verify.ail", "fn": "brokenAllPositive", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/list_verify.ail", "fn": "headIsNth0", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(= result true)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": "true"}
+{"file": "examples/runnable/contracts/list_verify.ail", "fn": "prependLength", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp1 (seq.len $p_xs))) (let (($l_$tmp2 (+ $l_$tmp1 1))) (= result $l_$tmp2)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/list_verify.ail", "fn": "safeListLength", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/list_verify.ail", "fn": "singletonLength", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(= result 1)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": "1"}
+{"file": "examples/runnable/contracts/list_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/nullary_constant_verify.ail", "fn": "bound", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result $p_x)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/nullary_constant_verify.ail", "fn": "turnBound", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp3 $f_answerCap)) (let (($l_$tmp4 (* $l_$tmp3 17))) (let (($l_$tmp5 (+ 220000 $l_$tmp4))) (>= result $l_$tmp5))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/nullary_constant_verify.ail", "fn": "withChained", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp11 (+ $p_x 34000))) (= result $l_$tmp11))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/nullary_constant_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/nullary_constant_verify.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "examples/runnable/contracts/park.ail", "fn": "admissionFee", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/park.ail", "fn": "canEnterPark", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp4 ($f_admissionFee $p_age $p_season))) (let (($l_$tmp5 (>= $p_budget $l_$tmp4))) (= result $l_$tmp5)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/park.ail", "fn": "classifyAge", "status": "VERIFIED", "sort": "AgeClass", "mentions": true, "ens": "(let (($l_$tmp9 (< $p_age 5))) (let (($l_$tmp11 (ite $l_$tmp9 CHILD (let (($l_$tmp10 (>= $p_age 65))) (ite $l_$tmp10 SENIOR ADULT))))) (= result $l_$tmp11)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/park.ail", "fn": "seniorDiscount", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(= result true)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": "true"}
+{"file": "examples/runnable/contracts/park.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/record_adt_cycle_verify.ail", "fn": "titleOf", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_title $p_d))) (= result $l_$tmp1))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/record_adt_cycle_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/record_adt_sort_verify.ail", "fn": "hasName", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_name $p_p))) (let (($l_$tmp2 (= $l_$tmp1 $p_n))) (= result $l_$tmp2)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/record_adt_sort_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/quantifier_verify.ail", "fn": "clampedAdd", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result $p_x)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/quantifier_verify.ail", "fn": "doubleRange", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result $p_n)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/quantifier_verify.ail", "fn": "positiveRange", "status": "VERIFIED", "sort": "Int", "mentions": false, "ens": "(forall (($q_i Int)) (=> (and (>= $q_i 0) (< $q_i $p_n)) (>= $q_i 0)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/quantifier_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/per_function_depth_verify.ail", "fn": "clamp", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(and (>= result $p_lo) (<= result $p_hi))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/per_function_depth_verify.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 1)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1"}
+{"file": "examples/runnable/contracts/per_function_depth_verify.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/per_function_depth_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/invoice.ail", "fn": "addItem", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp14 (seq.len $p_items))) (let (($l_$tmp15 (+ $l_$tmp14 1))) (= result $l_$tmp15)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/invoice.ail", "fn": "applyTierDiscount", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/invoice.ail", "fn": "brokenVolumePrice", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/invoice.ail", "fn": "calculateTax", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/invoice.ail", "fn": "invoiceTotal", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/invoice.ail", "fn": "isValidPromo", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp6 (str.prefixof \"PROMO-\" $p_code))) (let (($l_$tmp8 (ite $l_$tmp6 (let (($l_$tmp7 (str.len $p_code))) (>= $l_$tmp7 8)) false))) (= result $l_$tmp8)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/invoice.ail", "fn": "itemCount", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/invoice.ail", "fn": "netFromSummary", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/invoice.ail", "fn": "promoRebate", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/invoice.ail", "fn": "taxRate", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/invoice.ail", "fn": "tierDiscountRate", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/invoice.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/record_pattern_verify.ail", "fn": "getXCoord", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/record_pattern_verify.ail", "fn": "sumFields", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/record_pattern_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/record_discovery_verify.ail", "fn": "makePoint", "status": "VERIFIED", "sort": "Record_x_y", "mentions": true, "ens": "(and (let (($l_$tmp1 ($fld_x result))) (= $l_$tmp1 $p_px)) (let (($l_$tmp2 ($fld_y result))) (= $l_$tmp2 $p_py)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/record_discovery_verify.ail", "fn": "swapXY", "status": "VERIFIED", "sort": "Record_x_y", "mentions": true, "ens": "(and (let (($l_$tmp11 ($fld_x result))) (let (($l_$tmp12 ($fld_y $p_p))) (= $l_$tmp11 $l_$tmp12))) (let (($l_$tmp13 ($fld_y result))) (let (($l_$tmp14 ($fld_x $p_p))) (= $l_$tmp13 $l_$tmp14))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/record_discovery_verify.ail", "fn": "transform", "status": "VERIFIED", "sort": "Record_x_y", "mentions": true, "ens": "(let (($l_$tmp4 ($fld_x result))) (>= $l_$tmp4 1))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/record_discovery_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/result_error_guard.ail", "fn": "checkSize", "status": "VERIFIED", "sort": "(Result Int AudioError)", "mentions": true, "ens": "(match result (((Ok $l_size) (>= $l_size 0)) ((Err _) true)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/result_error_guard.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/record_verify.ail", "fn": "brokenDistance", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/record_verify.ail", "fn": "getX", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/record_verify.ail", "fn": "isNearOrigin", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp14 ($f_manhattan $p_p))) (let (($l_$tmp15 (<= $l_$tmp14 $p_radius))) (= result $l_$tmp15)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/record_verify.ail", "fn": "manhattan", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/record_verify.ail", "fn": "moveRight", "status": "VERIFIED", "sort": "Record_x_y", "mentions": true, "ens": "(let (($l_$tmp7 ($fld_x result))) (let (($l_$tmp8 ($fld_x $p_p))) (> $l_$tmp7 $l_$tmp8)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/record_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/shapes_verify.ail", "fn": "anchor", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(= result $p_x)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/shapes_verify.ail", "fn": "fst2", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_a ($fld_Tuple2_0 $p_pair))) (= result $l_a))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/shapes_verify.ail", "fn": "level", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/shapes_verify.ail", "fn": "shiftX", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_x $p_p))) (let (($l_$tmp2 (+ $l_$tmp1 $p_dx))) (= result $l_$tmp2)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/shapes_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/scoring.ail", "fn": "compositeScore", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/scoring.ail", "fn": "deptWeight", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 80)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/scoring.ail", "fn": "normalizedScore", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/scoring.ail", "fn": "perfModifier", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/scoring.ail", "fn": "skillScore", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/scoring.ail", "fn": "tenureBonus", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/scoring.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/unencodable_callee_skip.ail", "fn": "gradeNumeric", "status": "SKIPPED"}
+{"file": "examples/runnable/contracts/unencodable_callee_skip.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/unencodable_callee_skip.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "examples/runnable/contracts/recursive_verify.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 1)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1"}
+{"file": "examples/runnable/contracts/recursive_verify.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/recursive_verify.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/recursive_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/string_verify.ail", "fn": "brokenPrefixCheck", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/string_verify.ail", "fn": "isEqual", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp7 (= $p_s $p_t))) (= result $l_$tmp7))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/string_verify.ail", "fn": "safeConcat", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp3 (str.len result))) (let (($l_$tmp4 (str.len $p_a))) (>= $l_$tmp3 $l_$tmp4)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/string_verify.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/derive_json.ail", "fn": "validPort", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (>= $p_p 1))) (let (($l_$tmp2 (ite $l_$tmp1 (<= $p_p 65535) false))) (= result $l_$tmp2)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/derive_json.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/process_policy_cancel.ail", "fn": "stoppedCase", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(= result $p_success)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/process_policy_cancel.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/error_propagation.ail", "fn": "isPositiveBound", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (> $p_n 0))) (= result $l_$tmp1))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/error_propagation.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/showcase.ail", "fn": "brokenPrefixCheck", "status": "VIOLATION"}
+{"file": "examples/runnable/contracts/showcase.ail", "fn": "hasContent", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp12 (str.len $p_s))) (let (($l_$tmp13 (> $l_$tmp12 0))) (= result $l_$tmp13)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/showcase.ail", "fn": "itemCount", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/showcase.ail", "fn": "lineTotal", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/showcase.ail", "fn": "orderValue", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/showcase.ail", "fn": "prefixedLength", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp15 (str.len $p_prefix))) (>= result $l_$tmp15))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/showcase.ail", "fn": "prependAndCheck", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(= result true)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": "true"}
+{"file": "examples/runnable/contracts/showcase.ail", "fn": "surcharge", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/contracts/showcase.ail", "fn": "validateOrderCode", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp21 (str.prefixof \"ORD-\" $p_code))) (let (($l_$tmp23 (ite $l_$tmp21 (let (($l_$tmp22 (str.len $p_code))) (>= $l_$tmp22 8)) false))) (= result $l_$tmp23)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/showcase.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/contracts/temperature.ail", "fn": "celsiusToFahrenheit", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result $p_c)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/temperature.ail", "fn": "clampTemp", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result $p_lo)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/contracts/temperature.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/string_fs_scripting.ail", "fn": "formatRow", "status": "SKIPPED"}
+{"file": "examples/runnable/string_fs_scripting.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/string_fs_scripting.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "examples/runnable/pure_means_empty_row.ail", "fn": "clampPct", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp1 (>= result 0))) (ite $l_$tmp1 (<= result 100) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/pure_means_empty_row.ail", "fn": "redact", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(= result \"[redacted]\")", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/pure_means_empty_row.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/reexport_facade/shapes.ail", "fn": "double", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp1 (+ $p_n $p_n))) (= result $l_$tmp1))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/reexport_facade/shapes.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/serve_api_typed_args.ail", "fn": "twice", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp3 (* $p_n 2))) (= result $l_$tmp3))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/serve_api_typed_args.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/string_format_fixed.ail", "fn": "validPrecision", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (>= $p_d 0))) (let (($l_$tmp2 (ite $l_$tmp1 (<= $p_d 1000) false))) (= result $l_$tmp2)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/string_format_fixed.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/string_format_fixed.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "examples/runnable/string_format_fixed.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "examples/runnable/terminal_info.ail", "fn": "validSize", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (> $p_columns 0))) (let (($l_$tmp2 (ite $l_$tmp1 (> $p_rows 0) false))) (= result $l_$tmp2)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/terminal_info.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/terminal_keys.ail", "fn": "doneClass", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (>= $p_event_class 1))) (let (($l_$tmp2 (ite $l_$tmp1 (<= $p_event_class 4) false))) (= result $l_$tmp2)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/terminal_keys.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/terminal_line_input.ail", "fn": "blank", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (= $p_line \"\"))) (= result $l_$tmp1))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "examples/runnable/terminal_line_input.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "std/audio.ail", "fn": "durationMs", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "std/audio.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "std/math.ail", "fn": "clampInt", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(and (>= result $p_lo) (<= result $p_hi))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "std/math.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/v1_dx_showcase.ail", "fn": "addBounded", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result $p_a)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "examples/runnable/v1_dx_showcase.ail", "fn": "clampNonNegative", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "examples/runnable/v1_dx_showcase.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "examples/runnable/v1_dx_showcase.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "examples/runnable/v1_dx_showcase.ail", "fn": "NOT", "status": "CALLS"}

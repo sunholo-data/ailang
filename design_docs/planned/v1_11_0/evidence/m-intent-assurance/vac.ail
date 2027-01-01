@@ -1,0 +1,8 @@
+module vac
+
+export pure func pay(amount: int) -> int ! {}
+  requires { amount > 100, amount < 50 }
+  ensures { result == 7 }
+{
+  0
+}

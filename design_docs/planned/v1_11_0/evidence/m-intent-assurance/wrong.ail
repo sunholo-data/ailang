@@ -1,0 +1,7 @@
+module wrong
+
+export pure func maxFloat(a: float, b: float) -> float
+  ensures { result >= a && result >= b }
+{
+  if a >= b then a + 1.0 else b + 1.0
+}

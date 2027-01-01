@@ -1,0 +1,7 @@
+module before
+
+export pure func maxOf(a: int, b: int) -> int ! {}
+  ensures { result >= a && result >= b }
+{
+  if a > b then a else b
+}
