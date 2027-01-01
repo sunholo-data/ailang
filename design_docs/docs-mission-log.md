@@ -2567,3 +2567,20 @@ active and fine-tuning prompts. Doc review and llms.txt checks passed.
 Missing Go blocked docs-build and verify-examples. The docs-sync script
 lacked bin/ailang. Its first reported failure, yaml_roundtrip.ail, passed
 with the installed checker.
+
+## 2027-01-01 — docs-15 · selecting a prompt by source (World)
+
+The prompt guide now distinguishes bundled prompt IDs from MCP release
+numbers and explains when automatic fallback can fail. The historical pages
+are already retired. Open docs PRs #3261, #3257, #3252, #3200, #3141, #3105
+and #3065 leave this guide untouched. The page shrank from 58 to 56 lines.
+Navigation stayed at six navbar items, five sidebar sections, 15 categories,
+147 entries and depth three.
+
+With AILANG v1.10.0 and an isolated local MCP fixture, a numbered reply to
+`latest` failed, an explicit matching release succeeded and the next lookup
+hit the cache. After a mismatch, auto recovered v0.16.20 byte for byte
+but failed for a release with no bundled prompt ID. Checked the guide’s
+CLI examples, doc review and llms.txt. Go was unavailable for docs-build
+and verify-examples. The docs-sync script lacked bin/ailang, but the
+installed checker passed yaml_roundtrip.ail.
