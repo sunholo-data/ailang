@@ -1,0 +1,4 @@
+### Fixed — `ailang verify --exercise` respects `--timeout` and stops evaluation cooperatively (M-INTENT-ASSURANCE S1)
+
+- Added cooperative `context.Context` cancellation to both the bytecode VM (`internal/vm/stop.go`, observing `vm.Effects.GoCtx` and `VM.SetContext`) and the tree-walking evaluator (`internal/eval/stop.go`, observing `CoreEvaluator.SetContext` and `EffContext.GoContext()`), using a per-run `context.AfterFunc` + `atomic.Bool` check so timed-out evaluations terminate cleanly instead of running on in background goroutines.
+- Wired `ContractExerciser`'s `timeout` (and `WitnessReplayer`'s `timeout`) through `contractOfCtx` / `requiresHoldCtx` / `clauseCtx` for both random and Z3-synthesized inputs, and marked timed-out rows `not_exercised` (`SkipKindTimeout`) without triggering Z3 fallback or changing exit codes (`design_docs/planned/v1_11_0/m-intent-assurance.md`, TST-INTENT-17).

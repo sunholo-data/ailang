@@ -20,6 +20,7 @@ package testing
 // the harness has a bug, and the notice says to report it.
 
 import (
+	"context"
 	"fmt"
 	"github.com/sunholo-data/ailang/internal/strutil"
 	"os"
@@ -52,8 +53,13 @@ type testCompile struct {
 
 // vm loads the functions for tests, and the functions with a contract, on the VM.
 func (c *testCompile) vm(maxDepth int) (*vmProgram, error) {
+	return c.vmCtx(context.Background(), maxDepth)
+}
+
+// vmCtx is vm bounded by ctx for top-level value loading. Context cancellations
+// are not cached so a later call with a fresh deadline can still load.
+func (c *testCompile) vmCtx(ctx context.Context, maxDepth int) (*vmProgram, error) {
 	if !c.loaded {
-		c.loaded = true
 		functions := c.functions
 		for name, meta := range c.res.Artifacts.Core.Meta {
 			if clauses := clauseNames(name, meta); len(clauses) > 0 {
@@ -63,7 +69,12 @@ func (c *testCompile) vm(maxDepth int) (*vmProgram, error) {
 				}
 			}
 		}
-		c.program, c.programErr = loadVMProgram(c.res, maxDepth, functions)
+		prog, err := loadVMProgram(ctx, c.res, maxDepth, functions)
+		if isContextErr(err) {
+			return nil, err
+		}
+		c.loaded = true
+		c.program, c.programErr = prog, err
 	}
 	return c.program, c.programErr
 }

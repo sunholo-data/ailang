@@ -63,11 +63,16 @@ func (*foreignTail) String() string { return "<tail call>" }
 // Unlike CallValueN it makes the module that defines fn resolvable first, since
 // no evaluator frame below it has done so.
 func (e *CoreEvaluator) CallAtDepth(fn Value, args []Value, depth int) (Value, *ForeignTail, error) {
+	unarm, err := e.armStop()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer unarm()
+
 	previous := e.SetRecursionDepth(depth)
 	defer e.SetRecursionDepth(previous)
 
 	var v Value
-	var err error
 	f, ok := fn.(*FunctionValue)
 	if ok && isZeroArgUnitInjection(f, args) {
 		args = []Value{&UnitValue{}}

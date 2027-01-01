@@ -39,6 +39,7 @@ type VM struct {
 	// interopState is what calls to and from the evaluator need (interop.go).
 	interopState
 	compiledState
+	stopState
 	trace traceState
 
 	// framePool is the free list of frames popped by RETURN, reused by every
@@ -66,8 +67,13 @@ func NewVM(img *bytecode.BytecodeImage) *VM {
 func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 	var cond bool     // result of a comparison, for the compared label
 	var condReg uint8 // and its register
+	var ticks uint32  // periodic cooperative-cancellation counter (stop.go)
 loop:
 	for {
+		ticks++
+		if ticks&stopCheckMask == 0 && vm.isStopped() {
+			return bytecode.Value{}, vm.stopErr(frame)
+		}
 		if frame.IP < 0 || frame.IP >= len(frame.Proto.Instructions) {
 			return bytecode.Value{}, vm.errAt(frame, "instruction pointer out of range", bytecode.Instruction(0))
 		}
@@ -617,22 +623,10 @@ loop:
 		// --- Collections -------------------------------------------------
 
 		case bytecode.OpMakeList:
-			start, count := int(inst.B()), int(inst.C())
-			elems := make([]bytecode.Value, count)
-			for i := 0; i < count; i++ {
-				elems[i] = frame.Regs[start+i]
-			}
-			frame.Regs[inst.A()] = bytecode.NewList(elems)
-			frame.IP++
+			vm.makeList(frame, inst)
 
 		case bytecode.OpMakeTuple:
-			start, count := int(inst.B()), int(inst.C())
-			elems := make([]bytecode.Value, count)
-			for i := 0; i < count; i++ {
-				elems[i] = frame.Regs[start+i]
-			}
-			frame.Regs[inst.A()] = bytecode.NewTuple(elems)
-			frame.IP++
+			vm.makeTuple(frame, inst)
 
 		case bytecode.OpMakeRecord:
 			if err := vm.makeRecord(frame, inst); err != nil {

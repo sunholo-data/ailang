@@ -786,3 +786,12 @@ func (ctx *EffContext) SetFnCaller(fn func(eval.Value, eval.Value) (eval.Value, 
 func (ctx *EffContext) SetFnCallerN(fn func(eval.Value, []eval.Value) (eval.Value, error)) {
 	ctx.FnCallerN = fn
 }
+
+// GoContext returns the Go cancellation/trace context carried by this effect
+// context, for internal/eval to observe cancellation without importing effects.
+func (ctx *EffContext) GoContext() context.Context {
+	if ctx == nil {
+		return nil
+	}
+	return ctx.GoCtx
+}

@@ -3,6 +3,7 @@ package testing
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -137,4 +138,138 @@ export pure func brokenEnsures(x: int) -> int
 			t.Errorf("expected failing input with parameter x, got %q", r.Input)
 		}
 	})
+}
+
+const hangModuleSrc = `module hang
+
+pure func spin(n: int) -> int ! {} = if n == 0 - 1 then 0 else spin(n + 0)
+
+export pure func f(x: int) -> bool ! {}
+  ensures { result || !result }
+{
+  spin(x) >= 0
+}
+
+export pure func fast(x: int) -> int ! {}
+  ensures { result == x + 1 }
+{
+  x + 1
+}
+
+export pure func hangRequires(x: int) -> int ! {}
+  requires { spin(x) >= 0 }
+  ensures { result == x }
+{
+  x
+}
+
+export pure func narrowHang(x: int) -> bool ! {}
+  requires { x >= 10000 }
+  ensures { result || !result }
+{
+  spin(x) >= 0
+}
+`
+
+func TestContractExerciser_TimeLimitStopsEvaluation(t *testing.T) {
+	for _, useEval := range []bool{false, true} {
+		name := "vm"
+		if useEval {
+			name = "evaluator"
+		}
+		t.Run(name, func(t *testing.T) {
+			path, file := parseTempModule(t, hangModuleSrc)
+			limit := 150 * time.Millisecond
+			ex, err := NewContractExerciser(path, file, limit)
+			if err != nil {
+				t.Fatalf("NewContractExerciser: %v", err)
+			}
+			ex.runner.executor.evaluator = useEval
+
+			start := time.Now()
+			r := ex.ExerciseRandom("f")
+			elapsed := time.Since(start)
+			if !r.TimedOut {
+				t.Fatalf("ExerciseRandom(f): TimedOut=false (run=%+v), want true", r)
+			}
+			if r.SkipKind != SkipKindTimeout {
+				t.Fatalf("ExerciseRandom(f): SkipKind=%q, want %q", r.SkipKind, SkipKindTimeout)
+			}
+			if !strings.Contains(r.Reason, "timed out") {
+				t.Fatalf("ExerciseRandom(f): Reason=%q, want mention of timed out", r.Reason)
+			}
+			if elapsed > 3*time.Second {
+				t.Fatalf("ExerciseRandom(f) took %v with limit %v", elapsed, limit)
+			}
+
+			rFast := ex.ExerciseRandom("fast")
+			if rFast.TimedOut || rFast.Violated || rFast.Accepted != 100 {
+				t.Fatalf("ExerciseRandom(fast) after timeout: got %+v, want Accepted=100", rFast)
+			}
+
+			rReq := ex.ExerciseRandom("hangRequires")
+			if !rReq.TimedOut || rReq.SkipKind != SkipKindTimeout {
+				t.Fatalf("ExerciseRandom(hangRequires): got %+v, want TimedOut/timeout", rReq)
+			}
+
+			rConc := ex.ExerciseConcrete("narrowHang", [][]ReplayArg{
+				{{Name: "x", Literal: &ast.Literal{Kind: ast.IntLit, Value: 10000}}},
+			})
+			if !rConc.TimedOut || rConc.SkipKind != SkipKindTimeout {
+				t.Fatalf("ExerciseConcrete(narrowHang): got %+v, want TimedOut/timeout", rConc)
+			}
+		})
+	}
+}
+
+func TestContractExerciser_TimeLimitLeavesNoGoroutinesRunning(t *testing.T) {
+	path, file := parseTempModule(t, hangModuleSrc)
+	ex, err := NewContractExerciser(path, file, 60*time.Millisecond)
+	if err != nil {
+		t.Fatalf("NewContractExerciser: %v", err)
+	}
+	if r := ex.ExerciseRandom("fast"); r.Accepted != 100 {
+		t.Fatalf("warmup fast: %+v", r)
+	}
+	runtime.GC()
+	before := runtime.NumGoroutine()
+
+	const rounds = 6
+	for range rounds {
+		r := ex.ExerciseRandom("f")
+		if !r.TimedOut {
+			t.Fatalf("expected timeout, got %+v", r)
+		}
+	}
+	runtime.GC()
+	time.Sleep(50 * time.Millisecond)
+	after := runtime.NumGoroutine()
+	if after > before+2 {
+		t.Fatalf("goroutine count grew after %d timeouts: before=%d after=%d (leaked evaluations)", rounds, before, after)
+	}
+}
+
+func TestWitnessReplayer_TimeLimitStopsEvaluation(t *testing.T) {
+	path, file := parseTempModule(t, hangModuleSrc)
+	w := NewWitnessReplayer(path, file, 80*time.Millisecond)
+
+	_, held, detail := w.ReplayStatus("fast", []ReplayArg{{Name: "x", Literal: &ast.Literal{Kind: ast.IntLit, Value: 1}}})
+	if !held {
+		t.Fatalf("warmup fast failed: %s", detail)
+	}
+	runtime.GC()
+	before := runtime.NumGoroutine()
+
+	for range 5 {
+		violated, held, detail := w.ReplayStatus("f", []ReplayArg{{Name: "x", Literal: &ast.Literal{Kind: ast.IntLit, Value: 5}}})
+		if violated || held || !strings.Contains(detail, "did not finish within") {
+			t.Fatalf("ReplayStatus(f) = (%v, %v, %q), want undecided timeout", violated, held, detail)
+		}
+	}
+	runtime.GC()
+	time.Sleep(50 * time.Millisecond)
+	after := runtime.NumGoroutine()
+	if after > before+2 {
+		t.Fatalf("WitnessReplayer leaked goroutines across 5 timeouts: before=%d after=%d", before, after)
+	}
 }

@@ -121,6 +121,24 @@ func (vm *VM) makeADT(frame *Frame, inst bytecode.Instruction) error {
 	return nil
 }
 
+// makeList runs MAKE_LIST.
+func (vm *VM) makeList(frame *Frame, inst bytecode.Instruction) {
+	start, count := int(inst.B()), int(inst.C())
+	elems := make([]bytecode.Value, count)
+	copy(elems, frame.Regs[start:start+count])
+	frame.Regs[inst.A()] = bytecode.NewList(elems)
+	frame.IP++
+}
+
+// makeTuple runs MAKE_TUPLE.
+func (vm *VM) makeTuple(frame *Frame, inst bytecode.Instruction) {
+	start, count := int(inst.B()), int(inst.C())
+	elems := make([]bytecode.Value, count)
+	copy(elems, frame.Regs[start:start+count])
+	frame.Regs[inst.A()] = bytecode.NewTuple(elems)
+	frame.IP++
+}
+
 // getIndex runs GET_INDEX, integer indexing into a list.
 func (vm *VM) getIndex(frame *Frame, inst bytecode.Instruction) error {
 	lst := frame.Regs[inst.B()]

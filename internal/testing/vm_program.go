@@ -11,6 +11,7 @@ package testing
 // and is reported. An error while it runs is the result of the test.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -101,8 +102,8 @@ type vmProgram struct {
 
 // loadVMProgram loads the functions of the root module of res that are named in
 // functions, which may be contract clauses. The error is a notOnVM, or an error of
-// a top-level value.
-func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vmProgram, err error) {
+// a top-level value. ctx bounds top-level value evaluation during loading.
+func loadVMProgram(ctx context.Context, res pipeline.Result, maxDepth int, functions []string) (p *vmProgram, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			p, err = nil, &notOnVM{fmt.Errorf("compile panic: %v", r)}
@@ -117,7 +118,9 @@ func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vm
 		rt.PreloadModule(path, m)
 	}
 	rt.SetMaxRecursionDepth(maxDepth)
-	rt.SetEffContext(effects.NewEffContext(nil))
+	effCtx := effects.NewEffContext(nil)
+	effCtx.GoCtx = ctx
+	rt.SetEffContext(effCtx)
 	code, err := rt.CompileWithClauses(root, res.Modules, functions...)
 	if err != nil {
 		return nil, &notOnVM{fmt.Errorf("bytecode compile: %w", err)}
@@ -245,8 +248,8 @@ func (p *vmProgram) vmCall(name string) (propertyCall, error) {
 }
 
 // contractCall computes the clause with the given index among those of its kind.
-// For ensures it calls the function first.
-type contractCall func(kind core.ContractKind, index int, args []eval.Value) (eval.Value, error)
+// For ensures it calls the function first. ctx bounds evaluation cooperatively.
+type contractCall func(ctx context.Context, kind core.ContractKind, index int, args []eval.Value) (eval.Value, error)
 
 // vmContractCall returns the clauses of the function name, which are the functions
 // named in clauses.
@@ -266,7 +269,9 @@ func (p *vmProgram) vmContractCall(name string, clauses map[core.ContractKind][]
 		}
 	}
 	c := p.calls()
-	return func(kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
+	return func(ctx context.Context, kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
+		c.machine.Effects.GoCtx = ctx
+		defer func() { c.machine.Effects.GoCtx = nil }()
 		in, err := c.values(args)
 		if err != nil {
 			return nil, err

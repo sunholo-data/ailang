@@ -71,6 +71,9 @@ func frameArgs(frame *Frame, base uint8, n int) []bytecode.Value {
 // This pushes a new frame onto the VM stack, runs it, and returns. The frame is
 // a callback frame: it does not count towards the recursion limit.
 func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (bytecode.Value, error) {
+	if vm.isStopped() {
+		return bytecode.Value{}, vm.stopErr(nil)
+	}
 	if closure.Tag != bytecode.TagClosure {
 		return bytecode.Value{}, fmt.Errorf("CallClosure: expected closure, got %s", closure.Tag)
 	}

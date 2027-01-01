@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"context"
 	"fmt"
 	"sync/atomic"
 
@@ -163,6 +164,9 @@ type CoreEvaluator struct {
 	closureMetaCache      map[literalKey]closureMeta // Cached effect metadata per lambda
 	declLetRec            *core.LetRec               // the top-level declaration Eval/EvalCoreProgram is evaluating, if a LetRec (see evalCoreLetRec)
 	dictCache             dictRefCache               // class dictionaries already built from registry (see evalDictRef)
+	ctx                   context.Context            // optional cancellation context (stop.go)
+	stopFlag              *atomic.Bool               // armed per top-level evaluation when ctx.Done() != nil
+	stopTick              uint32                     // step counter for periodic stopFlag check
 }
 
 // Env returns the current environment (for module evaluation)
@@ -226,6 +230,7 @@ func (e *CoreEvaluator) Fork() *CoreEvaluator {
 		registry:              e.registry, // shared, read-only after init
 		experimentalBinopShim: e.experimentalBinopShim,
 		maxRecursionDepth:     e.maxRecursionDepth,
+		ctx:                   e.ctx,
 		// resolver: nil        — set by CallEntrypoint per request
 		// recursionDepth: 0    — fresh per request
 		// module: nil          — comes with the function that is applied
@@ -336,6 +341,12 @@ func (e *CoreEvaluator) GetEnvironmentBindings() map[string]Value {
 //   - The result value from executing the function
 //   - An error if execution fails
 func (e *CoreEvaluator) CallFunction(fn *FunctionValue, args []Value) (retVal Value, err error) {
+	unarm, err := e.armStop()
+	if err != nil {
+		return nil, err
+	}
+	defer unarm()
+
 	// M-ZERO-ARG-SURFACES (v0.22.0): zero-arg exports (`export func f() -> T`)
 	// compile to a single implicit unit param named "_" (parser convention in
 	// internal/parser/parser_func.go). External callers (apiserver, WASM
@@ -575,11 +586,22 @@ func (e *CoreEvaluator) SetResolver(resolver GlobalResolver) {
 // bindings stay visible in the evaluator's environment afterwards, so a
 // later Eval (the next REPL line, the next module declaration) can use them.
 func (e *CoreEvaluator) Eval(expr core.CoreExpr) (Value, error) {
+	unarm, err := e.armStop()
+	if err != nil {
+		return nil, err
+	}
+	defer unarm()
 	return e.evalDecl(expr)
 }
 
 // EvalCoreProgram evaluates a Core program, each declaration as by Eval.
 func (e *CoreEvaluator) EvalCoreProgram(prog *core.Program) (Value, error) {
+	unarm, err := e.armStop()
+	if err != nil {
+		return nil, err
+	}
+	defer unarm()
+
 	var lastResult Value = &UnitValue{}
 
 	for _, decl := range prog.Decls {

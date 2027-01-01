@@ -22,7 +22,12 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 	if proto.WideParams > 0 {
 		args = []bytecode.Value{bytecode.NewTuple(args)}
 	}
-	proto, err := vm.startTrace(proto)
+	unarm, err := vm.armStop()
+	if err != nil {
+		return bytecode.Value{}, err
+	}
+	defer unarm()
+	proto, err = vm.startTrace(proto)
 	if err != nil {
 		return bytecode.Value{}, err
 	}

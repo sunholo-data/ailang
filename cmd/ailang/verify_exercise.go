@@ -72,6 +72,13 @@ func exerciseOneVerified(
 			Reason: randRun.Reason,
 		}
 	}
+	if randRun.TimedOut {
+		return &smt.ExerciseResult{
+			Status: "not_exercised",
+			Engine: randRun.Engine,
+			Reason: randRun.Reason,
+		}
+	}
 
 	// Narrow `requires` clause rejected all (or almost all) random inputs:
 	// ask Z3 for concrete satisfying inputs and run them at runtime.
@@ -106,6 +113,13 @@ func exerciseOneVerified(
 					Source: source,
 					Engine: engine,
 					Input:  z3Run.Input,
+					Reason: z3Run.Reason,
+				}
+			}
+			if z3Run.TimedOut {
+				return &smt.ExerciseResult{
+					Status: "not_exercised",
+					Engine: engine,
 					Reason: z3Run.Reason,
 				}
 			}
