@@ -22,9 +22,28 @@ const (
 	CaveatIntOverflowUndecided = "int_overflow_undecided"
 	CaveatFloatInputs          = "float_inputs_assumed_non_nan"
 	CaveatObligationsBounded   = "obligations_checked_to_depth"
+	CaveatVacuous              = "vacuous"
 )
 
 const intOverflowDetail = "an int + - * may leave the int64 range for some inputs (runtime int wraps at 64 bits); bound the inputs in requires, or run with --int-model=int64 to make this a violation"
+
+const vacuousCaveatDetail = "vacuous proof: the solver's model has no input that satisfies requires, so this proof covers no inputs (a runtime input may still satisfy requires because floats round and integers wrap)"
+
+// AddVacuousCaveat attaches CaveatVacuous to vr if it is not already present,
+// leaving vr.Status unchanged. Shared by Verify and `verify --exercise` so
+// both report the same caveat with one definition.
+func AddVacuousCaveat(vr VerifyResult) VerifyResult {
+	for _, c := range vr.Caveats {
+		if c.Kind == CaveatVacuous {
+			return vr
+		}
+	}
+	vr.Caveats = append(vr.Caveats, Caveat{
+		Kind:   CaveatVacuous,
+		Detail: vacuousCaveatDetail,
+	})
+	return vr
+}
 
 // checkCallObligations runs the obligation queries of a verified result: callee
 // requires at each call (M3, D1 a) and the numeric operations (M4, D2 a′ and

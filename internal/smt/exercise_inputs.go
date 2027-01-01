@@ -122,6 +122,78 @@ func newVerifyEnv(coreProg *core.Program, surfaceAST *ast.File, modules map[stri
 	}
 }
 
+// InputSearchStatus classifies the outcome of searching for inputs that
+// satisfy a function's requires clauses (optionally conjoined with extra
+// SMT-LIB assertions).
+type InputSearchStatus int
+
+const (
+	// InputSearchFound means the solver found at least one satisfying model
+	// (and, when MaxInputs > 0, converted at least one model to runtime inputs).
+	InputSearchFound InputSearchStatus = iota
+	// InputSearchUnsat means the solver's model has no input satisfying the
+	// requires clauses (and any extra assertions). With no extra assertions,
+	// this is the single typed definition of a vacuous proof.
+	InputSearchUnsat
+	// InputSearchUndecided means the solver returned unknown, timed out, or
+	// produced a model that could not be converted to runtime inputs.
+	InputSearchUndecided
+	// InputSearchError means inputs were invalid, encoding failed, or invoking
+	// the solver failed.
+	InputSearchError
+)
+
+// InputSearchOptions configures a solver search over a function's requires
+// clauses.
+type InputSearchOptions struct {
+	// MaxInputs is the maximum number of distinct concrete runtime inputs to
+	// extract. 0 checks satisfiability only (one solver query, no runtime
+	// model conversion), used for vacuity detection.
+	MaxInputs int
+	// ExtraAssertions are additional SMT-LIB assertions inserted before
+	// (check-sat) (e.g. gap, two-answer, or outside-requires conditions).
+	ExtraAssertions []string
+}
+
+// InputSearchResult is the typed outcome of SearchRequiresInputs. Both
+// `ailang verify --exercise` and Verify's vacuous-proof caveat read this type
+// so there is one definition of "covers nothing".
+type InputSearchResult struct {
+	Status  InputSearchStatus
+	Inputs  [][]WitnessArg
+	Reason  string // human-readable detail when Status != InputSearchFound
+	Cached  bool   // true when every solver query executed hit the local verify cache
+	Queried bool   // true when at least one solver query executed
+}
+
+// SearchRequiresInputs searches Z3 for concrete inputs (or satisfiability when
+// searchOpts.MaxInputs == 0) satisfying funcName's requires clauses bounded to
+// int64 for Int parameters, plus any ExtraAssertions.
+func SearchRequiresInputs(
+	coreProg *core.Program,
+	surfaceAST *ast.File,
+	modules map[string]VerifyModule,
+	opts VerifyOptions,
+	funcName string,
+	searchOpts InputSearchOptions,
+) InputSearchResult {
+	if coreProg == nil || surfaceAST == nil || searchOpts.MaxInputs < 0 {
+		return InputSearchResult{Status: InputSearchError, Reason: "invalid verification inputs"}
+	}
+	meta := coreProg.Meta[funcName]
+	if meta == nil {
+		return InputSearchResult{Status: InputSearchError, Reason: fmt.Sprintf("function %s metadata not found", funcName)}
+	}
+	body := FindFunctionBody(coreProg, funcName)
+	if body == nil {
+		return InputSearchResult{Status: InputSearchError, Reason: fmt.Sprintf("function %s body not found", funcName)}
+	}
+
+	defer func() { activeRecordNameConflicts = nil }()
+	env := newVerifyEnv(coreProg, surfaceAST, modules, opts)
+	return env.searchRequiresInputs(funcName, meta, body, searchOpts)
+}
+
 // SatisfyingInputs asks Z3 for up to maxInputs distinct concrete inputs that
 // satisfy funcName's requires clauses (bounded to int64 for Int parameters so
 // every value can be passed to the AILANG runtime). Used by `ailang verify
@@ -137,20 +209,22 @@ func SatisfyingInputs(
 	funcName string,
 	maxInputs int,
 ) ([][]WitnessArg, string) {
-	if coreProg == nil || surfaceAST == nil || maxInputs <= 0 {
+	if maxInputs <= 0 {
 		return nil, "invalid verification inputs"
 	}
-	meta := coreProg.Meta[funcName]
-	if meta == nil {
-		return nil, fmt.Sprintf("function %s metadata not found", funcName)
+	res := SearchRequiresInputs(coreProg, surfaceAST, modules, opts, funcName, InputSearchOptions{MaxInputs: maxInputs})
+	if len(res.Inputs) > 0 {
+		return res.Inputs, ""
 	}
-	body := FindFunctionBody(coreProg, funcName)
-	if body == nil {
-		return nil, fmt.Sprintf("function %s body not found", funcName)
-	}
+	return nil, res.Reason
+}
 
-	defer func() { activeRecordNameConflicts = nil }()
-	env := newVerifyEnv(coreProg, surfaceAST, modules, opts)
+func (env *verifyEnv) searchRequiresInputs(
+	funcName string,
+	meta *core.DeclMeta,
+	body core.CoreExpr,
+	searchOpts InputSearchOptions,
+) InputSearchResult {
 	params, _ := UnwrapLambdaParams(funcName, env.surfaceFuncs, body)
 
 	// Build a requires-only contract list and a trivial Bool body so Z3 solves
@@ -192,27 +266,31 @@ func SatisfyingInputs(
 	funcEncOpts.RecordTypeAliases = funcAliases
 	funcEncOpts.ExtraDeclarations = funcExtraDecls
 
-	encResult, err := EncodeFunction(funcName, params, trivialBody, "Bool", &reqMeta, funcADTTypes, funcEncOpts)
+	encResult, err := encodeGoal(funcName, params, trivialBody, "Bool", &reqMeta, funcADTTypes, funcEncOpts)
 	if err != nil {
-		return nil, fmt.Sprintf("could not encode requires for Z3 input search: %v", err)
+		return InputSearchResult{
+			Status: InputSearchError,
+			Reason: fmt.Sprintf("could not encode requires for Z3 input search: %v", err),
+		}
 	}
 
 	script := encResult.SMTLib
+	var injected []string
 	if encResult.intEncoding != encodeBV64 {
-		var bounds []string
 		for _, p := range params {
 			if sortName, err := MapType(p.Type); err == nil && sortName == "Int" {
-				bounds = append(bounds, Assert(in64(ParamRenamePrefix+p.Name)))
-			}
-		}
-		if len(bounds) > 0 {
-			if idx := strings.LastIndex(script, CheckSat()); idx >= 0 {
-				script = script[:idx] + strings.Join(bounds, "\n") + "\n" + script[idx:]
+				injected = append(injected, Assert(in64(ParamRenamePrefix+p.Name)))
 			}
 		}
 	}
+	injected = append(injected, searchOpts.ExtraAssertions...)
+	if len(injected) > 0 {
+		if idx := strings.LastIndex(script, CheckSat()); idx >= 0 {
+			script = script[:idx] + strings.Join(injected, "\n") + "\n" + script[idx:]
+		}
+	}
 
-	totalBudget := opts.Timeout
+	totalBudget := env.opts.Timeout
 	if totalBudget <= 0 {
 		totalBudget = 5 * time.Second
 	}
@@ -222,58 +300,135 @@ func SatisfyingInputs(
 	}
 	deadline := time.Now().Add(totalBudget)
 
+	attempts := searchOpts.MaxInputs
+	if attempts == 0 {
+		attempts = 1
+	}
+
 	var results [][]WitnessArg
-	for attempt := 0; attempt < maxInputs; attempt++ {
+	allCached := true
+	queried := false
+	for attempt := 0; attempt < attempts; attempt++ {
 		if time.Now().After(deadline) {
 			if len(results) == 0 {
-				return nil, "Z3 input search timed out"
+				return InputSearchResult{
+					Status:  InputSearchUndecided,
+					Reason:  "Z3 input search timed out",
+					Cached:  allCached,
+					Queried: queried,
+				}
 			}
 			break
 		}
 		sr, err := solveChecked(script, SolverConfig{Timeout: perQuery})
+		queried = true
 		if err != nil {
+			allCached = false
 			if len(results) == 0 {
-				return nil, fmt.Sprintf("Z3 input search error: %v", err)
+				return InputSearchResult{
+					Status:  InputSearchError,
+					Reason:  fmt.Sprintf("Z3 input search error: %v", err),
+					Cached:  false,
+					Queried: true,
+				}
 			}
 			break
 		}
+		allCached = allCached && sr.Cached
 		switch sr.Status {
 		case StatusVerified:
-			// unsat: no (more) models satisfy requires.
+			// unsat: no (more) models satisfy requires (+ extra assertions).
 			if len(results) == 0 {
-				return nil, "requires is unsatisfiable"
+				return InputSearchResult{
+					Status:  InputSearchUnsat,
+					Reason:  "requires is unsatisfiable",
+					Cached:  allCached,
+					Queried: true,
+				}
 			}
-			return results, ""
+			return InputSearchResult{
+				Status:  InputSearchFound,
+				Inputs:  results,
+				Cached:  allCached,
+				Queried: true,
+			}
 		case StatusCounterexample:
-			// sat: Z3 produced a model satisfying requires.
+			// sat: Z3 produced a model satisfying requires (+ extra assertions).
+			if searchOpts.MaxInputs == 0 {
+				return InputSearchResult{
+					Status:  InputSearchFound,
+					Cached:  allCached,
+					Queried: true,
+				}
+			}
 			args, err := witnessArgs(params, sr.Model, encResult.SMTLib)
 			if err != nil {
 				if len(results) == 0 {
-					return nil, fmt.Sprintf("Z3 model could not be converted to runtime input: %v", err)
+					return InputSearchResult{
+						Status:  InputSearchUndecided,
+						Reason:  fmt.Sprintf("Z3 model could not be converted to runtime input: %v", err),
+						Cached:  allCached,
+						Queried: true,
+					}
 				}
-				return results, ""
+				return InputSearchResult{
+					Status:  InputSearchFound,
+					Inputs:  results,
+					Cached:  allCached,
+					Queried: true,
+				}
 			}
 			results = append(results, args)
 			if len(params) == 0 {
-				return results, ""
+				return InputSearchResult{
+					Status:  InputSearchFound,
+					Inputs:  results,
+					Cached:  allCached,
+					Queried: true,
+				}
 			}
 			block := modelBlockingClause(params, sr.Model)
 			if block == "" {
-				return results, ""
+				return InputSearchResult{
+					Status:  InputSearchFound,
+					Inputs:  results,
+					Cached:  allCached,
+					Queried: true,
+				}
 			}
 			idx := strings.LastIndex(script, CheckSat())
 			if idx < 0 {
-				return results, ""
+				return InputSearchResult{
+					Status:  InputSearchFound,
+					Inputs:  results,
+					Cached:  allCached,
+					Queried: true,
+				}
 			}
 			script = script[:idx] + block + "\n" + script[idx:]
 		default:
 			if len(results) == 0 {
-				return nil, fmt.Sprintf("Z3 could not find a satisfying input (%s)", sr.Status)
+				return InputSearchResult{
+					Status:  InputSearchUndecided,
+					Reason:  fmt.Sprintf("Z3 could not find a satisfying input (%s)", sr.Status),
+					Cached:  allCached,
+					Queried: true,
+				}
 			}
-			return results, ""
+			return InputSearchResult{
+				Status:  InputSearchFound,
+				Inputs:  results,
+				Cached:  allCached,
+				Queried: true,
+			}
 		}
 	}
-	return results, ""
+	return InputSearchResult{
+		Status:  InputSearchFound,
+		Inputs:  results,
+		Cached:  allCached,
+		Queried: queried,
+	}
 }
 
 // modelBlockingClause builds an SMT-LIB assertion excluding the exact

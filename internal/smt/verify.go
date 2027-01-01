@@ -195,6 +195,28 @@ func TallyResults(results []VerifyResult) verification.Tally {
 	return t
 }
 
+// checkVacuous attaches CaveatVacuous to a verified result whose requires
+// clauses have no satisfying input in the solver's model. It uses the same
+// searchRequiresInputs helper that `verify --exercise` reads, so both share
+// one definition of "covers nothing". Status and exit codes are unchanged.
+func (e *verifyEnv) checkVacuous(vr VerifyResult, funcName string, meta *core.DeclMeta) VerifyResult {
+	if vr.Status != "verified" || !hasRequires(meta) {
+		return vr
+	}
+	body := FindFunctionBody(e.prog, funcName)
+	if body == nil {
+		return vr
+	}
+	sr := e.searchRequiresInputs(funcName, meta, body, InputSearchOptions{MaxInputs: 0})
+	if sr.Queried {
+		vr.Cached = vr.Cached && sr.Cached
+	}
+	if sr.Status == InputSearchUnsat {
+		vr = AddVacuousCaveat(vr)
+	}
+	return vr
+}
+
 // hasObligation is the ONE predicate for "this function carries a proof
 // obligation": at least one ensures clause. CountObligations uses it; the
 // verify loop reports every such function exactly once.
@@ -347,6 +369,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 			vr = unrolledUndecided(vr, encResult.UnrolledCallees, encResult.HOFBoundedDepth > 0)
 		}
 		vr = tryInductiveProof(vr, inductionMode(opts), funcName, params, innerBody, ef.returnSort, meta, ef.adts, ef.encOpts, solverCfg, opts)
+		vr = env.checkVacuous(vr, funcName, meta)
 		if vr.Status == "inconclusive" && opts.Replay != nil {
 			replayModel := solveResult.Model
 			if vr.ReasonCode != verification.InvalidModel {

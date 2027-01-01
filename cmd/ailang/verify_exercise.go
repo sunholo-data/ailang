@@ -42,8 +42,11 @@ func exerciseVerifiedReport(report *smt.VerifyReport, filename string, result pi
 			continue
 		}
 		r := &report.Results[i]
-		er := exerciseOneVerified(ex, result, verifyMods, opts, r.Function)
+		er, vacuous := exerciseOneVerified(ex, result, verifyMods, opts, r.Function)
 		r.Exercise = er
+		if vacuous {
+			*r = smt.AddVacuousCaveat(*r)
+		}
 		if er.Status == "contradicted" {
 			r.Status = "contradicted"
 			r.Reason = er.Reason
@@ -60,7 +63,7 @@ func exerciseOneVerified(
 	verifyMods map[string]smt.VerifyModule,
 	opts smt.VerifyOptions,
 	funcName string,
-) *smt.ExerciseResult {
+) (*smt.ExerciseResult, bool) {
 	randRun := ex.ExerciseRandom(funcName)
 	if randRun.Violated {
 		return &smt.ExerciseResult{
@@ -70,23 +73,24 @@ func exerciseOneVerified(
 			Engine: randRun.Engine,
 			Input:  randRun.Input,
 			Reason: randRun.Reason,
-		}
+		}, false
 	}
 
 	// Narrow `requires` clause rejected all (or almost all) random inputs:
 	// ask Z3 for concrete satisfying inputs and run them at runtime.
 	if randRun.SkipKind == ailangtesting.SkipKindOutOfContract || (randRun.Accepted < exerciseZ3MaxInputs && randRun.Discarded > 0) {
-		z3Inputs, z3Reason := smt.SatisfyingInputs(
+		z3Res := smt.SearchRequiresInputs(
 			result.Artifacts.Core,
 			result.Artifacts.AST,
 			verifyMods,
 			opts,
 			funcName,
-			exerciseZ3MaxInputs,
+			smt.InputSearchOptions{MaxInputs: exerciseZ3MaxInputs},
 		)
-		if len(z3Inputs) > 0 {
-			replayInputs := make([][]ailangtesting.ReplayArg, len(z3Inputs))
-			for i, args := range z3Inputs {
+		vacuous := z3Res.Status == smt.InputSearchUnsat
+		if len(z3Res.Inputs) > 0 {
+			replayInputs := make([][]ailangtesting.ReplayArg, len(z3Res.Inputs))
+			for i, args := range z3Res.Inputs {
 				row := make([]ailangtesting.ReplayArg, len(args))
 				for j, a := range args {
 					row[j] = ailangtesting.ReplayArg{Name: a.Name, Literal: a.Literal}
@@ -107,7 +111,7 @@ func exerciseOneVerified(
 					Engine: engine,
 					Input:  z3Run.Input,
 					Reason: z3Run.Reason,
-				}
+				}, vacuous
 			}
 			total := randRun.Accepted + z3Run.Accepted
 			if total > 0 {
@@ -116,20 +120,20 @@ func exerciseOneVerified(
 					Inputs: total,
 					Source: source,
 					Engine: engine,
-				}
+				}, vacuous
 			}
 			if z3Run.FirstRuntimeErr != "" {
 				return &smt.ExerciseResult{
 					Status: "not_exercised",
 					Engine: engine,
 					Reason: fmt.Sprintf("Z3 inputs failed at runtime: %s", z3Run.FirstRuntimeErr),
-				}
+				}, vacuous
 			}
 			return &smt.ExerciseResult{
 				Status: "not_exercised",
 				Engine: engine,
 				Reason: "Z3 inputs did not satisfy requires at runtime",
-			}
+			}, vacuous
 		}
 
 		if randRun.Accepted > 0 {
@@ -138,9 +142,9 @@ func exerciseOneVerified(
 				Inputs: randRun.Accepted,
 				Source: "random",
 				Engine: randRun.Engine,
-			}
+			}, vacuous
 		}
-		reason := z3Reason
+		reason := z3Res.Reason
 		if reason == "" {
 			reason = randRun.Reason
 		}
@@ -148,7 +152,7 @@ func exerciseOneVerified(
 			Status: "not_exercised",
 			Engine: randRun.Engine,
 			Reason: reason,
-		}
+		}, vacuous
 	}
 
 	if randRun.Accepted > 0 {
@@ -157,14 +161,14 @@ func exerciseOneVerified(
 			Inputs: randRun.Accepted,
 			Source: "random",
 			Engine: randRun.Engine,
-		}
+		}, false
 	}
 
 	return &smt.ExerciseResult{
 		Status: "not_exercised",
 		Engine: randRun.Engine,
 		Reason: randRun.Reason,
-	}
+	}, false
 }
 
 func combineEngines(a, b string) string {
