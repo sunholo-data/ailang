@@ -1,21 +1,23 @@
 ---
 title: AI Prompts
 sidebar_position: 0
-reviewed: 2026-12-31
-reviewBy: 2027-03-31
+reviewed: 2027-01-01
+reviewBy: 2027-04-01
 ---
 
 # AI Prompts for AILANG
 
-By default, `ailang prompt` reads the teaching prompt bundled with your compiler (`--source embedded`).
-
 ## Current Prompt
 
-Without a compiler, read the [site build’s teaching prompt](/docs/prompts/current) or call [`prompt_get`](/docs/guides/agent-mcp#language-reference-version-scoped). Use an AILANG release for `forVersion` and a prompt ID for the CLI’s `--version`.
+Run `ailang prompt` for the copy bundled with your compiler. Without the CLI, read the [site build’s prompt](/docs/prompts/current) or call [`prompt_get`](/docs/guides/agent-mcp#language-reference-version-scoped).
 
 ## Using the CLI
 
-Use `--source mcp` to require a hosted copy or `--source auto` to fall back to the bundled prompt on failure. Both modes check the local MCP cache first.
+- **Embedded (default)** uses a prompt ID from `--list`. Use this for historical and compact prompts.
+- **`--source mcp`** uses an AILANG release from `ailang_versions`. Pass it with `--version` because the CLI can reject a numbered response to the default `latest` request.
+- **`--source auto`** tries MCP, then looks up the same version locally. Fallback can fail if the release has no matching prompt ID.
+
+Both MCP modes check the cache first. Set `AILANG_MCP_VERBOSE=1` to see the source on stderr when redirecting output.
 
 ```bash
 ailang prompt --version-active          # Show the active prompt ID
@@ -28,17 +30,13 @@ ailang prompt --version v0.16.20 --info # Show metadata and a hash prefix
 
 ## Example Request to AI
 
-```text
-[Paste the output of ailang prompt here.]
-Write an AILANG function that sums the odd numbers in a list.
-Test it with [1, 2, 3, 4]. The expected sum is 4.
-```
+Paste the prompt, then ask “Write an AILANG function that sums the odd numbers in a list. Test that `[1, 2, 3, 4]` gives `4`.”
 
 ## Historical Versions & Metadata
 
-Legacy prompt URLs on this site redirect to the current prompt. If your installation lacks the revision you need, look up its file in the [version registry](https://github.com/sunholo-data/ailang/blob/dev/prompts/versions.json) or browse the [prompt history](https://github.com/sunholo-data/ailang/commits/dev/prompts/).
+Old site URLs redirect to the current prompt. Find earlier snapshots in the [version registry](https://github.com/sunholo-data/ailang/blob/dev/prompts/versions.json) or [prompt history](https://github.com/sunholo-data/ailang/commits/dev/prompts/).
 
-For exact replay, save the output you sent to the model, including any compact variant. The CLI can add the compiler version to the active prompt’s heading. The registry’s SHA-256 covers the source file, so the saved output can have a different hash.
+For exact replay, save what you sent. The registry hashes the source file before the CLI adds the compiler version to the active prompt’s heading.
 
 ## For Eval Benchmarks
 
