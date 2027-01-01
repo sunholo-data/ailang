@@ -2567,3 +2567,16 @@ active and fine-tuning prompts. Doc review and llms.txt checks passed.
 Missing Go blocked docs-build and verify-examples. The docs-sync script
 lacked bin/ailang. Its first reported failure, yaml_roundtrip.ail, passed
 with the installed checker.
+
+## 2027-01-01 — docs-15 · homepage teaching prompt comparison (World)
+
+The homepage now compares AILANG 12B v1.1.0 and stock Qwen4 on the same
+24 Motoko tasks with ft-compact-v1. The 16–24 GB Mac command selects
+the nvfp4 build. Open docs PRs left LocalModels.jsx untouched. The
+component shrank by seven lines. Navigation stayed at six navbar items,
+five sidebar sections, 15 categories, 147 entries and depth three.
+
+Parsed the JSX, checked internal links, model tags and shell syntax, and
+matched all six scores to the study. AILANG v1.10.0 reproduced the prompt
+byte for byte. Doc review and llms.txt checks passed. Go was unavailable
+for docs-build and verify-examples, and Ollama was unavailable for inference.
