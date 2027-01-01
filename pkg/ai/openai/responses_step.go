@@ -464,25 +464,8 @@ func ParseResponsesStepSSEStream(body io.Reader, requestedModel string, onChunk 
 				onChunk(ai.StreamThinkingDelta{Text: ev.Delta})
 			}
 		case "response.output_item.done":
-			item, err := responses.DecodeItem("openai", ev.Item)
-			if err != nil {
+			if err := responses.ObserveStreamItem("openai", ev.Item, out, &refusal); err != nil {
 				return nil, err
-			}
-			switch item.Type {
-			case "message":
-				refusal.ObserveItem(item)
-			case "function_call":
-				args := item.Arguments
-				if args == "" {
-					args = "{}"
-				}
-				out.ToolCalls = append(out.ToolCalls, ai.ToolCall{
-					ID:        item.CallID,
-					Name:      item.Name,
-					Arguments: args,
-				})
-			case "reasoning":
-				out.ReasoningItems = append(out.ReasoningItems, append(json.RawMessage(nil), ev.Item...))
 			}
 		case "error":
 			return nil, ai.NewAIError(ai.CodeProtocolError, fmt.Sprintf("openai: responses stream error %s: %s", ev.Code, ev.Message), true)
@@ -495,17 +478,15 @@ func ParseResponsesStepSSEStream(body io.Reader, requestedModel string, onChunk 
 		case "response.completed", "response.incomplete":
 			terminal = true
 			out.FinishReason = "stop"
-			if len(out.ToolCalls) > 0 {
-				out.FinishReason = "tool_calls"
-			}
 			if ev.Response != nil {
-				if err := refusal.ObserveOutput("openai", ev.Response.Output); err != nil {
+				complete := ev.Type == "response.completed" && ev.Response.Status != "incomplete"
+				if err := responses.ObserveSnapshot("openai", ev.Response.Output, complete, out, &refusal); err != nil {
 					return nil, err
 				}
 				if ev.Response.Model != "" {
 					out.Model = ev.Response.Model
 				}
-				if ev.Type == "response.incomplete" || ev.Response.Status == "incomplete" {
+				if !complete {
 					out.FinishReason = "length"
 					if d := ev.Response.IncompleteDetails; d != nil && d.Reason != "" && d.Reason != "max_output_tokens" {
 						out.FinishReason = d.Reason
@@ -531,6 +512,9 @@ func ParseResponsesStepSSEStream(body io.Reader, requestedModel string, onChunk 
 						})
 					}
 				}
+			}
+			if out.FinishReason == "stop" && len(out.ToolCalls) > 0 {
+				out.FinishReason = "tool_calls"
 			}
 		}
 	}

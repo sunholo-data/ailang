@@ -1,7 +1,6 @@
 package responses
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -56,22 +55,6 @@ func (r *RefusalCollector) ObserveItem(item OutputItem) {
 			r.messages = append(r.messages, text)
 		}
 	}
-}
-
-// ObserveOutput reads a terminal snapshot without replaying text or tool calls.
-func (r *RefusalCollector) ObserveOutput(provider string, output []json.RawMessage) *ai.AIError {
-	var snapshot RefusalCollector
-	for _, raw := range output {
-		item, err := DecodeItem(provider, raw)
-		if err != nil {
-			return err
-		}
-		snapshot.ObserveItem(item)
-	}
-	if len(snapshot.messages) > 0 {
-		r.messages = snapshot.messages
-	}
-	return nil
 }
 
 func (r *RefusalCollector) Classify(provider, finish string) *ai.AIError {
