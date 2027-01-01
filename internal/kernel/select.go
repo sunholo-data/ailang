@@ -9,6 +9,49 @@ import (
 	"github.com/sunholo-data/ailang/internal/gen/stmt"
 )
 
+// EligibilityReport summarizes static WASM numeric kernel eligibility for a
+// lowered program without emitting or loading WebAssembly machine code.
+type EligibilityReport struct {
+	Eligible []string          // sorted canonical function names eligible for compilation
+	Refused  map[string]string // canonical function name -> refusal reason
+}
+
+// InspectEligibility statically checks which functions in p qualify for WASM
+// numeric kernel compilation and records per-function refusal reasons.
+//
+// When o.Keep is set, all non-intrinsic functions remain visible as callees so
+// cross-module calls are classified accurately, while only functions accepted
+// by o.Keep are reported in Eligible and Refused.
+func InspectEligibility(p *stmt.Program, o Options) EligibilityReport {
+	keep := o.Keep
+	scanOpts := o
+	scanOpts.Keep = nil
+	a := analyse(p, scanOpts)
+
+	targets := make([]string, 0, len(a.decls))
+	for _, name := range sortedKeys(a.decls) {
+		if keep == nil || keep(name) {
+			targets = append(targets, name)
+		}
+	}
+	chosen := a.choose(targets)
+	eligibleSet := make(map[string]bool, len(chosen))
+	for _, f := range chosen {
+		eligibleSet[f.name] = true
+	}
+
+	var eligible []string
+	refused := make(map[string]string)
+	for _, name := range targets {
+		if eligibleSet[name] {
+			eligible = append(eligible, name)
+		} else if reason := a.why[name]; reason != "" {
+			refused[name] = reason
+		}
+	}
+	return EligibilityReport{Eligible: eligible, Refused: refused}
+}
+
 // analysis finds out which functions of a program can be compiled. It looks at a
 // function when somebody asks for it, or for one that calls it, and only once.
 type analysis struct {

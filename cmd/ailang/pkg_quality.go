@@ -17,7 +17,6 @@ import (
 	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/lexer"
 	"github.com/sunholo-data/ailang/internal/parser"
-	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/runner"
 	"github.com/sunholo-data/ailang/internal/smt"
@@ -155,8 +154,9 @@ func measurePackageQuality(dir string, opts qualityMeasureOptions) (*pkg.Package
 		if vac, vacErr := pkg.AuditVacuousContracts(absDir, sourceFiles); vacErr == nil {
 			in.VacuousContracts = vac
 		}
-		// PUB030: strict-bytecode (BC001) coverage check on package sources.
-		in.StrictBytecode = measureStrictBytecode(absDir, sourceFiles)
+		// PUB030 / PUB032 / PUB040–PUB042: single-pass bytecode, kernel
+		// eligibility, and static performance checks.
+		measureBytecodeAndPerf(absDir, sourceFiles, &in)
 	}
 
 	// interface identity
@@ -345,64 +345,6 @@ func runAttestedChecks(absDir string, manifest *pkg.PackageManifest) *pkg.Attest
 	return block
 }
 
-// measureStrictBytecode checks each source file for BC001 evaluator-only
-// functions reachable from the module's declarations under --strict-bytecode.
-func measureStrictBytecode(absDir string, sourceFiles []string) *pkg.StrictBytecodeResult {
-	res := &pkg.StrictBytecodeResult{Checked: true, OK: true}
-	seen := make(map[string]bool)
-	for _, file := range sourceFiles {
-		content, err := os.ReadFile(file)
-		if err != nil {
-			res.OK = false
-			res.Error = fmt.Sprintf("read %s: %v", file, err)
-			return res
-		}
-		cfg := pipeline.Config{
-			DryLink:      true,
-			RelaxModules: true,
-			PackageDir:   absDir,
-		}
-		pr, err := pipeline.Run(cfg, pipeline.Source{Code: string(content), Filename: file})
-		if err != nil {
-			res.OK = false
-			res.Error = fmt.Sprintf("%s: %v", filepath.Base(file), err)
-			return res
-		}
-		if len(pr.Errors) > 0 {
-			res.OK = false
-			res.Error = fmt.Sprintf("%s: %v", filepath.Base(file), pr.Errors[0])
-			return res
-		}
-		entries, sbErr := runner.StrictBytecodeReport(pr)
-		if sbErr != nil {
-			res.OK = false
-			res.Error = fmt.Sprintf("%s: %v", filepath.Base(file), sbErr)
-			return res
-		}
-		for _, e := range entries {
-			loc := e.File
-			if rel, rerr := filepath.Rel(absDir, e.File); rerr == nil && e.File != "" {
-				loc = filepath.ToSlash(rel)
-			}
-			item := e.Name
-			if loc != "" && e.Line > 0 {
-				item = fmt.Sprintf("%s (%s:%d): %s", e.Name, loc, e.Line, e.Reason)
-			} else if e.Reason != "" {
-				item = fmt.Sprintf("%s: %s", e.Name, e.Reason)
-			}
-			if !seen[item] {
-				seen[item] = true
-				res.Issues = append(res.Issues, item)
-			}
-		}
-	}
-	if len(res.Issues) > 0 {
-		sort.Strings(res.Issues)
-		res.OK = false
-	}
-	return res
-}
-
 func printQualityHuman(r *pkg.QualityReport) {
 	tick := func(ok bool) string {
 		if ok {
@@ -449,7 +391,19 @@ func printQualityHuman(r *pkg.QualityReport) {
 		}
 	}
 	if r.Kernels != nil {
-		fmt.Printf("  kernels:   %d/%d WASM numeric kernel eligible\n", r.Kernels.Eligible, r.Kernels.Total)
+		pct := 0
+		if r.Kernels.Total > 0 {
+			pct = (r.Kernels.Eligible * 100) / r.Kernels.Total
+		}
+		line := fmt.Sprintf("  kernels:   %d/%d eligible (%d%%)", r.Kernels.Eligible, r.Kernels.Total, pct)
+		if summary := pkg.FormatKernelRefusalSummary(r.Kernels.Reasons, 5); summary != "" {
+			line += " — top refusals: " + summary
+		}
+		fmt.Println(line)
+	}
+	if r.Perf != nil {
+		fmt.Printf("  perf:      %d non-tail linear, %d quadratic loop, %d pipeline warn, %d unbounded effect recursion\n",
+			len(r.Perf.NonTailLinear), len(r.Perf.QuadraticLoops), len(r.Perf.PipelineWarns), len(r.Perf.UnboundedEffect))
 	}
 	fmt.Printf("  style:     %d exported funcs, %d pure (%.0f%%)\n", r.Style.ExportedFuncs, r.Style.PureExports, r.Style.PureRatio*100)
 	if r.Tests != nil {
