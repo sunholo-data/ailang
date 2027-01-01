@@ -2567,3 +2567,15 @@ active and fine-tuning prompts. Doc review and llms.txt checks passed.
 Missing Go blocked docs-build and verify-examples. The docs-sync script
 lacked bin/ailang. Its first reported failure, yaml_roundtrip.ail, passed
 with the installed checker.
+
+## 2027-01-01 — docs-15 · teaching prompt comparisons in the eval loop (World)
+
+Replaced unregistered A/B example IDs with `v0.3.0-baseline` and
+`v0.3.0-hints`. Both snapshots match their embedded copies. Checked the
+Make targets and wrappers for required arguments, self-repair defaults and
+output paths. No metered evaluations ran. World lacked live PR access.
+
+All 29 benchmark docs tests passed. Sandbox permissions blocked the client
+build on the shared checkout’s package.json and verify-examples on mktemp.
+Docs-sync reported three modules missing from the binary. All three source
+files exist in this checkout.
