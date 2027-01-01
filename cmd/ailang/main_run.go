@@ -23,6 +23,12 @@ func runCommand() {
 	defer completeRunLifetime()
 	// Parse run subcommand flags
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	defaultUsage := fs.Usage
+	fs.Usage = func() {
+		defaultUsage()
+		fmt.Fprintln(fs.Output(), "\nNumeric compilation (environment variable):")
+		fmt.Fprintln(fs.Output(), compileModeHelp)
+	}
 	var semanticFlags semanticStoreFlags
 	semanticFlags.register(fs)
 	traceFlag := fs.Bool("trace", false, "Enable execution tracing")
