@@ -2509,3 +2509,61 @@ v1.10.0 printed the full and compact prompts and reproduced ft-compact-v1
 byte for byte. The docs-sync script lacked bin/ailang. Its first reported
 failure, yaml_roundtrip.ail, passed ailang check with the installed CLI.
 The site build stopped at the WASM step because Go was unavailable.
+
+## 2026-12-31 — docs-15 · v0.16.21 keyword correction (World)
+
+The generated teaching prompt now flags two missing reserved words and four
+contextual testing words before the frozen text. Checked all 41 lexer entries
+against the reference. AILANG accepted the four contextual parameter names
+and returned PAR_RESERVED_KEYWORD for both as and invariant. Verified the
+generated body matches the registered source byte for byte.
+
+World could not query open PRs. docs-sync regenerated the page, then reported
+stdlib index drift for std/args, std/jsonschema and std/numeric. All three
+source modules exist in this checkout. Reverted unrelated index reordering.
+
+## 2026-12-31 — docs-15 · Qwen4 teaching prompts (World)
+
+The Qwen4 serving guide now names the two prompts in the local study,
+v0.16.21 and ft-compact-v1. Removed the ft-mid-v1 recommendation and the
+duplicate training results. The server now starts before the model pull.
+Open docs PRs #3200, #3141, #3105 and #3065 leave this guide untouched.
+
+The page shrank by 24 lines. Navigation stayed at six navbar items, five
+sidebar sections, 15 categories, 147 entries and depth three. AILANG v1.10.0
+returned the same full prompt by default and by ID. The compact output
+matched its source byte for byte. Verified std/list lookup, both links,
+shell syntax, doc review and llms.txt. Ollama was unavailable. Missing Go
+blocked the WASM build and full example checks. The docs-sync example
+checker lacked bin/ailang, but yaml_roundtrip.ail passed with the installed CLI.
+
+## 2026-12-31 — docs-15 · AILANG 12B teaching prompt (World)
+
+The 12B guide now explains how to pass the downloaded fine-tuning prompt
+to an MLX client and where to export it for agents that override Ollama’s
+system message. It points to stock Qwen for multi-package edits and
+separates Round 7’s held-out results from the full suite. The page shrank
+by nine lines. Open docs PRs #3200, #3141, #3105 and #3065 and the stock
+Qwen rotation proposal leave the guide untouched.
+
+AILANG v1.10.0 returned ft-compact-v1 byte for byte. Checked all six
+internal links, shell syntax, pass rates, doc review and llms.txt. Go was
+unavailable for docs-build and verify-examples. Neither Ollama nor MLX
+was installed for live inference.
+
+## 2026-12-31 — docs-15 · teaching prompt comparisons on the local leaderboard (World)
+
+The historical prompt pages are already retired. The local leaderboard now
+names both Qwen4 prompt IDs and separates 24 distinct tasks from Round 7’s
+two attempts on each of 12 Core tasks. It explains which reports supply
+rates, tiers and coverage. Open PRs #3252, #3200, #3141, #3105 and #3065
+leave this page untouched.
+
+The page shrank from 135 to 47 lines. Navigation stayed at six navbar items,
+five sidebar sections, 15 categories, 147 entries and depth three. Recounted
+the 24 Qwen4 study rows, checked all ten links and exercised the rate and
+coverage helpers on the five bundled rows. AILANG v1.10.0 reproduced the
+active and fine-tuning prompts. Doc review and llms.txt checks passed.
+Missing Go blocked docs-build and verify-examples. The docs-sync script
+lacked bin/ailang. Its first reported failure, yaml_roundtrip.ail, passed
+with the installed checker.
