@@ -406,12 +406,9 @@ func TestInlineInterior_DeferredFilesStillRefuse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("repo root: %v", err)
 	}
-	// Enumerated deferred refusals across distinct classes: a non-let equation body and
-	// an inline tests list. (Footer comments such as cli_args_demo.ail now attach cleanly
-	// to the file-level tail boundary — issue #2541.)
+	// Inline tests are now covered by TestInlineTestsArithmeticExample.
 	deferred := []string{
-		"examples/docs/records_person.ail",     // non-let single-expression equation body
-		"examples/inline_tests_arithmetic.ail", // inline tests[...] list
+		"examples/docs/records_person.ail", // non-let single-expression equation body
 	}
 	for _, rel := range deferred {
 		data, err := os.ReadFile(filepath.Join(root, rel))

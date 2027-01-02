@@ -1,6 +1,8 @@
 package format
 
 import (
+	"sort"
+
 	"github.com/sunholo-data/ailang/internal/ast"
 )
 
@@ -100,6 +102,45 @@ func (a *attacher) addAnyList(owner any, items []any, openByte int) {
 			endByte:   end,
 			startLine: a.lineOf(min),
 			endLine:   a.lineOf(end),
+		})
+	}
+	a.lists = append(a.lists, cl)
+}
+
+// A tests slice has no AST node of its own. Its first case identifies the
+// block independently of the function's body attachments.
+type testsOwner struct{ first *ast.TestCase }
+
+func (a *attacher) registerTests(tests []*ast.TestCase) {
+	if len(tests) == 0 {
+		return
+	}
+	open := a.openBraceBeforeAny(tests[0])
+	if open < 0 || a.env.src[open] != '[' {
+		return
+	}
+	closeByte := a.env.matchBracket(open)
+	cl := childList{owner: testsOwner{tests[0]}, openByte: open}
+	comments := a.env.Comments()
+	for _, tc := range tests {
+		// The expected expression's last anchor can precede the closing
+		// parenthesis by several lines. Use the actual pair for trailing comments.
+		start, err := a.env.AnchorOf(tc.Pos)
+		if err != nil || start <= open || start >= closeByte || a.env.src[start] != '(' {
+			return
+		}
+		end := a.env.matchBracket(start)
+		if end < 0 || end >= closeByte {
+			return
+		}
+		// The printer has no emission point within a case. Leave such
+		// comments to the enclosing declaration's interior refusal.
+		i := sort.Search(len(comments), func(i int) bool { return comments[i].Start > start })
+		if i < len(comments) && comments[i].Start < end {
+			return
+		}
+		cl.children = append(cl.children, childSpan{
+			minByte: start, endByte: end, startLine: a.lineOf(start), endLine: a.lineOf(end),
 		})
 	}
 	a.lists = append(a.lists, cl)

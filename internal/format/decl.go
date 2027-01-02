@@ -303,6 +303,7 @@ func (p *printer) testsAndProperties(tests []*ast.TestCase, props []*ast.Propert
 }
 
 func (p *printer) testsBlock(tests []*ast.TestCase) error {
+	owner := testsOwner{tests[0]}
 	p.w.write("tests [")
 	p.w.hardline()
 	var err error
@@ -311,12 +312,22 @@ func (p *printer) testsBlock(tests []*ast.TestCase) error {
 			if err != nil {
 				return
 			}
+			if p.hasFloating(owner, i) {
+				p.emitFloating(owner, i)
+				p.w.hardline()
+			}
+			p.emitLeading(owner, i)
 			if err = p.testCase(tc); err != nil {
 				return
 			}
 			if i < len(tests)-1 {
 				p.w.write(",")
 			}
+			p.emitTrailing(owner, i)
+			p.w.hardline()
+		}
+		if p.hasFloating(owner, len(tests)) {
+			p.emitFloating(owner, len(tests))
 			p.w.hardline()
 		}
 	})
