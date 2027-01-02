@@ -404,6 +404,9 @@ func (e *CoreEvaluator) evalCoreLet(let *core.Let, tail bool) (Value, error) {
 	if err != nil {
 		return nil, err
 	}
+	if fv, ok := val.(*FunctionValue); ok && fv.Name == "" {
+		fv.Name = let.Name
+	}
 
 	// Create new environment with binding
 	newEnv := e.env.Extend(let.Name, val)
@@ -447,6 +450,9 @@ func (e *CoreEvaluator) evalCoreLetRec(letrec *core.LetRec, tail bool) (Value, e
 			fv, err := e.buildClosure(lam, recEnv)
 			if err != nil {
 				return nil, err
+			}
+			if fv.Name == "" {
+				fv.Name = binding.Name
 			}
 			cells[i].Val = fv
 			cells[i].Init = true

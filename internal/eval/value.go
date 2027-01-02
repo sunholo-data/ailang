@@ -453,6 +453,7 @@ type ContractSpec struct {
 
 // FunctionValue represents a function value
 type FunctionValue struct {
+	Name             string // Declared function name for diagnostics (#2991)
 	Params           []string
 	Body             interface{} // Can be ast.Expr, core.CoreExpr, or typedast.TypedNode
 	Env              *Environment

@@ -186,3 +186,36 @@ func TestRTREC003ChecksInfiniteRecursionFirstAndDisclaimsTailRecursiveAttr(t *te
 		t.Errorf("RT_REC_003 should explicitly state that AILANG has no @tail-recursive attribute: %q", msg)
 	}
 }
+
+func TestRTREC003NamesRecursingFunctionAndFirstOuterCaller(t *testing.T) {
+	// Nested outer recursion calling inner runaway recursion attributes the
+	// failure to inner and names outer (the immediate caller entering inner's
+	// cycle) rather than main.
+	err := NewRecursionLimitError(50, []RecursionFrame{
+		{Key: "m.main", Func: "m.main", File: "m.ail", Line: 10},
+		{Key: "m.outer", Func: "m.outer", File: "m.ail", Line: 6},
+		{Key: "m.outer", Func: "m.outer", File: "m.ail", Line: 7},
+		{Key: "m.inner", Func: "m.inner", File: "m.ail", Line: 3},
+		{Key: "m.inner", Func: "m.inner", File: "m.ail", Line: 3},
+	})
+	const wantPrefix = "RT_REC_003: max recursion depth 50 exceeded in m.inner (m.ail:3), called from m.outer (m.ail:7). First check for infinite recursion"
+	if !strings.HasPrefix(err.Error(), wantPrefix) {
+		t.Fatalf("Error() = %q, want prefix %q", err.Error(), wantPrefix)
+	}
+
+	// Program data values (ErrorText) must omit engine/file locations.
+	dataText := ErrorText(err)
+	if strings.Contains(dataText, "m.ail") || strings.Contains(dataText, "called from") {
+		t.Fatalf("ErrorText leaked location into program data: %q", dataText)
+	}
+	if !strings.HasPrefix(dataText, "RT_REC_003: max recursion depth 50 exceeded. First check") {
+		t.Fatalf("unexpected ErrorText: %q", dataText)
+	}
+
+	// Synthetic wrapper names are stripped to "" and never leak.
+	for _, raw := range []string{"", "$script", "foo.$script", "$prelude.println", "$builtin.show"} {
+		if got := FormatRecursionFuncName(raw); got != "" {
+			t.Errorf("FormatRecursionFuncName(%q) = %q, want empty", raw, got)
+		}
+	}
+}

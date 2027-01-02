@@ -62,8 +62,10 @@ func (e *CoreEvaluator) evalCoreApp(app *core.App, tail bool) (retVal Value, err
 			}
 		}
 	}
+	e.setTopCallSite(app)
 	switch fn := fnVal.(type) {
 	case *FunctionValue:
+		funcName := core.CalleeName(app.Func)
 		// M-DOCPARSE-DX M1: Auto-curry support.
 		// When more args than params (e.g., f(a, b) where f = \x. \y. ...),
 		// apply first batch to get intermediate function, then apply rest.
@@ -72,9 +74,15 @@ func (e *CoreEvaluator) evalCoreApp(app *core.App, tail bool) (retVal Value, err
 			e.recursionDepth++
 			if e.recursionDepth > e.maxRecursionDepth {
 				e.recursionDepth--
-				return nil, &RecursionLimitError{Limit: e.maxRecursionDepth}
+				return nil, e.recursionLimitError(evalFrameName(fn, funcName))
 			}
 			defer func() { e.recursionDepth-- }()
+			stackIdx := len(e.callStack)
+			e.callStack = append(e.callStack, evalCallFrame{
+				fn:   fn,
+				name: evalFrameName(fn, funcName),
+			})
+			defer func() { e.callStack = e.callStack[:stackIdx] }()
 			// Apply first len(fn.Params) args
 			firstArgs := args[:len(fn.Params)]
 			restArgs := args[len(fn.Params):]
@@ -112,7 +120,6 @@ func (e *CoreEvaluator) evalCoreApp(app *core.App, tail bool) (retVal Value, err
 		if len(args) < len(fn.Params) {
 			return nil, fmt.Errorf("function expects %d arguments, got %d", len(fn.Params), len(args))
 		}
-		funcName := core.CalleeName(app.Func)
 		// M-EVAL-TAIL-CALLS (#1486): in tail position, hand the call back to
 		// the enclosing applyFunctionValue loop instead of nesting a frame.
 		if tail {

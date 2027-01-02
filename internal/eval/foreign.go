@@ -13,7 +13,7 @@ func (e *CoreEvaluator) applyForeign(fn *BuiltinFunction, args []Value) (Value, 
 	e.recursionDepth++
 	defer func() { e.recursionDepth-- }()
 	if e.recursionDepth > e.maxRecursionDepth {
-		return nil, &RecursionLimitError{Limit: e.maxRecursionDepth}
+		return nil, e.recursionLimitError(fn.Name)
 	}
 	return fn.Fn(args)
 }
