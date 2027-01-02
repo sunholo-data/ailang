@@ -82,8 +82,9 @@ type childRef struct {
 
 // attacher resolves comments to attachments over an envelope + AST.
 type attacher struct {
-	env   *Envelope
-	lists []childList // all multi-line lists, in discovery order
+	armComments map[int]Attachment // keyed by comment start byte
+	env         *Envelope
+	lists       []childList // all multi-line lists, in discovery order
 	// chainConsumed marks *ast.Let nodes that are the Body link of an ENCLOSING
 	// let-chain root, so they are not re-registered as their own (overlapping suffix)
 	// chain. Only maximal chains are registered (design Let-Chain Discovery).
@@ -307,6 +308,8 @@ func (a *attacher) walkExpr(e ast.Expr) {
 			}
 		}
 	case *ast.If:
+		a.registerArmComments(v, v.Then, "then", 0)
+		a.registerArmComments(v, v.Else, "else", 1)
 		a.walkExpr(v.Condition)
 		a.walkExpr(v.Then)
 		if v.Else != nil {
@@ -639,6 +642,11 @@ func (a *attacher) attachOne(c lexer.Comment) (Attachment, bool) {
 // SMALLEST enclosing multi-line list from active (the lists whose [lo, hi]
 // brackets c.Start) and resolves the boundary within it.
 func (a *attacher) attachOneWithActive(c lexer.Comment, active []int) (Attachment, bool) {
+	// An explicit arm keyword separates even a same-line comment from
+	// the preceding expression, taking precedence over trailing attachment.
+	if at, ok := a.armComments[c.Start]; ok {
+		return at, true
+	}
 	cLine := a.lineOf(c.Start)
 
 	// Rule 1 FIRST (across all lists): a same-line trailing comment attaches to the
