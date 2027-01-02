@@ -2715,3 +2715,32 @@ Follow-ups outside this mission's paths:
   `curl -f`, and `make docs-build` then fetches the Go 1.22.0 copy. Both should use `lib/wasm`
   of the build's Go.
 - `web/README.md` and `web/example.mdx` repeat the old claims.
+
+## 2027-01-02 — docs-18 · Debugging guide (World, partial verification)
+
+Checked `debugging.md` against the Go source. Corrected:
+- `DEBUG_OPERATOR_LOWERING` is read by no code. Removed here and from `debug-tools.mdx`.
+- `DEBUG_EVAL_APP` and `DEBUG_MATCH` trace only the deprecated evaluator, not the default VM.
+- `Debug.log` writes each line as it is logged, not after the run. `--log-level` filters only
+  JSON lines that carry a severity.
+- `check --fix` allows 128 passes, not 4. The page now says it repeats until none apply.
+- `AILANG_FS_SANDBOX_DEBUG` reports only `exists`, `isDir` and `isFile`. Absolute paths inside
+  the sandbox are allowed.
+- Ollama Cloud models stream without `AILANG_OLLAMA_V1_STREAM`.
+
+Removed the fleet memory bullet (`tools/launchd/mission-control.sh` is gone), the rows that
+`env-vars.md` already has, the tier table that `telemetry.md` already has, and a per-frame
+memory figure that disagreed with `limitations.md`. In `debug-tools.mdx`, dropped the count of
+408 builtins (v1.8.0 lists 537) and fixed the factorial path. `debugging.md` is 16 lines
+shorter and `debug-tools.mdx` one. Navigation unchanged. No Git command, so not committed.
+
+Evidence: AILANG v1.8.0 ran the page's `Debug` sample and `examples/runnable/factorial.ail`.
+A program that logged and then divided by zero kept its log line. The `DEBUG_*`, sandbox and
+Ollama claims were read in source, not run. docs-sync passed before the edits; its roadmap
+refresh was reverted. The site build timed out in webpack, and the long build would not start.
+Nine benchmark tests passed and two render suites lacked `@babel/core`. verify-examples
+reported 0 passed and 39 failed because the sandbox denies `mktemp`. No live PR lookup.
+
+Follow-ups: `examples/runnable/factorial.ail` prints the old path `examples/factorial.ail`.
+`docs/internal/runbooks/mission-bootstrap.md` and `mission-worktree-slots.md` still name
+`mission-control.sh`. `local-ollama.md` sets `OLLAMA_MAX_LOADED_MODELS` to 2; the plist has 3.
