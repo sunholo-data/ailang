@@ -383,6 +383,16 @@ func (p *printer) block(b *ast.Block) error {
 	return p.blockBraced(b)
 }
 
+// A blank line separates floating comments from the run immediately
+// above the expression. Preserve that order and grouping on the next pass.
+func (p *printer) emitBodyComments(owner any) {
+	if p.hasFloating(owner, 0) {
+		p.emitFloating(owner, 0)
+		p.w.blankline()
+	}
+	p.emitLeading(owner, 0)
+}
+
 // bodyBraced prints a func-literal or block-form single-expression function body:
 // a braced block if it is a multi- or zero-expression block, otherwise a braced
 // single-statement block with comment attachment owned by owner (*ast.FuncDecl or
@@ -396,11 +406,7 @@ func (p *printer) bodyBraced(owner any, body ast.Expr) error {
 	p.w.hardline()
 	var err error
 	p.w.indented(func() {
-		p.emitLeading(owner, 0)
-		if p.hasFloating(owner, 0) {
-			p.emitFloating(owner, 0)
-			p.w.hardline()
-		}
+		p.emitBodyComments(owner)
 		err = p.blockStatement(body)
 		if err != nil {
 			return
