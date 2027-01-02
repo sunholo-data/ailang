@@ -422,6 +422,12 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 	if vac, vacErr := pkg.AuditVacuousContractsDir(tempDir); vacErr == nil {
 		qualityInputs.VacuousContracts = vac
 	}
+	if quad, unbounded, perfErr := pkg.AuditPerfSourceFilesDir(tempDir); perfErr == nil && (len(quad) > 0 || len(unbounded) > 0) {
+		qualityInputs.Perf = &pkg.PerfInputs{
+			QuadraticLoops:  quad,
+			UnboundedEffect: unbounded,
+		}
+	}
 	if agentDoc, readErr := os.ReadFile(filepath.Join(tempDir, "AGENT.md")); readErr == nil {
 		qualityInputs.AgentDocContent = string(agentDoc)
 	}

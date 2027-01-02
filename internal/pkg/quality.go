@@ -117,6 +117,10 @@ type QualityInputs struct {
 	// Nil (or Total == 0) means skipped with zero overhead. Present → PUB032 (info).
 	KernelEligibility *KernelEligibility
 
+	// Perf holds optional static bytecode/AST performance findings (PUB040–PUB042).
+	// Nil means skipped with zero overhead.
+	Perf *PerfInputs
+
 	// Licence is what PUB033 to PUB039 read (MeasureLicences); nil = not measured.
 	Licence *LicenceInputs
 	// AttributionGatesHard: PUB033 to PUB037 block (see AttributionGateHardFrom).
@@ -165,6 +169,7 @@ type QualityReport struct {
 	StdlibFloor    *StdlibFloorSection    `json:"stdlib_floor,omitempty"`
 	StrictBytecode *StrictBytecodeSection `json:"strict_bytecode,omitempty"`
 	Kernels        *KernelsSection        `json:"kernels,omitempty"`
+	Perf           *PerfSection           `json:"perf,omitempty"`
 	Licence        *LicenceSection        `json:"licensing,omitempty"`
 	Gates          []Finding              `json:"gates"`
 	Badges         []Finding              `json:"badges"`
@@ -502,16 +507,10 @@ func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, 
 	}
 
 	// kernels (server, PUB032 — optional, zero overhead when skipped)
-	if in.KernelEligibility != nil && in.KernelEligibility.Total > 0 {
-		k := in.KernelEligibility
-		r.Kernels = &KernelsSection{
-			Source:   SourceServer,
-			Eligible: k.Eligible,
-			Total:    k.Total,
-			Reasons:  append([]string{}, k.Reasons...),
-		}
-		r.badge("PUB032", "info", fmt.Sprintf("WASM numeric kernels: %d/%d function(s) eligible", k.Eligible, k.Total))
-	}
+	kernelFindings(r, in)
+
+	// static performance lints (server, PUB040–PUB042 — optional)
+	perfFindings(r, in)
 
 	// interface (server)
 	r.Interface = InterfaceSection{Source: SourceServer, HashV1: in.InterfaceHashV1, HashV2: in.InterfaceHashV2, Signatures: len(in.Signatures), Error: in.InterfaceV2Err}

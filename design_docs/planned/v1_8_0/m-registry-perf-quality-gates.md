@@ -1,6 +1,6 @@
 # M-REGISTRY-PERF-QUALITY-GATES: Static Bytecode/Kernel Performance Checks (`PUB040`–`PUB042`) & Attested `_bench.ail`
 
-- **Status**: Planned
+- **Status**: Partially Implemented (Phases 1–2 implemented: `PUB032` kernel refusal breakdown, `PUB040` linear non-tail self-recursion, `PUB041` quadratic loop / `LIST_TAKE_AFTER_FLATMAP` lints, and `PUB042` unbounded effectful recursion; Phases 3–4 corpus calibration and `_bench.ail` remaining)
 - **Target**: `v1.8.0`
 - **Priority**: P1 (Medium-High — feeds package quality visibility & automated AILANG optimization loops)
 - **Estimated**: 4–5 engineering days
@@ -173,9 +173,9 @@ Mirroring `_smoke.ail` (`internal/pkg/quality.go:142-146`):
 
 ## Success Criteria
 
-- [ ] `PUB032` reports grouped kernel refusal reasons in `ailang pkg quality` and `--json`.
-- [ ] `PUB040` detects linear non-tail self-recursion without flagging multi-branch tree/divide-and-conquer recursion.
-- [ ] `PUB041` detects `acc ++ [x]` / `concat` inside recursive accumulators and forwards `LIST_TAKE_AFTER_FLATMAP`.
-- [ ] `PUB042` flags exported recursive effectful functions missing `@limit`.
+- [x] `PUB032` reports grouped kernel refusal reasons in `ailang pkg quality` and `--json`.
+- [x] `PUB040` detects linear non-tail self-recursion without flagging multi-branch tree/divide-and-conquer recursion.
+- [x] `PUB041` detects `acc ++ [x]` / `concat` inside recursive accumulators and forwards `LIST_TAKE_AFTER_FLATMAP`.
+- [x] `PUB042` flags exported recursive effectful functions missing `@limit`.
 - [ ] `_bench.ail` runs locally (pure `! {}`, 15s timeout, VM vs `AILANG_COMPILE=on`) and records `[attested]` timings; `registry-validator` persists them without executing package code.
-- [ ] All Go tests, `make check-planned-status`, `make check-file-sizes`, and `make lint` pass.
+- [x] All Go tests, `make check-planned-status`, `make check-file-sizes`, and `make lint` pass.
