@@ -155,9 +155,9 @@ type InputSearchOptions struct {
 	ExtraAssertions []string
 }
 
-// InputSearchResult is the typed outcome of SearchRequiresInputs. Both
-// `ailang verify --exercise` and Verify's vacuous-proof caveat read this type
-// so there is one definition of "covers nothing".
+// InputSearchResult is the typed outcome of SearchRequiresInputs. Verify's
+// vacuous-proof caveat and SatisfyingInputs (`ailang verify --exercise`) run the
+// same search, so there is one definition of "covers nothing".
 type InputSearchResult struct {
 	Status  InputSearchStatus
 	Inputs  [][]WitnessArg
@@ -305,130 +305,51 @@ func (env *verifyEnv) searchRequiresInputs(
 		attempts = 1
 	}
 
-	var results [][]WitnessArg
-	allCached := true
-	queried := false
+	res := InputSearchResult{Status: InputSearchFound, Cached: true}
+	// stop ends the search. Inputs already found still count, so a later query
+	// that fails or runs out of models only matters when there are none.
+	stop := func(status InputSearchStatus, reason string) InputSearchResult {
+		if len(res.Inputs) == 0 {
+			res.Status, res.Reason = status, reason
+		}
+		return res
+	}
 	for attempt := 0; attempt < attempts; attempt++ {
 		if time.Now().After(deadline) {
-			if len(results) == 0 {
-				return InputSearchResult{
-					Status:  InputSearchUndecided,
-					Reason:  "Z3 input search timed out",
-					Cached:  allCached,
-					Queried: queried,
-				}
-			}
-			break
+			return stop(InputSearchUndecided, "Z3 input search timed out")
 		}
 		sr, err := solveChecked(script, SolverConfig{Timeout: perQuery})
-		queried = true
+		res.Queried = true
 		if err != nil {
-			allCached = false
-			if len(results) == 0 {
-				return InputSearchResult{
-					Status:  InputSearchError,
-					Reason:  fmt.Sprintf("Z3 input search error: %v", err),
-					Cached:  false,
-					Queried: true,
-				}
-			}
-			break
+			res.Cached = false
+			return stop(InputSearchError, fmt.Sprintf("Z3 input search error: %v", err))
 		}
-		allCached = allCached && sr.Cached
+		res.Cached = res.Cached && sr.Cached
 		switch sr.Status {
 		case StatusVerified:
 			// unsat: no (more) models satisfy requires (+ extra assertions).
-			if len(results) == 0 {
-				return InputSearchResult{
-					Status:  InputSearchUnsat,
-					Reason:  "requires is unsatisfiable",
-					Cached:  allCached,
-					Queried: true,
-				}
-			}
-			return InputSearchResult{
-				Status:  InputSearchFound,
-				Inputs:  results,
-				Cached:  allCached,
-				Queried: true,
-			}
+			return stop(InputSearchUnsat, "requires is unsatisfiable")
 		case StatusCounterexample:
 			// sat: Z3 produced a model satisfying requires (+ extra assertions).
-			if searchOpts.MaxInputs == 0 {
-				return InputSearchResult{
-					Status:  InputSearchFound,
-					Cached:  allCached,
-					Queried: true,
-				}
-			}
-			args, err := witnessArgs(params, sr.Model, encResult.SMTLib)
-			if err != nil {
-				if len(results) == 0 {
-					return InputSearchResult{
-						Status:  InputSearchUndecided,
-						Reason:  fmt.Sprintf("Z3 model could not be converted to runtime input: %v", err),
-						Cached:  allCached,
-						Queried: true,
-					}
-				}
-				return InputSearchResult{
-					Status:  InputSearchFound,
-					Inputs:  results,
-					Cached:  allCached,
-					Queried: true,
-				}
-			}
-			results = append(results, args)
-			if len(params) == 0 {
-				return InputSearchResult{
-					Status:  InputSearchFound,
-					Inputs:  results,
-					Cached:  allCached,
-					Queried: true,
-				}
-			}
-			block := modelBlockingClause(params, sr.Model)
-			if block == "" {
-				return InputSearchResult{
-					Status:  InputSearchFound,
-					Inputs:  results,
-					Cached:  allCached,
-					Queried: true,
-				}
-			}
-			idx := strings.LastIndex(script, CheckSat())
-			if idx < 0 {
-				return InputSearchResult{
-					Status:  InputSearchFound,
-					Inputs:  results,
-					Cached:  allCached,
-					Queried: true,
-				}
-			}
-			script = script[:idx] + block + "\n" + script[idx:]
 		default:
-			if len(results) == 0 {
-				return InputSearchResult{
-					Status:  InputSearchUndecided,
-					Reason:  fmt.Sprintf("Z3 could not find a satisfying input (%s)", sr.Status),
-					Cached:  allCached,
-					Queried: true,
-				}
-			}
-			return InputSearchResult{
-				Status:  InputSearchFound,
-				Inputs:  results,
-				Cached:  allCached,
-				Queried: true,
-			}
+			return stop(InputSearchUndecided, fmt.Sprintf("Z3 could not find a satisfying input (%s)", sr.Status))
 		}
+		if searchOpts.MaxInputs == 0 {
+			return res
+		}
+		args, err := witnessArgs(params, sr.Model, encResult.SMTLib)
+		if err != nil {
+			return stop(InputSearchUndecided, fmt.Sprintf("Z3 model could not be converted to runtime input: %v", err))
+		}
+		res.Inputs = append(res.Inputs, args)
+		block := modelBlockingClause(params, sr.Model)
+		idx := strings.LastIndex(script, CheckSat())
+		if len(params) == 0 || block == "" || idx < 0 {
+			return res
+		}
+		script = script[:idx] + block + "\n" + script[idx:]
 	}
-	return InputSearchResult{
-		Status:  InputSearchFound,
-		Inputs:  results,
-		Cached:  allCached,
-		Queried: queried,
-	}
+	return res
 }
 
 // modelBlockingClause builds an SMT-LIB assertion excluding the exact

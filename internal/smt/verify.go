@@ -197,7 +197,7 @@ func TallyResults(results []VerifyResult) verification.Tally {
 
 // checkVacuous attaches CaveatVacuous to a verified result whose requires
 // clauses have no satisfying input in the solver's model. It uses the same
-// searchRequiresInputs helper that `verify --exercise` reads, so both share
+// searchRequiresInputs helper that `verify --exercise` runs, so both share
 // one definition of "covers nothing". Status and exit codes are unchanged.
 func (e *verifyEnv) checkVacuous(vr VerifyResult, funcName string, meta *core.DeclMeta) VerifyResult {
 	if vr.Status != "verified" || !hasRequires(meta) {

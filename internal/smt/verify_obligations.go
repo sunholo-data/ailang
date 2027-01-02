@@ -30,8 +30,8 @@ const intOverflowDetail = "an int + - * may leave the int64 range for some input
 const vacuousCaveatDetail = "vacuous proof: the solver's model has no input that satisfies requires, so this proof covers no inputs (a runtime input may still satisfy requires because floats round and integers wrap)"
 
 // AddVacuousCaveat attaches CaveatVacuous to vr if it is not already present,
-// leaving vr.Status unchanged. Shared by Verify and `verify --exercise` so
-// both report the same caveat with one definition.
+// leaving vr.Status unchanged. Only Verify calls it: `verify --exercise` starts
+// from Verify's results, so both commands show the same caveat.
 func AddVacuousCaveat(vr VerifyResult) VerifyResult {
 	for _, c := range vr.Caveats {
 		if c.Kind == CaveatVacuous {
