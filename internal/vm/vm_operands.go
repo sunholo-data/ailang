@@ -6,6 +6,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/core"
 	ailerrors "github.com/sunholo-data/ailang/internal/errors"
+	"github.com/sunholo-data/ailang/internal/eval"
 )
 
 // Slow paths of the opcodes with a constant operand and of direct calls
@@ -56,6 +57,9 @@ func (vm *VM) immediateSlow(frame *Frame, inst bytecode.Instruction) error {
 // directCallee returns the prototype a CALL_DIRECT or TAIL_CALL_DIRECT names.
 func (vm *VM) directCallee(frame *Frame, inst bytecode.Instruction) (*bytecode.FuncPrototype, error) {
 	vm.calls++
+	if vm.Interrupt.Raised() {
+		return nil, vm.errWrap(frame, "", eval.ErrInterrupted, inst)
+	}
 	proto := vm.Image.Prototypes[frame.Proto.NestedProtos[inst.C()]]
 	if proto.NumParams != inst.B() || proto.NumCaptures != 0 {
 		return nil, vm.errAt(frame, fmt.Sprintf("%s: %s takes %d args and %d captures, got %d args", inst.Op(), core.DisplayFuncName(proto.Name), proto.NumParams, proto.NumCaptures, inst.B()), inst)

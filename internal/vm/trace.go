@@ -353,8 +353,8 @@ func (vm *VM) traceCallee(frame *Frame, site *bytecode.CallSite) (*tracedCall, e
 		}
 		c.callee = vm.zeroCapClosure(frame.Proto.NestedProtos[inst.C()], proto)
 	}
-	if c.callee.Tag != bytecode.TagClosure {
-		return nil, vm.errAt(frame, fmt.Sprintf("%s on non-closure (%s)", inst.Op(), c.callee.Tag), inst)
+	if c.callee.Tag != bytecode.TagClosure || vm.Interrupt.Raised() {
+		return nil, vm.notCallable(frame, c.callee, inst)
 	}
 	c.closure = c.callee.AsClosure()
 	switch p := c.closure.Proto.(type) {

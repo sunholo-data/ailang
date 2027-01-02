@@ -89,7 +89,7 @@ type attacher struct {
 	// chain. Only maximal chains are registered (design Let-Chain Discovery).
 	chainConsumed map[*ast.Let]bool
 	// anchorCache memoizes (min, max) byte anchors per AST node so each subtree
-	// is walked at most once across addList, openBraceBefore, enclosingLetWall,
+	// is walked at most once across addList, openBraceBefore, enclosingBodyWall,
 	// and listEnd.
 	anchorCache map[ast.Node]anchorSpan
 	// commentLines maps 1-based line numbers occupied by at least one comment.
@@ -228,7 +228,16 @@ func (a *attacher) walkNode(n ast.Node) {
 	switch v := n.(type) {
 	case *ast.FuncDecl:
 		if v.Body != nil {
-			if _, isBlock := v.Body.(*ast.Block); !isBlock {
+			if blk, isBlock := v.Body.(*ast.Block); isBlock && len(blk.Exprs) == 1 {
+				// Equation bodies have a synthetic Block. Let chains already
+				// own their boundaries, including comments after the '='.
+				expr := blk.Exprs[0]
+				if !isSingleLetChainBlock(blk) {
+					a.registerEquationBody(blk, expr)
+				}
+				a.walkExpr(expr)
+				return
+			} else if !isBlock {
 				a.registerSingleExprBody(v, v.Body)
 			}
 			a.walkExpr(v.Body)
@@ -350,6 +359,21 @@ func (a *attacher) walkExpr(e ast.Expr) {
 	}
 }
 
+// Only introduce a continuation boundary when a comment precedes the
+// expression. A trailing comment alone still belongs to the declaration.
+func (a *attacher) registerEquationBody(blk *ast.Block, expr ast.Expr) {
+	open := a.enclosingBodyWall(expr)
+	if open < 0 || a.env.src[open] != '=' {
+		return
+	}
+	min, _, ok := a.nodeAnchors(expr)
+	comments := a.env.Comments()
+	i := sort.Search(len(comments), func(i int) bool { return comments[i].Start > open })
+	if ok && i < len(comments) && comments[i].Start < min {
+		a.addList(blk, []ast.Node{expr}, open)
+	}
+}
+
 // registerSingleExprBody records a 1-child list for a block-form single-expression
 // FuncDecl or FuncLit body (`func f() { expr }`), which the parser unwraps from
 // *ast.Block to the bare expression. Skipping let-chains preserves their own chain
@@ -407,7 +431,7 @@ func (a *attacher) registerLetChainAndRecurse(root *ast.Let, wall int) {
 	// Left wall: the enclosing body opener if given, else scan left for `=`/`{`.
 	openByte := wall
 	if openByte < 0 {
-		openByte = a.enclosingLetWall(root)
+		openByte = a.enclosingBodyWall(root)
 	}
 
 	a.addLetChainList(lc, openByte)
@@ -425,11 +449,11 @@ func (a *attacher) registerLetChainAndRecurse(root *ast.Let, wall int) {
 	}
 }
 
-// enclosingLetWall scans left from the chain root's min anchor for the nearest `=` or
+// enclosingBodyWall scans left from the expression's min anchor for the nearest `=` or
 // `{` at code level (the enclosing equation/brace body opener). Returns that byte, or
 // MinAnchor(root)-1 if none is found (the design's fallback: never claim comments
-// before the root let).
-func (a *attacher) enclosingLetWall(root *ast.Let) int {
+// before the expression).
+func (a *attacher) enclosingBodyWall(root ast.Expr) int {
 	min, _, ok := a.nodeAnchors(root)
 	if !ok {
 		return -1

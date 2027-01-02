@@ -61,6 +61,11 @@ type EvalInterop interface {
 type interopState struct {
 	// Evaluator runs evaluator functions. Set together with Interop.
 	Evaluator *eval.CoreEvaluator
+	// Interrupt, if not nil, lets the host stop a run. Every way to start a
+	// program function looks at it: directCallee, notCallable, callWide,
+	// traceCallee and CallClosure. Machine code does not: it stops when
+	// Effects.GoCtx is done. Evaluator has an interrupt of its own.
+	Interrupt *eval.Interrupt
 	// running is false while the VM waits for a host call, and outside Run.
 	running atomic.Bool
 	// ended is true after Run. Only whoever holds running writes it.

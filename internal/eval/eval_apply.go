@@ -113,6 +113,10 @@ func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name
 	frame := first
 	labelScoped := false // a label scope is open for this call's remaining extent
 	for {
+		if e.interrupt.Raised() {
+			replayExits(nil)
+			return nil, ErrInterrupted
+		}
 		if frame.trace && tracing {
 			argStrs := make([]string, len(args))
 			for i, a := range args {

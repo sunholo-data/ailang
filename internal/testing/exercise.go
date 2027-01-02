@@ -1,6 +1,7 @@
 package testing
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -19,7 +20,8 @@ type ExerciseRun struct {
 	Discarded       int
 	RuntimeErrors   int
 	Violated        bool
-	Input           string
+	TimedOut        bool   // stopped at the time limit: says nothing about the contract
+	Input           string // when Violated or TimedOut: the input that was running
 	Reason          string
 	SkipKind        string
 	Engine          string // "vm", "evaluator", or "vm+evaluator"
@@ -32,12 +34,13 @@ type ExerciseRun struct {
 type ContractExerciser struct {
 	runner  *Runner
 	file    *ast.File
-	timeout time.Duration
+	timeout time.Duration // for each function (startLimit)
 	funcs   map[string]*ast.FuncDecl
 }
 
 // NewContractExerciser prepares contract exercising for modulePath and its
 // parsed surface file, reusing `ailang test`'s derived-seed configuration.
+// timeout limits the time that each function may run.
 func NewContractExerciser(modulePath string, file *ast.File, timeout time.Duration) (*ContractExerciser, error) {
 	if modulePath == "" || file == nil {
 		return nil, fmt.Errorf("missing module path or parsed AST")
@@ -61,6 +64,10 @@ func NewContractExerciser(modulePath string, file *ast.File, timeout time.Durati
 	}
 	runner := NewRunnerWithConfig(modulePath, cfg, identity)
 	runner.executor.SetSourceFile(file)
+	runner.executor.interrupt = &eval.Interrupt{}
+	if timeout <= 0 {
+		timeout = defaultExerciseLimit
+	}
 
 	funcs := make(map[string]*ast.FuncDecl, len(file.Funcs))
 	for _, fd := range file.Funcs {
@@ -140,6 +147,7 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 		generators[i] = gen
 	}
 
+	defer ex.startLimit()()
 	before := ex.runner.executor.engine
 	contract, err := ex.runner.executor.contractOf(funcName)
 	engine := engineDelta(before, ex.runner.executor.engine)
@@ -160,8 +168,14 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 	rng := newRNG(ex.runner.propertySeed(funcName + "_property_1"))
 	var run ExerciseRun
 	run.Engine = engine
+	if ex.loadLimitReached(&run, contract) {
+		return run
+	}
 
 	for run.Accepted < target && run.Generated < attempts {
+		if ex.limitReached(&run, nil, "") {
+			return run
+		}
 		run.Generated++
 		values := make([]eval.Value, len(generators))
 		for i, gen := range generators {
@@ -169,6 +183,9 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 		}
 		holds, err := contract.requiresHold(values)
 		if err != nil {
+			if ex.limitReached(&run, err, formatInputValues(params, values)) {
+				return run
+			}
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
 				run.FirstRuntimeErr = err.Error()
@@ -183,6 +200,9 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 		inputStr := formatInputValues(params, values)
 		violated, clauseIdx, clauseErr := checkAllEnsures(contract, values)
 		if clauseErr != nil {
+			if ex.limitReached(&run, clauseErr, inputStr) {
+				return run
+			}
 			// Under partial correctness (e.g. a % 0, out-of-range charAt), a
 			// runtime error is not a postcondition contradiction.
 			run.RuntimeErrors++
@@ -215,6 +235,7 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 // ExerciseConcrete runs funcName's ensures clauses on concrete Z3-synthesized
 // inputs, checking requiresHold and every ensures clause on each input.
 func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]ReplayArg) ExerciseRun {
+	defer ex.startLimit()()
 	before := ex.runner.executor.engine
 	contract, err := ex.runner.executor.contractOf(funcName)
 	engine := engineDelta(before, ex.runner.executor.engine)
@@ -227,7 +248,13 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 
 	var run ExerciseRun
 	run.Engine = engine
+	if ex.loadLimitReached(&run, contract) {
+		return run
+	}
 	for _, args := range inputs {
+		if ex.limitReached(&run, nil, "") {
+			return run
+		}
 		run.Generated++
 		values := make([]eval.Value, len(args))
 		shown := make([]string, len(args))
@@ -255,6 +282,9 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 
 		holds, err := contract.requiresHold(values)
 		if err != nil {
+			if ex.limitReached(&run, err, inputStr) {
+				return run
+			}
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
 				run.FirstRuntimeErr = err.Error()
@@ -268,6 +298,9 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 
 		violated, clauseIdx, clauseErr := checkAllEnsures(contract, values)
 		if clauseErr != nil {
+			if ex.limitReached(&run, clauseErr, inputStr) {
+				return run
+			}
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
 				run.FirstRuntimeErr = clauseErr.Error()
@@ -283,6 +316,59 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 		run.Accepted++
 	}
 	return run
+}
+
+// The time limit. A verified function need not return: the proof is about the
+// results it gives. The limit covers all the inputs of one ExerciseRandom or
+// ExerciseConcrete, and stops the evaluation itself (eval.Interrupt), on
+// whichever engine runs it.
+
+// defaultExerciseLimit is the limit for a timeout of 0 or less, which the solver
+// also takes as 5 seconds (smt.Solve, smt.SatisfyingInputs). There is no "no limit".
+const defaultExerciseLimit = 5 * time.Second
+
+// startLimit starts the time of one function. The caller must call stop when it
+// has read the result. Compiling the module is not part of that time, as it is
+// done once for all functions; its error comes back from contractOf.
+func (ex *ContractExerciser) startLimit() (stop func()) {
+	_, _ = ex.runner.executor.contractCompile()
+	interrupt := ex.runner.executor.interrupt
+	interrupt.Clear()
+	fired := make(chan struct{})
+	timer := time.AfterFunc(ex.timeout, func() {
+		interrupt.Raise()
+		close(fired)
+	})
+	return func() {
+		if !timer.Stop() {
+			<-fired // or it could stop the next function
+		}
+		interrupt.Clear()
+	}
+}
+
+// limitReached reports whether the time is up: err, if any, says that a call was
+// stopped, or there is no time for another one. It then ends run. input is what
+// the stopped call ran on, "" between two calls.
+func (ex *ContractExerciser) limitReached(run *ExerciseRun, err error, input string) bool {
+	if !errors.Is(err, eval.ErrInterrupted) && (err != nil || !ex.runner.executor.interrupt.Raised()) {
+		return false
+	}
+	run.TimedOut = true
+	run.Input = input
+	run.Reason = fmt.Sprintf("time limit of %s reached after %d completed inputs", ex.timeout, run.Accepted)
+	return true
+}
+
+// loadLimitReached is limitReached for the top-level values of the module, which
+// are computed before the first call.
+func (ex *ContractExerciser) loadLimitReached(run *ExerciseRun, contract *contractUnderTest) bool {
+	if !errors.Is(contract.notReady, eval.ErrInterrupted) {
+		return false
+	}
+	run.TimedOut = true
+	run.Reason = fmt.Sprintf("time limit of %s reached while computing the module's top-level values", ex.timeout)
+	return true
 }
 
 func checkAllEnsures(contract *contractUnderTest, values []eval.Value) (violated bool, clauseIdx int, err error) {
