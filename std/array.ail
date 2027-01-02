@@ -179,19 +179,46 @@ export pure func encodeF32LE(v: Array[float]) -> bytes = _array_encode_f32le(v)
 export pure func decodeF32LE(b: bytes) -> Result[Array[float], string] = _array_decode_f32le(b)
 
 -- ============================================================================
--- Binary decoders for Array[int] and strided layouts (little-endian)
+-- Binary decoders for Array[int] and strided layouts (little- and big-endian)
 -- ============================================================================
--- decodeI64LE interprets each 8-byte element as a signed two's-complement int64.
--- decodeU32LE interprets each 4-byte element as an unsigned uint32 (0..4294967295).
--- Strided variants read count elements starting at byte offset, advancing by
--- stride bytes per element; negative offset/count, stride < element width, or
--- out-of-bounds ranges return Err without panicking.
+-- Packed decoders run in one O(n) pass into a boxed Array[int] (~24 B/element)
+-- and return Err when byte length is not a multiple of the element width.
+-- Strided decoders run in one O(count) pass reading element k at byte offset
+-- offset + k * stride (e.g., 48-byte rows with an int64 id at offset 0 ->
+-- decodeI64LEStrided(b, 0, 48, n)); negative offset/count, stride < element
+-- width, or out-of-bounds ranges return Err without panicking.
+-- Signed widths (i64, i32) sign-extend; unsigned widths (u32, u16) zero-extend.
+-- For u8 whole-buffer / scalar reads, use std/bytes.toInts and std/bytes.byteAt.
 
 -- Unpack packed little-endian signed 64-bit integers. Err if byte length is not a multiple of 8.
 export pure func decodeI64LE(b: bytes) -> Result[Array[int], string] = _array_decode_i64le(b)
 
+-- Unpack packed big-endian signed 64-bit integers. Err if byte length is not a multiple of 8.
+@experimental
+export pure func decodeI64BE(b: bytes) -> Result[Array[int], string] = _array_decode_i64be(b)
+
+-- Unpack packed little-endian signed 32-bit integers (sign-extended). Err if byte length is not a multiple of 4.
+@experimental
+export pure func decodeI32LE(b: bytes) -> Result[Array[int], string] = _array_decode_i32le(b)
+
+-- Unpack packed big-endian signed 32-bit integers (sign-extended). Err if byte length is not a multiple of 4.
+@experimental
+export pure func decodeI32BE(b: bytes) -> Result[Array[int], string] = _array_decode_i32be(b)
+
 -- Unpack packed little-endian unsigned 32-bit integers. Err if byte length is not a multiple of 4.
 export pure func decodeU32LE(b: bytes) -> Result[Array[int], string] = _array_decode_u32le(b)
+
+-- Unpack packed big-endian unsigned 32-bit integers. Err if byte length is not a multiple of 4.
+@experimental
+export pure func decodeU32BE(b: bytes) -> Result[Array[int], string] = _array_decode_u32be(b)
+
+-- Unpack packed little-endian unsigned 16-bit integers. Err if byte length is not a multiple of 2.
+@experimental
+export pure func decodeU16LE(b: bytes) -> Result[Array[int], string] = _array_decode_u16le(b)
+
+-- Unpack packed big-endian unsigned 16-bit integers. Err if byte length is not a multiple of 2.
+@experimental
+export pure func decodeU16BE(b: bytes) -> Result[Array[int], string] = _array_decode_u16be(b)
 
 -- Unpack count little-endian float64 values starting at offset with byte stride.
 export pure func decodeF64LEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[float], string] = _array_decode_f64le_strided(b, offset, stride, count)
@@ -202,8 +229,32 @@ export pure func decodeF32LEStrided(b: bytes, offset: int, stride: int, count: i
 -- Unpack count little-endian signed 64-bit integers starting at offset with byte stride.
 export pure func decodeI64LEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[int], string] = _array_decode_i64le_strided(b, offset, stride, count)
 
+-- Unpack count big-endian signed 64-bit integers starting at offset with byte stride.
+@experimental
+export pure func decodeI64BEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[int], string] = _array_decode_i64be_strided(b, offset, stride, count)
+
+-- Unpack count little-endian signed 32-bit integers starting at offset with byte stride.
+@experimental
+export pure func decodeI32LEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[int], string] = _array_decode_i32le_strided(b, offset, stride, count)
+
+-- Unpack count big-endian signed 32-bit integers starting at offset with byte stride.
+@experimental
+export pure func decodeI32BEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[int], string] = _array_decode_i32be_strided(b, offset, stride, count)
+
 -- Unpack count little-endian unsigned 32-bit integers starting at offset with byte stride.
 export pure func decodeU32LEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[int], string] = _array_decode_u32le_strided(b, offset, stride, count)
+
+-- Unpack count big-endian unsigned 32-bit integers starting at offset with byte stride.
+@experimental
+export pure func decodeU32BEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[int], string] = _array_decode_u32be_strided(b, offset, stride, count)
+
+-- Unpack count little-endian unsigned 16-bit integers starting at offset with byte stride.
+@experimental
+export pure func decodeU16LEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[int], string] = _array_decode_u16le_strided(b, offset, stride, count)
+
+-- Unpack count big-endian unsigned 16-bit integers starting at offset with byte stride.
+@experimental
+export pure func decodeU16BEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[int], string] = _array_decode_u16be_strided(b, offset, stride, count)
 
 -- ============================================================================
 -- Polymorphic bulk and higher-order operations (Core-2)
@@ -284,6 +335,15 @@ test "encodeI64LE and encodeU32LE round-trip" {
   let okI64 = match decodeI64LE(encodeI64LE(ints)) { Ok(r) => toList(r) == [-42, 0, 123456789], Err(_) => false };
   let okU32 = match decodeU32LE(encodeU32LE(u32s)) { Ok(r) => toList(r) == [0, 7, 4294967295], Err(_) => false };
   okI64 && okU32
+}
+
+test "binary integer decoders BE i32 and u16" {
+  let b = encodeU32LE(fromList([305419896, 4294967295]));
+  let okI32LE = match decodeI32LE(b) { Ok(r) => toList(r) == [305419896, -1], Err(_) => false };
+  let okU16LE = match decodeU16LE(b) { Ok(r) => toList(r) == [22136, 4660, 65535, 65535], Err(_) => false };
+  let okU16BE = match decodeU16BE(b) { Ok(r) => toList(r) == [30806, 13330, 65535, 65535], Err(_) => false };
+  let okI32Strided = match decodeI32LEStrided(b, 4, 4, 1) { Ok(r) => toList(r) == [-1], Err(_) => false };
+  okI32LE && okU16LE && okU16BE && okI32Strided
 }
 
 test "matvec and matmul flat row-major" {

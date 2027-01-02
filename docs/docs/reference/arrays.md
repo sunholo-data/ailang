@@ -141,7 +141,7 @@ func setCell(grid: Grid, x: int, y: int, cell: Cell) -> Grid {
 
 ## Float Kernels & Binary Codecs (`@experimental`)
 
-An `Array[float]` uses an unboxed 8-byte-per-element representation. `std/array` provides native numeric kernels (`dot`, `axpy`, `scale`, `add`, `sub`, `mul`, `sum`, `argmax`, `scatterAdd`) and packed little-endian binary codecs (`encodeF64LE`, `decodeF64LE`, `encodeF32LE`, `decodeF32LE`):
+An `Array[float]` uses an unboxed 8-byte-per-element representation. `std/array` provides native numeric kernels (`dot`, `axpy`, `scale`, `add`, `sub`, `mul`, `sum`, `argmax`, `scatterAdd`), packed/strided float binary codecs (`encodeF64LE`, `decodeF64LE`, `encodeF32LE`, `decodeF32LE`, `decodeF64LEStrided`, `decodeF32LEStrided`), and packed/strided fixed-width integer binary codecs across `i64`/`i32`/`u32`/`u16` in both little- and big-endian byte orders (`decodeI64LE`/`BE`, `decodeI32LE`/`BE`, `decodeU32LE`/`BE`, `decodeU16LE`/`BE`, and their `*Strided(b, offset, stride, count)` counterparts; `encodeI64LE`/`encodeU32LE` for LE packing):
 
 ```ailang
 import std/array as A

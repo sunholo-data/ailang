@@ -581,6 +581,42 @@
     },
     {
       "module": "std/array",
+      "name": "decodeI32BE",
+      "kind": "pure",
+      "introduced": "v1.10.3"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeI32BEStrided",
+      "kind": "pure",
+      "introduced": "v1.10.3"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeI32LE",
+      "kind": "pure",
+      "introduced": "v1.10.3"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeI32LEStrided",
+      "kind": "pure",
+      "introduced": "v1.10.3"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeI64BE",
+      "kind": "pure",
+      "introduced": "v1.10.3"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeI64BEStrided",
+      "kind": "pure",
+      "introduced": "v1.10.3"
+    },
+    {
+      "module": "std/array",
       "name": "decodeI64LE",
       "kind": "pure",
       "introduced": "v1.2.0"
@@ -590,6 +626,42 @@
       "name": "decodeI64LEStrided",
       "kind": "pure",
       "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeU16BE",
+      "kind": "pure",
+      "introduced": "v1.10.3"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeU16BEStrided",
+      "kind": "pure",
+      "introduced": "v1.10.3"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeU16LE",
+      "kind": "pure",
+      "introduced": "v1.10.3"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeU16LEStrided",
+      "kind": "pure",
+      "introduced": "v1.10.3"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeU32BE",
+      "kind": "pure",
+      "introduced": "v1.10.3"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeU32BEStrided",
+      "kind": "pure",
+      "introduced": "v1.10.3"
     },
     {
       "module": "std/array",
