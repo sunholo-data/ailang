@@ -1,7 +1,7 @@
 # M-INTENT-ASSURANCE: show what a proof leaves open, and who decided it
 
-**Status**: Planned. Slices S1–S3 are approved for the core mission loop (Mark, attended 2027-01-01: "good add this to
-the ailang core mission loop for ailang world to pick up"). Everything else waits for `D-71`. See [Mission slices](#mission-slices)
+**Status**: Planned. Queued for the core mission loop (Mark, attended 2027-01-01). Design freeze ruled 2027-01-02 (`D-71`).
+See [Mission slices](#mission-slices) for what may be built now
 **Target**: v1.11.0 for M0–M2. M3 onwards only if the M3 study passes
 **Priority**: P1
 **Estimated**: about 1,050 lines including tests, in six milestones. A guess, not a measurement
@@ -189,19 +189,21 @@ wants to run its own interview can do so with `std/ai`, using the same JSON.
 
 ### Design Freeze
 
-- [ ] **1. Wording.** Adopt the claims table as the only allowed wording. *Recommended: yes.*
-- [ ] **2. Answers.** Store each confirmed case as an ordinary `tests [...]` row, and who answered in
+**All six ruled as recommended** (Mark, attended 2027-01-02: "yes to all recommendations"; ledger `D-71`).
+
+- [x] **1. Wording.** Adopt the claims table as the only allowed wording. *Recommended: yes.*
+- [x] **2. Answers.** Store each confirmed case as an ordinary `tests [...]` row, and who answered in
       `<module>.intent.json` beside the source. *Recommended: yes. No new syntax, and the row still works if the
       side file is lost.*
-- [ ] **3. Proofs that cover nothing.** Report a `vacuous` caveat by default, and fail under `--strict`, whose help
+- [x] **3. Proofs that cover nothing.** Report a `vacuous` caveat by default, and fail under `--strict`, whose help
       already says "only a full proof passes". This holds whether or not a real input exists, because either way
       nothing was proved. *Recommended: yes. Changing the default status is a later decision,
       because other tools count VERIFIED.*
-- [ ] **4. Report only.** Open questions never change an exit code in v1.11. *Recommended: yes.*
-- [ ] **5. New hosted tool.** Add `ailang_questions`, plus extra fields on `ailang_check`. The hosted tool set is
+- [x] **4. Report only.** Open questions never change an exit code in v1.11. *Recommended: yes.*
+- [x] **5. New hosted tool.** Add `ailang_questions`, plus extra fields on `ailang_check`. The hosted tool set is
       covered by the 1.x promise, so the name is hard to change later. *Recommended: ship locally first, hosted
       after M3.*
-- [ ] **6. Go or stop rule for M3.** *Recommended: continue only if the questions arm beats the self-review arm by
+- [x] **6. Go or stop rule for M3.** *Recommended: continue only if the questions arm beats the self-review arm by
       at least 10 points, with a paired test that supports it.*
 
 ## Solution Design
@@ -327,7 +329,8 @@ Each one can ship alone. **M3 is a real stop point.**
 - **M3: does it work?** The study below. Stop here if it does not.
 - **M4: hosted connector.** The same tools on the hosted executor, plus the additive fields on the Stable response.
 - **M5: direct answers.** Start with a spike that records which clients really show an elicitation form. Build only for
-  those that do.
+  those that do. The published local server speaks MCP `2025-03-26`, which has no elicitation, so it also needs a newer
+  protocol version.
 
 ### Mission slices
 
@@ -335,13 +338,23 @@ For the unattended loop: one slice per episode, in this order. Each fits the lim
 
 | Slice | What to build | Done when |
 |---|---|---|
-| **S1** | Make `verify --exercise` stop at its time limit (V19). The exerciser stores `timeout` and never reads it | `hang.ail` with `--timeout 2s` ends within a few seconds, its row says it was not exercised because the limit was hit, and the evaluation really stops instead of running on in the background (TST-INTENT-17) |
+| **S1** | Make `verify --exercise` stop at its time limit (V19). The exerciser stores `timeout` and never reads it | `hang.ail.txt`, copied to a temporary `hang.ail`, with `--timeout 2s` ends within a few seconds, its row says it was not exercised because the limit was hit, and the evaluation really stops instead of running on in the background (TST-INTENT-17) |
 | **S2** | M0 without the exit-code change: the typed "covers nothing" result and the `vacuous` caveat in text and JSON | TST-INTENT-12, 13 and 14 pass, every exit code is unchanged, and the PR lists what the caveat flags in `std/` and `examples/` |
 | **S3** | M1: `verify --questions`, marked Experimental. It may take two episodes: `internal/smt` first, then the command | The M1 tests pass, including 15 and 16. Output uses only the wording in the claims table |
 
-**The loop must not** do any of these before `D-71` is ruled: make `--strict` fail on a `vacuous` proof, write an answers
-file, touch `executor_tools/` or any Stable response, use the claims table in public marketing or docs pages, run the M3
-study (it costs money), or edit another repo.
+**Never commit `hang.ail.txt` as a `.ail` file.** CI runs every tracked `.ail` file (`make vm-parity-tests`), and this one
+never ends. Tests must write it to a temporary folder.
+
+**Ruled on 2027-01-02, so these may now be built:**
+
+| Slice | What to build | Done when |
+|---|---|---|
+| **S4**, after S2 | `verify --strict` fails on a `vacuous` proof | TST-INTENT-01 and 02 pass, the changelog says that CI jobs using `--strict` may newly fail, and nothing in `std/` or `examples/` that CI runs with `--strict` turns red |
+| **S5**, after S3 | The claims table in `docs/docs/guides/contracts.mdx`, as the only wording about proofs there | `make check-doc-samples` passes, and no page under `docs/docs/` says more than the table allows |
+| **S6**, after S3 | **Design only:** the command that records an answer, the `<module>.intent.json` format, and the two checks on later versions | The design is added to this doc and Mark has approved it. Build nothing yet |
+
+**Still not for the loop:** the connector work (M2) is in another repo, the M3 study needs a budget from Mark, and M4 and
+M5 come after M3.
 
 **The verify result cache** (`internal/smt/verify_cache.go`, #3280) landed after this design was reviewed. It also stores
 `unknown` results. Put `rlimit` in the SMT script, so it is part of the cache key, and never store a result that hit the
@@ -536,7 +549,7 @@ Checked on 1 January 2027 with `ailang` v1.10.0-4-gb543a07daf and Z3 4.16.0. Scr
 | V4 | `maxFloat` contract as quoted | `packages/optimize/config.ail:71` at `7f5cabd` | Confirmed |
 | V5 | The before and after examples behave as described | `ailang check`, `verify`, `test`; gap query in Z3 | Confirmed. A wrong expected value fails `ailang test` |
 | V6 | `tests [...]` is accepted after `ensures`, not before it | `ailang check`, both orders | Confirmed: `tests` first is a parse error |
-| V7 | The local connector does not run the verifier | Read `ailang_bootstrap/mcp-server/server.js` | Confirmed: `ailang_check` runs `check`; none of its five tools runs `verify` |
+| V7 | The local connector does not run the verifier | Read `ailang_bootstrap/mcp-server/server.js`, first in an old checkout, then again in the published version (`f794693`, 2027-01-02) | Confirmed in both: `ailang_check` runs `check`; none of its five tools runs `verify` |
 | V8 | The hosted `ailang_check` verifies when it has a solver, in a Stable response that allows new fields | Read `executor_tools/executor.ail` | Confirmed from source. The live service was not tested |
 | V9 | No MCP elicitation support in this repo's server | `grep -rni elicit internal pkg cmd executor_tools mcp_tools` | Confirmed: only an unrelated Codex client file and a test match |
 | V10 | `ailang verify` has no existing gap check | `verify --help`; grep for "ambiguity", "underspecif" in `internal/smt` and `cmd/ailang` | Confirmed |
