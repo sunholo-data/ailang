@@ -1,0 +1,3 @@
+### Changed
+
+- Upgraded the proxy-boundary completeness gate (`internal/testutil/gatelint.ProxyAudit`) from a single-file AST literal scan to a `go list -export` + `go/types` type-aware analyzer covering all first-party production roots (`internal`, `cmd`, `pkg`, `serveapi`, `runtime`, `std`, `tests`) and all five #612 bypass shapes: aliased/dot/type-alias `http.Transport` literals, `new(http.Transport)` and zero-value transports, post-construction `.Transport =` and `.Proxy = nil` assignments, transport-returning factories, and custom `http.RoundTripper` implementations, with checked-in positive fixtures and negative controls.
