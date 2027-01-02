@@ -14,7 +14,8 @@ import (
 const ScriptEntry = "$script"
 
 // ScriptModule gives the result of the pipeline for a script the form of a
-// module, whose one export computes the first expression.
+// module, whose one export computes the value of the script: elaborate.FoldScript
+// has made one expression of all it evaluates.
 func ScriptModule(result Result) (Result, error) {
 	root := result.Modules[result.RootModuleKey]
 	if root == nil {

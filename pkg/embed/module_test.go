@@ -310,6 +310,18 @@ func TestEngine_Contracts(t *testing.T) {
 	})
 }
 
+func TestEngine_EvalSeveral(t *testing.T) {
+	e := New(t.TempDir())
+	for code, want := range map[string]string{
+		"let x = 3\nx + 1": "4",
+		"1 + 1\n2 + 2":     "(2, 4)",
+	} {
+		if v, err := e.Eval(code); err != nil || v.String() != want {
+			t.Errorf("Eval(%q) = %v, %v, want %s", code, v, err, want)
+		}
+	}
+}
+
 func TestEngine_EvalErrors(t *testing.T) {
 	e := New(t.TempDir())
 	for code, want := range map[string]string{
