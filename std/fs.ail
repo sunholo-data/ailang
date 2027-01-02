@@ -77,6 +77,9 @@ export func fileExists(path: string) -> bool ! {FS} = _fs_exists(path)
 -- @sandbox Respects AILANG_FS_SANDBOX
 export func listDir(path: string) -> [string] ! {FS} = _fs_listDir(path)
 
+-- Returns Ok with sorted entry names, or Err if the directory cannot be read.
+export func listDirResult(path: string) -> Result[[string], string] ! {FS} = _fs_listDirResult(path)
+
 -- Create a single directory (parent must exist)
 -- @requires FS capability
 -- @sandbox Respects AILANG_FS_SANDBOX

@@ -280,6 +280,31 @@ func registerFS() {
 		panic(fmt.Sprintf("failed to register _fs_listDir: %v", err))
 	}
 
+	err = RegisterEffectBuiltin(BuiltinSpec{
+		Module: "std/fs", Name: "_fs_listDirResult", NumArgs: 1, IsPure: false, Effect: "FS",
+		Type: func() types.Type {
+			T := types.NewBuilder()
+			return T.Func(T.String()).Returns(T.App("Result", T.List(T.String()), T.String())).Effects("FS")
+		},
+		Impl: func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+			return effects.Call(ctx, "FS", "listDirResult", args)
+		},
+		Metadata: &BuiltinMetadata{
+			Description: "List sorted directory entry names and return read errors to the caller",
+			Params:      []ParamDoc{{Name: "path", Description: "Directory to list"}},
+			Returns:     "Result[[string], string] with Ok(names) or Err(message)",
+			Examples:    []Example{{Code: `_fs_listDirResult("examples/")`, Description: "Returns sorted names in Ok"}},
+			SeeAlso:     []string{"_fs_listDir", "_fs_readFileResult"},
+			Since:       "v1.11.0",
+			Stability:   StabilityExperimental,
+			Tags:        []string{"fs", "directory", "list", "result"},
+			Category:    "fs",
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _fs_listDirResult: %v", err))
+	}
+
 	// _fs_mkdir
 	implMkdir := func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
 		return effects.Call(ctx, "FS", "mkdir", args)

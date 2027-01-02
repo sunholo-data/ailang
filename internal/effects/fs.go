@@ -49,6 +49,7 @@ func init() {
 	RegisterOp("FS", "appendFileBytes", fsAppendFileBytes)
 	RegisterOp("FS", "exists", fsExists)
 	RegisterOp("FS", "listDir", fsListDir)
+	RegisterOp("FS", "listDirResult", fsListDirResult)
 	RegisterOp("FS", "mkdir", fsMkdir)
 	RegisterOp("FS", "mkdirAll", fsMkdirAll)
 	RegisterOp("FS", "isDir", fsIsDir)
@@ -197,9 +198,35 @@ func fsListDir(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries, err := b.ReadDir(path)
+	names, err := directoryNames(b, path)
 	if err != nil {
 		return nil, fmt.Errorf("listDir: %w", err)
+	}
+	return names, nil
+}
+
+// Only directory read failures are recoverable. Invalid arguments and
+// sandbox setup failures remain runtime errors, as in fsReadFileResult.
+func fsListDirResult(ctx *EffContext, args []eval.Value) (eval.Value, error) {
+	path, err := fsPathArg("listDirResult", args, 0, 1)
+	if err != nil {
+		return nil, err
+	}
+	b, err := ctx.fsBackendFor()
+	if err != nil {
+		return nil, err
+	}
+	names, err := directoryNames(b, path)
+	if err != nil {
+		return fsMakeErr(fmt.Sprintf("cannot list directory: %v", err)), nil
+	}
+	return fsMakeOk(names), nil
+}
+
+func directoryNames(b fsBackend, path string) (*eval.ListValue, error) {
+	entries, err := b.ReadDir(path)
+	if err != nil {
+		return nil, err
 	}
 	// Both backends return entries sorted by name.
 	result := make([]eval.Value, 0, len(entries))
