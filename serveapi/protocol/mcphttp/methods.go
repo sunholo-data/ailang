@@ -80,8 +80,12 @@ func (h *handler) callTool(req request, msg message) (response, error) {
 	if err := json.Unmarshal(msg.Params, &params); err != nil {
 		return errorResponse(msg.ID, codeInvalidParams, "invalid params: %v", err), nil
 	}
-	if _, ok := req.surface.Lookup(params.Name); !ok {
+	d, ok := req.surface.Lookup(params.Name)
+	if !ok {
 		return errorResponse(msg.ID, codeInvalidParams, "unknown tool %q", params.Name), nil
+	}
+	if d.Auth == protocol.ToolAuthOAuth2 && !req.admitted {
+		return errorResponse(msg.ID, codeInvalidRequest, "sign in to use this tool"), nil
 	}
 	result, err := hostcall.Run(req.ctx, h.config.Runner, func(ctx context.Context) (protocol.InvocationResult, error) {
 		return h.config.Invoker.Invoke(ctx, req.session, protocol.Invocation{Name: params.Name, Arguments: params.Arguments})

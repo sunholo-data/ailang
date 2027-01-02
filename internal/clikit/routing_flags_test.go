@@ -1,7 +1,8 @@
-package main
+package clikit
 
 import (
 	"flag"
+	"io"
 	"strings"
 	"testing"
 
@@ -14,8 +15,8 @@ import (
 // these flags rather than rejecting them with "flag not defined".
 func TestRegisterRoutingFlags_Parsing(t *testing.T) {
 	fs := flag.NewFlagSet("test-run", flag.ContinueOnError)
-	fs.SetOutput(io_discard{})
-	r := registerRoutingFlags(fs)
+	fs.SetOutput(io.Discard)
+	r := RegisterRoutingFlags(fs)
 
 	args := []string{
 		"--routing-fallback", "anthropic,openai,google",
@@ -49,16 +50,16 @@ func TestRegisterRoutingFlags_Parsing(t *testing.T) {
 // is the runtime equivalent of the AI[Routeable] type-level marker.
 func TestBuildRoutingPolicy_SafetyGate(t *testing.T) {
 	// fallback set, allowRouting=false → error
-	_, err := buildRoutingPolicy("", "anthropic,openai", "", "", "", false)
+	_, err := BuildRoutingPolicy("", "anthropic,openai", "", "", "", false)
 	if err == nil {
-		t.Fatal("buildRoutingPolicy without --allow-routing should fail")
+		t.Fatal("BuildRoutingPolicy without --allow-routing should fail")
 	}
 	if !strings.Contains(err.Error(), "--allow-routing") {
 		t.Errorf("error = %v, want it to mention --allow-routing", err)
 	}
 
 	// fallback set, allowRouting=true → success
-	p, err := buildRoutingPolicy("", "anthropic,openai", "", "", "", true)
+	p, err := BuildRoutingPolicy("", "anthropic,openai", "", "", "", true)
 	if err != nil {
 		t.Fatalf("with --allow-routing: error = %v", err)
 	}
@@ -77,7 +78,7 @@ func TestBuildRoutingPolicy_SafetyGate(t *testing.T) {
 // returns (nil, nil) — no policy, no error. This matters because the run
 // command passes the resulting policy to setupAIHandler which checks for nil.
 func TestBuildRoutingPolicy_NoFlagsReturnsNil(t *testing.T) {
-	p, err := buildRoutingPolicy("", "", "", "", "", false)
+	p, err := BuildRoutingPolicy("", "", "", "", "", false)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -104,7 +105,7 @@ func TestBuildRoutingPolicy_PreferValidation(t *testing.T) {
 		t.Run(tc.prefer, func(t *testing.T) {
 			// Need at least one routing flag set so the function actually
 			// builds a policy; pair prefer with a fallback list.
-			p, err := buildRoutingPolicy("", "anthropic", "", tc.prefer, "", true)
+			p, err := BuildRoutingPolicy("", "anthropic", "", tc.prefer, "", true)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatal("expected error for invalid prefer")
@@ -127,7 +128,7 @@ func TestBuildRoutingPolicy_PreferValidation(t *testing.T) {
 // here (provider is inferred at handler-setup time), so the check is
 // exercised primarily by `ailang exec --api-only <provider>`.
 func TestBuildRoutingPolicy_ProviderHintEnforcement(t *testing.T) {
-	_, err := buildRoutingPolicy("anthropic", "anthropic,openai", "", "", "", true)
+	_, err := BuildRoutingPolicy("anthropic", "anthropic,openai", "", "", "", true)
 	if err == nil {
 		t.Fatal("expected error when provider hint is not openrouter")
 	}
@@ -136,7 +137,7 @@ func TestBuildRoutingPolicy_ProviderHintEnforcement(t *testing.T) {
 	}
 
 	// Empty provider hint → no enforcement (run command path)
-	p, err := buildRoutingPolicy("", "anthropic,openai", "", "", "", true)
+	p, err := BuildRoutingPolicy("", "anthropic,openai", "", "", "", true)
 	if err != nil {
 		t.Fatalf("empty provider hint should skip enforcement, got error = %v", err)
 	}
@@ -145,7 +146,7 @@ func TestBuildRoutingPolicy_ProviderHintEnforcement(t *testing.T) {
 	}
 
 	// Explicit openrouter → no enforcement
-	p, err = buildRoutingPolicy("openrouter", "anthropic,openai", "", "", "", true)
+	p, err = BuildRoutingPolicy("openrouter", "anthropic,openai", "", "", "", true)
 	if err != nil {
 		t.Fatalf("openrouter provider: error = %v", err)
 	}
@@ -153,9 +154,3 @@ func TestBuildRoutingPolicy_ProviderHintEnforcement(t *testing.T) {
 		t.Fatal("policy = nil")
 	}
 }
-
-// io_discard is a tiny io.Writer used to suppress flag.FlagSet error output
-// in tests (avoids polluting test output with usage messages on parse failures).
-type io_discard struct{}
-
-func (io_discard) Write(p []byte) (int, error) { return len(p), nil }

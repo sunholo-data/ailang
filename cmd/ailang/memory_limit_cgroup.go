@@ -13,5 +13,3 @@ func cgroupMemoryLimitFrom(root string) (int64, string, error) {
 func applyResolvedMemoryLimit(flag string, quiet bool) (int64, error) {
 	return clikit.ApplyResolvedMemoryLimit(flag, quiet)
 }
-
-func setCgroupRootForTest(root string) { clikit.CgroupRootForTest = root }

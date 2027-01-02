@@ -65,6 +65,7 @@ type SolverResult struct {
 	SMTLib     string // The input SMT-LIB program (for --verbose)
 	RawOutput  string // Raw Z3 stdout
 	Error      string // Error message if Status == StatusError
+	Cached     bool   // True when served from the local verify result cache
 }
 
 // SolverConfig holds configuration for the Z3 solver.

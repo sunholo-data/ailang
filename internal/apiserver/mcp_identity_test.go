@@ -180,8 +180,8 @@ func TestIdentityHeaderStripped(t *testing.T) {
 		if strings.HasSuffix(url, listedMCPPath) && st != 200 {
 			t.Fatalf("%s hdrs: %d %s", url, st, body)
 		}
-		if strings.Contains(strings.ToLower(body), "x-ailang-mcp-identity") || strings.Contains(body, "forged") {
-			t.Errorf("%s: identity header visible in _headers: %s", url, body)
+		if strings.Contains(strings.ToLower(body), "x-ailang-mcp-") || strings.Contains(body, "forged") {
+			t.Errorf("%s: a header of the gate is visible in _headers: %s", url, body)
 		}
 	}
 	st, _, body := rpcWith(t, hs.URL+listedMCPPath, "tok-u1", forged, "tools/call", call("whoami", map[string]any{"note": "n"}))
@@ -432,7 +432,7 @@ export func hdrs(_headers: Json) -> string ! {IO} = encode(_headers)
 	}
 	hs := httptest.NewServer(srv.buildRoutes())
 	t.Cleanup(hs.Close)
-	if st, _, body := rpc(t, hs.URL+listedMCPPath, "good", "tools/call", call("hdrs", map[string]any{})); st != 200 || strings.Contains(strings.ToLower(body), "x-ailang-mcp-identity") {
+	if st, _, body := rpc(t, hs.URL+listedMCPPath, "good", "tools/call", call("hdrs", map[string]any{})); st != 200 || strings.Contains(strings.ToLower(body), "x-ailang-mcp-") {
 		t.Fatalf("bool-gated tool: %d %s", st, body)
 	}
 	if st, _, _ := rpc(t, hs.URL+listedMCPPath, "bad", "tools/call", call("hdrs", map[string]any{})); st != 401 {

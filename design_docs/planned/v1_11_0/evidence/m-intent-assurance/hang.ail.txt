@@ -1,0 +1,9 @@
+module hang
+
+pure func spin(n: int) -> int ! {} = if n == 0 - 1 then 0 else spin(n + 0)
+
+export pure func f(x: int) -> bool ! {}
+  ensures { result || !result }
+{
+  spin(x) >= 0
+}

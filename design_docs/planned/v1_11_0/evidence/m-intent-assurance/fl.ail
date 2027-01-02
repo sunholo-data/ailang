@@ -1,0 +1,21 @@
+module fl
+import std/io (println)
+
+export pure func big(x: float) -> int ! {}
+  requires { x + 1.0 == x }
+  ensures { result == 7 }
+{
+  0
+}
+
+export pure func wrap(x: int) -> int ! {}
+  requires { x + 1 < x }
+  ensures { result == 7 }
+{
+  0
+}
+
+export func main() -> () ! {IO} {
+  println(show(big(10000000000000000.0)));
+  println(show(wrap(9223372036854775807)))
+}

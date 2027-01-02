@@ -1,0 +1,716 @@
+{"file": "packages/auth/keys.ail", "fn": "hashKey", "status": "SKIPPED"}
+{"file": "packages/auth/keys.ail", "fn": "isValidKeyFormat", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp8 (= result false))) (ite $l_$tmp8 true (let (($l_$tmp9 (str.len $p_key))) (>= $l_$tmp9 $p_minLength))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "false"}
+{"file": "packages/auth/keys.ail", "fn": "validateKeyHash", "status": "SKIPPED"}
+{"file": "packages/agui/_smoke.ail", "fn": "isError", "status": "SKIPPED"}
+{"file": "packages/agui/_smoke.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Json", "mentions": true, "ens": "(let (($l_$tmp6 ($f_getString result \"step\"))) (let (($l_$tmp7 (match $l_$tmp6 (((Some $opt_v) $opt_v) (None \"\"))))) (= $l_$tmp7 \"plan\")))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/agui/_smoke.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/anthropic-messages/client.ail", "fn": "ask", "status": "SKIPPED"}
+{"file": "packages/background-jobs/run.ail", "fn": "call", "status": "SKIPPED"}
+{"file": "packages/background-jobs/run.ail", "fn": "clear", "status": "SKIPPED"}
+{"file": "packages/background-jobs/run.ail", "fn": "ended", "status": "SKIPPED"}
+{"file": "packages/background-jobs/run.ail", "fn": "jobs", "status": "SKIPPED"}
+{"file": "packages/background-jobs/run.ail", "fn": "output", "status": "SKIPPED"}
+{"file": "packages/background-jobs/run.ail", "fn": "start", "status": "SKIPPED"}
+{"file": "packages/background-jobs/run.ail", "fn": "stop", "status": "SKIPPED"}
+{"file": "packages/background-jobs/run.ail", "fn": "wait", "status": "SKIPPED"}
+{"file": "packages/a2ui/view.ail", "fn": "apply", "status": "SKIPPED"}
+{"file": "packages/a2ui/view.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/a2ui/view.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "packages/bigquery/_smoke.ail", "fn": "main", "status": "SKIPPED"}
+{"file": "packages/audio/block.ail", "fn": "canAdvance", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp72 (not result))) (ite $l_$tmp72 true (let (($l_$tmp73 (+ $p_processed $p_count))) (<= $l_$tmp73 $p_limit))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "false"}
+{"file": "packages/audio/block.ail", "fn": "defaultBlockLimits", "status": "VERIFIED", "sort": "BlockLimits", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_maxFrames result))) (let (($l_$tmp2 (= $l_$tmp1 4096))) (let (($l_$tmp4 (ite $l_$tmp2 (let (($l_$tmp3 ($fld_maxSamples result))) (= $l_$tmp3 8192)) false))) (ite $l_$tmp4 (let (($l_$tmp5 ($fld_maxTotalFrames result))) (let (($l_$tmp6 ($fld_maxFrames result))) (>= $l_$tmp5 $l_$t", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/audio/block.ail", "fn": "processFilter", "status": "SKIPPED"}
+{"file": "packages/audio/block.ail", "fn": "resetFilter", "status": "VIOLATION"}
+{"file": "packages/audio/block.ail", "fn": "startFilter", "status": "SKIPPED"}
+{"file": "packages/celestial/lighttime.ail", "fn": "lightTimeDays", "status": "SKIPPED"}
+{"file": "packages/celestial/lighttime.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/color/_smoke.ail", "fn": "main", "status": "SKIPPED"}
+{"file": "packages/billing-entitlements/quota_policy.ail", "fn": "isNearLimit", "status": "SKIPPED"}
+{"file": "packages/billing-entitlements/quota_policy.ail", "fn": "isOverRequestLimit", "status": "SKIPPED"}
+{"file": "packages/billing-entitlements/quota_policy.ail", "fn": "isOverUnitLimit", "status": "SKIPPED"}
+{"file": "packages/billing-entitlements/quota_policy.ail", "fn": "remainingRequests", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp5 (>= result 0))) (ite $l_$tmp5 (let (($l_$tmp6 ($fld_monthlyRequestLimit $p_ent))) (<= result $l_$tmp6)) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "packages/billing-entitlements/quota_policy.ail", "fn": "remainingUnits", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp11 (>= result 0))) (ite $l_$tmp11 (let (($l_$tmp12 ($fld_monthlyUnitLimit $p_ent))) (<= result $l_$tmp12)) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "packages/billing-entitlements/quota_policy.ail", "fn": "requestUsagePercent", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp17 (>= result 0))) (ite $l_$tmp17 (<= result 100) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "packages/billing-proposals/proposal.ail", "fn": "createProposal", "status": "VERIFIED", "sort": "Proposal", "mentions": true, "ens": "(let (($l_$tmp6 ($fld_proposalId result))) (let (($l_$tmp7 (= $l_$tmp6 $p_proposalId))) (let (($l_$tmp9 (ite $l_$tmp7 (let (($l_$tmp8 ($fld_principalId result))) (= $l_$tmp8 $p_principalId)) false))) (let (($l_$tmp11 (ite $l_$tmp9 (let (($l_$tmp10 ($fld_targetPlan result))) (= $l_$tmp10 $p_targetPla", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/billing-proposals/proposal.ail", "fn": "markApproved", "status": "VERIFIED", "sort": "Proposal", "mentions": true, "ens": "(let (($l_$tmp28 ($fld_proposalId result))) (let (($l_$tmp29 ($fld_proposalId $p_p))) (let (($l_$tmp30 (= $l_$tmp28 $l_$tmp29))) (let (($l_$tmp33 (ite $l_$tmp30 (let (($l_$tmp31 ($fld_principalId result))) (let (($l_$tmp32 ($fld_principalId $p_p))) (= $l_$tmp31 $l_$tmp32))) false))) (ite $l_$tmp33 (", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/billing-proposals/proposal.ail", "fn": "markAwaitingPayment", "status": "VERIFIED", "sort": "Proposal", "mentions": true, "ens": "(let (($l_$tmp19 ($fld_proposalId result))) (let (($l_$tmp20 ($fld_proposalId $p_p))) (let (($l_$tmp21 (= $l_$tmp19 $l_$tmp20))) (let (($l_$tmp24 (ite $l_$tmp21 (let (($l_$tmp22 ($fld_principalId result))) (let (($l_$tmp23 ($fld_principalId $p_p))) (= $l_$tmp22 $l_$tmp23))) false))) (let (($l_$tmp26", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/billing-proposals/proposal.ail", "fn": "markExpired", "status": "VERIFIED", "sort": "Proposal", "mentions": true, "ens": "(let (($l_$tmp36 ($fld_proposalId result))) (let (($l_$tmp37 ($fld_proposalId $p_p))) (let (($l_$tmp38 (= $l_$tmp36 $l_$tmp37))) (ite $l_$tmp38 (let (($l_$tmp39 ($fld_principalId result))) (let (($l_$tmp40 ($fld_principalId $p_p))) (= $l_$tmp39 $l_$tmp40))) false))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/billing-proposals/proposal.ail", "fn": "markRejected", "status": "VERIFIED", "sort": "Proposal", "mentions": true, "ens": "(let (($l_$tmp41 ($fld_proposalId result))) (let (($l_$tmp42 ($fld_proposalId $p_p))) (let (($l_$tmp43 (= $l_$tmp41 $l_$tmp42))) (ite $l_$tmp43 (let (($l_$tmp44 ($fld_principalId result))) (let (($l_$tmp45 ($fld_principalId $p_p))) (= $l_$tmp44 $l_$tmp45))) false))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/billing-proposals/proposal.ail", "fn": "statusLabel", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp48 (str.len result))) (> $l_$tmp48 0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/billing-proposals/proposal.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/crew-core/flows.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/crew-core/flows.ail", "fn": "balanced", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (not result))) (ite $l_$tmp1 true (let (($l_$tmp2 ($fld_available $p_r))) (let (($l_$tmp3 (>= $l_$tmp2 0))) (ite $l_$tmp3 (let (($l_$tmp4 ($fld_reserved $p_r))) (>= $l_$tmp4 0)) false)))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "false"}
+{"file": "packages/crew-core/flows.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/crew-core/flows.ail", "fn": "transferAll", "status": "SKIPPED"}
+{"file": "packages/coding-tools/calls.ail", "fn": "change", "status": "SKIPPED"}
+{"file": "packages/coding-tools/calls.ail", "fn": "decodeAction", "status": "SKIPPED"}
+{"file": "packages/coding-tools/calls.ail", "fn": "describe", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(distinct result \"\")", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/coding-tools/calls.ail", "fn": "schemas", "status": "VERIFIED", "sort": "(Seq ToolSchema)", "mentions": true, "ens": "(let (($l_$tmp33 (seq.len result))) (= $l_$tmp33 6))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/csv-stream/_smoke.ail", "fn": "main", "status": "SKIPPED"}
+{"file": "packages/decode/_smoke.ail", "fn": "main", "status": "SKIPPED"}
+{"file": "packages/config/parse.ail", "fn": "parseBoolValue", "status": "VERIFIED", "sort": "(Result Bool String)", "mentions": true, "ens": "(let (($l_$tmp27 ($str_trim $p_raw))) (let (($l_$tmp28 (= $l_$tmp27 \"\"))) (let (($l_$tmp29 (not $l_$tmp28))) (ite $l_$tmp29 true (match result (((Ok _) false) ((Err _) true)))))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/config/parse.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Seq String)", "mentions": true, "ens": "(let (($l_$tmp65 ($str_trim $p_raw))) (let (($l_$tmp66 (= $l_$tmp65 \"\"))) (let (($l_$tmp67 (not $l_$tmp66))) (ite $l_$tmp67 true (let (($l_$tmp68 (seq.len result))) (= $l_$tmp68 0))))))", "pre_sat": "unknown", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/config/parse.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Result (Seq (Tuple2 String String)) String)", "mentions": true, "ens": "(let (($l_$tmp187 ($str_trim $p_content))) (let (($l_$tmp188 (= $l_$tmp187 \"\"))) (let (($l_$tmp189 (not $l_$tmp188))) (ite $l_$tmp189 true (match result (((Ok $l_xs) (let (($l_$tmp190 (seq.len $l_xs))) (= $l_$tmp190 0))) ((Err _) false)))))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/config/parse.ail", "fn": "parseDotenvMap", "status": "SKIPPED"}
+{"file": "packages/config/parse.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Result String String)", "mentions": true, "ens": "(let (($l_$tmp50 (seq.len $p_allowed))) (let (($l_$tmp51 (= $l_$tmp50 0))) (let (($l_$tmp52 (not $l_$tmp51))) (ite $l_$tmp52 true (match result (((Ok _) false) ((Err _) true)))))))", "pre_sat": "unknown", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/config/parse.ail", "fn": "parseFloatValue", "status": "SKIPPED"}
+{"file": "packages/config/parse.ail", "fn": "parseIntValue", "status": "VERIFIED", "sort": "(Result Int String)", "mentions": true, "ens": "(let (($l_$tmp1 ($str_trim $p_raw))) (let (($l_$tmp2 (= $l_$tmp1 \"\"))) (let (($l_$tmp3 (not $l_$tmp2))) (ite $l_$tmp3 true (match result (((Ok _) false) ((Err _) true)))))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/config/parse.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/discord/interactions.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Json", "mentions": true, "ens": "(let (($l_$tmp105 ($f_getInt result \"type\"))) (let (($l_$tmp106 ((as Some (Option Int)) 5))) (= $l_$tmp105 $l_$tmp106)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/discord/interactions.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Json", "mentions": true, "ens": "(let (($l_$tmp126 ($f_getInt result \"type\"))) (let (($l_$tmp127 ((as Some (Option Int)) 4))) (= $l_$tmp126 $l_$tmp127)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/discord/interactions.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Json", "mentions": true, "ens": "(let (($l_$tmp100 ($f_getInt result \"type\"))) (let (($l_$tmp101 ((as Some (Option Int)) 1))) (= $l_$tmp100 $l_$tmp101)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/discord/interactions.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Json", "mentions": true, "ens": "(and (let (($l_$tmp83 ($f_getString result \"name\"))) (let (($l_$tmp84 (match $l_$tmp83 (((Some $opt_v) $opt_v) (None \"\"))))) (= $l_$tmp84 $p_name))) (let (($l_$tmp85 ($f_getString result \"description\"))) (match $l_$tmp85 (((Some $opt_v) true) (None false)))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/discord/interactions.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Interaction", "mentions": true, "ens": "(and (let (($l_$tmp36 ($fld_kind result))) (= $l_$tmp36 2)) (let (($l_$tmp37 ($fld_command result))) (let (($l_$tmp38 ($fld_name $l_$tmp37))) (let (($l_$tmp39 ($fld_name $p_command))) (= $l_$tmp38 $l_$tmp39)))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/discord/interactions.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Json", "mentions": true, "ens": "(let (($l_$tmp72 ($f_getString result \"name\"))) (let (($l_$tmp73 (match $l_$tmp72 (((Some $opt_v) $opt_v) (None \"\"))))) (= $l_$tmp73 $p_name)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/discord/interactions.ail", "fn": "decodeAll", "status": "SKIPPED"}
+{"file": "packages/discord/interactions.ail", "fn": "decodeCommand", "status": "SKIPPED"}
+{"file": "packages/discord/interactions.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/discord/interactions.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Result Interaction String)", "mentions": true, "ens": "(match result (((Ok $l_v) (let (($l_$tmp46 ($fld_kind $l_v))) (let (($l_$tmp47 (= $l_$tmp46 1))) (ite $l_$tmp47 true (let (($l_$tmp48 ($fld_kind $l_v))) (= $l_$tmp48 2)))))) ((Err _) true)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/discord/interactions.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Result InteractionOption String)", "mentions": true, "ens": "(match result (((Ok $l_v) (let (($l_$tmp5 ($fld_name $l_v))) (distinct $l_$tmp5 \"\"))) ((Err _) true)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/discord/interactions.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Json", "mentions": true, "ens": "(let (($l_$tmp133 (distinct $p_text \"\"))) (let (($l_$tmp135 (ite $l_$tmp133 true (let (($l_$tmp134 (seq.len $p_embeds))) (distinct $l_$tmp134 0))))) (ite $l_$tmp135 true (let (($l_$tmp136 (as seq.empty (Seq Record_key_value)))) (let (($l_$tmp137 ($f_jo $l_$tmp136))) (= result $l_$tmp137))))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/discord/interactions.ail", "fn": "followupUrl", "status": "SKIPPED"}
+{"file": "packages/discord/interactions.ail", "fn": "getStringOfValue", "status": "SKIPPED"}
+{"file": "packages/discord/interactions.ail", "fn": "knownType", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (= $p_t 1))) (let (($l_$tmp2 (ite $l_$tmp1 true (= $p_t 2)))) (= result $l_$tmp2)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/discord/interactions.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Json", "mentions": true, "ens": "(and (let (($l_$tmp110 (seq.len $p_embeds))) (let (($l_$tmp111 (= $l_$tmp110 0))) (ite $l_$tmp111 true (let (($l_$tmp112 ($f_get result \"embeds\"))) (match $l_$tmp112 (((Some $opt_v) true) (None false))))))) (let (($l_$tmp113 (= $p_text \"\"))) (ite $l_$tmp113 true (let (($l_$tmp114 ($f_get result \"con", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/discord/interactions.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Interaction", "mentions": true, "ens": "(let (($l_$tmp27 ($fld_kind result))) (= $l_$tmp27 1))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/discord/interactions.ail", "fn": "registrationBody", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp97 (seq.len $p_defs))) (let (($l_$tmp98 (distinct $l_$tmp97 0))) (ite $l_$tmp98 true (= result \"[]\"))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/documents/page.ail", "fn": "inLines", "status": "SKIPPED"}
+{"file": "packages/documents/page.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/color/palette.ail", "fn": "brewerBlues", "status": "VERIFIED", "sort": "(Seq Rgb)", "mentions": true, "ens": "(let (($l_$tmp19 (seq.len result))) (= $l_$tmp19 9))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/color/palette.ail", "fn": "brewerSet2", "status": "VERIFIED", "sort": "(Seq Rgb)", "mentions": true, "ens": "(let (($l_$tmp10 (seq.len result))) (= $l_$tmp10 8))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/color/palette.ail", "fn": "cividis", "status": "VERIFIED", "sort": "(Seq Rgb)", "mentions": true, "ens": "(let (($l_$tmp49 (seq.len result))) (= $l_$tmp49 9))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/color/palette.ail", "fn": "okabeIto", "status": "VERIFIED", "sort": "(Seq Rgb)", "mentions": true, "ens": "(let (($l_$tmp1 (seq.len result))) (= $l_$tmp1 8))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/color/palette.ail", "fn": "plasma", "status": "VERIFIED", "sort": "(Seq Rgb)", "mentions": true, "ens": "(let (($l_$tmp39 (seq.len result))) (= $l_$tmp39 9))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/color/palette.ail", "fn": "samplePalette", "status": "VERIFIED", "sort": "(Option Rgb)", "mentions": true, "ens": "(let (($l_$tmp73 (seq.len $p_palette))) (let (($l_$tmp74 (= $l_$tmp73 0))) (ite $l_$tmp74 (= result (as None (Option Rgb))) (match result (((Some _) true) (None false))))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/color/palette.ail", "fn": "samplePaletteLab", "status": "VERIFIED", "sort": "(Option Rgb)", "mentions": true, "ens": "(let (($l_$tmp75 (seq.len $p_palette))) (let (($l_$tmp76 (= $l_$tmp75 0))) (ite $l_$tmp76 (= result (as None (Option Rgb))) (match result (((Some _) true) (None false))))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/color/palette.ail", "fn": "viridis", "status": "VERIFIED", "sort": "(Seq Rgb)", "mentions": true, "ens": "(let (($l_$tmp29 (seq.len result))) (= $l_$tmp29 9))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/documents/row_context.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp26 (distinct $p_id \"\"))) (ite $l_$tmp26 true (= result \"\")))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "\"\""}
+{"file": "packages/documents/row_context.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/documents/read.ail", "fn": "mostPages", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(> result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1"}
+{"file": "packages/documents/read.ail", "fn": "read", "status": "SKIPPED"}
+{"file": "packages/dotenv/ini.ail", "fn": "parseIni", "status": "SKIPPED"}
+{"file": "packages/dsp/conv.ail", "fn": "convolve", "status": "SKIPPED"}
+{"file": "packages/dsp/conv.ail", "fn": "correlate", "status": "SKIPPED"}
+{"file": "packages/dsp/conv.ail", "fn": "filterFir", "status": "SKIPPED"}
+{"file": "packages/duration/duration.ail", "fn": "abs", "status": "VERIFIED", "sort": "Duration", "mentions": true, "ens": "(let (($l_$tmp51 ($fld_ms result))) (>= $l_$tmp51 0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/duration/duration.ail", "fn": "add", "status": "VERIFIED", "sort": "Duration", "mentions": true, "ens": "(let (($l_$tmp16 ($fld_ms result))) (let (($l_$tmp17 ($fld_ms $p_a))) (let (($l_$tmp18 ($fld_ms $p_b))) (let (($l_$tmp19 (+ $l_$tmp17 $l_$tmp18))) (= $l_$tmp16 $l_$tmp19)))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/duration/duration.ail", "fn": "compare", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp54 (- 1))) (let (($l_$tmp55 (>= result $l_$tmp54))) (ite $l_$tmp55 (<= result 1) false)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "packages/duration/duration.ail", "fn": "fromMs", "status": "VERIFIED", "sort": "Duration", "mentions": true, "ens": "(let (($l_$tmp2 ($fld_ms result))) (= $l_$tmp2 $p_ms))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/duration/duration.ail", "fn": "fromSeconds", "status": "VERIFIED", "sort": "Duration", "mentions": true, "ens": "(let (($l_$tmp3 ($fld_ms result))) (let (($l_$tmp4 (* $p_s 1000.0))) (let (($l_$tmp5 (ite (>= $l_$tmp4 0.0) (to_real (to_int (+ $l_$tmp4 0.5))) (- (to_real (to_int (+ (- $l_$tmp4) 0.5))))))) (let (($l_$tmp6 ($f_floatToInt $l_$tmp5))) (= $l_$tmp3 $l_$tmp6)))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/duration/duration.ail", "fn": "negate", "status": "VERIFIED", "sort": "Duration", "mentions": true, "ens": "(let (($l_$tmp46 ($fld_ms result))) (let (($l_$tmp47 ($fld_ms $p_d))) (let (($l_$tmp48 (- 0 $l_$tmp47))) (= $l_$tmp46 $l_$tmp48))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/duration/duration.ail", "fn": "parseHms", "status": "SKIPPED"}
+{"file": "packages/duration/duration.ail", "fn": "parseIso8601", "status": "SKIPPED"}
+{"file": "packages/duration/duration.ail", "fn": "scale", "status": "VERIFIED", "sort": "Duration", "mentions": true, "ens": "(let (($l_$tmp30 ($fld_ms result))) (let (($l_$tmp31 ($fld_ms $p_d))) (let (($l_$tmp32 ($f_intToFloat $l_$tmp31))) (let (($l_$tmp33 (* $l_$tmp32 $p_factor))) (let (($l_$tmp34 (ite (>= $l_$tmp33 0.0) (to_real (to_int (+ $l_$tmp33 0.5))) (- (to_real (to_int (+ (- $l_$tmp33) 0.5))))))) (let (($l_$tmp35", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/duration/duration.ail", "fn": "scaleInt", "status": "VERIFIED", "sort": "Duration", "mentions": true, "ens": "(let (($l_$tmp41 ($fld_ms result))) (let (($l_$tmp42 ($fld_ms $p_d))) (let (($l_$tmp43 (* $l_$tmp42 $p_factor))) (= $l_$tmp41 $l_$tmp43))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/duration/duration.ail", "fn": "sub", "status": "VERIFIED", "sort": "Duration", "mentions": true, "ens": "(let (($l_$tmp23 ($fld_ms result))) (let (($l_$tmp24 ($fld_ms $p_a))) (let (($l_$tmp25 ($fld_ms $p_b))) (let (($l_$tmp26 (- $l_$tmp24 $l_$tmp25))) (= $l_$tmp23 $l_$tmp26)))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/duration/duration.ail", "fn": "toHms", "status": "SKIPPED"}
+{"file": "packages/duration/duration.ail", "fn": "toHuman", "status": "SKIPPED"}
+{"file": "packages/duration/duration.ail", "fn": "toIso8601", "status": "SKIPPED"}
+{"file": "packages/duration/duration.ail", "fn": "totalMs", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp10 ($fld_ms $p_d))) (= result $l_$tmp10))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/duration/duration.ail", "fn": "totalSeconds", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(let (($l_$tmp11 ($fld_ms $p_d))) (let (($l_$tmp12 ($f_intToFloat $l_$tmp11))) (let (($l_$tmp13 (/ $l_$tmp12 1000.0))) (= result $l_$tmp13))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/duration/duration.ail", "fn": "zero", "status": "VERIFIED", "sort": "Duration", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_ms result))) (= $l_$tmp1 0))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/economic/client.ail", "fn": "headerSafe", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp19 (not result))) (ite $l_$tmp19 true (let (($l_$tmp20 (str.contains $p_v \"\\u{d}\"))) (let (($l_$tmp21 (not $l_$tmp20))) (ite $l_$tmp21 (let (($l_$tmp22 (str.contains $p_v \"\\u{a}\"))) (not $l_$tmp22)) false)))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "false"}
+{"file": "packages/economic/client.ail", "fn": "pathSafe", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp40 (not result))) (ite $l_$tmp40 true (let (($l_$tmp41 (str.prefixof \"/\" $p_p))) (let (($l_$tmp43 (ite $l_$tmp41 (let (($l_$tmp42 (str.contains $p_p \"//\"))) (not $l_$tmp42)) false))) (let (($l_$tmp45 (ite $l_$tmp43 (let (($l_$tmp44 (str.contains $p_p \"@\"))) (not $l_$tmp44)) false))) (l", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "false"}
+{"file": "packages/economic/client.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/economic/client.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "packages/economic/client.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "packages/documents/kind.ail", "fn": "kindOf", "status": "SKIPPED"}
+{"file": "packages/documents/kind.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/economic/page.ail", "fn": "clampPageSize", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(and (>= result 1) (let (($l_$tmp1 $f_maxPageSize)) (<= result $l_$tmp1)) (let (($l_$tmp2 (< $p_n 1))) (let (($l_$tmp4 (ite $l_$tmp2 true (let (($l_$tmp3 $f_maxPageSize)) (> $p_n $l_$tmp3))))) (ite $l_$tmp4 true (= result $p_n)))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/economic/page.ail", "fn": "fitsBudget", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp27 ($f_pagesNeeded $p_results $p_size))) (let (($l_$tmp28 (<= $l_$tmp27 $p_maxPages))) (= result $l_$tmp28)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/economic/page.ail", "fn": "maxPageSize", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(= result 1000)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/economic/page.ail", "fn": "nextSkip", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(and (let (($l_$tmp14 (- 0 1))) (let (($l_$tmp15 (= result $l_$tmp14))) (ite $l_$tmp15 true (let (($l_$tmp16 (+ $p_skip 1))) (= result $l_$tmp16))))) (let (($l_$tmp17 (- 0 1))) (let (($l_$tmp18 (= result $l_$tmp17))) (ite $l_$tmp18 true (let (($l_$tmp19 (* result $p_size))) (< $l_$tmp19 $p_results))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/economic/page.ail", "fn": "pagesNeeded", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(and (>= result 0) (let (($l_$tmp8 (* result $p_size))) (>= $l_$tmp8 $p_results)) (let (($l_$tmp9 (= $p_results 0))) (ite $l_$tmp9 true (let (($l_$tmp10 (- result 1))) (let (($l_$tmp11 (* $l_$tmp10 $p_size))) (< $l_$tmp11 $p_results))))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/economic/page.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/explainer/cut.ail", "fn": "after", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp40 $f_hop)) (let (($l_$tmp41 (* $p_f $l_$tmp40))) (let (($l_$tmp42 (> $l_$tmp41 $p_previous))) (= result $l_$tmp42))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/explainer/cut.ail", "fn": "bounds", "status": "SKIPPED"}
+{"file": "packages/explainer/cut.ail", "fn": "clip", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp37 (>= result 0))) (ite $l_$tmp37 (<= result $p_frames) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "packages/explainer/cut.ail", "fn": "cutFrame", "status": "SKIPPED"}
+{"file": "packages/explainer/cut.ail", "fn": "extend", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp3 (ite $p_quiet (let (($l_$tmp2 (+ $p_run 1))) (= result $l_$tmp2)) false))) (ite $l_$tmp3 true (let (($l_$tmp4 (not $p_quiet))) (ite $l_$tmp4 (= result 0) false))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/explainer/cut.ail", "fn": "frameLevel", "status": "SKIPPED"}
+{"file": "packages/explainer/cut.ail", "fn": "frameLevels", "status": "SKIPPED"}
+{"file": "packages/explainer/cut.ail", "fn": "hop", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp1 (* result 100))) (= $l_$tmp1 24000))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/explainer/cut.ail", "fn": "longer", "status": "VERIFIED", "sort": "Run", "mentions": true, "ens": "(let (($l_$tmp7 ($fld_size result))) (let (($l_$tmp8 ($fld_size $p_best))) (let (($l_$tmp9 (>= $l_$tmp7 $l_$tmp8))) (ite $l_$tmp9 (let (($l_$tmp10 ($fld_size result))) (let (($l_$tmp11 ($fld_size $p_best))) (let (($l_$tmp12 (= $l_$tmp10 $l_$tmp11))) (let (($l_$tmp15 (ite $l_$tmp12 (let (($l_$tmp13 (", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/explainer/cut.ail", "fn": "middle", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp29 ($fld_end $p_run))) (let (($l_$tmp30 (<= result $l_$tmp29))) (ite $l_$tmp30 (let (($l_$tmp31 ($fld_end $p_run))) (let (($l_$tmp32 ($fld_size $p_run))) (let (($l_$tmp33 (- $l_$tmp31 $l_$tmp32))) (> result $l_$tmp33)))) false)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/explainer/narrate.ail", "fn": "attempts", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 1)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1"}
+{"file": "packages/explainer/narrate.ail", "fn": "cutTake", "status": "SKIPPED"}
+{"file": "packages/explainer/narrate.ail", "fn": "speak", "status": "SKIPPED"}
+{"file": "packages/explainer/narrate.ail", "fn": "speechOptions", "status": "SKIPPED"}
+{"file": "packages/explainer/level.ail", "fn": "clipped", "status": "VERIFIED", "sort": "(Option Real)", "mentions": true, "ens": "(match result (((Some $l_c) (let (($l_$tmp74 (= $l_c 0.98))) (let (($l_$tmp75 (ite $l_$tmp74 (> $p_y 0.98) false))) (ite $l_$tmp75 true (let (($l_$tmp76 (- 0.0 0.98))) (let (($l_$tmp77 (= $l_c $l_$tmp76))) (ite $l_$tmp77 (let (($l_$tmp78 (- 0.0 0.98))) (< $p_y $l_$tmp78)) false))))))) (None (let (($", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/explainer/level.ail", "fn": "keep", "status": "VERIFIED", "sort": "Window", "mentions": true, "ens": "(let (($l_$tmp14 ($fld_from result))) (let (($l_$tmp15 (>= $l_$tmp14 0))) (let (($l_$tmp17 (ite $l_$tmp15 (let (($l_$tmp16 ($fld_to result))) (<= $l_$tmp16 $p_n)) false))) (let (($l_$tmp19 (ite $l_$tmp17 (let (($l_$tmp18 ($fld_from result))) (<= $l_$tmp18 $p_start)) false))) (ite $l_$tmp19 (let (($l", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/explainer/level.ail", "fn": "lead", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp5 (* result 1000))) (let (($l_$tmp6 $f_rate)) (let (($l_$tmp7 (* 20 $l_$tmp6))) (= $l_$tmp5 $l_$tmp7))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/explainer/level.ail", "fn": "levelClip", "status": "SKIPPED"}
+{"file": "packages/explainer/level.ail", "fn": "rate", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp3 (* result 5))) (let (($l_$tmp4 (* 120 1000))) (= $l_$tmp3 $l_$tmp4)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/explainer/level.ail", "fn": "speechStart", "status": "SKIPPED"}
+{"file": "packages/explainer/level.ail", "fn": "tail", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp8 (* result 1000))) (let (($l_$tmp9 $f_rate)) (let (($l_$tmp10 (* 50 $l_$tmp9))) (= $l_$tmp8 $l_$tmp10))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/explainer/level.ail", "fn": "target", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(let (($l_$tmp1 (> result 0.0))) (ite $l_$tmp1 (let (($l_$tmp2 (* result 10.0))) (< $l_$tmp2 0.98)) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/crew-core/units.ail", "fn": "allocate", "status": "SKIPPED"}
+{"file": "packages/crew-core/units.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Result UnitTable String)", "mentions": true, "ens": "(match result (((Ok $l_t) (let (($l_$tmp52 ($fld_units $l_t))) (let (($l_$tmp53 ($f__map_spec_decodeUnits_ens2_3 $l_$tmp52))) (let (($l_$tmp54 ($spec_unique $l_$tmp53))) (ite $l_$tmp54 (let (($l_$tmp56 ($fld_units $l_t))) (let (($l_$tmp57 (exists (($lq_i_3 Int)) (and (<= 0 $lq_i_3) (< $lq_i_3 (seq.l", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/crew-core/units.ail", "fn": "lintAgainstShip", "status": "SKIPPED"}
+{"file": "packages/crew-core/units.ail", "fn": "lintPack", "status": "SKIPPED"}
+{"file": "packages/crew-core/units.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/crew-core/units.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/extensions/own.ail", "fn": "call", "status": "SKIPPED"}
+{"file": "packages/extensions/own.ail", "fn": "guide", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp158 (str.len result))) (let (($l_$tmp159 ($fld_dir $p_o))) (let (($l_$tmp160 (str.len $l_$tmp159))) (> $l_$tmp158 $l_$tmp160))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/extensions/own.ail", "fn": "isOwn", "status": "SKIPPED"}
+{"file": "packages/extensions/own.ail", "fn": "onlyFiles", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(distinct result \"\")", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/extensions/own.ail", "fn": "reload", "status": "SKIPPED"}
+{"file": "packages/extensions/hook.ail", "fn": "all", "status": "VERIFIED", "sort": "(Seq Hook)", "mentions": true, "ens": "(exists (($lq_i_1 Int)) (and (<= 0 $lq_i_1) (< $lq_i_1 (seq.len result)) (let (($lq_el_1 (seq.nth result $lq_i_1))) (let (($l_$tmp7 ($fld_name $lq_el_1))) (= $l_$tmp7 \"on_call\")))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/extensions/hook.ail", "fn": "command", "status": "VERIFIED", "sort": "Hook", "mentions": true, "ens": "(let (($l_$tmp6 ($fld_name result))) (= $l_$tmp6 \"cmd_\"))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/extensions/hook.ail", "fn": "hookFor", "status": "SKIPPED"}
+{"file": "packages/extensions/hook.ail", "fn": "onCall", "status": "VERIFIED", "sort": "Hook", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_name result))) (= $l_$tmp1 \"on_call\"))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/extensions/hook.ail", "fn": "onCompact", "status": "VERIFIED", "sort": "Hook", "mentions": true, "ens": "(let (($l_$tmp4 ($fld_name result))) (= $l_$tmp4 \"on_compact\"))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/extensions/hook.ail", "fn": "onHandoff", "status": "VERIFIED", "sort": "Hook", "mentions": true, "ens": "(let (($l_$tmp5 ($fld_name result))) (= $l_$tmp5 \"on_handoff\"))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/extensions/hook.ail", "fn": "onResult", "status": "VERIFIED", "sort": "Hook", "mentions": true, "ens": "(let (($l_$tmp2 ($fld_name result))) (= $l_$tmp2 \"on_result\"))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/extensions/hook.ail", "fn": "onStream", "status": "VERIFIED", "sort": "Hook", "mentions": true, "ens": "(let (($l_$tmp3 ($fld_name result))) (= $l_$tmp3 \"on_stream\"))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/gemini-live/voices.ail", "fn": "isTtsModel", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp8 (= $p_m \"gemini-2.5-flash-tts\"))) (let (($l_$tmp9 (ite $l_$tmp8 true (= $p_m \"gemini-2.5-pro-tts\")))) (let (($l_$tmp10 (ite $l_$tmp9 true (= $p_m \"gemini-3.1-flash-tts-preview\")))) (= result $l_$tmp10))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/gemini-live/voices.ail", "fn": "isVertexLiveModel", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (= $p_m \"gemini-3.8-live\"))) (let (($l_$tmp2 (ite $l_$tmp1 true (= $p_m \"gemini-live-2.5-flash-native-audio\")))) (let (($l_$tmp3 (ite $l_$tmp2 true (= $p_m \"gemini-3.5-transcribe-live-preview\")))) (let (($l_$tmp4 (ite $l_$tmp3 true (= $p_m \"gemini-3.5-live-translate-preview\")))) (= r", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/gemini-live/voices.ail", "fn": "supportsAvatar", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp13 (= $p_m \"gemini-3.8-live\"))) (= result $l_$tmp13))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/gemini-live/voices.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/glm/fit.ail", "fn": "fitLasso", "status": "SKIPPED"}
+{"file": "packages/glm/fit.ail", "fn": "fitLogistic", "status": "SKIPPED"}
+{"file": "packages/glm/fit.ail", "fn": "fitOls", "status": "SKIPPED"}
+{"file": "packages/glm/fit.ail", "fn": "fitPoisson", "status": "SKIPPED"}
+{"file": "packages/glm/fit.ail", "fn": "fitRidge", "status": "SKIPPED"}
+{"file": "packages/glm/fit.ail", "fn": "fitWls", "status": "SKIPPED"}
+{"file": "packages/glm/fit.ail", "fn": "predictOls", "status": "SKIPPED"}
+{"file": "packages/hypothesis/types.ail", "fn": "checkedResult", "status": "VERIFIED", "sort": "(Result HypTestResult String)", "mentions": true, "ens": "(match result (((Ok $l_v) (= $l_v $p_r)) ((Err $l_msg) (distinct $l_msg \"\"))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/hypothesis/types.ail", "fn": "chi2Sf", "status": "SKIPPED"}
+{"file": "packages/hypothesis/types.ail", "fn": "clampP", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(let (($l_$tmp1 (>= result 0.0))) (ite $l_$tmp1 (<= result 1.0) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/hypothesis/types.ail", "fn": "fSf", "status": "SKIPPED"}
+{"file": "packages/hypothesis/types.ail", "fn": "tCdf", "status": "SKIPPED"}
+{"file": "packages/hypothesis/types.ail", "fn": "tPValue", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "cartesianProduct", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "chunkBy", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "combinations", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "cycleTake", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "enumerate", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "flatten1", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "foldIter", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "groupRuns", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "interleave", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "pairwise", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "permutations", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "repeatN", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "scan", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "stepRange", "status": "VERIFIED", "sort": "(Step Int Int)", "mentions": true, "ens": "(let (($l_$tmp196 (= $p_by 0))) (ite $l_$tmp196 (match result ((Done true) ((Yield _ _) false))) true))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/iter-ext/iter.ail", "fn": "unfold", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "uniqueAdjacent", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "windows", "status": "SKIPPED"}
+{"file": "packages/iter-ext/iter.ail", "fn": "zipLongest", "status": "SKIPPED"}
+{"file": "packages/linkedin/auth.ail", "fn": "linkedinCredsPath", "status": "SKIPPED"}
+{"file": "packages/linkedin/auth.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/harness-starter/main.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Seq ToolSchema)", "mentions": true, "ens": "(let (($l_$tmp82 (seq.len result))) (> $l_$tmp82 0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/harness-starter/main.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/harness-starter/main.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "packages/maintenance-bench/evidence_card.ail", "fn": "decodeCards", "status": "SKIPPED"}
+{"file": "packages/maintenance-bench/evidence_card.ail", "fn": "qualifyCard", "status": "SKIPPED"}
+{"file": "packages/maintenance-bench/metrics.ail", "fn": "rate", "status": "VERIFIED", "sort": "(Option Real)", "mentions": true, "ens": "(match result (((Some $l_x) (let (($l_$tmp1 (>= $l_x 0.0))) (ite $l_$tmp1 (<= $l_x 1.0) false))) (None (let (($l_$tmp2 (< $p_n 0))) (let (($l_$tmp3 (ite $l_$tmp2 true (<= $p_d 0)))) (ite $l_$tmp3 true (> $p_n $p_d)))))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/maintenance-bench/metrics.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/maintenance-bench/run_metrics.ail", "fn": "summarizeRuns", "status": "SKIPPED"}
+{"file": "packages/maintenance-bench/usage_codec.ail", "fn": "decodeReceipts", "status": "SKIPPED"}
+{"file": "packages/markdown/ast.ail", "fn": "blockKind", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp6 (str.len result))) (> $l_$tmp6 0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/markdown/ast.ail", "fn": "clampHeadingLevel", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(and (>= result 1) (<= result 6))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1"}
+{"file": "packages/markdown/ast.ail", "fn": "inlineKind", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp7 (str.len result))) (> $l_$tmp7 0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/markdown/ast.ail", "fn": "isValidHeadingLevel", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (>= $p_level 1))) (let (($l_$tmp2 (ite $l_$tmp1 (<= $p_level 6) false))) (= result $l_$tmp2)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/linkedin/comments.ail", "fn": "linkedinDerivePersona", "status": "VERIFIED", "sort": "Record_avatarSeed_initials", "mentions": true, "ens": "(and (let (($l_$tmp35 ($fld_initials result))) (let (($l_$tmp36 (str.len $l_$tmp35))) (= $l_$tmp36 2))) (let (($l_$tmp37 ($fld_avatarSeed result))) (let (($l_$tmp38 (str.len $l_$tmp37))) (= $l_$tmp38 6))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/linkedin/comments.ail", "fn": "linkedinHexVal", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(and (>= result 0) (< result 16))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "packages/linkedin/comments.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/mcp-client/jsonrpc.ail", "fn": "classifyStatus", "status": "VERIFIED", "sort": "StatusClass", "mentions": true, "ens": "(and (let (($l_$tmp72 (= result Success))) (let (($l_$tmp73 (>= $p_status 200))) (let (($l_$tmp74 (ite $l_$tmp73 (< $p_status 300) false))) (= $l_$tmp72 $l_$tmp74)))) (let (($l_$tmp75 (= result Unauthorized))) (let (($l_$tmp76 (= $p_status 401))) (let (($l_$tmp77 (ite $l_$tmp76 true (= $p_status 403", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/mcp-client/jsonrpc.ail", "fn": "excerpt", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp66 (str.len result))) (let (($l_$tmp67 (+ $p_n 3))) (<= $l_$tmp66 $l_$tmp67)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "\"\""}
+{"file": "packages/mcp-client/jsonrpc.ail", "fn": "isSupportedVersion", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (= $p_v \"2025-11-25\"))) (let (($l_$tmp2 (ite $l_$tmp1 true (= $p_v \"2025-06-18\")))) (let (($l_$tmp3 (ite $l_$tmp2 true (= $p_v \"2025-03-26\")))) (= result $l_$tmp3))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/mcp-client/jsonrpc.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Seq Header)", "mentions": true, "ens": "(and (let (($l_$tmp96 (seq.len result))) (>= $l_$tmp96 2)) (let (($l_$tmp97 (seq.len result))) (let (($l_$tmp98 (seq.len $p_extra))) (let (($l_$tmp99 (+ $l_$tmp98 4))) (<= $l_$tmp97 $l_$tmp99)))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/mcp-client/jsonrpc.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "McpError", "mentions": true, "ens": "(let (($l_$tmp82 ($f_isAuthError result))) (let (($l_$tmp83 (= $p_status 401))) (let (($l_$tmp84 (ite $l_$tmp83 true (= $p_status 403)))) (= $l_$tmp82 $l_$tmp84))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/mcp-client/jsonrpc.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Seq String)", "mentions": true, "ens": "(let (($l_$tmp208 (seq.len result))) (let (($l_$tmp209 ($fld_tools $p_page))) (let (($l_$tmp210 (seq.len $l_$tmp209))) (= $l_$tmp208 $l_$tmp210))))", "pre_sat": "sat", "ambig": "unknown", "probe": "ok", "const": null}
+{"file": "packages/mcp-client/jsonrpc.ail", "fn": "validRequestId", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp6 (>= $p_id 1))) (= result $l_$tmp6))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/mcp-client/jsonrpc.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/mcp-client/jsonrpc.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "packages/mcp-client/jsonrpc.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "packages/documents/tool.ail", "fn": "answer", "status": "SKIPPED"}
+{"file": "packages/documents/tool.ail", "fn": "edited", "status": "SKIPPED"}
+{"file": "packages/documents/tool.ail", "fn": "offered", "status": "SKIPPED"}
+{"file": "packages/documents/tool.ail", "fn": "refusal", "status": "SKIPPED"}
+{"file": "packages/documents/tool.ail", "fn": "written", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/pca.ail", "fn": "pcaFitTransform", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/pca.ail", "fn": "pcaTransform", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "dropFirstCategory", "status": "VERIFIED", "sort": "OneHotEncoder", "mentions": true, "ens": "(let (($l_$tmp173 ($fld_categories result))) (let (($l_$tmp174 (seq.len $l_$tmp173))) (let (($l_$tmp175 ($fld_categories $p_enc))) (let (($l_$tmp176 (as seq.empty (Seq String)))) (let (($l_$tmp177 (= $l_$tmp175 $l_$tmp176))) (let (($l_$tmp180 (ite $l_$tmp177 0 (let (($l_$tmp178 ($fld_categories $p_e", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "fitImputer", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "fitMinMax", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "fitOneHot", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "fitRobust", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "fitStandard", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "inverseMinMax", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "inverseRobust", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "inverseStandard", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "l2Normalize", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "transformImputer", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "transformMinMax", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "transformOneHot", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "transformOneHotBatch", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "transformRobust", "status": "SKIPPED"}
+{"file": "packages/ml-preprocess/scalers.ail", "fn": "transformStandard", "status": "SKIPPED"}
+{"file": "packages/model-choice/list.ail", "fn": "entry", "status": "VERIFIED", "sort": "Listed", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_name result))) (let (($l_$tmp2 (= $l_$tmp1 $p_name))) (let (($l_$tmp4 (ite $l_$tmp2 (let (($l_$tmp3 ($fld_model result))) (= $l_$tmp3 $p_model)) false))) (ite $l_$tmp4 (let (($l_$tmp5 ($fld_missing result))) (= $l_$tmp5 \"\")) false))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/model-choice/list.ail", "fn": "keyCommand", "status": "SKIPPED"}
+{"file": "packages/model-choice/list.ail", "fn": "keyName", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp35 (= result \"\"))) (ite $l_$tmp35 true (str.suffixof \"_API_KEY\" result)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "\"\""}
+{"file": "packages/model-choice/list.ail", "fn": "level", "status": "VERIFIED", "sort": "(Result String String)", "mentions": true, "ens": "(match result (((Ok $l_e) (let (($l_$tmp59 (= $l_e $p_said))) (ite $l_$tmp59 true (= $p_said \"default\")))) ((Err $l_why) (distinct $l_why \"\"))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/model-choice/list.ail", "fn": "listed", "status": "SKIPPED"}
+{"file": "packages/model-choice/list.ail", "fn": "pick", "status": "SKIPPED"}
+{"file": "packages/model-choice/list.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/model-choice/list.ail", "fn": "shown", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp70 ($fld_model $p_c))) (str.prefixof $l_$tmp70 result))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/ndarray/matrix.ail", "fn": "add", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "col", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "colMeans", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "colSums", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "diag", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "dot", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "eye", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "fill", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "flatIndex", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(and (let (($l_$tmp11 (* $p_r $p_cols))) (>= result $l_$tmp11)) (let (($l_$tmp12 (+ $p_r 1))) (let (($l_$tmp13 (* $l_$tmp12 $p_cols))) (< result $l_$tmp13))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/ndarray/matrix.ail", "fn": "frobeniusNorm", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "fromFlat", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "fromRows", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "get", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "inBounds", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp4 (>= $p_r 0))) (let (($l_$tmp5 (ite $l_$tmp4 (< $p_r $p_rows) false))) (let (($l_$tmp6 (ite $l_$tmp5 (>= $p_c 0) false))) (let (($l_$tmp7 (ite $l_$tmp6 (< $p_c $p_cols) false))) (= result $l_$tmp7)))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/ndarray/matrix.ail", "fn": "isValidMatrix", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "matmul", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "matvec", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "mulElem", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "ones", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "outer", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "reshape", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "row", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "rowMeans", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "rowSums", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "scale", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "set", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "slice", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "sub", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "toRows", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "trace", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "transpose", "status": "SKIPPED"}
+{"file": "packages/ndarray/matrix.ail", "fn": "validDims", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (>= $p_rows 0))) (let (($l_$tmp2 (ite $l_$tmp1 (>= $p_cols 0) false))) (= result $l_$tmp2)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/ndarray/matrix.ail", "fn": "zeros", "status": "SKIPPED"}
+{"file": "packages/new-harness/make.ail", "fn": "make", "status": "SKIPPED"}
+{"file": "packages/content-library/library.ail", "fn": "cacheKey", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp55 (str.len result))) (= $l_$tmp55 64))", "pre_sat": "sat", "ambig": "timeout", "probe": "ok", "const": null}
+{"file": "packages/content-library/library.ail", "fn": "decodeBundle", "status": "SKIPPED"}
+{"file": "packages/content-library/library.ail", "fn": "(bounded:", "status": "VERIFIED", "probe": "shape"}
+{"file": "packages/content-library/library.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp150 (str.prefixof \"{\" result))) (ite $l_$tmp150 (str.suffixof \"}\" result) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/content-library/library.ail", "fn": "nextRoll", "status": "ERROR"}
+{"file": "packages/content-library/library.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/content-library/library.ail", "fn": "pickVariant", "status": "SKIPPED"}
+{"file": "packages/content-library/library.ail", "fn": "rollOK", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp1 (>= $p_n 0.0))) (let (($l_$tmp2 (ite $l_$tmp1 (< $p_n 1.0) false))) (= result $l_$tmp2)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/content-library/library.ail", "fn": "starterBundle", "status": "SKIPPED"}
+{"file": "packages/observe/beacon.ail", "fn": "certainVisits", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/beacon.ail", "fn": "expectedVisits", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/beacon.ail", "fn": "hearChance", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(and (>= result 0.0) (<= result 1.0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/beacon.ail", "fn": "listRevisitS", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(> result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1.0"}
+{"file": "packages/observe/beacon.ail", "fn": "spotDiameterM", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/beacon.ail", "fn": "sweptShareOfList", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(> result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1.0"}
+{"file": "packages/observe/beacon.ail", "fn": "targetsInSweep", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(> result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1.0"}
+{"file": "packages/observe/beacon.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/observe/beacon.ail", "fn": "MAY", "status": "CALL"}
+{"file": "packages/observe/encounter.ail", "fn": "earthKickFraction", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(> result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1.0"}
+{"file": "packages/observe/encounter.ail", "fn": "tidalKickMs", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(> result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1.0"}
+{"file": "packages/observe/encounter.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/observe/microlens.ail", "fn": "astrometricPassages", "status": "SKIPPED"}
+{"file": "packages/observe/microlens.ail", "fn": "astrometricShiftMas", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/microlens.ail", "fn": "bandReachMas", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/microlens.ail", "fn": "chanceWithin", "status": "SKIPPED"}
+{"file": "packages/observe/microlens.ail", "fn": "einsteinAngleMas", "status": "SKIPPED"}
+{"file": "packages/observe/microlens.ail", "fn": "expectedFindsWithin", "status": "SKIPPED"}
+{"file": "packages/observe/microlens.ail", "fn": "farShiftMas", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(> result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1.0"}
+{"file": "packages/observe/microlens.ail", "fn": "lensMassSun", "status": "SKIPPED"}
+{"file": "packages/observe/microlens.ail", "fn": "nearestMedianPc", "status": "SKIPPED"}
+{"file": "packages/observe/microlens.ail", "fn": "parallaxMas", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(> result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1.0"}
+{"file": "packages/observe/microlens.ail", "fn": "passageDepthPc", "status": "SKIPPED"}
+{"file": "packages/observe/microlens.ail", "fn": "passagesAt", "status": "SKIPPED"}
+{"file": "packages/observe/microlens.ail", "fn": "photometricRatePerYr", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/microlens.ail", "fn": "properMotionMasYr", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/microlens.ail", "fn": "shellNewShare", "status": "SKIPPED"}
+{"file": "packages/observe/microlens.ail", "fn": "skyDensityPerMas2", "status": "SKIPPED"}
+{"file": "packages/observe/microlens.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/extensions/guide.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp20 (str.len result))) (let (($l_$tmp21 (str.len $p_dir))) (> $l_$tmp20 $l_$tmp21)))", "pre_sat": "timeout", "ambig": "timeout", "probe": "ok", "const": null}
+{"file": "packages/observe/wasteheat.ail", "fn": "wasteHeatExcess", "status": "INCONCLUSIVE"}
+{"file": "packages/observe/wasteheat.ail", "fn": "wasteHeatFactor", "status": "INCONCLUSIVE"}
+{"file": "packages/observe/wasteheat.ail", "fn": "wasteHeatFractionFor", "status": "INCONCLUSIVE"}
+{"file": "packages/observe/wasteheat.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/ode/adaptive.ail", "fn": "integrate", "status": "SKIPPED"}
+{"file": "packages/observe/survey.ail", "fn": "circularSpeedMs", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(> result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1.0"}
+{"file": "packages/observe/survey.ail", "fn": "climbFromFloat", "status": "SKIPPED"}
+{"file": "packages/observe/survey.ail", "fn": "deorbitToFloat", "status": "SKIPPED"}
+{"file": "packages/observe/survey.ail", "fn": "floatAltitudeM", "status": "SKIPPED"}
+{"file": "packages/observe/survey.ail", "fn": "floatDensityKgM3", "status": "SKIPPED"}
+{"file": "packages/observe/survey.ail", "fn": "focalDriftMs", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/survey.ail", "fn": "holdAgainstWind", "status": "SKIPPED"}
+{"file": "packages/observe/survey.ail", "fn": "holdDvPerDayMs", "status": "SKIPPED"}
+{"file": "packages/observe/survey.ail", "fn": "hopMassKg", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/survey.ail", "fn": "hopTimeS", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/survey.ail", "fn": "hoverAccelMs2", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(> result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1.0"}
+{"file": "packages/observe/survey.ail", "fn": "hoverDvPerDayMs", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(> result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1.0"}
+{"file": "packages/observe/survey.ail", "fn": "imageOrbitAccelMs2", "status": "SKIPPED"}
+{"file": "packages/observe/survey.ail", "fn": "nnTourLengthEstimate", "status": "SKIPPED"}
+{"file": "packages/observe/survey.ail", "fn": "offImageDwellS", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/survey.ail", "fn": "orbitDrag", "status": "SKIPPED"}
+{"file": "packages/observe/survey.ail", "fn": "orbitImageRadiusM", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/survey.ail", "fn": "orbitPeriodS", "status": "SKIPPED"}
+{"file": "packages/observe/survey.ail", "fn": "photonDriveMassKg", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/observe/survey.ail", "fn": "planeChangeDvMs", "status": "SKIPPED"}
+{"file": "packages/observe/survey.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/openai-responses/client.ail", "fn": "ask", "status": "SKIPPED"}
+{"file": "packages/openai-responses/transport.ail", "fn": "ask", "status": "SKIPPED"}
+{"file": "packages/openai-responses/wire.ail", "fn": "finished", "status": "SKIPPED"}
+{"file": "packages/openai-responses/wire.ail", "fn": "isLast", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp106 (not result))) (let (($l_$tmp107 (ite $l_$tmp106 true (str.prefixof \"response.\" $p_kind)))) (ite $l_$tmp107 true (= $p_kind \"error\"))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "false"}
+{"file": "packages/openai-responses/wire.ail", "fn": "pieceOf", "status": "SKIPPED"}
+{"file": "packages/openai-responses/wire.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Trouble", "mentions": true, "ens": "(let (($l_$tmp154 ($fld_why result))) (distinct $l_$tmp154 \"\"))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/openai-responses/wire.ail", "fn": "request", "status": "SKIPPED"}
+{"file": "packages/optimize/_smoke.ail", "fn": "main", "status": "SKIPPED"}
+{"file": "packages/optimize/config.ail", "fn": "defaultOptConfig", "status": "VERIFIED", "sort": "OptConfig", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_tol result))) (let (($l_$tmp2 (> $l_$tmp1 0.0))) (let (($l_$tmp4 (ite $l_$tmp2 (let (($l_$tmp3 ($fld_gradTol result))) (> $l_$tmp3 0.0)) false))) (let (($l_$tmp6 (ite $l_$tmp4 (let (($l_$tmp5 ($fld_maxIter result))) (> $l_$tmp5 0)) false))) (let (($l_$tmp8 (ite $l_$tmp6 (let ((", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/optimize/config.ail", "fn": "finiteDiffGrad", "status": "SKIPPED"}
+{"file": "packages/optimize/config.ail", "fn": "hasOppositeSigns", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp30 (< $p_fa 0.0))) (let (($l_$tmp31 (ite $l_$tmp30 (> $p_fb 0.0) false))) (let (($l_$tmp33 (ite $l_$tmp31 true (let (($l_$tmp32 (> $p_fa 0.0))) (ite $l_$tmp32 (< $p_fb 0.0) false))))) (= result $l_$tmp33))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/optimize/config.ail", "fn": "isValidBracket", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp29 (< $p_a $p_b))) (= result $l_$tmp29))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/optimize/config.ail", "fn": "isValidConfig", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp10 ($fld_tol $p_cfg))) (let (($l_$tmp11 (> $l_$tmp10 0.0))) (let (($l_$tmp13 (ite $l_$tmp11 (let (($l_$tmp12 ($fld_gradTol $p_cfg))) (> $l_$tmp12 0.0)) false))) (let (($l_$tmp15 (ite $l_$tmp13 (let (($l_$tmp14 ($fld_maxIter $p_cfg))) (> $l_$tmp14 0)) false))) (let (($l_$tmp17 (ite $l_$", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/optimize/config.ail", "fn": "maxFloat", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(let (($l_$tmp37 (>= result $p_a))) (ite $l_$tmp37 (>= result $p_b) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/optimize/config.ail", "fn": "vecDot", "status": "SKIPPED"}
+{"file": "packages/optimize/config.ail", "fn": "vecNorm", "status": "SKIPPED"}
+{"file": "packages/optimize/opt1d.ail", "fn": "bisect", "status": "SKIPPED"}
+{"file": "packages/optimize/opt1d.ail", "fn": "brentMin", "status": "SKIPPED"}
+{"file": "packages/optimize/opt1d.ail", "fn": "brentRoot", "status": "SKIPPED"}
+{"file": "packages/optimize/opt1d.ail", "fn": "goldenSection", "status": "SKIPPED"}
+{"file": "packages/optimize/opt1d.ail", "fn": "newton1d", "status": "SKIPPED"}
+{"file": "packages/pqueue/heap.ail", "fn": "empty", "status": "SKIPPED"}
+{"file": "packages/pqueue/heap.ail", "fn": "fromList", "status": "SKIPPED"}
+{"file": "packages/pqueue/heap.ail", "fn": "isEmpty", "status": "SKIPPED"}
+{"file": "packages/pqueue/heap.ail", "fn": "merge", "status": "SKIPPED"}
+{"file": "packages/pqueue/heap.ail", "fn": "peek", "status": "SKIPPED"}
+{"file": "packages/pqueue/heap.ail", "fn": "pop", "status": "SKIPPED"}
+{"file": "packages/pqueue/heap.ail", "fn": "popK", "status": "SKIPPED"}
+{"file": "packages/pqueue/heap.ail", "fn": "push", "status": "SKIPPED"}
+{"file": "packages/pqueue/heap.ail", "fn": "size", "status": "SKIPPED"}
+{"file": "packages/pqueue/heap.ail", "fn": "toSortedList", "status": "SKIPPED"}
+{"file": "packages/new-harness/cli.ail", "fn": "start", "status": "SKIPPED"}
+{"file": "packages/new-harness/cli.ail", "fn": "wanted", "status": "SKIPPED"}
+{"file": "packages/new-harness/cli.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/new-harness/cli.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "packages/prng/rng.ail", "fn": "clampProb", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(and (>= result 0.0) (<= result 1.0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/prng/rng.ail", "fn": "fromSeed", "status": "VERIFIED", "sort": "Rng", "mentions": true, "ens": "(and (let (($l_$tmp8 ($fld_state result))) (= $l_$tmp8 $p_seed)) (let (($l_$tmp9 ($fld_gamma result))) (let (($l_$tmp10 (- 7046029254386353131))) (= $l_$tmp9 $l_$tmp10))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/prng/rng.ail", "fn": "gammaOf", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp13 ($fld_gamma $p_rng))) (= result $l_$tmp13))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/prng/rng.ail", "fn": "nextBernoulli", "status": "VERIFIED", "sort": "(Tuple2 Bool Rng)", "mentions": true, "ens": "(let (($l_r1 ($fld_Tuple2_1 result))) (let (($l_$tmp68 ($fld_gamma $l_r1))) (let (($l_$tmp69 ($fld_gamma $p_rng))) (= $l_$tmp68 $l_$tmp69))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/prng/rng.ail", "fn": "nextBool", "status": "VERIFIED", "sort": "(Tuple2 Bool Rng)", "mentions": true, "ens": "(let (($l_r1 ($fld_Tuple2_1 result))) (let (($l_$tmp64 ($fld_gamma $l_r1))) (let (($l_$tmp65 ($fld_gamma $p_rng))) (= $l_$tmp64 $l_$tmp65))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/prng/rng.ail", "fn": "nextFloat", "status": "INCONCLUSIVE"}
+{"file": "packages/prng/rng.ail", "fn": "nextInt", "status": "VERIFIED", "sort": "(Tuple2 Int Rng)", "mentions": true, "ens": "(let (($l_r1 ($fld_Tuple2_1 result))) (let (($l_$tmp17 ($fld_gamma $l_r1))) (let (($l_$tmp18 ($fld_gamma $p_rng))) (= $l_$tmp17 $l_$tmp18))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/prng/rng.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/prng/rng.ail", "fn": "split", "status": "SKIPPED"}
+{"file": "packages/prng/rng.ail", "fn": "stateOf", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp12 ($fld_state $p_rng))) (= result $l_$tmp12))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/prng/rng.ail", "fn": "wordToUnitFloat", "status": "INCONCLUSIVE"}
+{"file": "packages/prng/sample.ail", "fn": "bootstrapSample", "status": "SKIPPED"}
+{"file": "packages/prng/sample.ail", "fn": "chooseCategorical", "status": "SKIPPED"}
+{"file": "packages/prng/sample.ail", "fn": "normalFloats", "status": "SKIPPED"}
+{"file": "packages/prng/sample.ail", "fn": "shuffle", "status": "SKIPPED"}
+{"file": "packages/prng/sample.ail", "fn": "uniformFloats", "status": "SKIPPED"}
+{"file": "packages/questions/ask.ail", "fn": "answer", "status": "SKIPPED"}
+{"file": "packages/questions/ask.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/questions/ask.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp144 (seq.len $p_qs))) (let (($l_$tmp145 (> $l_$tmp144 0))) (ite $l_$tmp145 true (= result \"\"))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "\"\""}
+{"file": "packages/questions/ask.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(distinct result \"\")", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/questions/ask.ail", "fn": "tool", "status": "SKIPPED"}
+{"file": "packages/questions/ask.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Seq Question)", "mentions": true, "ens": "(let (($l_$tmp117 (seq.len $p_messages))) (let (($l_$tmp118 (> $l_$tmp117 0))) (ite $l_$tmp118 true (let (($l_$tmp119 (seq.len result))) (= $l_$tmp119 0)))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/raster/ops.ail", "fn": "boxBlur", "status": "SKIPPED"}
+{"file": "packages/raster/ops.ail", "fn": "crop", "status": "SKIPPED"}
+{"file": "packages/raster/ops.ail", "fn": "flipHorizontal", "status": "SKIPPED"}
+{"file": "packages/raster/ops.ail", "fn": "grayscale", "status": "SKIPPED"}
+{"file": "packages/raster/png.ail", "fn": "decodePng", "status": "SKIPPED"}
+{"file": "packages/raster/png.ail", "fn": "encodePng", "status": "SKIPPED"}
+{"file": "packages/relativity/hyper.ail", "fn": "absf", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/relativity/hyper.ail", "fn": "acosh", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/relativity/hyper.ail", "fn": "acosh1p", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/relativity/hyper.ail", "fn": "atanh", "status": "SKIPPED"}
+{"file": "packages/relativity/hyper.ail", "fn": "cosh", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 1.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1.0"}
+{"file": "packages/relativity/hyper.ail", "fn": "expm1", "status": "INCONCLUSIVE"}
+{"file": "packages/relativity/hyper.ail", "fn": "log1p", "status": "SKIPPED"}
+{"file": "packages/relativity/hyper.ail", "fn": "sinhc", "status": "INCONCLUSIVE"}
+{"file": "packages/relativity/hyper.ail", "fn": "tanh", "status": "INCONCLUSIVE"}
+{"file": "packages/relativity/hyper.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/relativity/kerr.ail", "fn": "frameDragOmega", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "horizonInnerR", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(let (($l_$tmp11 (>= result 0.0))) (ite $l_$tmp11 (< result 0.5) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/relativity/kerr.ail", "fn": "horizonOmega", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "horizonR", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(let (($l_$tmp8 (>= result 0.5))) (ite $l_$tmp8 (<= result 1.0) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "1.0"}
+{"file": "packages/relativity/kerr.ail", "fn": "iscoPro", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "iscoRet", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "metricDelta", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "orbitClockRateKerr", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "orbitLocalSpeedKerr", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "orbitOmegaKerr", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "photonOrbitPro", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "photonOrbitRet", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "staticClockRateKerr", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "staticLimitR", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "zamoClockRate", "status": "SKIPPED"}
+{"file": "packages/relativity/kerr.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/replay/table.ail", "fn": "name", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(distinct result \"\")", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/replay/table.ail", "fn": "table", "status": "SKIPPED"}
+{"file": "packages/replay/table.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(distinct result \"\")", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/mcp-login/rules.ail", "fn": "address", "status": "SKIPPED"}
+{"file": "packages/mcp-login/rules.ail", "fn": "allowed", "status": "SKIPPED"}
+{"file": "packages/mcp-login/rules.ail", "fn": "challenge", "status": "SKIPPED"}
+{"file": "packages/mcp-login/rules.ail", "fn": "covers", "status": "SKIPPED"}
+{"file": "packages/mcp-login/rules.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/mcp-login/rules.ail", "fn": "origin", "status": "SKIPPED"}
+{"file": "packages/mcp-login/rules.ail", "fn": "pasted", "status": "SKIPPED"}
+{"file": "packages/mcp-login/rules.ail", "fn": "readBack", "status": "SKIPPED"}
+{"file": "packages/mcp-login/rules.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Result Client String)", "mentions": true, "ens": "(match result (((Ok $l_c) (let (($l_$tmp165 ($fld_id $l_c))) (distinct $l_$tmp165 \"\"))) ((Err $l_e) (distinct $l_e \"\"))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/mcp-login/rules.ail", "fn": "readResource", "status": "SKIPPED"}
+{"file": "packages/mcp-login/rules.ail", "fn": "readService", "status": "SKIPPED"}
+{"file": "packages/mcp-login/rules.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Result Tokens String)", "mentions": true, "ens": "(match result (((Ok $l_t) (let (($l_$tmp279 ($fld_access $l_t))) (distinct $l_$tmp279 \"\"))) ((Err $l_e) (distinct $l_e \"\"))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/mcp-login/rules.ail", "fn": "registration", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(distinct result \"\")", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/mcp-login/rules.ail", "fn": "resourcePlaces", "status": "SKIPPED"}
+{"file": "packages/mcp-login/rules.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp177 (distinct $p_asked \"\"))) (let (($l_$tmp179 (ite $l_$tmp177 true (distinct $p_listed (as seq.empty (Seq String)))))) (let (($l_$tmp180 (ite $l_$tmp179 true (distinct $p_before \"\")))) (ite $l_$tmp180 true (= result \"\")))))", "pre_sat": "unsat", "ambig": "unsat", "probe": "ok", "const": "\"\""}
+{"file": "packages/mcp-login/rules.ail", "fn": "servicePlaces", "status": "SKIPPED"}
+{"file": "packages/mcp-login/rules.ail", "fn": "tokenRequest", "status": "SKIPPED"}
+{"file": "packages/mcp-login/rules.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(distinct result \"\")", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/scripted-model/play.ail", "fn": "answer", "status": "SKIPPED"}
+{"file": "packages/scripted-model/play.ail", "fn": "env", "status": "VERIFIED", "sort": "(Seq (Tuple2 String String))", "mentions": true, "ens": "(let (($l_$tmp6 (seq.len result))) (> $l_$tmp6 4))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/scripted-model/play.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/scripted-model/play.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "packages/scripted-model/play.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "packages/scripted-model/wire.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/scripted-model/wire.ail", "fn": "refuse", "status": "SKIPPED"}
+{"file": "packages/scripted-model/wire.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "boxVersion", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(= result 1)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": "1"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "decodeBox", "status": "SKIPPED"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "decodeBoxHex", "status": "SKIPPED"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "derivePasswordKey", "status": "SKIPPED"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "derivePasswordKeyBytes", "status": "SKIPPED"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "deriveSubkey", "status": "SKIPPED"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "encodeBox", "status": "SKIPPED"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "encodeBoxHex", "status": "SKIPPED"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "formatBoxError", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(distinct result \"\")", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/secretbox/secretbox.ail", "fn": "keySizeBytes", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(= result 32)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/secretbox/secretbox.ail", "fn": "minPbkdf2Iterations", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(= result 100000)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/secretbox/secretbox.ail", "fn": "nonceSizeBytes", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(= result 12)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/secretbox/secretbox.ail", "fn": "open", "status": "SKIPPED"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "openString", "status": "SKIPPED"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "seal", "status": "SKIPPED"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "sealString", "status": "SKIPPED"}
+{"file": "packages/secretbox/secretbox.ail", "fn": "tagSizeBytes", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(= result 16)", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/skills/folder.ail", "fn": "asked", "status": "SKIPPED"}
+{"file": "packages/skills/folder.ail", "fn": "find", "status": "SKIPPED"}
+{"file": "packages/skills/folder.ail", "fn": "named", "status": "SKIPPED"}
+{"file": "packages/skills/folder.ail", "fn": "open", "status": "SKIPPED"}
+{"file": "packages/social-dynamics/engine.ail", "fn": "abortAdvance", "status": "VERIFIED", "sort": "(Result State Error)", "mentions": true, "ens": "(match result (((Ok $l_n) (let (($l_$tmp163 ($fld_tick $l_n))) (let (($l_$tmp164 ($fld_tick $p_s))) (let (($l_$tmp165 (= $l_$tmp163 $l_$tmp164))) (ite $l_$tmp165 (let (($l_$tmp166 ($fld_revision $l_n))) (let (($l_$tmp167 ($fld_revision $p_s))) (= $l_$tmp166 $l_$tmp167))) false))))) ((Err _) true)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/social-dynamics/engine.ail", "fn": "advance", "status": "SKIPPED"}
+{"file": "packages/social-dynamics/engine.ail", "fn": "continueAdvance", "status": "SKIPPED"}
+{"file": "packages/social-dynamics/engine.ail", "fn": "init", "status": "SKIPPED"}
+{"file": "packages/social-dynamics/engine.ail", "fn": "nextBoundary", "status": "SKIPPED"}
+{"file": "packages/social-dynamics/indicators.ail", "fn": "applyEffects", "status": "SKIPPED"}
+{"file": "packages/social-dynamics/indicators.ail", "fn": "clampIndicator", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp399 (>= result $p_minimum))) (let (($l_$tmp400 (ite $l_$tmp399 (<= result $p_maximum) false))) (ite $l_$tmp400 (let (($l_$tmp401 (>= $p_n $p_minimum))) (let (($l_$tmp402 (ite $l_$tmp401 (<= $p_n $p_maximum) false))) (ite $l_$tmp402 (= result $p_n) true))) false)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/social-dynamics/indicators.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/social-dynamics/indicators.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/social-dynamics/indicators.ail", "fn": "knows", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp12 ($fld_knowledge $p_s))) (let (($l_$tmp13 (exists (($lq_i_3 Int)) (and (<= 0 $lq_i_3) (< $lq_i_3 (seq.len $l_$tmp12)) (let (($lq_el_3 (seq.nth $l_$tmp12 $lq_i_3))) (let (($l_$tmp9 ($fld_observer $lq_el_3))) (let (($l_$tmp10 (= $l_$tmp9 $p_observer))) (ite $l_$tmp10 (let (($l_$tmp11 (", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/social-dynamics/indicators.ail", "fn": "validateConfig", "status": "SKIPPED"}
+{"file": "packages/retry/retry.ail", "fn": "allowRequest", "status": "VERIFIED", "sort": "(Tuple2 Bool CircuitState)", "mentions": true, "ens": "(let (($l_allowed ($fld_Tuple2_0 result)) ($l_next ($fld_Tuple2_1 result))) (match $p_state (((Closed _) (ite $l_allowed (= $l_next $p_state) false)) ((HalfOpen _) (ite $l_allowed (= $l_next $p_state) false)) ((Open $l_openedAt) (let (($l_$tmp113 (- $p_nowMs $l_openedAt))) (let (($l_$tmp114 ($fld_re", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/retry/retry.ail", "fn": "clampDelay", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp14 (>= result 0))) (ite $l_$tmp14 (<= result $p_maxMs) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "packages/retry/retry.ail", "fn": "defaultCircuitConfig", "status": "VERIFIED", "sort": "CircuitConfig", "mentions": true, "ens": "(let (($l_$tmp8 ($fld_failureThreshold result))) (let (($l_$tmp9 (= $l_$tmp8 5))) (let (($l_$tmp11 (ite $l_$tmp9 (let (($l_$tmp10 ($fld_recoveryTimeoutMs result))) (= $l_$tmp10 30000)) false))) (ite $l_$tmp11 (let (($l_$tmp12 ($fld_halfOpenSuccesses result))) (= $l_$tmp12 2)) false))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/retry/retry.ail", "fn": "defaultPolicy", "status": "VERIFIED", "sort": "RetryPolicy", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_maxAttempts result))) (let (($l_$tmp2 (= $l_$tmp1 4))) (let (($l_$tmp4 (ite $l_$tmp2 (let (($l_$tmp3 ($fld_baseDelayMs result))) (= $l_$tmp3 250)) false))) (let (($l_$tmp6 (ite $l_$tmp4 (let (($l_$tmp5 ($fld_maxDelayMs result))) (= $l_$tmp5 30000)) false))) (ite $l_$tmp6 (let (", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/retry/retry.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/retry/retry.ail", "fn": "isRetryableStatus", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp64 (= $p_status 408))) (let (($l_$tmp65 (ite $l_$tmp64 true (= $p_status 429)))) (let (($l_$tmp67 (ite $l_$tmp65 true (let (($l_$tmp66 (>= $p_status 500))) (ite $l_$tmp66 (<= $p_status 599) false))))) (= result $l_$tmp67))))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/retry/retry.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/retry/retry.ail", "fn": "newCircuitBreaker", "status": "VERIFIED", "sort": "CircuitState", "mentions": true, "ens": "(let (($l_$tmp13 (Closed 0))) (= result $l_$tmp13))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/retry/retry.ail", "fn": "parseRetryAfterMs", "status": "VERIFIED", "sort": "(Option Int)", "mentions": true, "ens": "(match result ((None true) ((Some $l_ms) (>= $l_ms 0))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/retry/retry.ail", "fn": "recordFailure", "status": "VERIFIED", "sort": "CircuitState", "mentions": true, "ens": "(match $p_state (((Closed $l_fails) (let (($l_$tmp133 (+ $l_fails 1))) (let (($l_$tmp134 ($fld_failureThreshold $p_cfg))) (let (($l_$tmp135 (>= $l_$tmp133 $l_$tmp134))) (ite $l_$tmp135 (let (($l_$tmp136 (Open $p_nowMs))) (= result $l_$tmp136)) (let (($l_$tmp137 (+ $l_fails 1))) (let (($l_$tmp138 (Cl", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/retry/retry.ail", "fn": "recordSuccess", "status": "VERIFIED", "sort": "CircuitState", "mentions": true, "ens": "(match $p_state (((Closed _) (let (($l_$tmp122 (Closed 0))) (= result $l_$tmp122))) ((Open _) (= result $p_state)) ((HalfOpen $l_okCount) (let (($l_$tmp123 (+ $l_okCount 1))) (let (($l_$tmp124 ($fld_halfOpenSuccesses $p_cfg))) (let (($l_$tmp125 (>= $l_$tmp123 $l_$tmp124))) (ite $l_$tmp125 (let (($l_", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/retry/retry.ail", "fn": "shouldRetry", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp59 (ite $p_retryable (>= $p_attempt 0) false))) (let (($l_$tmp61 (ite $l_$tmp59 (let (($l_$tmp60 ($fld_maxAttempts $p_policy))) (< $p_attempt $l_$tmp60)) false))) (= result $l_$tmp61)))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/stats-desc/corr.ail", "fn": "clampCorr", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(and (let (($l_$tmp1 (- 1.0))) (>= result $l_$tmp1)) (<= result 1.0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/stats-desc/corr.ail", "fn": "covariance", "status": "SKIPPED"}
+{"file": "packages/stats-desc/corr.ail", "fn": "kendallTau", "status": "SKIPPED"}
+{"file": "packages/stats-desc/corr.ail", "fn": "pearsonCorr", "status": "SKIPPED"}
+{"file": "packages/stats-desc/corr.ail", "fn": "popCovariance", "status": "SKIPPED"}
+{"file": "packages/stats-desc/corr.ail", "fn": "ranks", "status": "SKIPPED"}
+{"file": "packages/stats-desc/corr.ail", "fn": "spearmanCorr", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "clampBinIndex", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(and (>= result 0) (< result $p_numBins))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "packages/stats-desc/summary.ail", "fn": "describe", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "histogramBins", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "iqr", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "kurtosis", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "mad", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "mean", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "median", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "nonNegVar", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/stats-desc/summary.ail", "fn": "quantile", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "sampleSkewness", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "sampleStdDev", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "sampleVariance", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "skewness", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "stdDev", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "variance", "status": "SKIPPED"}
+{"file": "packages/stats-desc/summary.ail", "fn": "weightedMean", "status": "SKIPPED"}
+{"file": "packages/subagents/pool.ail", "fn": "runAll", "status": "SKIPPED"}
+{"file": "packages/subagents/task.ail", "fn": "brief", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp130 ($fld_task $p_t))) (str.suffixof $l_$tmp130 result))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/subagents/task.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/subagents/task.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/subagents/task.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "ToolSchema", "mentions": true, "ens": "(let (($l_$tmp6 ($fld_name result))) (= $l_$tmp6 \"task\"))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/svg-plot/svg.ail", "fn": "defaultSvgOptions", "status": "VERIFIED", "sort": "SvgOptions", "mentions": true, "ens": "(and (let (($l_$tmp1 ($fld_marginTop result))) (> $l_$tmp1 0)) (let (($l_$tmp2 ($fld_marginRight result))) (> $l_$tmp2 0)) (let (($l_$tmp3 ($fld_marginBottom result))) (> $l_$tmp3 0)) (let (($l_$tmp4 ($fld_marginLeft result))) (> $l_$tmp4 0)) (let (($l_$tmp5 ($fld_pointRadius result))) (> $l_$tmp5 0", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/svg-plot/svg.ail", "fn": "escapeXmlAttr", "status": "SKIPPED"}
+{"file": "packages/svg-plot/svg.ail", "fn": "formatTickLabel", "status": "SKIPPED"}
+{"file": "packages/svg-plot/svg.ail", "fn": "renderSvg", "status": "SKIPPED"}
+{"file": "packages/svg-plot/svg.ail", "fn": "renderSvgWith", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "addColumn", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "bindCols", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "bindRows", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "colCount", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "colNames", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "columnIndex", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "dropColumn", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "empty", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "fromColumns", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "fromRows", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "getCell", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "getColumn", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "getRow", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "hasColumn", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "head", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "isValidTable", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "renameColumn", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "replaceColumn", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "rowCount", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "schema", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "sliceRows", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "tail", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "takeRows", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "toNamedColumns", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "toRows", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "toStringGrid", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "toStringGridWith", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "toStringRows", "status": "SKIPPED"}
+{"file": "packages/table-core/table.ail", "fn": "toStringRowsWith", "status": "SKIPPED"}
+{"file": "packages/openai-chat/wire.ail", "fn": "clampNonNeg", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(>= result 0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "packages/openai-chat/wire.ail", "fn": "defaultPath", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp7 (str.prefixof \"/\" result))) (ite $l_$tmp7 (let (($l_$tmp8 (str.contains result \"..\"))) (not $l_$tmp8)) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/openai-chat/wire.ail", "fn": "dialectName", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(distinct result \"\")", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/openai-chat/wire.ail", "fn": "emptyStream", "status": "VERIFIED", "sort": "StreamState", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_done result))) (let (($l_$tmp2 (= $l_$tmp1 false))) (let (($l_$tmp4 (ite $l_$tmp2 (let (($l_$tmp3 ($fld_tokensIn result))) (= $l_$tmp3 0)) false))) (ite $l_$tmp4 (let (($l_$tmp5 ($fld_tokensOut result))) (= $l_$tmp5 0)) false))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/openai-chat/wire.ail", "fn": "finalizeResult", "status": "SKIPPED"}
+{"file": "packages/openai-chat/wire.ail", "fn": "finishStream", "status": "SKIPPED"}
+{"file": "packages/openai-chat/wire.ail", "fn": "finishedResponse", "status": "SKIPPED"}
+{"file": "packages/openai-chat/wire.ail", "fn": "foldChunk", "status": "SKIPPED"}
+{"file": "packages/openai-chat/wire.ail", "fn": "isDone", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp137 (not result))) (ite $l_$tmp137 true (str.contains $p_data \"[DONE]\")))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "false"}
+{"file": "packages/openai-chat/wire.ail", "fn": "parseHermesToolCalls", "status": "SKIPPED"}
+{"file": "packages/openai-chat/wire.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Option Piece)", "mentions": true, "ens": "(let (($l_$tmp226 (= result (as None (Option Piece))))) (ite $l_$tmp226 true (let (($l_$tmp227 ($f_getArray $p_j \"choices\"))) (distinct $l_$tmp227 (as None (Option (Seq Json)))))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/openai-chat/wire.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "Trouble", "mentions": true, "ens": "(let (($l_$tmp325 ($fld_why result))) (distinct $l_$tmp325 \"\"))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/openai-chat/wire.ail", "fn": "request", "status": "SKIPPED"}
+{"file": "packages/table-fmt/escape.ail", "fn": "escapeHtml", "status": "SKIPPED"}
+{"file": "packages/table-fmt/escape.ail", "fn": "escapeLatex", "status": "SKIPPED"}
+{"file": "packages/table-fmt/escape.ail", "fn": "escapeMarkdown", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "cellType", "status": "VERIFIED", "sort": "(Option ColType)", "mentions": true, "ens": "(let (($l_$tmp50 ($f_isCellNull $p_cell))) (let (($l_$tmp51 (match result ((None true) ((Some _) false))))) (= $l_$tmp50 $l_$tmp51)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/table-core/types.ail", "fn": "colBool", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "colBoolDense", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "colCellAt", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "colFloat", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "colFloatDense", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "colInt", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "colIntDense", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "colLength", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "colStr", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "colStrDense", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "colType", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "colTypeName", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp1 (str.len result))) (> $l_$tmp1 0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/table-core/types.ail", "fn": "emptyColumn", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "formatCell", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp73 ($f_isCellNull $p_cell))) (let (($l_$tmp74 (= $l_$tmp73 false))) (ite $l_$tmp74 true (= result \"NA\"))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/table-core/types.ail", "fn": "formatCellWith", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp71 ($f_isCellNull $p_cell))) (let (($l_$tmp72 (= $l_$tmp71 false))) (ite $l_$tmp72 true (= result $p_naStr))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/table-core/types.ail", "fn": "formatError", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp75 (str.len result))) (> $l_$tmp75 0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/table-core/types.ail", "fn": "isCellNull", "status": "VERIFIED", "sort": "Bool", "mentions": true, "ens": "(let (($l_$tmp52 (match $p_cell ((VNull true) (_ false))))) (= result $l_$tmp52))", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}
+{"file": "packages/table-core/types.ail", "fn": "nonNullCount", "status": "SKIPPED"}
+{"file": "packages/table-core/types.ail", "fn": "nullCount", "status": "SKIPPED"}
+{"file": "packages/table-fmt/types.ail", "fn": "alignFor", "status": "VERIFIED", "sort": "TableAlign", "mentions": true, "ens": "(let (($l_$tmp9 (< $p_colIdx 0))) (let (($l_$tmp12 (ite $l_$tmp9 true (let (($l_$tmp10 ($fld_alignments $p_opts))) (let (($l_$tmp11 (seq.len $l_$tmp10))) (>= $p_colIdx $l_$tmp11)))))) (ite $l_$tmp12 (let (($l_$tmp13 ($fld_defaultAlign $p_opts))) (= result $l_$tmp13)) true)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/table-fmt/types.ail", "fn": "defaultRenderOptions", "status": "VERIFIED", "sort": "RenderOptions", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_style result))) (let (($l_$tmp2 (= $l_$tmp1 Markdown))) (let (($l_$tmp4 (ite $l_$tmp2 (let (($l_$tmp3 ($fld_defaultAlign result))) (= $l_$tmp3 AlignLeft)) false))) (let (($l_$tmp6 (ite $l_$tmp4 (let (($l_$tmp5 ($fld_padding result))) (= $l_$tmp5 1)) false))) (let (($l_$tmp7 (it", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/template/parser.ail", "fn": "parse", "status": "SKIPPED"}
+{"file": "packages/new-harness/plan.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp24 (distinct $p_name \"\"))) (ite $l_$tmp24 true (distinct result \"\")))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/new-harness/plan.ail", "fn": "files", "status": "SKIPPED"}
+{"file": "packages/new-harness/plan.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Seq String)", "mentions": true, "ens": "(let (($l_$tmp20 (seq.len result))) (> $l_$tmp20 0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/new-harness/plan.ail", "fn": "parts", "status": "VERIFIED", "sort": "(Seq Part)", "mentions": true, "ens": "(let (($l_$tmp1 (seq.len result))) (> $l_$tmp1 0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/new-harness/plan.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp60 (distinct $p_template \"\"))) (ite $l_$tmp60 true (= result \"\")))", "pre_sat": "timeout", "ambig": "timeout", "probe": "ok", "const": "\"\""}
+{"file": "packages/timeseries/series.ail", "fn": "autocorr", "status": "SKIPPED"}
+{"file": "packages/timeseries/series.ail", "fn": "clampNonNeg", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/timeseries/series.ail", "fn": "cumsum", "status": "SKIPPED"}
+{"file": "packages/timeseries/series.ail", "fn": "diff", "status": "SKIPPED"}
+{"file": "packages/timeseries/series.ail", "fn": "ewma", "status": "SKIPPED"}
+{"file": "packages/timeseries/series.ail", "fn": "expandingMean", "status": "SKIPPED"}
+{"file": "packages/timeseries/series.ail", "fn": "lag", "status": "SKIPPED"}
+{"file": "packages/timeseries/series.ail", "fn": "lead", "status": "SKIPPED"}
+{"file": "packages/timeseries/series.ail", "fn": "pctChange", "status": "SKIPPED"}
+{"file": "packages/timeseries/series.ail", "fn": "rollMax", "status": "SKIPPED"}
+{"file": "packages/timeseries/series.ail", "fn": "rollMean", "status": "SKIPPED"}
+{"file": "packages/timeseries/series.ail", "fn": "rollMin", "status": "SKIPPED"}
+{"file": "packages/timeseries/series.ail", "fn": "rollStd", "status": "SKIPPED"}
+{"file": "packages/timeseries/series.ail", "fn": "rollSum", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/ui.ail", "fn": "cells", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/ui.ail", "fn": "clampPage", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(let (($l_$tmp116 (>= result 0))) (ite $l_$tmp116 (< result $p_pages) false))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0"}
+{"file": "packages/terminal-ui/ui.ail", "fn": "dimensions", "status": "VERIFIED", "sort": "Dimensions", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_columns result))) (let (($l_$tmp2 (>= $l_$tmp1 40))) (let (($l_$tmp4 (ite $l_$tmp2 (let (($l_$tmp3 ($fld_columns result))) (<= $l_$tmp3 160)) false))) (let (($l_$tmp6 (ite $l_$tmp4 (let (($l_$tmp5 ($fld_rows result))) (>= $l_$tmp5 16)) false))) (ite $l_$tmp6 (let (($l_$tmp7 ($f", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/terminal-ui/ui.ail", "fn": "gauge", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/ui.ail", "fn": "pad", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/ui.ail", "fn": "rule", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/ui.ail", "fn": "safeText", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/ui.ail", "fn": "screen", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/ui.ail", "fn": "screenRows", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/ui.ail", "fn": "wrap", "status": "SKIPPED"}
+{"file": "packages/timeseries/timed.ail", "fn": "alignAsOf", "status": "SKIPPED"}
+{"file": "packages/timeseries/timed.ail", "fn": "alignInner", "status": "SKIPPED"}
+{"file": "packages/timeseries/timed.ail", "fn": "bucketStart", "status": "VERIFIED", "sort": "Int", "mentions": true, "ens": "(and (<= result $p_tsMs) (let (($l_$tmp1 (- $p_tsMs result))) (< $l_$tmp1 $p_intervalMs)))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/timeseries/timed.ail", "fn": "isSortedByTs", "status": "SKIPPED"}
+{"file": "packages/timeseries/timed.ail", "fn": "resampleLast", "status": "SKIPPED"}
+{"file": "packages/timeseries/timed.ail", "fn": "resampleMean", "status": "SKIPPED"}
+{"file": "packages/usage/folder.ail", "fn": "once", "status": "SKIPPED"}
+{"file": "packages/usage/folder.ail", "fn": "read", "status": "SKIPPED"}
+{"file": "packages/prng/dist.ail", "fn": "boxMullerZ0", "status": "SKIPPED"}
+{"file": "packages/prng/dist.ail", "fn": "expTransform", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(>= result 0.0)", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/prng/dist.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/prng/dist.ail", "fn": "nextBinomial", "status": "SKIPPED"}
+{"file": "packages/prng/dist.ail", "fn": "nextExponential", "status": "INCONCLUSIVE"}
+{"file": "packages/prng/dist.ail", "fn": "nextGamma", "status": "SKIPPED"}
+{"file": "packages/prng/dist.ail", "fn": "nextNormal", "status": "INCONCLUSIVE"}
+{"file": "packages/prng/dist.ail", "fn": "nextNormalWith", "status": "INCONCLUSIVE"}
+{"file": "packages/prng/dist.ail", "fn": "nextPoisson", "status": "SKIPPED"}
+{"file": "packages/web-pages/file.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/web-pages/file.ail", "fn": "markdown", "status": "SKIPPED"}
+{"file": "packages/web-pages/file.ail", "fn": "markdownWith", "status": "SKIPPED"}
+{"file": "packages/worker-rpc/_smoke.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/special-math/normal.ail", "fn": "clampProb", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(and (>= result 0.0) (<= result 1.0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/special-math/normal.ail", "fn": "erfInv", "status": "SKIPPED"}
+{"file": "packages/special-math/normal.ail", "fn": "normalCdf", "status": "VERIFIED", "sort": "Real", "mentions": true, "ens": "(let (($l_$tmp4 (= result result))) (ite $l_$tmp4 (let (($l_$tmp5 (>= result 0.0))) (ite $l_$tmp5 (<= result 1.0) false)) true))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": "0.0"}
+{"file": "packages/special-math/normal.ail", "fn": "normalInvCdf", "status": "SKIPPED"}
+{"file": "packages/worlds/history.ail", "fn": "unrestCandidates", "status": "SKIPPED"}
+{"file": "packages/worlds/history.ail", "fn": "upheavalStream", "status": "SKIPPED"}
+{"file": "packages/worlds/history.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/worlds/planet_model.ail", "fn": "centralRadiusEarth", "status": "INCONCLUSIVE"}
+{"file": "packages/worlds/planet_model.ail", "fn": "dwarfMassSun", "status": "INCONCLUSIVE"}
+{"file": "packages/worlds/planet_model.ail", "fn": "(bounded:", "status": "INCONCLUSIVE"}
+{"file": "packages/worlds/planet_model.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/terminal-ui/fmt.ail", "fn": "alignCell", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/fmt.ail", "fn": "defaultBoxOptions", "status": "VERIFIED", "sort": "BoxOptions", "mentions": true, "ens": "(let (($l_$tmp8 ($fld_border result))) (let (($l_$tmp9 (= $l_$tmp8 Rounded))) (let (($l_$tmp11 (ite $l_$tmp9 (let (($l_$tmp10 ($fld_paddingX result))) (= $l_$tmp10 1)) false))) (let (($l_$tmp13 (ite $l_$tmp11 (let (($l_$tmp12 ($fld_paddingY result))) (= $l_$tmp12 0)) false))) (let (($l_$tmp15 (ite $", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/terminal-ui/fmt.ail", "fn": "defaultProgressOptions", "status": "VERIFIED", "sort": "ProgressOptions", "mentions": true, "ens": "(let (($l_$tmp17 ($fld_width result))) (let (($l_$tmp18 (= $l_$tmp17 20))) (let (($l_$tmp19 (ite $l_$tmp18 ($fld_showPercent result) false))) (ite $l_$tmp19 (let (($l_$tmp20 ($fld_showCounts result))) (not $l_$tmp20)) false))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/terminal-ui/fmt.ail", "fn": "defaultTableOptions", "status": "VERIFIED", "sort": "TableOptions", "mentions": true, "ens": "(let (($l_$tmp1 ($fld_border result))) (let (($l_$tmp2 (= $l_$tmp1 Rounded))) (let (($l_$tmp4 (ite $l_$tmp2 (let (($l_$tmp3 ($fld_padding result))) (= $l_$tmp3 1)) false))) (let (($l_$tmp6 (ite $l_$tmp4 (let (($l_$tmp5 ($fld_maxWidth result))) (= $l_$tmp5 0)) false))) (ite $l_$tmp6 ($fld_headerRule ", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/terminal-ui/fmt.ail", "fn": "formatBox", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/fmt.ail", "fn": "formatBoxWith", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/fmt.ail", "fn": "formatProgress", "status": "INCONCLUSIVE"}
+{"file": "packages/terminal-ui/fmt.ail", "fn": "formatProgressWith", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/fmt.ail", "fn": "formatTable", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/fmt.ail", "fn": "formatTableWith", "status": "SKIPPED"}
+{"file": "packages/terminal-ui/fmt.ail", "fn": "truncateCells", "status": "SKIPPED"}
+{"file": "packages/web-pages/web.ail", "fn": "address", "status": "SKIPPED"}
+{"file": "packages/web-pages/web.ail", "fn": "call", "status": "SKIPPED"}
+{"file": "packages/web-pages/web.ail", "fn": "callWith", "status": "SKIPPED"}
+{"file": "packages/web-pages/web.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "(Seq String)", "mentions": true, "ens": "(let (($l_$tmp1 (as seq.empty (Seq String)))) (distinct result $l_$tmp1))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/web-pages/web.ail", "fn": "open", "status": "SKIPPED"}
+{"file": "packages/web-pages/web.ail", "fn": "tools", "status": "VERIFIED", "sort": "(Seq ToolSchema)", "mentions": true, "ens": "(let (($l_$tmp52 (seq.len result))) (> $l_$tmp52 0))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/worlds/epoch_statistics.ail", "fn": "historyProbabilities", "status": "SKIPPED"}
+{"file": "packages/worlds/epoch_statistics.ail", "fn": "traceCappedMean", "status": "INCONCLUSIVE"}
+{"file": "packages/worlds/epoch_statistics.ail", "fn": "CONTRACTS", "status": "NO"}
+{"file": "packages/worlds/epoch_statistics.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "packages/worlds/epoch_statistics.ail", "fn": "NOT", "status": "CALLS"}
+{"file": "packages/uri/uri.ail", "fn": "expandTemplate", "status": "SKIPPED"}
+{"file": "packages/uri/uri.ail", "fn": "format", "status": "SKIPPED"}
+{"file": "packages/uri/uri.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp304 (str.len $p_seg))) (let (($l_$tmp305 (= $l_$tmp304 0))) (let (($l_$tmp307 (ite $l_$tmp305 true (let (($l_$tmp306 (str.prefixof \"/\" $p_seg))) (not $l_$tmp306))))) (ite $l_$tmp307 true (let (($l_$tmp308 ($f_normalizeDotSegments $p_seg))) (= result $l_$tmp308))))))", "pre_sat": "unknown", "ambig": "timeout", "probe": "ok", "const": null}
+{"file": "packages/uri/uri.ail", "fn": "(bounded:", "status": "VERIFIED", "sort": "String", "mentions": true, "ens": "(let (($l_$tmp298 (str.prefixof \"/\" $p_path))) (let (($l_$tmp299 (not $l_$tmp298))) (ite $l_$tmp299 true (str.prefixof \"/\" result))))", "pre_sat": "unknown", "ambig": "unknown", "probe": "ok", "const": null}
+{"file": "packages/uri/uri.ail", "fn": "parse", "status": "SKIPPED"}
+{"file": "packages/uri/uri.ail", "fn": "queryParams", "status": "SKIPPED"}
+{"file": "packages/uri/uri.ail", "fn": "removeQuery", "status": "SKIPPED"}
+{"file": "packages/uri/uri.ail", "fn": "resolveRelative", "status": "SKIPPED"}
+{"file": "packages/uri/uri.ail", "fn": "withQuery", "status": "VERIFIED", "sort": "Uri", "mentions": true, "ens": "(let (($l_$tmp386 ($fld_query result))) (distinct $l_$tmp386 (as None (Option String))))", "pre_sat": "sat", "ambig": "sat", "probe": "ok", "const": null}
+{"file": "packages/uri/uri.ail", "fn": "withQueryParams", "status": "SKIPPED"}
+{"file": "packages/uri/uri.ail", "fn": "withoutFragment", "status": "VERIFIED", "sort": "Uri", "mentions": true, "ens": "(let (($l_$tmp413 ($fld_fragment result))) (let (($l_$tmp414 (= $l_$tmp413 \"\"))) (let (($l_$tmp417 (ite $l_$tmp414 (let (($l_$tmp415 ($fld_scheme result))) (let (($l_$tmp416 ($fld_scheme $p_u))) (= $l_$tmp415 $l_$tmp416))) false))) (let (($l_$tmp420 (ite $l_$tmp417 (let (($l_$tmp418 ($fld_hasAuthori", "pre_sat": "sat", "ambig": "unsat", "probe": "ok", "const": null}

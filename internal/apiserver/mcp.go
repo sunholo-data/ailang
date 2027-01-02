@@ -408,6 +408,9 @@ func (ms *MCPServer) makeToolHandler(modulePath string, export ExportInfo) mcp.T
 		optional[name] = true
 	}
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if ms.listed && export.MCPAuth == mcpAuthOAuth2 && !gateAdmitted(req) {
+			return mcpError("sign in to use this tool"), nil
+		}
 		var args []any
 
 		var argMap map[string]any
@@ -512,6 +515,7 @@ func (ms *MCPServer) makeToolHandler(modulePath string, export ExportInfo) mcp.T
 					h = extra.Header.Clone()
 					h.Del(publicBaseHeader) // serve-api's own, not the client's
 					h.Del(identityHeader)   // the gate's; the tool reads it as _auth
+					h.Del(admittedHeader)   // the gate's
 				}
 				args[i] = stringMapToJObject(h)
 			}

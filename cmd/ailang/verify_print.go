@@ -63,7 +63,11 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 			}
 			fmt.Printf("    Please report this at https://github.com/sunholo-data/ailang/issues\n")
 		case "counterexample":
-			fmt.Printf("  %s %s\n", red("✗ VIOLATION"), bold(r.Function))
+			label := "✗ VIOLATION"
+			if r.Cached {
+				label += " (cached)"
+			}
+			fmt.Printf("  %s %s\n", red(label), bold(r.Function))
 			if r.Reason != "" {
 				// Say how this one was decided: by running the function (the
 				// bounded model alone was inconclusive), or at a call whose
@@ -83,6 +87,9 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 			label := "? INCONCLUSIVE"
 			if r.BoundedDepth > 0 {
 				label = fmt.Sprintf("? INCONCLUSIVE (bounded: depth %d)", r.BoundedDepth)
+			}
+			if r.Cached {
+				label += " (cached)"
 			}
 			fmt.Printf("  %s %s\n", yellow(label), bold(r.Function))
 			if r.Reason != "" {
@@ -119,7 +126,11 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 			// Rendered as one grouped line after the loop — a module with 14 of
 			// these would otherwise bury the results that carry information.
 		case "error", "unknown":
-			fmt.Printf("  %s %s\n", red("! ERROR"), bold(r.Function))
+			label := "! ERROR"
+			if r.Cached {
+				label += " (cached)"
+			}
+			fmt.Printf("  %s %s\n", red(label), bold(r.Function))
 			if r.Reason != "" {
 				fmt.Printf("    %s\n", r.Reason)
 			}
@@ -239,6 +250,7 @@ func printVerifyJSONWith(report *smt.VerifyReport, filename string, t verificati
 		Skipped        int                  `json:"skipped"`
 		Errors         int                  `json:"errors"`
 		Uncontracted   int                  `json:"uncontracted"`
+		Cached         int                  `json:"cached,omitempty"`
 		TotalExported  int                  `json:"total_exported"`
 		ExerciseEngine string               `json:"exercise_engine,omitempty"`
 		Results        []smt.VerifyResult   `json:"results"`
@@ -259,6 +271,7 @@ func printVerifyJSONWith(report *smt.VerifyReport, filename string, t verificati
 		Skipped:        skipped,
 		Errors:         errCount,
 		Uncontracted:   uncontracted,
+		Cached:         report.Cached,
 		TotalExported:  verified + counterexample + contradicted + inconclusive + skipped + errCount + uncontracted,
 		ExerciseEngine: report.ExerciseEngine,
 		Results:        results,
@@ -320,8 +333,12 @@ func verifiedRowLabel(r smt.VerifyResult) string {
 			quals = append(quals, fmt.Sprintf("not exercised: %s", reason))
 		}
 	}
-	if len(quals) == 0 {
-		return "✓ VERIFIED"
+	base := "✓ VERIFIED"
+	if len(quals) > 0 {
+		base = fmt.Sprintf("✓ VERIFIED (%s)", strings.Join(quals, "; "))
 	}
-	return fmt.Sprintf("✓ VERIFIED (%s)", strings.Join(quals, "; "))
+	if r.Cached {
+		return base + " (cached)"
+	}
+	return base
 }

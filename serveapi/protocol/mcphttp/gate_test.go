@@ -99,3 +99,59 @@ func TestDescriptorUnknownAuthRejected(t *testing.T) {
 		t.Fatal("CallerSurface accepted Auth=basic")
 	}
 }
+
+// A body the gate cannot read one way only is refused, in every protocol
+// version, and never reaches the tool.
+func TestGateUnusualBodiesNeedAToken(t *testing.T) {
+	gate := protocol.NewBearerGate(func(context.Context, string) (bool, error) { return false, nil }, protocol.PublicBaseURL, time.Second, 4)
+	h := gatedTestHandler(t, gate)
+	const gated = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"gated","arguments":{}}}`
+	for name, body := range map[string]string{
+		"batch with a message of another shape": `[` + gated + `,{"jsonrpc":"2.0","id":2,"method":"ping","params":{"name":5}}]`,
+		"second method, other case":             `{"jsonrpc":"2.0","id":1,"Method":"ping","method":"tools/call","params":{"name":"gated"}}`,
+		"repeated name":                         `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","name":"gated"}}`,
+	} {
+		for _, version := range SupportedVersions {
+			r := httptest.NewRequest(http.MethodPost, "https://svc.example/mcp/connect/", strings.NewReader(body))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Accept", "application/json, text/event-stream")
+			r.Header.Set("MCP-Protocol-Version", version)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != 400 && w.Code != 401 {
+				t.Errorf("%s (%s): %d %s", name, version, w.Code, w.Body)
+			}
+		}
+	}
+}
+
+// callTool refuses a gated tool by itself when the gate did not admit it.
+func TestGatedToolRefusesWithoutAdmission(t *testing.T) {
+	h := gatedTestHandler(t, nil).(*handler)
+	gated := tool("gated")
+	gated.Auth = protocol.ToolAuthOAuth2
+	surface, err := protocol.CallerSurface([]protocol.ToolDescriptor{gated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := message{JSONRPC: "2.0", ID: json.RawMessage("1"), Method: "tools/call", Params: json.RawMessage(`{"name":"gated","arguments":{}}`)}
+	for _, admitted := range []bool{false, true} {
+		resp, err := h.callTool(request{ctx: context.Background(), surface: surface, admitted: admitted}, msg)
+		if err != nil || (resp.Error == nil) != admitted {
+			t.Errorf("admitted=%v: %+v, %v", admitted, resp, err)
+		}
+	}
+}
+
+// With no gated tool there is nothing to protect: a bad call is answered by
+// dispatch, with its id, as before.
+func TestNoGatedToolKeepsDispatchErrors(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "https://svc.example/mcp/", strings.NewReader(`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":5}}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Accept", "application/json, text/event-stream")
+	w := httptest.NewRecorder()
+	parityHandler(t).ServeHTTP(w, r)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"id":9`) || !strings.Contains(w.Body.String(), "-32602") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
