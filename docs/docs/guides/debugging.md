@@ -73,7 +73,7 @@ Other `AILANG_*` variables are in the [environment variable reference](../refere
 | `AILANG_TRACE_VALUES=off` | Record full span tree with byte sizes instead of values | `<redacted:N bytes>` (typos error loudly) |
 | `AILANG_FS_SANDBOX_DEBUG=1` | Explain a `false` from `exists`/`isDir`/`isFile` on a path outside `AILANG_FS_SANDBOX` | `[ailang/sandbox] REJECT ...` on stderr |
 
-Tiers and their cost are in [Telemetry](./telemetry.md#tracing-tiers--environment-variables). `deep` records arguments and results, up to 1 KB each. IFC-labelled values (`string<secret>`, `secret()`) redact automatically to `<redacted:secret>` across modules at all tiers (`AILANG_TRACE_VALUES=off` is the stronger blanket guarantee).
+Tiers and their cost are in [Telemetry](./telemetry.md#tracing-tiers--environment-variables). `deep` records arguments and results, up to 1 KB each. IFC-labelled values (`string<secret>`, `secret()`) redact automatically to `<redacted:secret>` across modules at all tiers (`AILANG_TRACE_VALUES=off` hides every program value, but AI spans keep short prompt and response previews).
 
 ## Type Inference Troubleshooting (`--debug-types`)
 
