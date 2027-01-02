@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
@@ -50,6 +49,10 @@ func IsSMTEncodable(funcName string, meta *core.DeclMeta, body core.CoreExpr, de
 }
 
 func smtEncodable(mode intEncodingMode, funcName string, meta *core.DeclMeta, body core.CoreExpr, decl ...*ast.FuncDecl) (bool, []SMTRejectionReason) {
+	return smtEncodableInModule(mode, "", funcName, meta, body, decl...)
+}
+
+func smtEncodableInModule(mode intEncodingMode, owner, funcName string, meta *core.DeclMeta, body core.CoreExpr, decl ...*ast.FuncDecl) (bool, []SMTRejectionReason) {
 	var reasons []SMTRejectionReason
 
 	// Check 1: Must have contracts
@@ -71,7 +74,7 @@ func smtEncodable(mode intEncodingMode, funcName string, meta *core.DeclMeta, bo
 	}
 
 	// Check 3: Must be non-recursive
-	if isRecursive(body, funcName) {
+	if isRecursiveInModule(body, "", funcName, owner) {
 		reasons = append(reasons, SMTRejectionReason{
 			Code:    RejectRecursive,
 			Message: fmt.Sprintf("Function %q is recursive", funcName),
@@ -170,16 +173,15 @@ func hasContracts(meta *core.DeclMeta) bool {
 
 // isRecursive checks if the body references the function name (self-recursion).
 func isRecursive(body core.CoreExpr, funcName string) bool {
-	if body == nil {
-		return false
-	}
-	return containsRef(body, funcName)
+	return isRecursiveInModule(body, "", funcName, "")
+}
+
+func isRecursiveInModule(body core.CoreExpr, module, funcName, owner string) bool {
+	return body != nil && containsRefInModule(body, module, funcName, owner)
 }
 
 // IsRecursiveFunc is the exported version of isRecursive for use by CLI code.
-func IsRecursiveFunc(body core.CoreExpr, funcName string) bool {
-	return isRecursive(body, funcName)
-}
+func IsRecursiveFunc(body core.CoreExpr, funcName string) bool { return isRecursive(body, funcName) }
 
 // nativelyEncoded reports a library function the encoder recognises by
 // (module, name) and never looks up as a body.
@@ -195,141 +197,103 @@ func nativelyEncoded(ref core.GlobalRef) bool {
 	return hof || special
 }
 
-// refersToFunction reports whether a global reference can mean the user function
-// called name. A builtin, a constructor and a library function the encoder maps
-// natively never do, whatever their name: a function `absInt` that calls
-// `std/math.absInt` is not recursive, and unrolling it as if it were proved
-// contracts it breaks. Between two ordinary modules the name decides, and
-// firstMisresolvedCallee refuses the call when that finds the wrong one.
 func refersToFunction(ref core.GlobalRef, name string) bool {
-	return ref.Name == name && !strings.HasPrefix(ref.Module, "$") && !nativelyEncoded(ref)
+	return refersToFuncInModule(ref, "", name, "")
 }
 
-// containsRef walks the Core AST looking for references to the given name.
 func containsRef(expr core.CoreExpr, name string) bool {
+	return containsRefInModule(expr, "", name, "")
+}
+
+// containsRefInModule walks the Core AST looking for references to (module, name)
+// under checked module owner.
+func containsRefInModule(expr core.CoreExpr, module, name, owner string) bool {
 	if expr == nil {
+		return false
+	}
+	has := func(e core.CoreExpr) bool { return containsRefInModule(e, module, name, owner) }
+	hasAny := func(es []core.CoreExpr) bool {
+		for _, e := range es {
+			if has(e) {
+				return true
+			}
+		}
 		return false
 	}
 	switch e := expr.(type) {
 	case *core.Var:
 		return e.Name == name
 	case *core.VarGlobal:
-		return refersToFunction(e.Ref, name)
+		return refersToFuncInModule(e.Ref, module, name, owner)
 	case *core.Lit:
 		return false
 	case *core.Lambda:
-		// If the lambda re-binds the name, it shadows — not a self-reference
-		for _, p := range e.Params {
-			if p == name {
-				return false
-			}
-		}
-		return containsRef(e.Body, name)
-	case *core.App:
-		if containsRef(e.Func, name) {
-			return true
-		}
-		for _, arg := range e.Args {
-			if containsRef(arg, name) {
-				return true
-			}
-		}
-		return false
-	case *core.If:
-		return containsRef(e.Cond, name) || containsRef(e.Then, name) || containsRef(e.Else, name)
-	case *core.Let:
-		if containsRef(e.Value, name) {
-			return true
-		}
-		// If the let re-binds the name, it shadows
-		if e.Name == name {
+		if slices.Contains(e.Params, name) {
 			return false
 		}
-		return containsRef(e.Body, name)
+		return has(e.Body)
+	case *core.App:
+		return has(e.Func) || hasAny(e.Args)
+	case *core.If:
+		return has(e.Cond) || has(e.Then) || has(e.Else)
+	case *core.Let:
+		if has(e.Value) {
+			return true
+		}
+		return e.Name != name && has(e.Body)
 	case *core.LetRec:
 		for _, b := range e.Bindings {
-			if containsRef(b.Value, name) {
+			if has(b.Value) {
 				return true
 			}
 		}
-		return containsRef(e.Body, name)
+		return has(e.Body)
 	case *core.Match:
-		if containsRef(e.Scrutinee, name) {
+		if has(e.Scrutinee) {
 			return true
 		}
 		for _, arm := range e.Arms {
 			if slices.Contains(patternBinders(arm.Pattern), name) {
-				continue // the pattern variable shadows the function
+				continue
 			}
-			if containsRef(arm.Body, name) {
-				return true
-			}
-			if arm.Guard != nil && containsRef(arm.Guard, name) {
+			if has(arm.Body) || (arm.Guard != nil && has(arm.Guard)) {
 				return true
 			}
 		}
 		return false
 	case *core.BinOp:
-		return containsRef(e.Left, name) || containsRef(e.Right, name)
+		return has(e.Left) || has(e.Right)
 	case *core.UnOp:
-		return containsRef(e.Operand, name)
+		return has(e.Operand)
 	case *core.Intrinsic:
-		for _, arg := range e.Args {
-			if containsRef(arg, name) {
-				return true
-			}
-		}
-		return false
+		return hasAny(e.Args)
 	case *core.Record:
 		for _, v := range e.Fields {
-			if containsRef(v, name) {
+			if has(v) {
 				return true
 			}
 		}
 		return false
 	case *core.RecordAccess:
-		return containsRef(e.Record, name)
+		return has(e.Record)
 	case *core.List:
-		for _, elem := range e.Elements {
-			if containsRef(elem, name) {
-				return true
-			}
-		}
-		return false
+		return hasAny(e.Elements)
 	case *core.Tuple:
-		for _, elem := range e.Elements {
-			if containsRef(elem, name) {
-				return true
-			}
-		}
-		return false
+		return hasAny(e.Elements)
 	case *core.Forall:
-		if containsRef(e.Lo, name) || containsRef(e.Hi, name) {
+		if has(e.Lo) || has(e.Hi) {
 			return true
 		}
-		// If the forall variable shadows the name, don't search body
-		if e.Var == name {
-			return false
-		}
-		return containsRef(e.Body, name)
+		return e.Var != name && has(e.Body)
 	case *core.DictApp:
-		return containsRef(e.Dict, name) || containsRefsInSlice(e.Args, name)
+		return has(e.Dict) || hasAny(e.Args)
 	case *core.DictAbs:
-		return containsRef(e.Body, name)
+		return has(e.Body)
 	case *core.DictRef:
 		return false
 	default:
 		return false
 	}
-}
-
-func containsRefsInSlice(exprs []core.CoreExpr, name string) bool {
-	for _, e := range exprs {
-		if containsRef(e, name) {
-			return true
-		}
-	}
-	return false
 }
 
 // hasHigherOrder checks if the body contains Lambda expressions as arguments.

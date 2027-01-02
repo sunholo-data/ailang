@@ -108,17 +108,21 @@ type binding struct {
 // self-call; ok goes false on any self-reference it cannot account for.
 type recogniser struct {
 	self  string
+	owner string
 	calls [][]binding
 	ok    bool
 }
 
-// recogniseInduction returns the plan for funcName's body, or nil. mode is an
-// Induction* mode string; anything but the two "structural" modes disables it.
+// recogniseInduction returns the plan for funcName's body, or nil.
 func recogniseInduction(mode, funcName string, params []FunctionParam, body core.CoreExpr, meta *core.DeclMeta, prog *core.Program, imported map[string]*core.Program) *InductionPlan {
+	return recogniseInductionInModule(mode, funcName, "", params, body, meta, prog, imported)
+}
+
+func recogniseInductionInModule(mode, funcName, owner string, params []FunctionParam, body core.CoreExpr, meta *core.DeclMeta, prog *core.Program, imported map[string]*core.Program) *InductionPlan {
 	if mode != InductionModeStructural && mode != InductionModeStructCountdown {
 		return nil
 	}
-	if meta == nil || body == nil || len(params) == 0 || !isRecursive(body, funcName) {
+	if meta == nil || body == nil || len(params) == 0 || !isRecursiveInModule(body, "", funcName, owner) {
 		return nil
 	}
 	hasEnsures := false
@@ -126,7 +130,7 @@ func recogniseInduction(mode, funcName string, params []FunctionParam, body core
 		if c == nil || c.Expr == nil {
 			continue
 		}
-		if containsRef(c.Expr, funcName) {
+		if containsRefInModule(c.Expr, "", funcName, owner) {
 			return nil // the hypothesis would mention f itself
 		}
 		if c.Kind == core.EnsuresKind {
@@ -137,12 +141,12 @@ func recogniseInduction(mode, funcName string, params []FunctionParam, body core
 		return nil
 	}
 	// Mutual recursion: a callee that can reach f again is excluded.
-	for _, callee := range CollectCalleeNames(body, funcName, prog, imported) {
-		if cb, _ := findFuncBodyInAnyProg(callee, prog, imported); cb != nil && containsRef(cb, funcName) {
+	for _, callee := range collectCalleeKeys(body, funcKey{Name: funcName}, owner, prog, imported, 0) {
+		if cb, _ := findFuncBodyByKey(callee, prog, imported); cb != nil && containsRefInModule(cb, "", funcName, owner) {
 			return nil
 		}
 	}
-	r := &recogniser{self: funcName, ok: true}
+	r := &recogniser{self: funcName, owner: owner, ok: true}
 	env := make(map[string]binding, len(params))
 	for i, p := range params {
 		env[p.Name] = binding{kind: bindParam, param: i}
@@ -186,7 +190,7 @@ func (r *recogniser) isSelf(e core.CoreExpr) bool {
 	case *core.Var:
 		return v.Name == r.self
 	case *core.VarGlobal:
-		return refersToFunction(v.Ref, r.self)
+		return refersToFuncInModule(v.Ref, "", r.self, r.owner)
 	}
 	return false
 }
@@ -383,7 +387,7 @@ func (r *recogniser) walk(e core.CoreExpr, env map[string]binding) {
 	default:
 		// An expression form the recogniser does not know: track nothing,
 		// unless it cannot refer to f.
-		if containsRef(e, r.self) {
+		if containsRefInModule(e, "", r.self, r.owner) {
 			r.ok = false
 		}
 	}

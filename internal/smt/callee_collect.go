@@ -2,33 +2,54 @@ package smt
 
 import "github.com/sunholo-data/ailang/internal/core"
 
-// collectCalleeCalls walks the body and collects names of user-defined
-// functions that are called (VarGlobal references where module != "$builtin").
-// xmodDepth tracks how many cross-module hops we've taken; stops at crossModuleInlineDepth.
+// collectCalleeCalls walks the body and collects bare names of user-defined
+// functions that are called. Retained for legacy unit-test callers; production
+// resolution uses collectCalleeKeys / collectCalleeKeysFromRoots.
 func collectCalleeCalls(body core.CoreExpr, selfName string, prog *core.Program, imported map[string]*core.Program, xmodDepth int) []string {
-	seen := make(map[string]bool)
-	collectCalleeCallsInner(body, selfName, calleeWalk{prog, prog, imported}, seen, xmodDepth)
-	var result []string
-	for name := range seen {
-		result = append(result, name)
+	keys := collectCalleeKeys(body, funcKey{Name: selfName}, "", prog, imported, xmodDepth)
+	seen := make(map[string]bool, len(keys))
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		if !seen[k.Name] {
+			seen[k.Name] = true
+			out = append(out, k.Name)
+		}
 	}
-	return result
+	return out
 }
 
 // collectCalleeCallsFromRoots is collectCalleeCalls over several root expressions,
-// de-duplicated. Order is unspecified (topoSort orders the result).
+// de-duplicated and sorted.
 func collectCalleeCallsFromRoots(roots []core.CoreExpr, selfName string, prog *core.Program, imported map[string]*core.Program) []string {
-	seen := make(map[string]bool)
-	for _, root := range roots {
-		collectCalleeCallsInner(root, selfName, calleeWalk{prog, prog, imported}, seen, 0)
+	keys := collectCalleeKeysFromRoots(roots, funcKey{Name: selfName}, "", prog, imported)
+	seen := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		seen[k.Name] = true
 	}
-	// Sorted, not map order: the callee order decides which cycle a skip
-	// names and the order define-funs are emitted (A1 determinism).
 	return sortedKeys(seen)
 }
 
-func collectCalleeCallsInner(expr core.CoreExpr, selfName string, w calleeWalk, seen map[string]bool, xmodDepth int) {
-	prog, imported := w.root, w.imported
+// collectCalleeKeys walks body and returns every reachable user-defined callee
+// keyed by (Module, Name) in deterministic order. xmodDepth caps cross-module
+// hops at crossModuleInlineDepth.
+func collectCalleeKeys(body core.CoreExpr, self funcKey, owner string, prog *core.Program, imported map[string]*core.Program, xmodDepth int) []funcKey {
+	seen := make(map[funcKey]bool)
+	collectCalleeKeysInner(body, self, calleeWalk{root: prog, current: prog, currentModule: "", owner: owner, imported: imported}, seen, xmodDepth)
+	return sortedFuncKeys(seen)
+}
+
+// collectCalleeKeysFromRoots collects all reachable user-defined callees across
+// roots, de-duplicated and sorted by (Module, Name) for A1 determinism.
+func collectCalleeKeysFromRoots(roots []core.CoreExpr, self funcKey, owner string, prog *core.Program, imported map[string]*core.Program) []funcKey {
+	seen := make(map[funcKey]bool)
+	w := calleeWalk{root: prog, current: prog, currentModule: "", owner: owner, imported: imported}
+	for _, root := range roots {
+		collectCalleeKeysInner(root, self, w, seen, 0)
+	}
+	return sortedFuncKeys(seen)
+}
+
+func collectCalleeKeysInner(expr core.CoreExpr, self funcKey, w calleeWalk, seen map[funcKey]bool, xmodDepth int) {
 	if expr == nil {
 		return
 	}
@@ -39,102 +60,110 @@ func collectCalleeCallsInner(expr core.CoreExpr, selfName string, w calleeWalk, 
 		// (the lambda body's own calls still count) but not its head.
 		if call, ok := matchHOFCall(e); ok {
 			for _, part := range hofCallParts(call) {
-				collectCalleeCallsInner(part, selfName, w, seen, xmodDepth)
+				collectCalleeKeysInner(part, self, w, seen, xmodDepth)
 			}
 			return
 		}
-		// Check if function is a user-defined call via VarGlobal
+		// User-defined call via VarGlobal: look up strictly in the module named by Ref.
 		if vg, ok := e.Func.(*core.VarGlobal); ok {
-			if vg.Ref.Module != "$builtin" && vg.Ref.Name != selfName {
-				// Skip stdlib functions with known SMT mappings (handled as builtins by encoder)
-				if _, mapped := ResolveStdlibToBuiltin(vg.Ref.Module, vg.Ref.Name); !mapped {
-					calleeBody, source := findFuncBodyInAnyProg(vg.Ref.Name, prog, imported)
-					if calleeBody != nil && !seen[vg.Ref.Name] {
-						seen[vg.Ref.Name] = true
-						// Recurse into callee body; increment xmodDepth for cross-module hops
+			if vg.Ref.Module != "$builtin" && !nativelyEncoded(vg.Ref) {
+				key := normalizeCallKey(vg.Ref.Module, vg.Ref.Name, w.owner, w.imported)
+				if key != self {
+					calleeBody, source := findFuncBodyByKey(key, w.root, w.imported)
+					if calleeBody != nil && !seen[key] {
+						seen[key] = true
 						nextDepth := xmodDepth
-						if findFuncBody(prog, vg.Ref.Name) == nil {
+						if key.Module != w.currentModule {
 							nextDepth++ // crossing a module boundary
 						}
 						if nextDepth <= crossModuleInlineDepth {
 							_, innerBody := unwrapLambda(calleeBody)
-							collectCalleeCallsInner(innerBody, selfName, calleeWalk{prog, source, imported}, seen, nextDepth)
+							nextWalk := calleeWalk{
+								root:          w.root,
+								current:       source,
+								currentModule: key.Module,
+								owner:         w.owner,
+								imported:      w.imported,
+							}
+							collectCalleeKeysInner(innerBody, self, nextWalk, seen, nextDepth)
 						}
 					}
 				}
 			}
 		}
-		// A plain Var call is to a function of the module whose body this is:
-		// std/json.get's findInList is in std/json, not in the caller's
-		// program, where it was looked up before and never collected.
+		// A plain Var call is to a function of the module whose body this is
+		// (w.current / w.currentModule).
 		if v, ok := e.Func.(*core.Var); ok {
-			if v.Name != selfName {
+			key := normalizeFuncKey(w.currentModule, v.Name, w.owner)
+			if key != self {
 				if calleeBody := findFuncBody(w.current, v.Name); calleeBody != nil {
-					if !seen[v.Name] {
-						seen[v.Name] = true
+					if !seen[key] {
+						seen[key] = true
 						_, innerBody := unwrapLambda(calleeBody)
-						collectCalleeCallsInner(innerBody, selfName, w, seen, xmodDepth)
+						collectCalleeKeysInner(innerBody, self, w, seen, xmodDepth)
 					}
 				}
 			}
 		}
 		// Also check for curried calls: App(App(VarGlobal(...), args1), args2)
 		if innerApp, ok := e.Func.(*core.App); ok {
-			collectCalleeCallsInner(innerApp, selfName, w, seen, xmodDepth)
+			collectCalleeKeysInner(innerApp, self, w, seen, xmodDepth)
 		}
 		// Walk arguments
 		for _, arg := range e.Args {
-			collectCalleeCallsInner(arg, selfName, w, seen, xmodDepth)
+			collectCalleeKeysInner(arg, self, w, seen, xmodDepth)
 		}
-		collectCalleeCallsInner(e.Func, selfName, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Func, self, w, seen, xmodDepth)
 	case *core.If:
-		collectCalleeCallsInner(e.Cond, selfName, w, seen, xmodDepth)
-		collectCalleeCallsInner(e.Then, selfName, w, seen, xmodDepth)
-		collectCalleeCallsInner(e.Else, selfName, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Cond, self, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Then, self, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Else, self, w, seen, xmodDepth)
 	case *core.Let:
-		collectCalleeCallsInner(e.Value, selfName, w, seen, xmodDepth)
-		collectCalleeCallsInner(e.Body, selfName, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Value, self, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Body, self, w, seen, xmodDepth)
 	case *core.LetRec:
 		for _, b := range e.Bindings {
-			collectCalleeCallsInner(b.Value, selfName, w, seen, xmodDepth)
+			collectCalleeKeysInner(b.Value, self, w, seen, xmodDepth)
 		}
-		collectCalleeCallsInner(e.Body, selfName, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Body, self, w, seen, xmodDepth)
 	case *core.Match:
-		collectCalleeCallsInner(e.Scrutinee, selfName, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Scrutinee, self, w, seen, xmodDepth)
 		for _, arm := range e.Arms {
-			collectCalleeCallsInner(arm.Body, selfName, w, seen, xmodDepth)
-			collectCalleeCallsInner(arm.Guard, selfName, w, seen, xmodDepth)
+			collectCalleeKeysInner(arm.Body, self, w, seen, xmodDepth)
+			collectCalleeKeysInner(arm.Guard, self, w, seen, xmodDepth)
 		}
 	case *core.BinOp:
-		collectCalleeCallsInner(e.Left, selfName, w, seen, xmodDepth)
-		collectCalleeCallsInner(e.Right, selfName, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Left, self, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Right, self, w, seen, xmodDepth)
 	case *core.UnOp:
-		collectCalleeCallsInner(e.Operand, selfName, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Operand, self, w, seen, xmodDepth)
 	case *core.Intrinsic:
 		for _, arg := range e.Args {
-			collectCalleeCallsInner(arg, selfName, w, seen, xmodDepth)
+			collectCalleeKeysInner(arg, self, w, seen, xmodDepth)
 		}
 	case *core.DictApp:
-		collectCalleeCallsInner(e.Dict, selfName, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Dict, self, w, seen, xmodDepth)
 		for _, arg := range e.Args {
-			collectCalleeCallsInner(arg, selfName, w, seen, xmodDepth)
+			collectCalleeKeysInner(arg, self, w, seen, xmodDepth)
 		}
 	case *core.DictAbs:
-		collectCalleeCallsInner(e.Body, selfName, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Body, self, w, seen, xmodDepth)
 	case *core.Lambda:
-		collectCalleeCallsInner(e.Body, selfName, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Body, self, w, seen, xmodDepth)
 	case *core.Forall:
-		collectCalleeCallsInner(e.Lo, selfName, w, seen, xmodDepth)
-		collectCalleeCallsInner(e.Hi, selfName, w, seen, xmodDepth)
-		collectCalleeCallsInner(e.Body, selfName, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Lo, self, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Hi, self, w, seen, xmodDepth)
+		collectCalleeKeysInner(e.Body, self, w, seen, xmodDepth)
 	}
 }
 
-// calleeWalk is where collectCalleeCallsInner is: the root program and the
-// imported ones (bare-name lookups of global calls; firstMisresolvedCallee
-// refuses any call they would bind to the wrong module), and the program
-// whose body is being walked (its plain Var calls).
+// calleeWalk tracks the module context during callee collection: root is the
+// checked program (module path owner), current is the program whose body is
+// currently being walked (normalized module currentModule: "" for root, or an
+// imported module path), and imported maps imported module paths to programs.
 type calleeWalk struct {
 	root, current *core.Program
+	currentModule string
+	owner         string
 	imported      map[string]*core.Program
 }

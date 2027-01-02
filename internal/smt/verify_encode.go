@@ -72,12 +72,12 @@ func (e *verifyEnv) encode(funcName string, meta *core.DeclMeta, admitUncontract
 	// Apply the same gates in both modes, with a retry in the 64-bit
 	// bitvector model only when the body pre-check would skip solely for a
 	// bitwise builtin.
-	_, rejections := IsSMTEncodable(funcName, meta, body, e.surfaceFuncs[funcName])
+	_, rejections := smtEncodableInModule(encodeInt, e.owner, funcName, meta, body, e.surfaceFuncs[funcName])
 	gates := calleeGateRejections(funcName, e.owner, body, meta.Contracts, e.prog, e.imported, e.calleeASTFuncs, e.declarable)
 	rejections = applicableRejections(append(rejections, gates...), effectiveDepth, e.opts.CoreTI != nil, admitUncontracted)
 	mode := bodyBV64Mode(rejections)
 	if mode == encodeBV64 {
-		_, rejections = smtEncodable(mode, funcName, meta, body, e.surfaceFuncs[funcName])
+		_, rejections = smtEncodableInModule(mode, e.owner, funcName, meta, body, e.surfaceFuncs[funcName])
 		rejections = applicableRejections(append(rejections, gates...), effectiveDepth, e.opts.CoreTI != nil, admitUncontracted)
 	}
 	if len(rejections) > 0 {
@@ -145,8 +145,8 @@ func (e *verifyEnv) encode(funcName string, meta *core.DeclMeta, admitUncontract
 	}
 	allRoots := append([]core.CoreExpr{innerBody}, extraRoots...)
 	for _, root := range allRoots {
-		for _, callee := range CollectCalleeNames(root, funcName, e.prog, e.imported) {
-			calleeBody, _ := findFuncBodyInAnyProg(callee, e.prog, e.imported)
+		for _, callee := range collectCalleeKeys(root, funcKey{Name: funcName}, e.owner, e.prog, e.imported, 0) {
+			calleeBody, _ := findFuncBodyByKey(callee, e.prog, e.imported)
 			extraRoots = append(extraRoots, calleeBody)
 		}
 	}

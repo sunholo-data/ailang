@@ -413,19 +413,30 @@ func FirstUnencodableCalleeType(
 	calleeASTFuncs map[string]*ast.FuncDecl,
 	declarable map[string]int,
 ) (string, string) {
+	return firstUnencodableCalleeTypeInModule(funcName, "", body, prog, imported, calleeASTFuncs, declarable)
+}
+
+func firstUnencodableCalleeTypeInModule(
+	funcName, owner string,
+	body core.CoreExpr,
+	prog *core.Program,
+	imported map[string]*core.Program,
+	calleeASTFuncs map[string]*ast.FuncDecl,
+	declarable map[string]int,
+) (string, string) {
 	// Only the callees funcName calls itself (in its body, or in a lambda its
 	// map/filter/foldl calls are specialised from): a call needs the callee's
 	// sorts at the call. A deeper callee with an unencodable signature is
 	// never defined (the resolver refuses it, UnencodableSignatures), so the
 	// helper calling it is called opaquely; it used to skip the function
 	// although its contract never reached that callee (opaque_helpers.go).
-	for _, name := range collectDirectCalls(body, funcName, prog, imported) {
-		fd, ok := calleeASTFuncs[name]
-		if !ok {
+	for _, key := range collectDirectCallKeys(body, funcKey{Name: funcName}, owner, prog, prog, imported) {
+		fd, ok := lookupSurfaceEntry(calleeASTFuncs, key, prog)
+		if !ok || fd == nil {
 			continue
 		}
 		if bad := unencodableSignatureType(fd, declarable); bad != "" {
-			return name, bad
+			return key.String(), bad
 		}
 	}
 	return "", ""
@@ -478,8 +489,6 @@ func UnencodableSignatures(funcs map[string]*ast.FuncDecl, declarable map[string
 	return out
 }
 
-// firstUnencodableCalleeInFunc applies FirstUnencodableCalleeType to a function's
-// body and then to each of its contract predicates.
 func firstUnencodableCalleeInFunc(
 	funcName string,
 	body core.CoreExpr,
@@ -489,26 +498,40 @@ func firstUnencodableCalleeInFunc(
 	calleeASTFuncs map[string]*ast.FuncDecl,
 	declarable map[string]int,
 ) (string, string) {
-	if callee, bad := FirstUnencodableCalleeType(funcName, body, prog, imported, calleeASTFuncs, declarable); callee != "" {
+	return firstUnencodableCalleeInFuncInModule(funcName, "", body, contracts, prog, imported, calleeASTFuncs, declarable)
+}
+
+// firstUnencodableCalleeInFuncInModule applies firstUnencodableCalleeTypeInModule
+// to a function's body and then to each of its contract predicates.
+func firstUnencodableCalleeInFuncInModule(
+	funcName, owner string,
+	body core.CoreExpr,
+	contracts []*core.Contract,
+	prog *core.Program,
+	imported map[string]*core.Program,
+	calleeASTFuncs map[string]*ast.FuncDecl,
+	declarable map[string]int,
+) (string, string) {
+	if callee, bad := firstUnencodableCalleeTypeInModule(funcName, owner, body, prog, imported, calleeASTFuncs, declarable); callee != "" {
 		return callee, bad
 	}
 	for _, c := range contracts {
 		if c == nil || c.Expr == nil {
 			continue
 		}
-		if callee, bad := FirstUnencodableCalleeType(funcName, c.Expr, prog, imported, calleeASTFuncs, declarable); callee != "" {
+		if callee, bad := firstUnencodableCalleeTypeInModule(funcName, owner, c.Expr, prog, imported, calleeASTFuncs, declarable); callee != "" {
 			return callee, bad
 		}
 	}
 	return "", ""
 }
 
-// firstUnannotatedCalleeParam returns the first callee reachable from body or
-// a contract that has a parameter without a type annotation, and that
+// firstUnannotatedCalleeParamInModule returns the first callee reachable from
+// body or a contract that has a parameter without a type annotation, and that
 // parameter (S5). Such a parameter has no sort; encoding the callee would
 // leave it an unknown constant in Z3.
-func firstUnannotatedCalleeParam(
-	funcName string,
+func firstUnannotatedCalleeParamInModule(
+	funcName, owner string,
 	body core.CoreExpr,
 	contracts []*core.Contract,
 	prog *core.Program,
@@ -522,9 +545,11 @@ func firstUnannotatedCalleeParam(
 		}
 	}
 	for _, root := range roots {
-		for _, name := range CollectCalleeNames(root, funcName, prog, imported) {
-			if param := firstUnannotatedParam(calleeASTFuncs[name]); param != "" {
-				return name, param
+		for _, key := range collectCalleeKeys(root, funcKey{Name: funcName}, owner, prog, imported, 0) {
+			if fd, ok := lookupSurfaceEntry(calleeASTFuncs, key, prog); ok {
+				if param := firstUnannotatedParam(fd); param != "" {
+					return key.String(), param
+				}
 			}
 		}
 	}
