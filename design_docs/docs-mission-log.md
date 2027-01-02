@@ -2778,3 +2778,49 @@ Follow-ups outside this mission's paths (read in source, not reproduced):
   enables Cloud Trace. Only `OTLP_GOOGLE_CLOUD_PROJECT` does. The comment in
   `gcp_integration_test.go` has the old test path.
 - `env-vars.md` mentions a `--trace-values` flag that `ailang run` does not define.
+
+## 2027-01-02 — docs-18 · Execution traces guide (World, partial verification)
+
+Checked `traces.md` against `internal/trace/*`, `internal/runner/*`, `internal/builtins/trace.go`,
+`cmd/ailang/{main_run,replay,export_training,commands_groups,command_tiers}.go`, `cmd/wasm/trace.go`
+and `std/trace.ail`, and rewrote it shorter. Corrected:
+- Default `standard` tier omits automatic `function_enter`/`function_exit` events (they require
+  `--trace-tier deep` or `AILANG_TRACE=deep`), and `contract_check` requires `--verify-contracts`.
+- Taught canonical `ailang dev replay` and `ailang dev export-training` routes (`ailang replay` /
+  `ailang export-training` aliases noted) with all shipped flags (`--caps`, `--entry`, `--quiet`).
+- Added `--trace-tier` / `AILANG_TRACE` precedence, `AILANG_TRACE_VALUES=off` (`<redacted:N bytes>`),
+  static IFC label scope redaction (`<redacted:LABEL>`), the 1,024-byte value cap, the 32 MB
+  retention cap, and the `trace_truncated` event.
+- Replaced false `module_end` (`error count`) and `error` (`position`) claims with the actual schema
+  (`module_end`: `name`, `duration_ns`, `engine`, `engine_reason`; `error`: `message`, `location`,
+  consumed from external traces while `ailang run` writes runtime failures to `stderr` and still
+  emits `module_end`), and replaced the non-default JSONL sample with the real 3-line `standard`-tier
+  output (including W3C `trace_id`/`span_id` and `engine`).
+- Documented that `replay` runs at the environment's tier without `--verify-contracts` (so `deep`
+  traces need `AILANG_TRACE=deep`), and that `export-training` `Complexity` (25%) stays `0` at
+  `standard` tier unless `std/trace` spans are used.
+- Replaced the browser WASM `std/net.httpGet` sample (`std/net` is unhosted in WASM) with a
+  `std/trace` function checked by `ailang check`, noted `ailangSetTraceHandler` uses a `deep`-tier
+  collector and `ailang chains` needs `ailang-ops`, and removed the lifted limitation claiming
+  single-expression scripts cannot be traced.
+- Aligned `debugging.md` so its diagram and command table no longer promise function/contract events
+  or live streaming from bare `ailang run --emit-trace jsonl`.
+
+`traces.md` shrank from 132 to 121 lines (−11) and `debugging.md` stayed at 133 lines (net −11).
+Navigation stayed at six navbar items, five sidebar sections, 15 categories, 147 entries and depth
+three.
+
+Evidence: AILANG v1.8.0 checked `examples/runnable/hello.ail`, `examples/runnable/factorial.ail` and
+a `std/trace` probe of `scoreItem`, and ran `hello.ail`. `docs-sync` passed (52 stdlib modules in
+sync), all 29 tests in `docs-test-benchmarks` passed, and `docusaurus-build` loaded config, sidebars
+and MDX cleanly before the 9s webpack timeout (`docs/node_modules` symlink restored). Screened open
+PRs (`#3252`, `#3200`, `#3141`, `#3105`, `#3065`) via the mission log with zero overlap.
+
+Follow-ups outside this mission's paths (read in source):
+- [ROADMAP-GAP] `cmd/ailang/replay.go` (`rerunWithTrace`) runs `ailang run --emit-trace jsonl --quiet`
+  without `--trace-tier` or `--verify-contracts` and neither infers them from baseline
+  `function_enter`/`contract_check` events nor exposes flags on `ailang dev replay`, so `deep` traces
+  mismatch unless `AILANG_TRACE=deep` is set in the environment.
+- [ROADMAP-GAP] `internal/runner/run.go` never calls `Collector.RecordError` when execution fails and
+  still emits `module_end`, making `EventError` unreachable from `ailang run` and giving failed
+  `--emit-trace jsonl` runs `Completion: 1.0` in `ailang dev export-training`.

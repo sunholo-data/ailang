@@ -17,8 +17,8 @@ flowchart LR
     I["ailang inspect --format=agent file.ail\n(types, exports, ! {Effects}, contracts)"] --> C["ailang check --format=agent file.ail\n(compact 1-line errors)"]
     C -->|"mechanical errors\n(missing ! {Effects}, ++, TC_MATCH_002)"| F["ailang check --fix file.ail\n(applies deterministic edits in place)"]
     F --> C
-    C -->|"type / runtime check passes"| T["ailang run --emit-trace jsonl --caps IO file.ail\n(structured function, effect & contract events)"]
-    T --> R["ailang replay trace.jsonl\n(verify determinism)"]
+    C -->|"type / runtime check passes"| T["ailang run --emit-trace jsonl --trace-tier deep --caps IO file.ail\n(structured function & effect events)"]
+    T --> R["AILANG_TRACE=deep ailang dev replay trace.jsonl\n(verify determinism)"]
 ```
 
 | Command | Purpose | When to use |
@@ -27,7 +27,7 @@ flowchart LR
 | `ailang inspect --state <path>` | Report implicit state machines from the type-checked module: string fields used as modes, bool flags with an implication (`b ⇒ a` over every write), and the (state, event) pairs a catch-all arm hides | Find state that should be a sum type before it hides a bug |
 | `ailang check --format=agent <file>` | Compact one-line diagnostics (`--json` includes machine `TextEdit`s) | Fast AI/CI error triage |
 | `ailang check --fix <file>` | Apply deterministic edits in place, repeating until none apply: `! {Effects}` stamping, `++` → `"${...}"`, `TC_MATCH_002` `_?` stubs, `PAR017`/`PAR018`/`IMP010` | Auto-repair mechanical compiler errors |
-| `ailang run --emit-trace jsonl --caps IO <file>` | Stream JSONL execution events (`stdout` = trace, `stderr` = program output) | Inspect runtime calls, effects, and [Execution Traces](./traces.md) |
+| `ailang run --emit-trace jsonl --caps IO <file>` | Emit JSONL execution events (`stdout` = trace, `stderr` = program output; add `--trace-tier deep` for function calls) | Inspect runtime effects, calls, and [Execution Traces](./traces.md) |
 
 ## Debug Ghost Effect (In-Program Logging)
 
