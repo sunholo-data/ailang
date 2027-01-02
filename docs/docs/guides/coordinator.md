@@ -26,9 +26,7 @@ The dashboard API on port 1957 receives events over HTTP (`/api/coordinator/even
 
 ## Agent Configuration (`~/.ailang/config.yaml`)
 
-Start with [a configured agent](./coordinator-setup.md#configure-the-agent). Each YAML block below shows fields to set on an existing entry in `coordinator.agents`. Keep its `id`, `inbox` and `workspace`, replace any matching fields, then [lint the registry](./coordinator-setup.md#start-and-verify).
-
-To chain a planner after the design agent, register `sprint-planner` first. On the design agent, set
+Apply each YAML example to [an existing agent](./coordinator-setup.md#configure-the-agent), keeping its `id`, `inbox` and `workspace`. Replace matching fields, then [lint the registry](./coordinator-setup.md#start-and-verify). For this handoff, register `sprint-planner` first and update the design agent.
 
 ```yaml
 output_markers: ["DESIGN_DOC_PATH:"]
@@ -131,7 +129,7 @@ flowchart LR
 
 ## Intent Rows, Tiers and Reason Codes
 
-An agent’s `intents` assign a tier to each kind of write. The kinds are `push_branch`, `push_direct`, `open_pr`, `merge_pr`, `approval_card`, `handoff`, `send_message` and `post_comment`. Omitted kinds default to `propose`. On an existing agent, this configuration allows handoffs, holds code merges for review and permits the specific `pkg.bump.A` merge.
+An agent’s `intents` set tiers for `push_branch`, `push_direct`, `open_pr`, `merge_pr`, `approval_card`, `handoff`, `send_message` and `post_comment`. Omitted kinds default to `propose`. On an existing agent, this configuration allows handoffs, holds code merges for review and permits the specific `pkg.bump.A` merge.
 
 ```yaml
 intents:
@@ -151,15 +149,15 @@ Use `ailang coordinator agents <id>` to inspect the derived flags, including `au
 
 Before a write, the coordinator or job validates the request and checks live state, including the PR head, allowed paths and destination inbox. A replay with the same task, kind, target and payload returns the recorded outcome. The task ledger stores the decision, rule and outcome under `intent:<key>`. Jobs report branch pushes, PR creation and auto-merge decisions in the completion’s `intents`. Coordinator approval notices and issue comments run at tier `act`. Messages and comments sent directly inside an agent run bypass this gate.
 
-Each failure code selects a queue.
-
-| Queue | Codes | Goes to |
+| Queue | Failure codes | Destination |
 |---|---|---|
 | `hard_no` | `intent_malformed`, `tier_off`, `ineligible_already_landed`, `ineligible_head_moved`, `ineligible_not_ahead`, `ineligible_artifact_patterns`, `ineligible_inbox_unknown`, `ineligible_child_credential`, `cap_exceeded`, `await_missing_deadline` | Back to the requester with the reason |
 | `maybe` | `out_of_policy_plausible`, `declined_<why>` | The `user` approvals surface |
 | `system` | `effect_failed_after_retries`, `outcome_unknown`, `cap_reached`, `await_deadline_exceeded` | Ops, and the weekly histogram |
 
-A run that hits a cap ends **escalated** with `cap_reached`. Look for work on the task branch and handoff notes in `ailang chains view`. A wait (an armed auto-merge waiting on CI) carries a deadline (`ci_green` → 2h, at most 24h), and a wait past it resolves `await_deadline_exceeded`. Each run is also classed for harm: H0 wasted, H1 spend outside its lane or cap, H2 shared-state harm, H3 a wrong effect outside the org (blocking). The Monday post to `user` lists the week's top 10 codes with queue, owner lane, harm-weighted cost and the doc tracking each; a code in the top 10 three weeks running with nothing tracking it is flagged ⚑.
+- **`cap_reached`** escalates the run. Check the task branch for partial work. Use `ailang chains find --task-id <task-id>` to get the chain ID, then `ailang chains view <chain-id>` to read the handoff. For Firestore, put `--remote gcp` after each subcommand (`find`, `view`).
+- **`await_deadline_exceeded`** signals an expired wait. Auto-merge waits two hours for green CI by default (24 hours maximum).
+- **Monday report** to `user` lists the top ten codes, their owners and harm-weighted costs. It flags codes in the top ten for three consecutive weeks without a tracking doc. Harm covers wasted work (H0), excess or misdirected spend (H1), shared-state damage (H2) and incorrect external actions (H3, blocking).
 
 ## Cloud Mode (Cloud Run + Pub/Sub + Firestore)
 
