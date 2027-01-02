@@ -2,6 +2,7 @@ package pkg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/sunholo-data/ailang/internal/iface"
 	"path/filepath"
@@ -144,15 +145,16 @@ func TestInterfaceHashV2_EnforcesExportLimit(t *testing.T) {
 	dir, manifest := writeV2Package(t, mods, nil)
 	lim := DefaultPublishLimits()
 	lim.MaxExportedModules = 2
-	if _, _, err := InterfaceHashV2(context.Background(), dir, manifest, lim); err != nil {
-		t.Fatalf("exactly-at-limit package refused: %v", err)
+	reached := stopAtIfaceResolution(t)
+	if _, _, err := InterfaceHashV2(t.Context(), dir, manifest, lim); !errors.Is(err, reached) {
+		t.Fatalf("hash at limit should reach binary resolution, got %v", err)
 	}
 	lim.MaxExportedModules = 1
-	if _, _, err := InterfaceHashV2(context.Background(), dir, manifest, lim); err == nil {
-		t.Fatal("over-limit package succeeded")
+	if _, _, err := InterfaceHashV2(t.Context(), dir, manifest, lim); err == nil || !strings.Contains(err.Error(), "exceeding limit of 1") {
+		t.Fatalf("expected export-limit refusal, got %v", err)
 	}
 
-	// The arms above are satisfied by BuildModuleIface's own identical check
+	// The arms above are satisfied by BuildModuleIfaces' own identical check
 	// (iface_subprocess.go), which re-loads the manifest from DISK — so neutering
 	// InterfaceHashV2's check leaves them green (measured, iteration 314). This arm
 	// discriminates the two: InterfaceHashV2 must enforce the limit against the
