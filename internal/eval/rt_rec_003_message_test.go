@@ -186,3 +186,122 @@ func TestRTREC003ChecksInfiniteRecursionFirstAndDisclaimsTailRecursiveAttr(t *te
 		t.Errorf("RT_REC_003 should explicitly state that AILANG has no @tail-recursive attribute: %q", msg)
 	}
 }
+
+// TestRTREC003NamesFunctionAndStripsPlaceInErrorText verifies #2991 formatting,
+// cycle-aware caller selection, cross-engine caller fill, and that ErrorText
+// keeps program data free of function names and source locations.
+func TestRTREC003NamesFunctionAndStripsPlaceInErrorText(t *testing.T) {
+	mainF := CallFrame{Name: "deep.main", File: "deep.ail", Line: 5}
+	helperF := CallFrame{Name: "deep.helper", File: "deep.ail", Line: 4}
+	countF := CallFrame{Name: "deep.count", File: "deep.ail", Line: 3}
+	evenF := CallFrame{Name: "m.even", File: "m.ail", Line: 2}
+	oddF := CallFrame{Name: "m.odd", File: "m.ail", Line: 3}
+
+	cases := []struct {
+		name       string
+		frames     []CallFrame
+		callee     CallFrame
+		wantFunc   CallFrame
+		wantCaller CallFrame
+		wantSubstr string
+		forbid     string
+	}{
+		{
+			name:       "direct recursion",
+			frames:     []CallFrame{mainF, helperF, countF, countF, countF},
+			callee:     countF,
+			wantFunc:   countF,
+			wantCaller: helperF,
+			wantSubstr: "RT_REC_003: max recursion depth 100 exceeded in deep.count (deep.ail:3), called from deep.helper (deep.ail:4).",
+		},
+		{
+			name:       "mutual recursion skips entire cycle",
+			frames:     []CallFrame{mainF, helperF, evenF, oddF, evenF, oddF, evenF},
+			callee:     oddF,
+			wantFunc:   oddF,
+			wantCaller: helperF,
+			wantSubstr: "in m.odd (m.ail:3), called from deep.helper (deep.ail:4).",
+		},
+		{
+			name:       "helper called twice before recursion stays caller",
+			frames:     []CallFrame{mainF, helperF, helperF, countF, countF},
+			callee:     countF,
+			wantFunc:   countF,
+			wantCaller: helperF,
+			wantSubstr: "in deep.count (deep.ail:3), called from deep.helper (deep.ail:4).",
+		},
+		{
+			name:       "self-recursive entry has no caller",
+			frames:     []CallFrame{mainF, mainF, mainF},
+			callee:     mainF,
+			wantFunc:   mainF,
+			wantCaller: CallFrame{},
+			wantSubstr: "in deep.main (deep.ail:5).",
+			forbid:     "called from",
+		},
+		{
+			name:       "non-recursive deep chain names immediate caller",
+			frames:     []CallFrame{mainF, helperF},
+			callee:     countF,
+			wantFunc:   countF,
+			wantCaller: helperF,
+			wantSubstr: "in deep.count (deep.ail:3), called from deep.helper (deep.ail:4).",
+		},
+		{
+			name:       "VM synthetic letrec and numeric variant names normalize",
+			frames:     []CallFrame{mainF, {Name: "deep.helper$numI", File: "deep.ail", Line: 4}, {Name: "deep.helper$letrec$go$0", File: "deep.ail", Line: 6}},
+			callee:     CallFrame{Name: "deep.helper$letrec$go$0", File: "deep.ail", Line: 6},
+			wantFunc:   CallFrame{Name: "go", File: "deep.ail", Line: 6},
+			wantCaller: helperF,
+			wantSubstr: "in go (deep.ail:6), called from deep.helper (deep.ail:4).",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := NewRecursionLimitError(100, tc.frames, tc.callee)
+			if err.Func != tc.wantFunc || err.Caller != tc.wantCaller {
+				t.Fatalf("got Func=%+v Caller=%+v, want Func=%+v Caller=%+v", err.Func, err.Caller, tc.wantFunc, tc.wantCaller)
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, tc.wantSubstr) {
+				t.Errorf("Error() = %q, want substring %q", msg, tc.wantSubstr)
+			}
+			if tc.forbid != "" && strings.Contains(msg, tc.forbid) {
+				t.Errorf("Error() = %q, should not contain %q", msg, tc.forbid)
+			}
+			plain := ErrorText(err)
+			if !strings.HasPrefix(plain, "RT_REC_003: max recursion depth 100 exceeded. ") {
+				t.Errorf("ErrorText() kept place: %q", plain)
+			}
+			if strings.Contains(plain, tc.wantFunc.Name) {
+				t.Errorf("ErrorText() leaked function name %q: %q", tc.wantFunc.Name, plain)
+			}
+		})
+	}
+
+	// Cross-engine caller fill populates Caller once without overwriting an existing one.
+	crossErr := NewRecursionLimitError(100, []CallFrame{oddF, oddF}, evenF)
+	if crossErr.Caller.Name != "" {
+		t.Fatalf("expected empty Caller before fill, got %+v", crossErr.Caller)
+	}
+	if !FillRecursionCaller([]CallFrame{mainF, helperF, evenF, evenF}, crossErr) {
+		t.Fatal("expected FillRecursionCaller to populate Caller")
+	}
+	if crossErr.Caller != helperF {
+		t.Fatalf("filled Caller = %+v, want %+v", crossErr.Caller, helperF)
+	}
+	if FillRecursionCaller([]CallFrame{mainF}, crossErr) {
+		t.Fatal("expected FillRecursionCaller to be a no-op once Caller is set")
+	}
+
+	// Evaluator LetRec recursion reports the binding name and cleans up callStack.
+	ev := newSumEvaluator(50)
+	_, err := ev.evalCore(sumProgram(200))
+	if err == nil || !strings.Contains(err.Error(), "RT_REC_003: max recursion depth 50 exceeded in sum.") {
+		t.Fatalf("sumProgram error = %v, want 'in sum.'", err)
+	}
+	if len(ev.callStack) != 0 {
+		t.Fatalf("callStack leaked %d frames after RT_REC_003", len(ev.callStack))
+	}
+}

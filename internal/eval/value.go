@@ -453,6 +453,9 @@ type ContractSpec struct {
 
 // FunctionValue represents a function value
 type FunctionValue struct {
+	Name             string // Canonical or local function name for runtime diagnostics (#2991)
+	File             string // Source file where the function was defined
+	Line             int    // 1-based source line where the function was defined
 	Params           []string
 	Body             interface{} // Can be ast.Expr, core.CoreExpr, or typedast.TypedNode
 	Env              *Environment

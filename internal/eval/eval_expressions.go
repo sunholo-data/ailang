@@ -261,8 +261,24 @@ func (e *CoreEvaluator) evalCoreLambda(lam *core.Lambda) (Value, error) {
 // carry their @limit/@min annotations too. Without the budget extraction here,
 // recursive functions built via LetRec never pushed budget frames and escaped
 // enforcement entirely (M-BUDGET-SCOPING-BUG).
+func spanOfCore(e core.CoreExpr) (string, int) {
+	if e == nil {
+		return "", 0
+	}
+	if p := e.OriginalSpan(); p.Line > 0 {
+		return p.File, p.Line
+	}
+	if p := e.Span(); p.Line > 0 {
+		return p.File, p.Line
+	}
+	return "", 0
+}
+
 func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*FunctionValue, error) {
+	file, line := spanOfCore(lam)
 	fn := &FunctionValue{
+		File:     file,
+		Line:     line,
 		Params:   lam.Params,
 		Body:     lam.Body,
 		Env:      env,
@@ -447,6 +463,9 @@ func (e *CoreEvaluator) evalCoreLetRec(letrec *core.LetRec, tail bool) (Value, e
 			fv, err := e.buildClosure(lam, recEnv)
 			if err != nil {
 				return nil, err
+			}
+			if fv.Name == "" {
+				fv.Name = binding.Name
 			}
 			cells[i].Val = fv
 			cells[i].Init = true

@@ -101,6 +101,13 @@ type vmFunc struct {
 	closure bytecode.Value
 }
 
+func (f *vmFunc) CallFrame() eval.CallFrame {
+	if p, ok := f.closure.AsClosure().Proto.(*bytecode.FuncPrototype); ok {
+		return protoCallFrame(p)
+	}
+	return eval.CallFrame{Name: f.closure.AsClosure().Proto.ProtoName()}
+}
+
 // closureToEval wraps a closure as an evaluator function, or unwraps one that
 // came from the evaluator.
 func (c converter) closureToEval(v bytecode.Value) (eval.Value, error) {
@@ -280,7 +287,7 @@ func (vm *VM) CallEvaluator(fn eval.Value, args []bytecode.Value) (bytecode.Valu
 	}
 	depth := vm.depth()
 	if depth > vm.MaxStack {
-		return bytecode.Value{}, vm.recursionLimit()
+		return bytecode.Value{}, vm.recursionLimitFrame(eval.CallFrameOfValue(fn))
 	}
 	if isFunc {
 		args = unitArgs(args, len(f.Params))
@@ -301,6 +308,7 @@ func (vm *VM) CallEvaluator(fn eval.Value, args []bytecode.Value) (bytecode.Valu
 		return result, tail, err
 	}()
 	if err != nil {
+		vm.fillRecursionCaller(err)
 		return bytecode.Value{}, err
 	}
 	if tail != nil {
@@ -383,7 +391,10 @@ func (vm *VM) settle(result bytecode.Value, err error) (bytecode.Value, error) {
 func (vm *VM) callForeign(frame *Frame, closure *bytecode.ClosureObj, inst bytecode.Instruction) (bytecode.Value, error) {
 	args := frameArgs(frame, inst.A(), int(inst.B()))
 	tail := inst.Op() == bytecode.OpTailCall || inst.Op() == bytecode.OpTailCallDirect
-	if !tail {
+	if tail {
+		frame.tailReplaced = true
+		defer func() { frame.tailReplaced = false }()
+	} else {
 		vm.callbacks--
 	}
 	result, ok, err := vm.callOut(closure, args)

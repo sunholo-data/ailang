@@ -156,6 +156,7 @@ type CoreEvaluator struct {
 	effContext            interface{}                // Effect context (interface{} avoids import cycle with effects package)
 	recursionDepth        int                        // Current recursion depth (for stack overflow detection)
 	maxRecursionDepth     int                        // Maximum allowed recursion depth (default: 10,000)
+	callStack             []CallFrame                // Active function frames for RT_REC_003 diagnostics (#2991)
 	evalDepth             int                        // Current Go-level evalCore nesting (#1317)
 	segmentBase           int                        // evalDepth at which the current goroutine's segment began
 	stackHopHook          StackHopHook               // Runs on each continuation goroutine (see SetStackHopHook)
@@ -517,6 +518,9 @@ func (e *CoreEvaluator) EvalLetRecBindings(letrec *core.LetRec) (map[string]Valu
 			fv, err := e.buildClosure(lam, recEnv)
 			if err != nil {
 				return nil, err
+			}
+			if fv.Name == "" {
+				fv.Name = binding.Name
 			}
 			cells[binding.Name].Val = fv
 			cells[binding.Name].Init = true
