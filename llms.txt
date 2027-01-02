@@ -73,7 +73,7 @@
 
 - [Debugging](https://ailang.sunholo.com/docs/guides/debugging): `ailang inspect`, `check --fix`, and trace workflows
 - [Execution Traces](https://ailang.sunholo.com/docs/guides/traces): `--emit-trace jsonl` structured replay traces
-- [Go Interop](https://ailang.sunholo.com/docs/guides/go-interop): Embedding AILANG in Go via `internal/embed`
+- [Go Interop](https://ailang.sunholo.com/docs/guides/go-interop): Calling AILANG from Go via `ailang run` or `pkg/embed`
 - [WASM Integration](https://ailang.sunholo.com/docs/guides/wasm-integration): Running AILANG in the browser
 - [Benchmarks](https://ailang.sunholo.com/docs/benchmarks/performance): Live model leaderboard and ELO ratings
 

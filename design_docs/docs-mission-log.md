@@ -2667,3 +2667,26 @@ Live GitHub PR lookup was unavailable (no network in sandbox); screened open PRs
 (`#3200`, `#3141`, `#3105`, `#3065`) via the mission log with zero overlap.
 Flagged `[ROADMAP-GAP]` for `.claude/settings.json` still referencing missing
 `tools/launchd/spawn-pin-hook.sh`.
+
+## 2027-01-02 — docs-18 · Go interop guide (World, partial verification)
+
+The guide taught `github.com/sunholo/ailang/internal/embed`. That directory is gone
+and the module is `github.com/sunholo-data/ailang`, so neither Go program could
+compile. Rewrote the embedding half against `pkg/embed`: public import path, bytecode
+VM, concurrent calls, `InvalidateModule`, bare expressions in `Eval`, argument checks
+and `ExitError`. It now says that outside Go modules cannot grant capabilities. Two
+overlapping Go programs became one. Fixed the same stale path in `rt001.md` and the
+llms.txt generator with its three indexes, and added `pkg/...` to the Internal Go
+packages in `stability.md`, as `m-vm-single-engine.md` specifies. Navigation unchanged.
+
+Checked each API row against `pkg/embed/*.go` and its tests. AILANG v1.8.0 checked
+the sample module and printed the documented results. The Go program was not compiled
+because World has no Go command. docs-sync passed. The site build timed out in
+webpack and the long build start exceeded its deadline. Nine benchmark tests passed
+and two render suites lacked `@babel/core`. Sandbox `mktemp` denials blocked
+verify-examples. No live PR lookup; the log shows no overlap.
+
+Follow-ups: `AGENTS.md` and `ARCHITECTURE.md` still name `internal/embed`. In
+`wasm-integration.md`, the first module uses `<>`, which the parser rejects,
+`call(...).result` is shown as `"5 :: Int"` but is a native number, and the source
+build copies `wasm_exec.js` from `misc/wasm` although current Go keeps it in `lib/wasm`.

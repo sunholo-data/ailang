@@ -2493,7 +2493,7 @@ Additive changes (new modules, functions, optional flags, manifest keys, or MCP 
 
 ### Go packages
 
-AILANG is a Go module so the binary can be built with `go install`. Its importable Go packages (`serveapi/...`, `std`, `examples`) are **Internal**. They are not covered by the 1.x promise and may change in any release, whatever Go's semantic-import-versioning convention suggests for a v1 tag. If you import them, pin an exact version.
+AILANG is a Go module so the binary can be built with `go install`. Its importable Go packages (`pkg/...`, `serveapi/...`, `std`, `examples`) are **Internal**. They are not covered by the 1.x promise and may change in any release, whatever Go's semantic-import-versioning convention suggests for a v1 tag. If you import them, pin an exact version.
 
 ### What ships in the binary
 
