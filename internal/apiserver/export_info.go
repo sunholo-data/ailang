@@ -45,9 +45,12 @@ type ExportInfo struct {
 	VerifierSigOK    bool `json:"-"` // declared signature is (string) -> bool or (string) -> Option[identity record]
 	VerifierIdentity bool `json:"-"` // the verifier returns Option[{subject, client_id, scopes}] (M-MCP-OAUTH-CLIENT-MODELS D5)
 	// NeedsIdentity: a declared _auth param, bound only from the verified
-	// identity. Such an export is served only on the gated /mcp/connect/
-	// (mcp_identity.go); every other surface omits it.
+	// identity. Such an export is served on the gated /mcp/connect/
+	// (mcp_identity.go) and, with @route, over HTTP behind the same check
+	// (route_identity.go); every other surface omits it.
 	NeedsIdentity        bool     `json:"-"`
+	DeclaredAccess       string   `json:"-"`                     // @access annotation: "public" or "handler" (access.go)
+	Access               string   `json:"access,omitempty"`      // access class, set only in the _meta view
 	Optional             []string `json:"optional,omitempty"`    // @optional annotation: params not required on MCP (absent/null → zero value)
 	DocComment           string   `json:"doc_comment,omitempty"` // doc comment (-- lines) preceding the function
 	IsWS                 bool     `json:"is_ws,omitempty"`       // @route("WS", ...): a WebSocket route, off every HTTP/MCP/A2A surface

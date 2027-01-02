@@ -27,6 +27,14 @@
       "modules": []
     },
     {
+      "path": "runnable/serve_api_route_identity.ail",
+      "status": "working",
+      "tags": ["serve-api", "identity", "access"],
+      "description": "HTTP routes that say who may call them: a verified caller through _auth, and @access for public and self-checking routes",
+      "modules": ["std/io", "std/json", "std/option", "std/string"],
+      "expected": {"stdout": "orders for alice\nrejected\n", "exit_code": 0}
+    },
+    {
       "path": "runnable/serve_api_mcp_identity.ail",
       "status": "working",
       "tags": ["serve-api", "mcp", "oauth", "identity"],
@@ -4654,11 +4662,11 @@
     }
   ],
   "statistics": {
-    "total": 350,
-    "working": 342,
+    "total": 351,
+    "working": 343,
     "aspirational": 4,
     "broken": 4,
-    "coverage": 0.9771428571428571,
+    "coverage": 0.9772079772079773,
     "experimental": 0
   },
   "milestones": {

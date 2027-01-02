@@ -101,6 +101,8 @@ Fractional/out-of-range ints, non-finite floats, and mismatched record/list fiel
 | `@nowrap` | Return raw JSON without envelope; auto-unwraps JSON object/array strings; strips `_headers` field into HTTP headers |
 | `@noexpose` | Hide from HTTP/OpenAPI/A2A/MCP (re-exposed if `@route` is present) |
 | `@nomcp` | Hide from MCP `tools/list` & `tools/call` only (survives `@route`) |
+| `_auth` parameter | The verified caller, `{subject, client_id, scopes}`; see [Who may call a route](#who-may-call-a-route) |
+| `@access("public")` / `@access("handler")` | Anyone may call it / the function checks the request itself |
 | `@verify(depth: N)` | Enable runtime contract checks (`requires`/`ensures`) |
 
 ```ailang
@@ -133,6 +135,55 @@ export pure func download() -> {_body: bytes, _status: int, _headers: Json} =
 
 Declare `_headers: Json` on non-`@raw` `@route` or MCP functions to read HTTP headers without advertising them in schemas. Return `Result[T, E]` to map `Ok(v)` → `200` (unwrapped) and `Err("msg")` → `400`, or `Err({_status: 404, message: "..."})` for custom HTTP status codes (and MCP `isError: true`).
 
+## Who May Call a Route
+
+Take the user from `_auth`, never from an ID parameter: a caller can put any ID in a request.
+
+```ailang
+module shop/api
+
+import std/option (Option, Some, None)
+
+type Caller = {subject: string, client_id: string, scopes: [string]}
+
+-- Look the token up in your store, or check its signature. None rejects it.
+@mcp_token_verifier
+export pure func verifyToken(token: string) -> Option[Caller] =
+  if token == "demo" then Some({subject: "alice", client_id: "web", scopes: []}) else None
+
+@route("GET", "/me/orders")
+export pure func myOrders(_auth: Caller) -> string = "orders for ${_auth.subject}"
+
+@access("public")
+@route("GET", "/status")
+export pure func status() -> string = "up"
+```
+
+On a route that takes `_auth`, `serve-api` reads `Authorization: Bearer` and calls the one `@mcp_token_verifier`, which must return `Option[{subject: string, client_id: string, scopes: [string]}]`:
+
+| Request | Response |
+|---|---|
+| No token, or the verifier returns `None` | `401`; the function does not run |
+| The verifier fails, or takes more than 5 s | `503`; the function does not run |
+| The client sends its own `_auth` (body, form or query) | `400` |
+| Valid token | The function runs with the verified caller in `_auth` |
+
+Without `--routes-only`, the automatic `/api/{module-path}/{func}` address has the same check. `_auth` does not work with `@raw`, `WS` routes or A2A. `_auth` says who is calling, not what they may see: your code still decides whether `alice` may read order 7.
+
+On an address other than loopback, `serve-api` warns at startup about each export that does not say who may call it. `--require-access` refuses to start instead, on any address: a service behind a reverse proxy listens on loopback and is still public. It cannot be combined with `--watch`. An export says so in one of these ways, and `/api/_meta/modules` reports it as `access`:
+
+| `access` | Declared by |
+|---|---|
+| `verified` | An `_auth` parameter |
+| `public` | `@access("public")`, or `@mcp_auth("noauth")` on a `/mcp/connect/` tool |
+| `handler` | `@access("handler")`, e.g. a webhook that checks a signature |
+| `shared_key` | `--api-key-header` and `--api-key-env`. The key covers the service and names no user. It does not cover tools on `/mcp/connect/`, or routes under `/api/_` and `/.well-known/` |
+| `undeclared` | Nothing. An `@mcp_ui_resource` page counts, because MCP serves it to anyone: add `@access("public")` |
+
+It also warns when `FS` is granted without `AILANG_FS_SANDBOX`, and when `Net` is granted without `--net-allow-domains`.
+
+With `--watch`, an edit that changes `_auth` or `@access` on a function needs a restart; until then every call to that module is refused (`503` over HTTP).
+
 ### One Address per Route
 
 Without `--routes-only`, an exported function also answers at `/api/{module}/{function}`, even when it has a `@route`. With `--routes-only`, only the declared `@route` paths answer, and everything else is a 404.
@@ -151,6 +202,7 @@ By default `serve-api` runs only pure functions. Grant capabilities explicitly w
 | `--net-timeout D` / `--net-max-bytes N` | Per-request Net timeout (default `30s`) and response-body cap (default 5 MB), as in `ailang run` |
 | `! {Net[scope=public]}` | Blocks loopback, link-local (`169.254.169.254`), and private IPs at connect time (redirect hops are always checked) |
 | `--api-key-header H --api-key-env VAR` | Require header or `Authorization: Bearer`; bypasses `/api/_health`, `/api/_meta/*`, MCP, A2A |
+| `--require-access` | Refuse to start while an export served over HTTP does not say who may call it ([details](#who-may-call-a-route)) |
 | `--bind ADDR` | Defaults to `127.0.0.1` (`0.0.0.0` when `PORT` env is set); binds before printing startup banner |
 | `--cors` / `--cors-origin ORIGIN` | Default off; `--cors-origin` enforces allowlist and returns **403** pre-dispatch on unlisted non-GET/HEAD `Origin`s |
 | `--static DIR` / `--static-cache` | Serves static assets with `X-Frame-Options: DENY`, `CSP: frame-ancestors 'none'`, `nosniff`, `no-referrer` (override via `--static-header`) |
@@ -182,7 +234,7 @@ ailang serve-api --mcp-http --server-info "name=parse,title=AILANG Parse,version
 | `@mcp_token_verifier` | `(token: string) -> bool` or `-> Option[{subject: string, client_id: string, scopes: [string]}]`; 5 s / 32 in-flight fail-closed (`503`) |
 | `@mcp_secret("p")` / `@mcp_agent_only` | Hide param or whole tool from `/mcp/connect/` while keeping `/mcp/` intact |
 | `--mcp-connect-only` | Disables `/mcp/`, gates every `/mcp/connect/` tool unless `@mcp_auth("noauth")`, restricts HTTP to `@nomcp` |
-| `_auth` parameter | `{subject, client_id, scopes}` bound from verified identity; exposes tool **only** on `/mcp/connect/` (use with `--mcp-subject-rpm N`) |
+| `_auth` parameter | `{subject, client_id, scopes}` bound from verified identity; exposes the tool **only** on `/mcp/connect/`, and over HTTP if it also has [`@route`](#who-may-call-a-route) (use with `--mcp-subject-rpm N`) |
 | `@mcp_file("file")` | Binds ChatGPT host files (`OpenAIFile` 4-string record) via `_meta["openai/fileParams"]` |
 | `@mcp_ui_resource` / `@mcp_ui` / `@mcp_app_only` | Serves `ui://` MCP Apps HTML widgets (`mimeType: "text/html;profile=mcp-app"`, CSP `connectDomains`) |
 

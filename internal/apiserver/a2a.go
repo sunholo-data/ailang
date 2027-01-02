@@ -264,7 +264,7 @@ func (s *Server) handleA2ATaskSend(w http.ResponseWriter, req *a2aRequest) {
 		return
 	}
 	// Call with already typed values.
-	result, callErr := s.engine.Call(modulePath, funcName, args...)
+	result, callErr := s.call(nil, modulePath, funcName, args...)
 
 	taskID := params.ID
 	if taskID == "" {

@@ -9,6 +9,11 @@ import (
 	"strings"
 )
 
+// apiKeyExempt reports whether path answers without the service's API key.
+func apiKeyExempt(path string) bool {
+	return strings.HasPrefix(path, "/api/_") || strings.HasPrefix(path, "/.well-known/")
+}
+
 // authMiddleware wraps a handler with API key authentication.
 // If no API key is configured (apiKeyHeader or apiKeyEnv is empty), returns the handler unchanged.
 // Requests to meta/health endpoints (/api/_*) and discovery (/.well-known/*) bypass auth.
@@ -24,11 +29,8 @@ func (s *Server) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
-
 		// Exempt meta, health, and well-known discovery endpoints from auth
-		if strings.HasPrefix(path, "/api/_") ||
-			strings.HasPrefix(path, "/.well-known/") {
+		if apiKeyExempt(r.URL.Path) {
 			next(w, r)
 			return
 		}

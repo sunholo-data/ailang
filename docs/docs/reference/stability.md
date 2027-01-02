@@ -57,7 +57,7 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 
 - **Stable:** modules and imports (incl. `pkg/vendor/name/...`), `func`/`pure func` (`! {}`)/`export`, `let` and `{ …; … }`, lambdas (`\x. …`), `if … then … else …`, brace-form `match` with guards, ADTs, row-polymorphic records, `! {IO, FS, …}`, `::`/`++`, `"${expr}"` interpolation, `requires`/`ensures` contracts, and Stable effect capabilities (`IO`, `FS`, `Env`, `Clock`, `Rand`).
 - **Error & option propagation (`let x = expr?`):** Unwraps `Ok`/`Some` on the return spine of a `Result`/`Option` function (`PAR_TRY_LET_ONLY` outside `let` on the spine).
-- **Experimental syntax:** parameterised effects (`Net[scope=public]`, `@limit=N` — [Parameterised effects](/docs/guides/parameterised-effects)), IFC labels and `Declassify`, `serve-api` export annotations (`@route`, `@mcp_*`, `@noexpose`, `@nomcp`), and Experimental capabilities.
+- **Experimental syntax:** parameterised effects (`Net[scope=public]`, `@limit=N` — [Parameterised effects](/docs/guides/parameterised-effects)), IFC labels and `Declassify`, `serve-api` export annotations (`@route`, `@access`, `@mcp_*`, `@noexpose`, `@nomcp`, the `_auth` parameter), and Experimental capabilities.
 - **Retired / not implemented:** `match … with | …` emits `PAR019`; typed quasiquotes are not implemented ([Known Limitations](/docs/reference/limitations)).
 
 ## Stdlib surface

@@ -91,6 +91,10 @@ func (s *Server) reloadFile(absPath string) {
 	// If compilation fails, we keep the old engine caches intact for graceful degradation.
 	if err := s.loadFile(absPath); err != nil {
 		log.Printf("  Hot reload FAILED for %s: %v", modulePath, err)
+		if s.restartIssue(modulePath) != "" {
+			log.Printf("  Calls to this module are refused until the restart")
+			return
+		}
 		log.Printf("  Previous version still serving (graceful degradation)")
 		return
 	}

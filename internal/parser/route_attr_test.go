@@ -704,3 +704,34 @@ export func listDocs(coll: string) -> string ! {} { coll }`
 		t.Error("expected parser error for @allow_empty_ok(\"\") with empty rationale")
 	}
 }
+
+// TestAccessAnnotation covers @access: one class, from a closed set.
+func TestAccessAnnotation(t *testing.T) {
+	for _, tc := range []struct{ ann, want string }{
+		{`@access("public")`, "public"},
+		{`@access("handler")`, "handler"},
+		{`@access("everyone")`, ""},
+		{`@access("")`, ""},
+		{`@access("public", "handler")`, ""},
+		{`@access()`, ""},
+		{`@access`, ""},
+	} {
+		t.Run(tc.ann, func(t *testing.T) {
+			p := New(lexer.New(tc.ann+"\nexport func f() -> string = \"x\"", "test.ail"))
+			file := p.ParseFile()
+			if tc.want == "" {
+				if len(p.Errors()) == 0 {
+					t.Fatal("expected a parse error")
+				}
+				return
+			}
+			if len(p.Errors()) > 0 {
+				t.Fatalf("parser errors: %v", p.Errors())
+			}
+			ann := file.Funcs[0].GetAnnotation("access")
+			if ann == nil || len(ann.Args) != 1 || ann.Args[0].(*ast.Literal).Value != tc.want {
+				t.Fatalf("annotation = %+v", ann)
+			}
+		})
+	}
+}

@@ -25,10 +25,10 @@ import (
 //     instead of bool. None, or Some with an empty subject, is a rejected
 //     token (401).
 //   - A declared _auth param of that record type makes the export
-//     identity-required. _auth binds only from the gate's verified result,
-//     so the export is served only as a gated tool on /mcp/connect/: it is
-//     omitted from /mcp/, stdio, REST, OpenAPI, A2A and _meta. There is no
-//     zero or empty identity on any path.
+//     identity-required. _auth binds only from a gate's verified result, so
+//     the export is served as a gated tool on /mcp/connect/, as an @route
+//     (route_identity.go), or both. It is omitted from /mcp/, stdio and A2A.
+//     There is no zero or empty identity on any path.
 //   - The gate hands the identity to the tool handler on identityHeader,
 //     which is deleted from every client request first and never shows in a
 //     _headers binding (the publicBaseHeader precedent).
@@ -164,16 +164,18 @@ func authParamLoadIssue(fn *ast.FuncDecl, e *ExportInfo, pi int, aliases map[str
 	if issue := identityRecordIssue(fn.Params[pi].Type, aliases); issue != "" {
 		return fmt.Errorf("_auth: %s; declare it as %s", issue, identityShape)
 	}
-	served := "_auth is bound only from a verified identity, so the export is served only as a gated tool on /mcp/connect/"
+	served := "_auth is bound only from a verified identity, so the export is served only as a gated tool on /mcp/connect/ or as an @route"
 	switch {
 	case e.IsTokenVerifier:
 		return errors.New("_auth: a @mcp_token_verifier cannot take _auth")
 	case e.MCPAuth == mcpAuthNoAuth:
 		return fmt.Errorf("_auth with @mcp_auth(%q): %s; use @mcp_auth(%q)", mcpAuthNoAuth, served, mcpAuthOAuth2)
-	case e.RoutePath != "":
-		return fmt.Errorf("_auth with @route: %s, never as an HTTP route", served)
-	case e.IsNoMCP:
-		return fmt.Errorf("_auth with @nomcp: %s; @nomcp would leave it served nowhere", served)
+	case e.IsWS:
+		return errors.New("_auth with @route(\"WS\", ...): a WebSocket route has no verified identity")
+	case e.IsRaw:
+		return errors.New("_auth with @raw: a @raw handler takes only the request record; remove @raw and declare the parameters it needs")
+	case e.IsNoMCP && e.RoutePath == "":
+		return fmt.Errorf("_auth with @nomcp: %s; @nomcp without @route would leave it served nowhere", served)
 	case e.IsAgentOnly:
 		return fmt.Errorf("_auth with @mcp_agent_only: %s, which @mcp_agent_only removes it from", served)
 	case e.UIResource != "":
@@ -193,17 +195,22 @@ func authParamLoadIssue(fn *ast.FuncDecl, e *ExportInfo, pi int, aliases map[str
 	return nil
 }
 
+// identityGated reports whether an _auth export is a gated MCP tool:
+// @mcp_auth("oauth2"), or any tool under --mcp-connect-only.
+func identityGated(e ExportInfo, connectOnly bool) bool {
+	return e.MCPAuth == mcpAuthOAuth2 || (connectOnly && e.MCPAuth == "")
+}
+
 // authParamIssue is the flag- and verifier-dependent rule for an _auth
-// export: it must be gated (@mcp_auth("oauth2"), or any tool under
-// --mcp-connect-only), and the server's verifier must return an identity.
+// export: something must check its caller (the MCP gate, or the HTTP gate of an
+// @route), and the server's verifier must return an identity.
 func authParamIssue(e ExportInfo, connectOnly bool, verifier *tokenVerifier, verifierErr error) error {
 	if !e.NeedsIdentity {
 		return nil
 	}
-	gated := e.MCPAuth == mcpAuthOAuth2 || (connectOnly && e.MCPAuth == "")
 	switch {
-	case !gated:
-		return fmt.Errorf("_auth needs a gated tool: add @mcp_auth(%q) or serve with --mcp-connect-only", mcpAuthOAuth2)
+	case !identityGated(e, connectOnly) && e.RoutePath == "":
+		return fmt.Errorf("_auth needs a gated tool or a route: add @mcp_auth(%q) or @route, or serve with --mcp-connect-only", mcpAuthOAuth2)
 	case verifierErr != nil:
 		return fmt.Errorf("_auth: %v", verifierErr)
 	case verifier == nil:
@@ -268,11 +275,15 @@ func (s *Server) ValidateMCPIdentity() error {
 // verifyIdentity calls an identity verifier. None is a rejected token (nil,
 // nil); the gate also rejects an empty subject.
 func (ms *MCPServer) verifyIdentity(ctx context.Context, token string) (*protocol.Identity, error) {
-	v := ms.verifier
+	return ms.server.callIdentityVerifier(ctx, ms.verifier, token)
+}
+
+// callIdentityVerifier runs the service's verifier for the MCP and HTTP gates.
+func (s *Server) callIdentityVerifier(ctx context.Context, v *tokenVerifier, token string) (*protocol.Identity, error) {
 	if v == nil || !v.identity {
 		return nil, errors.New("no identity @mcp_token_verifier")
 	}
-	res, err := ms.server.engine.CallPrepared(func(eff interface{}) {
+	res, err := s.call(func(eff interface{}) {
 		if ec, ok := eff.(*effects.EffContext); ok {
 			ec.GoCtx = ctx
 		}
@@ -413,11 +424,16 @@ func identityArg(req *mcp.CallToolRequest) (map[string]any, error) {
 	if err := json.Unmarshal([]byte(raw), &id); err != nil || id.Subject == "" {
 		return nil, errors.New("no verified identity for this call")
 	}
+	return identityValue(&id), nil
+}
+
+// identityValue is the _auth record for a verified identity.
+func identityValue(id *protocol.Identity) map[string]any {
 	scopes := make([]any, len(id.Scopes))
 	for i, sc := range id.Scopes {
 		scopes[i] = sc
 	}
-	return map[string]any{"subject": id.Subject, "client_id": id.ClientID, "scopes": scopes}, nil
+	return map[string]any{"subject": id.Subject, "client_id": id.ClientID, "scopes": scopes}
 }
 
 // bindAuthArg overwrites the _auth slot with the verified identity, whatever
@@ -445,5 +461,9 @@ func bindAuthArg(export ExportInfo, args []any, req *mcp.CallToolRequest) ([]any
 // logIdentityOmitted is the startup line for an _auth export a surface does
 // not serve, the way @mcp_agent_only omissions are visible in tools/list.
 func logIdentityOmitted(modPath string, e ExportInfo) {
+	if e.RoutePath != "" {
+		log.Printf("  MCP: %s/%s takes _auth and is not on this MCP surface (HTTP: %s %s)", modPath, e.Name, e.RouteMethod, e.RoutePath)
+		return
+	}
 	log.Printf("  MCP: %s/%s takes _auth and is served only on the gated %s", modPath, e.Name, listedMCPPath)
 }

@@ -104,7 +104,7 @@ func (ms *MCPServer) readUIResource(r uiResource) mcp.ResourceHandler {
 		if err != nil {
 			return nil, err
 		}
-		res, err := ms.server.engine.Call(r.modPath, r.export.Name, args...)
+		res, err := ms.server.call(nil, r.modPath, r.export.Name, args...)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %s failed: %v", r.export.UIResource, r.export.Name, err)
 		}

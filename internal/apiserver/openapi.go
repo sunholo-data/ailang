@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -160,6 +161,7 @@ func (s *Server) buildOpenAPISpec() map[string]any {
 	defer s.mu.RUnlock()
 
 	paths := make(map[string]any)
+	secured := false // an operation takes _auth
 
 	// Sort module paths (RelPath projections) for deterministic output.
 	// s.modules is keyed by PhysicalPath; OpenAPI URLs use RelPath.
@@ -185,7 +187,7 @@ func (s *Server) buildOpenAPISpec() map[string]any {
 			if export.Arity < 0 {
 				continue
 			}
-			if !s.isExposed(export) {
+			if !s.isHTTPServed(export) {
 				continue
 			}
 
@@ -211,16 +213,28 @@ func (s *Server) buildOpenAPISpec() map[string]any {
 			if export.RoutePath != "" {
 				operation["x-ailang-route"] = export.RouteMethod + " " + export.RoutePath
 			}
-			if len(export.ParamNames) > 0 {
-				operation["x-ailang-param-names"] = export.ParamNames
+			paramNames, paramTypes := export.ParamNames, export.ParamTypes
+			if slot := authParamIndex(paramNames); slot >= 0 {
+				// The server fills _auth: it is a credential, not an argument.
+				paramNames = slices.Delete(slices.Clone(paramNames), slot, slot+1)
+				paramTypes = slices.Delete(slices.Clone(paramTypes), slot, slot+1)
+				operation["security"] = []map[string]any{{"bearerAuth": []string{}}}
 			}
-			if len(export.ParamTypes) > 0 {
-				operation["x-ailang-param-types"] = export.ParamTypes
+			if len(paramNames) > 0 {
+				operation["x-ailang-param-names"] = paramNames
+			}
+			if len(paramTypes) > 0 {
+				operation["x-ailang-param-types"] = paramTypes
 			}
 
 			// Request body (only for methods that accept a body).
 			reqSchema := schema.RequestSchema(fs)
-			if fs.Arity > 0 && httpMethod != "get" && httpMethod != "head" {
+			arity := fs.Arity
+			if export.NeedsIdentity {
+				reqSchema = buildNamedInputSchema(export)
+				arity = len(paramNames)
+			}
+			if arity > 0 && httpMethod != "get" && httpMethod != "head" {
 				reqBody := map[string]any{
 					"required": true,
 					"content": map[string]any{
@@ -230,10 +244,10 @@ func (s *Server) buildOpenAPISpec() map[string]any {
 					},
 				}
 				// Add description showing named parameter binding
-				if len(export.ParamNames) > 0 {
+				if len(paramNames) > 0 {
 					reqBody["description"] = fmt.Sprintf(
 						"Accepts named JSON: {%s} or positional: {\"args\": [...]}",
-						strings.Join(export.ParamNames, ", "),
+						strings.Join(paramNames, ", "),
 					)
 				}
 				operation["requestBody"] = reqBody
@@ -259,6 +273,12 @@ func (s *Server) buildOpenAPISpec() map[string]any {
 				"500": map[string]any{
 					"description": "Function execution error",
 				},
+			}
+			if export.NeedsIdentity {
+				responses := operation["responses"].(map[string]any)
+				responses["401"] = map[string]any{"description": "Missing or rejected Bearer token"}
+				responses["503"] = map[string]any{"description": "Token verification unavailable"}
+				secured = true
 			}
 
 			paths[pathKey] = map[string]any{
@@ -317,7 +337,7 @@ func (s *Server) buildOpenAPISpec() map[string]any {
 		},
 	}
 
-	return map[string]any{
+	spec := map[string]any{
 		"openapi": "3.1.0",
 		"info": map[string]any{
 			"title":       "AILANG API",
@@ -329,4 +349,10 @@ func (s *Server) buildOpenAPISpec() map[string]any {
 		},
 		"paths": paths,
 	}
+	if secured {
+		spec["components"] = map[string]any{"securitySchemes": map[string]any{
+			"bearerAuth": map[string]any{"type": "http", "scheme": "bearer"},
+		}}
+	}
+	return spec
 }

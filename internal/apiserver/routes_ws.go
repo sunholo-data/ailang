@@ -216,7 +216,7 @@ func (s *Server) serveWSSession(w http.ResponseWriter, r *http.Request, route Ro
 	if len(route.ParamTypes) == 2 {
 		args = append(args, wsReqRecord(r, route.WSReq, s.ws.cfg.PassHeaders))
 	}
-	_, callErr := s.engine.CallPrepared(func(ec interface{}) {
+	_, callErr := s.call(func(ec interface{}) {
 		if eff, ok := ec.(*effects.EffContext); ok {
 			eff.Stream = child
 		}

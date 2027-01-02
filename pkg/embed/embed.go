@@ -29,6 +29,7 @@ import (
 	"sync/atomic"
 
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/runtime"
 	"github.com/sunholo-data/ailang/internal/vm"
 )
@@ -52,6 +53,7 @@ type Engine struct {
 	sources      map[string]string      // the source files of modules that were invalidated
 	outdated     map[string]*module     // those that import a module that changed since
 	evaluator    bool                   // see UseEvaluator
+	check        func(pipeline.Result) error
 }
 
 // New creates a new AILANG embedding engine.
@@ -90,6 +92,17 @@ func (e *Engine) Close() error {
 		}
 	})
 	return e.closeErr
+}
+
+// CheckCompiled sets a check on every program the engine compiles itself: an
+// error refuses the program, and the call that needed it fails. The engine
+// compiles on demand after InvalidateModule, so a host that has rules about
+// source must apply them here. Preload is not checked: the host compiled that.
+// Set it before the first call. The check must not call the engine.
+func (e *Engine) CheckCompiled(check func(pipeline.Result) error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.check = check
 }
 
 // Load compiles and loads a module, caching it for future calls.

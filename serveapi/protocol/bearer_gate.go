@@ -75,7 +75,8 @@ func NewBearerGate(verify VerifyFunc, metadataURL func(*http.Request) string, ti
 
 // NewIdentityGate builds a gate around an identity verifier
 // (M-MCP-OAUTH-CLIENT-MODELS D5). A nil identity, or one whose Subject is
-// empty, is a rejected token (401), never an anonymous admit.
+// empty, is a rejected token (401), never an anonymous admit. A nil metadataURL
+// is a gate with no OAuth metadata to name: its challenge is a plain Bearer one.
 func NewIdentityGate(verify IdentityVerifyFunc, metadataURL func(*http.Request) string, timeout time.Duration, maxInFlight int) *BearerGate {
 	return newGate(verify, true, metadataURL, timeout, maxInFlight)
 }
@@ -194,14 +195,19 @@ func WriteRateLimited(w http.ResponseWriter, callID json.RawMessage, retryAfter 
 }
 
 func (g *BearerGate) challenge(w http.ResponseWriter, r *http.Request, errCode string, callID json.RawMessage) {
-	params := []string{fmt.Sprintf("resource_metadata=%q", g.metadataURL(r))}
+	var params []string
+	msg := "a valid Bearer token is required"
+	if g.metadataURL != nil {
+		params = append(params, fmt.Sprintf("resource_metadata=%q", g.metadataURL(r)))
+		msg = "sign in to use this tool"
+	}
 	if errCode != "" {
 		params = append(params, fmt.Sprintf("error=%q", errCode))
 	}
-	value := "Bearer " + strings.Join(params, ", ")
+	value := strings.TrimSpace("Bearer " + strings.Join(params, ", "))
 	w.Header().Set("WWW-Authenticate", value)
 	if callID == nil {
-		writeJSONError(w, http.StatusUnauthorized, "unauthorized", "sign in to use this tool")
+		writeJSONError(w, http.StatusUnauthorized, "unauthorized", msg)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
