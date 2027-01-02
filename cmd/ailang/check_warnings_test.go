@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -65,8 +66,16 @@ func TestWarningToCheckJSON(t *testing.T) {
 			}
 		})
 	}
-	if checkWarningsJSON(nil, "x.ail") != nil {
-		t.Error("no warnings must give nil, so the JSON field is omitted")
+	empty := checkWarningsJSON(nil, "x.ail")
+	if empty == nil || len(empty) != 0 {
+		t.Errorf("no warnings must give non-nil empty slice so JSON emits [], got %#v", empty)
+	}
+	raw, err := json.Marshal(checkJSONOutput{File: "x.ail", Passed: true, Errors: []checkJSONError{}, Warnings: empty})
+	if err != nil {
+		t.Fatalf("marshal checkJSONOutput: %v", err)
+	}
+	if !strings.Contains(string(raw), `"warnings":[]`) {
+		t.Errorf("expected \"warnings\":[] in JSON output when empty, got: %s", string(raw))
 	}
 }
 
@@ -110,5 +119,32 @@ func TestCheckMachineOutputsCarryWarnings(t *testing.T) {
 	want := "warn: " + file + ":7:39 TC_MATCH_003: arm 3 (Idle) of this match can never be reached"
 	if len(lines) != 2 || filepath.ToSlash(lines[0]) != "ok: "+file || !strings.HasPrefix(filepath.ToSlash(lines[1]), want) {
 		t.Errorf("agent output:\n%s\nwant `ok: %s` then a line starting %q", stdout, file, want)
+	}
+}
+
+// #2215: check --json always emits `"warnings": []` even when there are no
+// warnings, matching `"errors": []` so consumers see a stable schema.
+func TestCheckJSONAlwaysEmitsWarningsKey(t *testing.T) {
+	t.Setenv("AILANG_CACHE_DIR", t.TempDir())
+	bin := buildAilang(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "clean.ail")
+	if err := os.WriteFile(src, []byte("module clean\n\nexport pure func id(x: int) -> int = x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code := runWithStdin(t, bin, "", "check", "--json", src)
+	if code != 0 {
+		t.Fatalf("check --json exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(stdout), &raw); err != nil {
+		t.Fatalf("bad JSON %q: %v", stdout, err)
+	}
+	w, ok := raw["warnings"]
+	if !ok {
+		t.Fatalf("missing \"warnings\" key in JSON output:\n%s", stdout)
+	}
+	if strings.TrimSpace(string(w)) != "[]" {
+		t.Errorf("warnings = %s, want []", string(w))
 	}
 }

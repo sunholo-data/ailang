@@ -88,19 +88,42 @@ if [ -n "$tag" ]; then
 fi
 
 # ---- one poll: fetch every page, print "<state>\t<name>\t<detail>" per required name ----
+# Exit codes: 0 = ok, 1 = transient error (retry), 3 = permanent HTTP error (404/422, stop at once).
 poll() {
-	local page=1 pages="" body total got=0 n
+	local page=1 pages="" body total got=0 n errfile api_err
+	errfile=$(mktemp "${TMPDIR:-/tmp}/require-checks-err.XXXXXX") || return 1
 	while :; do
-		body=$(gh api "repos/$repo/commits/$sha/check-runs?filter=latest&per_page=100&page=$page" 2>/dev/null) || return 1
+		if ! body=$(gh api "repos/$repo/commits/$sha/check-runs?filter=latest&per_page=100&page=$page" 2>"$errfile"); then
+			api_err=$(tr '\n' ' ' < "$errfile" | sed -e 's/[[:space:]]*$//')
+			rm -f "$errfile"
+			[ -z "$api_err" ] && api_err=$(printf '%s' "$body" | tr '\n' ' ' | sed -e 's/[[:space:]]*$//')
+			[ -n "$api_err" ] && echo "  check-runs API error: $api_err" >&2
+			case "$api_err" in
+				*"HTTP 404"*|*"404 Not Found"*|*"HTTP 422"*|*"422 Unprocessable"*)
+					return 3 ;;
+			esac
+			return 1
+		fi
 		pages="$pages$body"
-		n=$(printf '%s' "$body" | jq '.check_runs | length') || return 1
-		total=$(printf '%s' "$body" | jq '.total_count // 0') || return 1
+		n=$(printf '%s' "$body" | jq '.check_runs | length' 2>"$errfile") || {
+			api_err=$(tr '\n' ' ' < "$errfile" | sed -e 's/[[:space:]]*$//')
+			rm -f "$errfile"
+			[ -n "$api_err" ] && echo "  check-runs API parse error: $api_err" >&2
+			return 1
+		}
+		total=$(printf '%s' "$body" | jq '.total_count // 0' 2>"$errfile") || {
+			api_err=$(tr '\n' ' ' < "$errfile" | sed -e 's/[[:space:]]*$//')
+			rm -f "$errfile"
+			[ -n "$api_err" ] && echo "  check-runs API parse error: $api_err" >&2
+			return 1
+		}
 		got=$((got + n))
 		[ "$n" -lt 100 ] && break
 		[ "$got" -ge "$total" ] && break
 		page=$((page + 1))
 		[ "$page" -le 20 ] || break
 	done
+	rm -f "$errfile"
 	printf '%s\n' "$names" | while IFS= read -r name; do
 		printf '%s' "$pages" | jq -rs --arg n "$name" '
 			[.[].check_runs[] | select(.name == $n and (.app.slug // "") == "github-actions")] as $rs
@@ -115,10 +138,17 @@ poll() {
 	done
 }
 
-i=0; table=""
+i=0; table=""; api_fatal=0
 while [ "$i" -lt "$attempts" ]; do
 	i=$((i + 1))
-	if ! table=$(poll) || [ -z "$table" ]; then
+	table=$(poll)
+	rc=$?
+	if [ "$rc" -eq 3 ]; then
+		api_fatal=1
+		table=""
+		break
+	fi
+	if [ "$rc" -ne 0 ] || [ -z "$table" ]; then
 		echo "  [$i/$attempts] check-runs API unreadable for $sha; retrying"
 		table=""
 		[ "$i" -lt "$attempts" ] && sleep "$interval"
@@ -138,7 +168,11 @@ red=$(printf '%s\n' "$table" | awk -F'\t' '$1=="red"')
 waiting=$(printf '%s\n' "$table" | awk -F'\t' '$1=="pending"||$1=="missing"')
 
 if [ -z "$table" ]; then
-	echo "release gate: $label ($short) is not releasable — the check-runs API was unreadable for $attempts poll(s)." >&2
+	if [ "$api_fatal" -eq 1 ]; then
+		echo "release gate: $label ($short) is not releasable — the check-runs API returned a permanent error (404/422) on poll $i." >&2
+	else
+		echo "release gate: $label ($short) is not releasable — the check-runs API was unreadable for $attempts poll(s)." >&2
+	fi
 	annotate error "release gate: check-runs API unreadable for $sha"
 	exit 1
 fi

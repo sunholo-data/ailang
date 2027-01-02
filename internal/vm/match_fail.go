@@ -27,6 +27,9 @@ func (vm *VM) matchFailAt(frame *Frame, inst bytecode.Instruction, posConst int)
 		mf.Ctor = scrut.AsADT().Ctor()
 	case bytecode.TagList:
 		mf.Shape = ailerrors.ListShape(len(scrut.AsList()))
+	case bytecode.TagClosure:
+		// Match evaluator's FunctionValue.Type() ("function") for engine parity (#2215).
+		mf.Shape = "function"
 	default:
 		mf.Shape = strings.ToLower(scrut.Tag.String())
 	}

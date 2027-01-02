@@ -17,35 +17,50 @@ const maxListedLiterals = 5
 // any other record renders open.
 func Render(p Pattern) string {
 	var b strings.Builder
-	render(&b, p)
+	render(&b, p, false)
 	return b.String()
 }
 
-// Describe is Render plus, for a witness standing for the rest of an
-// infinite literal domain, which literals are already covered:
-// `_ (any int other than 0, 1)`.
+// Describe is Render plus, for any witness wildcard standing for the rest of an
+// infinite literal domain (whether top-level or nested inside a tuple,
+// constructor, list, or record), which literals are already covered:
+// `_ (any int other than 0, 1)`, `(_ (any int other than 0), true)`.
 func Describe(p Pattern) string {
-	s := Render(p)
-	if w, ok := p.(Wild); ok && w.Domain != "" && len(w.Excluding) > 0 {
-		lits := w.Excluding
-		more := ""
-		if len(lits) > maxListedLiterals {
-			lits, more = lits[:maxListedLiterals], ", …"
-		}
-		s += fmt.Sprintf(" (any %s other than %s%s)", w.Domain, strings.Join(lits, ", "), more)
-	}
-	return s
+	var b strings.Builder
+	render(&b, p, true)
+	return b.String()
 }
 
-func render(b *strings.Builder, p Pattern) {
+func renderWild(b *strings.Builder, w Wild, withExcl bool) {
+	b.WriteString("_")
+	if !withExcl || w.Domain == "" || len(w.Excluding) == 0 {
+		return
+	}
+	lits := w.Excluding
+	more := ""
+	if len(lits) > maxListedLiterals {
+		lits, more = lits[:maxListedLiterals], ", …"
+	}
+	fmt.Fprintf(b, " (any %s other than %s%s)", w.Domain, strings.Join(lits, ", "), more)
+}
+
+func render(b *strings.Builder, p Pattern, withExcl bool) {
 	switch p := p.(type) {
-	case Wild, *Wild, nil:
+	case Wild:
+		renderWild(b, p, withExcl)
+	case *Wild:
+		if p == nil {
+			b.WriteString("_")
+		} else {
+			renderWild(b, *p, withExcl)
+		}
+	case nil:
 		b.WriteString("_")
 	case Ctor:
 		b.WriteString(p.Name)
 		if len(p.Args) > 0 {
 			b.WriteByte('(')
-			renderList(b, p.Args)
+			renderList(b, p.Args, withExcl)
 			b.WriteByte(')')
 		}
 	case Lit:
@@ -56,24 +71,24 @@ func render(b *strings.Builder, p Pattern) {
 			return
 		}
 		b.WriteByte('(')
-		renderList(b, p.Elems)
+		renderList(b, p.Elems, withExcl)
 		b.WriteByte(')')
 	case List:
 		// `h :: t` with t itself a list pattern renders as one list:
 		// `x :: []` is `[x]`, `x :: [y, ...r]` is `[x, y, ...r]`.
 		if rest, ok := p.Rest.(List); ok {
-			render(b, List{Elems: append(append([]Pattern(nil), p.Elems...), rest.Elems...), Rest: rest.Rest})
+			render(b, List{Elems: append(append([]Pattern(nil), p.Elems...), rest.Elems...), Rest: rest.Rest}, withExcl)
 			return
 		}
 		b.WriteByte('[')
-		renderList(b, p.Elems)
+		renderList(b, p.Elems, withExcl)
 		if p.Rest != nil {
 			if len(p.Elems) > 0 {
 				b.WriteString(", ")
 			}
 			// A spread must bind a name (PAT_SPREAD_NEEDS_IDENT); `..._` parses.
 			b.WriteString("...")
-			render(b, p.Rest)
+			render(b, p.Rest, withExcl)
 		}
 		b.WriteByte(']')
 	case Record:
@@ -82,7 +97,7 @@ func render(b *strings.Builder, p Pattern) {
 		// list every field to type-check.
 		names := make([]string, 0, len(p.Fields))
 		for f, fp := range p.Fields {
-			if isWild(fp) {
+			if isOmittedRecordWild(fp, withExcl) {
 				continue
 			}
 			names = append(names, f)
@@ -99,7 +114,7 @@ func render(b *strings.Builder, p Pattern) {
 			}
 			b.WriteString(f)
 			b.WriteString(": ")
-			render(b, p.Fields[f])
+			render(b, p.Fields[f], withExcl)
 		}
 		b.WriteString(", ...}")
 	default:
@@ -107,19 +122,23 @@ func render(b *strings.Builder, p Pattern) {
 	}
 }
 
-func renderList(b *strings.Builder, ps []Pattern) {
+func renderList(b *strings.Builder, ps []Pattern, withExcl bool) {
 	for i, p := range ps {
 		if i > 0 {
 			b.WriteString(", ")
 		}
-		render(b, p)
+		render(b, p, withExcl)
 	}
 }
 
-func isWild(p Pattern) bool {
-	switch p.(type) {
-	case Wild, *Wild, nil:
+func isOmittedRecordWild(p Pattern, withExcl bool) bool {
+	switch w := p.(type) {
+	case nil:
 		return true
+	case Wild:
+		return !withExcl || w.Domain == "" || len(w.Excluding) == 0
+	case *Wild:
+		return w == nil || !withExcl || w.Domain == "" || len(w.Excluding) == 0
 	}
 	return false
 }

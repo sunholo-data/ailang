@@ -22,6 +22,7 @@ p=$(printf '%s' "$2" | sed -n 's/.*[?&]page=\([0-9][0-9]*\).*/\1/p'); [ -n "$p" 
 n=$(cat "$FIX/polls" 2>/dev/null || echo 0)
 [ "$p" = 1 ] && { n=$((n+1)); echo "$n" > "$FIX/polls"; }
 d="$FIX"; [ -d "$FIX/poll$n" ] && d="$FIX/poll$n"
+if [ -f "$d/err.txt" ]; then cat "$d/err.txt" >&2; exit 1; fi
 [ -f "$d/page$p.json" ] || { echo "fake gh: no $d/page$p.json" >&2; exit 1; }
 cat "$d/page$p.json"
 EOF
@@ -168,5 +169,32 @@ EOF
 gate --tag v9.9.9 "$RSHA" test "$N2"
 ck "override does not waive a missing check" "$RC:$(printf '%s' "$OUT" | grep -c 'poll(s): test (missing)')" "1:1"
 
+# ---- #2215 fail-closed branches: skipped conclusion + API errors (transient vs 404/422) ----
+newfix 12; page "$FIX/page1.json" 2 <<EOF
+test|completed|success
+lint|completed|skipped
+EOF
+gate "$SHA" test lint
+ck "skipped is red (fail closed)" "$RC" 1
+ck "skipped: stops at the first poll" "$(cat "$FIX/polls")" 1
+
+newfix 13; printf 'gh: Internal Server Error (HTTP 500)\n' > "$FIX/err.txt"
+gate "$SHA" test
+ck "API unreadable (500): exit 1" "$RC" 1
+ck "API unreadable (500): prints HTTP error on each poll" "$(printf '%s' "$OUT" | grep -c 'HTTP 500')" 3
+ck "API unreadable (500): retried every attempt" "$(cat "$FIX/polls")" 3
+
+newfix 14; printf 'gh: Not Found (HTTP 404)\n' > "$FIX/err.txt"
+gate "$SHA" test
+ck "API 404: exit 1" "$RC" 1
+ck "API 404: prints HTTP error" "$(printf '%s' "$OUT" | grep -c 'HTTP 404')" 1
+ck "API 404: stops at first poll (no retry)" "$(cat "$FIX/polls")" 1
+
+newfix 15; printf 'gh: Unprocessable Entity (HTTP 422)\n' > "$FIX/err.txt"
+gate "$SHA" test
+ck "API 422: exit 1" "$RC" 1
+ck "API 422: prints HTTP error" "$(printf '%s' "$OUT" | grep -c 'HTTP 422')" 1
+ck "API 422: stops at first poll (no retry)" "$(cat "$FIX/polls")" 1
+
 echo "  ---- $pass passed, $fail failed"
-[ "$fail" -eq 0 ] && [ "$pass" -eq 27 ]
+[ "$fail" -eq 0 ] && [ "$pass" -eq 38 ]

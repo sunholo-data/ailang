@@ -26,8 +26,8 @@ type checkJSONOutput struct {
 	Files      []checkJSONFileResult `json:"files,omitempty"`
 	Errors     []checkJSONError      `json:"errors"`
 	// Warnings are non-blocking pipeline warnings, same shape as errors;
-	// omitted when there are none (check_warnings.go).
-	Warnings []checkJSONError `json:"warnings,omitempty"`
+	// always emitted (as [] when empty) for a stable JSON schema (check_warnings.go).
+	Warnings []checkJSONError `json:"warnings"`
 }
 
 // checkJSONFileResult reports per-file status for `ailang check --package --json`
@@ -59,6 +59,12 @@ var checkAgentFormat bool
 // outputCheckJSON writes a checkJSONOutput to stdout — as compact agent lines when
 // --format=agent is active, otherwise as indented JSON.
 func outputCheckJSON(out checkJSONOutput) {
+	if out.Errors == nil {
+		out.Errors = []checkJSONError{}
+	}
+	if out.Warnings == nil {
+		out.Warnings = []checkJSONError{}
+	}
 	attachQuickFixEdits(&out)
 	if checkAgentFormat {
 		outputCheckAgent(out)
