@@ -43,6 +43,9 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 				hasBounded = true
 			}
 			fmt.Printf("  %s %s  %s\n", green(label), bold(r.Function), dim(r.Duration.String()))
+			if r.Exercise != nil && r.Exercise.Input != "" {
+				fmt.Printf("    Stopped on input: %s\n", r.Exercise.Input)
+			}
 			printCaveats(r.Caveats)
 		case "contradicted":
 			fmt.Printf("  %s %s\n", red("✗ CONTRADICTED"), bold(r.Function))

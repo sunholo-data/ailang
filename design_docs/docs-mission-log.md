@@ -2614,3 +2614,16 @@ No live tasks or merges ran. Doc review and llms.txt checks passed.
 The docs-sync quick check lacked bin/ailang. All five samples passed direct
 ailang check with v1.10.0 against std v1.10.1. Missing Go blocked
 make docs-build and make verify-examples.
+
+## 2027-01-02 — docs-16 · coordinator handoff lookup (World)
+
+The Coordinator Daemon guide now shows how to find a chain by task ID and
+read the handoff after a run hits a cap. It shrank from 203 to 201 lines.
+Navigation stayed at six navbar items, five sidebar sections, 15 categories,
+147 entries and depth three.
+
+AILANG Ops v1.10.0 printed usage for bare `chains view`. With `--remote gcp`,
+both `find --task-id` and `view` reported no match for synthetic IDs. Local
+SQLite required CGO. Doc review and llms.txt checks passed. All five quick
+samples passed direct `ailang check` using the installed CLI because docs-sync
+expected a missing bin/ailang. Missing Go blocked docs-build and verify-examples.

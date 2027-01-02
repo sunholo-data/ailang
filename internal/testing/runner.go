@@ -77,15 +77,29 @@ func (r *Runner) propertySeed(name string) int64 {
 	return DeriveSeedV1(r.config.MasterSeed, r.moduleIdentity, name)
 }
 
+// testModule returns the canonical module identity for results emitted by this runner.
+func (r *Runner) testModule() string {
+	if r.moduleIdentity != "" {
+		return r.moduleIdentity
+	}
+	if r.executor != nil && r.executor.sourceFile != nil && r.executor.sourceFile.Module != nil {
+		return r.executor.sourceFile.Module.Path
+	}
+	return ""
+}
+
 // RunSuite executes all tests in a test suite and returns aggregated results.
 func (r *Runner) RunSuite(suite *TestSuite) *SuiteResult {
 	result := NewSuiteResult(suite.ModulePath)
+	mod := r.testModule()
 
 	// Run all tests. They share one compile (named_batch.go).
 	r.executor.prepareTests(suite.Tests, suite.Properties)
 	if len(suite.Tests)+len(suite.Properties) > 0 {
 		if msg := r.executor.moduleCompileFailure(); msg != "" { // module_compile.go
-			result.AddTestResult(moduleCompileResult(r.executor.sourceFile, r.executor.modulePath, msg))
+			compileRes := moduleCompileResult(r.executor.sourceFile, r.executor.modulePath, msg)
+			compileRes.Module = mod
+			result.AddTestResult(compileRes)
 			return result
 		}
 	}
@@ -95,12 +109,13 @@ func (r *Runner) RunSuite(suite *TestSuite) *SuiteResult {
 		if !ok {
 			result.TimedOut = true
 			result.AddTestResult(TestResult{
-				Name: testCase.Name, Location: testCase.Location.String(),
+				Module: mod, Name: testCase.Name, Location: testCase.Location.String(),
 				Status: StatusFail, Duration: r.config.Timeout,
 				Error: timeoutMessage(r.config.Timeout, total-i-1),
 			})
 			return result
 		}
+		testResult.Module = mod
 		result.AddTestResult(testResult)
 	}
 
@@ -110,12 +125,13 @@ func (r *Runner) RunSuite(suite *TestSuite) *SuiteResult {
 		if !ok {
 			result.TimedOut = true
 			result.AddPropertyResult(PropertyResult{
-				Name: propCase.Name, Location: propCase.Location.String(), Seed: r.propertySeed(propCase.Name),
+				Module: mod, Name: propCase.Name, Location: propCase.Location.String(), Seed: r.propertySeed(propCase.Name),
 				Status: StatusFail, Duration: r.config.Timeout,
 				Error: timeoutMessage(r.config.Timeout, len(suite.Properties)-i-1),
 			})
 			return result
 		}
+		propResult.Module = mod
 		result.AddPropertyResult(propResult)
 	}
 	// After the properties: a forall property compiled alone also counts

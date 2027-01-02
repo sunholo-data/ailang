@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 )
 
 // Signals belong to the process: restore every active native device before any
@@ -83,6 +84,8 @@ func (ctx *EffContext) InstallWorkerSignalHandler(exit func(int)) func() {
 	if exit == nil {
 		return func() {}
 	}
+	steps := &stepInterrupts{active: make(map[context.Context]context.CancelFunc)}
+	ctx.stepSignals = steps
 	ctx.TerminalSignalManaged = true
 	ctx.TerminalSignalExit = exit
 	signals := make(chan os.Signal, 2)
@@ -108,6 +111,21 @@ func (ctx *EffContext) InstallWorkerSignalHandler(exit func(int)) func() {
 			code := 130
 			if received == syscall.SIGTERM {
 				code = 143
+			}
+			// Give a cancelled provider step time to return Err(Cancelled)
+			// and let the program finish its summary. A second signal or a
+			// provider ignoring cancellation must not block worker shutdown.
+			if steps.interrupt() {
+				if err := restoreActiveTerminals(); err != nil {
+					fmt.Fprintf(os.Stderr, "terminal cleanup: %v\n", err)
+				}
+				timer := time.NewTimer(2 * time.Second)
+				select {
+				case <-stop:
+				case <-signals:
+				case <-timer.C:
+				}
+				timer.Stop()
 			}
 			ctx.HandleWorkerSignal(code)
 			return
