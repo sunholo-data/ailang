@@ -227,6 +227,7 @@ func (a *attacher) subtreeEnd(n ast.Node) int {
 func (a *attacher) walkNode(n ast.Node) {
 	switch v := n.(type) {
 	case *ast.FuncDecl:
+		a.registerTestsGap(v.Tests)
 		if v.Body != nil {
 			if blk, isBlock := v.Body.(*ast.Block); isBlock && len(blk.Exprs) == 1 {
 				// Equation bodies have a synthetic Block. Let chains already

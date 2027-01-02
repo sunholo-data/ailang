@@ -284,9 +284,16 @@ func (p *printer) contractClauses(keyword string, preds []*ast.Property) error {
 // position by contractClauses), so this cannot re-emit contract predicates.
 func (p *printer) testsAndProperties(tests []*ast.TestCase, props []*ast.Property) error {
 	if len(tests) > 0 {
+		gap := testsGap{tests[0]}
+		p.emitTrailing(gap, 0)
 		p.w.hardline()
 		var err error
 		p.w.indented(func() {
+			if p.hasFloating(gap, 1) {
+				p.emitFloating(gap, 1)
+				p.w.blankline()
+			}
+			p.emitLeading(gap, 1)
 			err = p.testsBlock(tests)
 		})
 		if err != nil {
