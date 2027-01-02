@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -334,6 +335,19 @@ func ParseManifestFile(path string) error {
 	return nil
 }
 
+// Package versions require all three components. Numeric prerelease identifiers
+// follow the same leading-zero rule as the core, while build identifiers do not.
+const (
+	versionNumber = `(0|[1-9][0-9]*)`
+	prereleaseID  = `(` + versionNumber + `|[0-9]*[A-Za-z-][0-9A-Za-z-]*)`
+	buildID       = `[0-9A-Za-z-]+`
+)
+
+var packageVersionPattern = regexp.MustCompile(
+	`^` + versionNumber + `\.` + versionNumber + `\.` + versionNumber +
+		`(-` + prereleaseID + `(\.` + prereleaseID + `)*)?` +
+		`(\+` + buildID + `(\.` + buildID + `)*)?$`)
+
 // Validate checks the manifest for required fields and consistency.
 func (m *PackageManifest) Validate() error {
 	if m.Package.Name == "" {
@@ -342,11 +356,9 @@ func (m *PackageManifest) Validate() error {
 	if m.Package.Version == "" {
 		return fmt.Errorf("[package].version is required")
 	}
-	// Dependents name an exact version, so one that is not a version can be
-	// locked and never used. Build metadata (+...) is legal and has no order.
-	// ParseSemver accepts the compiler's own "dev" and "unknown", hence the digit test.
-	core := strings.SplitN(m.Package.Version, "+", 2)[0]
-	if _, err := ParseSemver(core); err != nil || !strings.ContainsAny(core[:min(1, len(core))], "0123456789") {
+	// Keep the numeric limits of the version comparison and bump operations.
+	core, _, _ := strings.Cut(m.Package.Version, "+")
+	if _, err := ParseSemver(core); err != nil || !packageVersionPattern.MatchString(m.Package.Version) {
 		return fmt.Errorf("[package].version %q is not a version (use major.minor.patch, e.g. \"0.1.0\")", m.Package.Version)
 	}
 	if m.Package.Edition == "" {
