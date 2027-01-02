@@ -2640,3 +2640,31 @@ With Ops v1.10.0, pending, diff and worktree all rejected --remote and tried
 the requested temporary directory’s coordinator.db. The build lacks CGO,
 so SQLite could not open. Doc review, llms.txt and five direct ailang checks
 passed. Missing Go blocked docs-build and verify-examples.
+
+## 2027-01-02 — docs-17 · hooks-setup command wrapper and lifecycle table (World)
+
+Rewrote `guides/hooks-setup.mdx` against `.claude/settings.json`, `scripts/hooks/*`,
+`pkg/executor/environment.go` and `internal/config/server.go` (closing iteration 53's
+follow-up; screened local mission log to avoid overlap with open PRs #3065, #3105,
+#3141, #3200 and #3252). Replaced the stale native `type: "http"` claim for
+`.claude/settings.json` with the `scripts/hooks/coordinator_hook.sh` command wrapper
+(which swallows connection errors when `:1957` is offline) alongside the pure HTTP
+template `scripts/hooks/claude_settings.json` for headless containers. Unified the
+lifecycle table to cover `UserPromptSubmit` (`brain_on_prompt.sh`,
+`microrag_userprompt.sh`), `git_health.sh`, `format_ail.sh`, `brain_resolution.sh`
+and `push_dev_on_stop.sh`, removing the deleted `session_end_speak.sh`, redundant
+inbox tutorial and invalid `inbox`-less coordinator YAML. Documented both
+`X-AILANG-Ingest-Token` and `Authorization: Bearer` for `AILANG_HUB_TOKEN`, `off`
+mode for `AILANG_INGEST_AUTH`, canonical `ailang server` and the `ailang-ops`
+companion prerequisite. The page shrank from 201 to 87 lines (−114 lines).
+Navigation stayed at six navbar items, five sidebar sections, 15 categories, 147
+entries and depth three.
+
+Verified all six relative links and inbound references. All 29 benchmark tests in
+`docs-test-benchmarks` passed, `docusaurus-build` loaded config, sidebars and MDX
+cleanly before the 9s sandbox webpack ceiling, and `ailang-check` / `ailang-run`
+(v1.8.0) passed on `examples/runnable/hello.ail`. Removed incidental verification
+outputs (`docs/node_modules` symlink and regenerated design-docs pages) before
+taking the final checkpoint. Follow-up (V1): `.claude/settings.json` still registers
+`tools/launchd/spawn-pin-hook.sh` on `PreToolUse` (`Agent|Task`), which is absent
+from this repository.
