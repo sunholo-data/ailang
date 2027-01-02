@@ -69,7 +69,7 @@ type ExerciseResult struct {
 	Source string `json:"source,omitempty"` // "random", "z3", "random+z3"
 	Engine string `json:"engine,omitempty"` // "vm", "evaluator", "vm+evaluator"
 	Reason string `json:"reason,omitempty"` // why not_exercised, or failure detail
-	Input  string `json:"input,omitempty"`  // failing input when contradicted
+	Input  string `json:"input,omitempty"`  // failing input when contradicted; the running one when the time limit was reached
 }
 
 // VerifyModule is one imported module as the verifier needs it: its surface

@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -255,6 +257,45 @@ export pure func tenth() -> float
 		}
 		if !foundTenth {
 			t.Errorf("tenth not found in JSON results")
+		}
+	})
+
+	// TST-INTENT-17: the fixture of M-INTENT-ASSURANCE V19, plus a function
+	// that must still be exercised after the one that never returns.
+	hangFile := filepath.Join(dir, "hang.ail")
+	hangSrc := `module hang
+
+pure func spin(n: int) -> int ! {} = if n == 0 - 1 then 0 else spin(n + 0)
+
+export pure func f(x: int) -> bool ! {}
+  ensures { result || !result }
+{
+  spin(x) >= 0
+}
+
+export pure func g(x: int) -> int ! {}
+  ensures { result == x + 1 }
+{
+  x + 1
+}
+`
+	if err := os.WriteFile(hangFile, []byte(hangSrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("TST_INTENT_17_stops_at_the_time_limit", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, bin, "verify", "--exercise", "--timeout", "2s", "--relax-modules", hangFile).CombinedOutput()
+		if ctx.Err() != nil {
+			t.Fatalf("verify --exercise did not stop at its time limit\n%s", out)
+		}
+		if err != nil {
+			t.Fatalf("%v, want exit 0\n%s", err, out)
+		}
+		for _, want := range []string{"not exercised: time limit of 2s", "Stopped on input: x=", "VERIFIED (exercised: 100 inputs)"} {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("output missing %q:\n%s", want, out)
+			}
 		}
 	})
 
