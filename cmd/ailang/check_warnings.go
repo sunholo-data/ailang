@@ -11,7 +11,7 @@ import (
 // (M-V1-MATCH-EXHAUSTIVENESS M3). `ailang check` printed warnings only to a
 // human's stderr; `--json` returned `"errors": []` and `--format agent`
 // returned `ok: <file>`, so an AI author could not see them at all. Both
-// formats now carry them, additively: a `warnings` array (omitted when
+// formats now carry them: a `warnings` array (always present, `[]` when
 // empty) and one `warn:` line per warning after the verdict line.
 
 // warningCoder and warningPositioner are the optional structure a pipeline
@@ -27,10 +27,10 @@ type warningFiler interface{ WarningFile() string }
 type warningSuggester interface{ Suggestion() string }
 type warningMessager interface{ Message() string }
 
-// checkWarningsJSON converts pipeline warnings to check-output entries; nil
-// when there are none, so the field is omitted.
+// checkWarningsJSON converts pipeline warnings to check-output entries;
+// returns a non-nil empty slice when there are none so JSON encodes [].
 func checkWarningsJSON(ws []elaborate.Warning, filename string) []checkJSONError {
-	var out []checkJSONError
+	out := make([]checkJSONError, 0, len(ws))
 	for _, w := range ws {
 		if w == nil {
 			continue

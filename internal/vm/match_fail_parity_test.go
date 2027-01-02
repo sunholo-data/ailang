@@ -59,6 +59,14 @@ export func main() -> string = name(7)
 `,
 			pos: ":2:31", shape: "int",
 		},
+		{
+			name: "function_scrutinee",
+			src: `module function_scrutinee
+func call(f: int -> int) -> int = match f { g if false => g(1) }
+export func main() -> int = call(\x. x + 1)
+`,
+			pos: ":2:35", shape: "function",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

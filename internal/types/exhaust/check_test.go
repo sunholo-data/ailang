@@ -100,6 +100,12 @@ var checkCases = []checkCase{
 	{name: "spread after cover redundant", arms: arms(lst(), spread(w, w), lst(w)), redundant: []int{2}},
 	{name: "list element nested", arms: arms(lst(), spread(w, l(true))), missing: []string{"[false, ..._]"}},
 
+	// nested infinite-domain exclusions (#2215)
+	{name: "tuple with int exclusion", arms: arms(tup(l(0), l(true)), tup(w, l(false))), missing: []string{"(_ (any int other than 0), true)"}},
+	{name: "ctor with int exclusion", arms: arms(some(l(0)), none()), missing: []string{"Some(_ (any int other than 0))"}},
+	{name: "list with int exclusion", arms: arms(lst(), spread(w, l(0))), missing: []string{"[_ (any int other than 0), ..._]"}},
+	{name: "record with int exclusion", arms: arms(rec("a", l(0))), missing: []string{"{a: _ (any int other than 0), ...}"}},
+
 	// tuples
 	{name: "tuple missing (false, false)", arms: arms(tup(l(true), w), tup(w, l(true))), missing: []string{"(false, false)"}},
 	{name: "tuple covered", arms: arms(tup(l(true), w), tup(l(false), w))},
