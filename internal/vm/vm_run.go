@@ -5,13 +5,31 @@ import (
 	"math"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
+	"github.com/sunholo-data/ailang/internal/eval"
 )
+
+// DefaultMaxStack is the default live-frame limit, matching the evaluator's
+// default recursion ceiling. The backends count depth differently.
+const DefaultMaxStack = 10000
+
+// NewVM constructs a VM bound to an image. The image is not validated here;
+// the caller should call img.Validate() upfront for hand-assembled images.
+func NewVM(img *bytecode.BytecodeImage) *VM {
+	return &VM{
+		Image:         img,
+		MaxStack:      DefaultMaxStack,
+		compiledState: compiledState{compileAt: never, sampleAt: never},
+	}
+}
 
 // Run executes proto with the given args and returns the result. Used as the
 // VM's primary entry point. The entry frame's ReturnReg is unused.
 func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecode.Value, error) {
 	if proto == nil {
 		return bytecode.Value{}, &VMError{Msg: "nil entry prototype", Func: "<entry>"}
+	}
+	if vm.stopped() {
+		return bytecode.Value{}, eval.ErrStopped
 	}
 	if n := proto.Arity(); len(args) != n {
 		return bytecode.Value{}, &VMError{

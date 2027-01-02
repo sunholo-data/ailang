@@ -177,7 +177,7 @@ func (e *Executor) contractOf(name string) (*contractUnderTest, error) {
 	}
 	var call contractCall
 	onEvaluator, err := e.choose(func() error {
-		program, err := in.vm(e.maxRecursionDepth)
+		program, err := in.vm(e.maxRecursionDepth, e.limit)
 		if err == nil {
 			call, err = program.vmContractCall(name, clauseNames(name, in.res.Artifacts.Core.Meta[name]))
 		}

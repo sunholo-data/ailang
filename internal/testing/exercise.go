@@ -1,6 +1,7 @@
 package testing
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -30,14 +31,20 @@ type ExerciseRun struct {
 // against random inputs (using the same generators and derived seeds as
 // `ailang test`) and concrete Z3-synthesized inputs.
 type ContractExerciser struct {
-	runner  *Runner
-	file    *ast.File
-	timeout time.Duration
-	funcs   map[string]*ast.FuncDecl
+	runner *Runner
+	file   *ast.File
+	funcs  map[string]*ast.FuncDecl
 }
+
+// defaultExerciseTimeout stands in for a timeout that is not positive, as in
+// smt.SatisfyingInputs.
+const defaultExerciseTimeout = 5 * time.Second
 
 // NewContractExerciser prepares contract exercising for modulePath and its
 // parsed surface file, reusing `ailang test`'s derived-seed configuration.
+// timeout bounds each ExerciseRandom and each ExerciseConcrete, for all their
+// inputs together, and the loading of the module. What takes longer is stopped and
+// has SkipKindTimeLimit.
 func NewContractExerciser(modulePath string, file *ast.File, timeout time.Duration) (*ContractExerciser, error) {
 	if modulePath == "" || file == nil {
 		return nil, fmt.Errorf("missing module path or parsed AST")
@@ -61,17 +68,37 @@ func NewContractExerciser(modulePath string, file *ast.File, timeout time.Durati
 	}
 	runner := NewRunnerWithConfig(modulePath, cfg, identity)
 	runner.executor.SetSourceFile(file)
+	if timeout <= 0 {
+		timeout = defaultExerciseTimeout
+	}
+	runner.executor.limit = &timeLimit{after: timeout}
 
 	funcs := make(map[string]*ast.FuncDecl, len(file.Funcs))
 	for _, fd := range file.Funcs {
 		funcs[fd.Name] = fd
 	}
 	return &ContractExerciser{
-		runner:  runner,
-		file:    file,
-		timeout: timeout,
-		funcs:   funcs,
+		runner: runner,
+		file:   file,
+		funcs:  funcs,
 	}, nil
+}
+
+// overTime ends run if err comes from the time limit, which was reached on input.
+// A built-in may report a stopped callback in its own words, so every error after
+// the limit counts.
+func (ex *ContractExerciser) overTime(run *ExerciseRun, err error, input string) bool {
+	if err == nil || !errors.Is(err, eval.ErrStopped) && !ex.runner.executor.limit.flag().Load() {
+		return false
+	}
+	run.SkipKind = SkipKindTimeLimit
+	run.Reason = fmt.Sprintf("time limit of %s reached", ex.runner.executor.limit.after)
+	if errors.Is(err, errLoadStopped) {
+		run.Reason += " while computing the module's top-level values"
+		return true
+	}
+	run.Reason += fmt.Sprintf(" on input %s (%d passed before it)", input, run.Accepted)
+	return true
 }
 
 // EngineName returns the aggregate runtime engine used across all exercised
@@ -143,6 +170,10 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 	before := ex.runner.executor.engine
 	contract, err := ex.runner.executor.contractOf(funcName)
 	engine := engineDelta(before, ex.runner.executor.engine)
+	run := ExerciseRun{Engine: engine}
+	if ex.overTime(&run, err, "") {
+		return run
+	}
 	if err != nil {
 		return ExerciseRun{Engine: engine, SkipKind: SkipKindUnsupported, Reason: fmt.Sprintf("could not load %s: %v", funcName, err)}
 	}
@@ -158,8 +189,7 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 	}
 
 	rng := newRNG(ex.runner.propertySeed(funcName + "_property_1"))
-	var run ExerciseRun
-	run.Engine = engine
+	defer ex.runner.executor.limit.start()()
 
 	for run.Accepted < target && run.Generated < attempts {
 		run.Generated++
@@ -167,7 +197,11 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 		for i, gen := range generators {
 			values[i] = gen.Generate(rng)
 		}
+		inputStr := formatInputValues(params, values)
 		holds, err := contract.requiresHold(values)
+		if ex.overTime(&run, err, inputStr) {
+			return run
+		}
 		if err != nil {
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
@@ -180,8 +214,10 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 			continue
 		}
 
-		inputStr := formatInputValues(params, values)
 		violated, clauseIdx, clauseErr := checkAllEnsures(contract, values)
+		if ex.overTime(&run, clauseErr, inputStr) {
+			return run
+		}
 		if clauseErr != nil {
 			// Under partial correctness (e.g. a % 0, out-of-range charAt), a
 			// runtime error is not a postcondition contradiction.
@@ -218,6 +254,10 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 	before := ex.runner.executor.engine
 	contract, err := ex.runner.executor.contractOf(funcName)
 	engine := engineDelta(before, ex.runner.executor.engine)
+	run := ExerciseRun{Engine: engine}
+	if ex.overTime(&run, err, "") {
+		return run
+	}
 	if err != nil {
 		return ExerciseRun{Engine: engine, SkipKind: SkipKindUnsupported, Reason: fmt.Sprintf("could not load %s: %v", funcName, err)}
 	}
@@ -225,8 +265,7 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 		return ExerciseRun{Engine: engine, SkipKind: SkipKindUnsupported, Reason: "no ensures clauses found at runtime"}
 	}
 
-	var run ExerciseRun
-	run.Engine = engine
+	defer ex.runner.executor.limit.start()()
 	for _, args := range inputs {
 		run.Generated++
 		values := make([]eval.Value, len(args))
@@ -254,6 +293,9 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 		}
 
 		holds, err := contract.requiresHold(values)
+		if ex.overTime(&run, err, inputStr) {
+			return run
+		}
 		if err != nil {
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
@@ -267,6 +309,9 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 		}
 
 		violated, clauseIdx, clauseErr := checkAllEnsures(contract, values)
+		if ex.overTime(&run, clauseErr, inputStr) {
+			return run
+		}
 		if clauseErr != nil {
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {

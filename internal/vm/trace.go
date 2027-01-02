@@ -275,6 +275,9 @@ type tracedCall struct {
 // the dispatch loop does for the instruction that TRACED_CALL stands for, with
 // the trace around it.
 func (vm *VM) runTraced(frame *Frame, inst bytecode.Instruction) (*Frame, error) {
+	if vm.stopped() {
+		return nil, eval.ErrStopped
+	}
 	site := frame.Proto.TracedSite(inst)
 	inst = site.Inst
 	if op := inst.Op(); op == bytecode.OpEffectCall || op == bytecode.OpBuiltinCallHOF {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/core"
+	"github.com/sunholo-data/ailang/internal/eval"
 )
 
 // Closure calls from Go (CallClosure, used by HOF builtins), and
@@ -71,6 +72,9 @@ func frameArgs(frame *Frame, base uint8, n int) []bytecode.Value {
 // This pushes a new frame onto the VM stack, runs it, and returns. The frame is
 // a callback frame: it does not count towards the recursion limit.
 func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (bytecode.Value, error) {
+	if vm.stopped() {
+		return bytecode.Value{}, eval.ErrStopped
+	}
 	if closure.Tag != bytecode.TagClosure {
 		return bytecode.Value{}, fmt.Errorf("CallClosure: expected closure, got %s", closure.Tag)
 	}

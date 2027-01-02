@@ -27,6 +27,9 @@ type Executor struct {
 	rootModule string                          // Key in modules of the module under test (see cacheModules)
 	// maxRecursionDepth is TestConfig.MaxRecursionDepth; 0 = evaluator default.
 	maxRecursionDepth int
+	// limit bounds the time of what runs while it counts; nil = no limit. Only
+	// the ContractExerciser sets it.
+	limit *timeLimit
 	// evaluator and strictBytecode are those of TestConfig; engine counts the
 	// tests by the engine that ran them.
 	evaluator      bool
@@ -46,10 +49,11 @@ type Executor struct {
 }
 
 // newEvaluator returns a fresh evaluator honouring the configured recursion
-// limit. Every test-evaluation path builds its evaluator here, so
+// and time limits. Every test-evaluation path builds its evaluator here, so
 // `ailang test --max-recursion-depth` reaches all of them.
 func (e *Executor) newEvaluator() *eval.CoreEvaluator {
 	ev := eval.NewCoreEvaluator()
+	ev.SetStop(e.limit.flag())
 	if e.maxRecursionDepth > 0 {
 		ev.SetMaxRecursionDepth(e.maxRecursionDepth)
 	}

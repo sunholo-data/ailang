@@ -97,12 +97,13 @@ type vmProgram struct {
 	*runtime.Program
 	root     string // the module under test
 	maxDepth int
+	limit    *timeLimit
 }
 
 // loadVMProgram loads the functions of the root module of res that are named in
 // functions, which may be contract clauses. The error is a notOnVM, or an error of
-// a top-level value.
-func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vmProgram, err error) {
+// a top-level value. limit counts while the top-level values are computed.
+func loadVMProgram(res pipeline.Result, maxDepth int, limit *timeLimit, functions []string) (p *vmProgram, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			p, err = nil, &notOnVM{fmt.Errorf("compile panic: %v", r)}
@@ -122,15 +123,21 @@ func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vm
 	if err != nil {
 		return nil, &notOnVM{fmt.Errorf("bytecode compile: %w", err)}
 	}
-	p = &vmProgram{root: root, maxDepth: maxDepth}
+	p = &vmProgram{root: root, maxDepth: maxDepth, limit: limit}
 	if err := code.Image.Validate(); err != nil {
 		return nil, &notOnVM{fmt.Errorf("bytecode validate: %w", err)}
 	}
 	if left := code.EvalOnly(); len(left) > 0 {
 		return nil, &notOnVM{runner.StrictEvalOnlyError("the top-level values", left)}
 	}
-	if p.Program, err = rt.LoadProgram(code, nil); errors.Is(err, runtime.ErrNotCompiled) {
+	p.Program, err = rt.LoadProgram(code, func(m *vm.VM) (func(), error) {
+		m.Stop = limit.flag()
+		return limit.start(), nil
+	})
+	if errors.Is(err, runtime.ErrNotCompiled) {
 		return nil, &notOnVM{err}
+	} else if errors.Is(err, eval.ErrStopped) {
+		return nil, errLoadStopped
 	} else if err != nil {
 		// A top-level value of an import failed. The evaluator loads the modules one
 		// by one, so its error does not have the path of imports to that module.
@@ -167,7 +174,9 @@ type vmCalls struct {
 }
 
 func (p *vmProgram) calls() *vmCalls {
-	return &vmCalls{p, p.NewVM(effects.NewEffContext(nil), p.maxDepth)}
+	m := p.NewVM(effects.NewEffContext(nil), p.maxDepth)
+	m.Stop = p.limit.flag()
+	return &vmCalls{p, m}
 }
 
 func (c *vmCalls) run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecode.Value, error) {

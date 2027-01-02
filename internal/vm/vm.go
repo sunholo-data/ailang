@@ -2,16 +2,14 @@ package vm
 
 import (
 	"fmt"
+	"sync/atomic"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/effects"
 	ailerrors "github.com/sunholo-data/ailang/internal/errors"
+	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/types"
 )
-
-// DefaultMaxStack is the default live-frame limit, matching the evaluator's
-// default recursion ceiling. The backends count depth differently.
-const DefaultMaxStack = 10000
 
 // VM is the bytecode virtual machine state.
 type VM struct {
@@ -23,6 +21,11 @@ type VM struct {
 
 	// Effects is the configured host context. Native VM dispatch never uses evaluator fallback.
 	Effects *effects.EffContext
+
+	// Stop, if not nil, ends the run when another goroutine sets it: the next call
+	// fails with eval.ErrStopped. A single built-in is not interrupted, and neither
+	// is compiled code (CompileHot), which goes by the context in Effects.
+	Stop *atomic.Bool
 
 	// EffectCalls counts attempted native host dispatches. A runner must not
 	// replay an execution once this is nonzero, including capability denial.
@@ -49,16 +52,6 @@ type VM struct {
 	zeroCapClosures []bytecode.Value
 	topValues       []topValue
 	load            *Loader // nil: a top-level value is computed when it is first read
-}
-
-// NewVM constructs a VM bound to an image. The image is not validated here;
-// the caller should call img.Validate() upfront for hand-assembled images.
-func NewVM(img *bytecode.BytecodeImage) *VM {
-	return &VM{
-		Image:         img,
-		MaxStack:      DefaultMaxStack,
-		compiledState: compiledState{compileAt: never, sampleAt: never},
-	}
 }
 
 // run is the dispatch loop. It executes from the given frame until a
@@ -402,6 +395,9 @@ loop:
 			}
 
 		case bytecode.OpCall:
+			if vm.stopped() {
+				return bytecode.Value{}, eval.ErrStopped
+			}
 			callee := frame.Regs[inst.A()]
 			if callee.Tag != bytecode.TagClosure {
 				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("CALL on non-closure (%s)", callee.Tag), inst)
@@ -466,6 +462,9 @@ loop:
 			}
 
 		case bytecode.OpTailCall:
+			if vm.stopped() {
+				return bytecode.Value{}, eval.ErrStopped
+			}
 			callee := frame.Regs[inst.A()]
 			if callee.Tag != bytecode.TagClosure {
 				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("TAIL_CALL on non-closure (%s)", callee.Tag), inst)
