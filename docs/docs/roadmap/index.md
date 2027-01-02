@@ -16,6 +16,7 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 
 ## v1.11.0 {#planned-for-v1110}
 
+- [M-AILANG-APPS: make it easy to start, publish and share something built in AILANG](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_11_0/m-ailang-apps.md)
 - [M-INTENT-ASSURANCE: show what a proof leaves open, and who decided it](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_11_0/m-intent-assurance.md)
 
 ## v1.8.1 {#planned-for-v181}
@@ -141,6 +142,7 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 - [M-STD-STREAM-PROCESS-LIFECYCLE: Process Exit Events, Low-Latency Output, and Configurable `selectEvents` Limits](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-std-stream-process-lifecycle.md)
 - [M-SYMBIOSIS-AI-CONTRACT-LINTER-COST-AUDIT: Cloud Run GPU vs. Mac Studio Executor Cost & Latency Audit](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-ai-contract-linter-cost-audit.md)
 - [M-SYMBIOSIS-CLAUSE2-SELFTRAIN: Compiler-Graded On-Policy Self-Training & Zero-Leak Rollout Filter](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-clause2-compiler-graded-self-training.md)
+- [M-SYMBIOSIS-CLAUSE2-CONTRACT-FLYWHEEL: Non-Vacuous Z3 Contract-Triple Flywheel, `TST-CORPUS-01` 34-Benchmark Quarantine Seal, and `(12B, 27B)` SFT Pool Builder](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-clause2-contract-flywheel.md)
 - [M-SYMBIOSIS-ERROR-RECOVERY-RATE: Per-Error-Code Recovery Measurement (Clause 3)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-error-recovery-rate.md)
 - [M-SYMBIOSIS-WORLD-EPISODE-DATA-SOURCE: World Episodes as a Governed Labelled Data Source (Clauses 2 & 3)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-world-episode-data-source.md)
 - [M-SYMBIOSIS-WORLD-SWARM-12B: `AILANG 12B` Package Swarm & Paired Worker Replay on AILANG World `host/swarm`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-symbiosis-world-host-swarm-12b-pilot.md)
@@ -170,7 +172,6 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 
 ## v1.0.0 {#planned-for-v100}
 
-- [v1.0.0 roadmap — from the readiness review to a tag](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/ROADMAP.md)
 - [Bar G5 — Simplification Phase 5 Metrics Diff (v1.0.0 Release Notes Fragment)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/g5-simplicity-metrics-fragment.md)
 - [M-BYTECODE-VM-PARITY-BUGS — Three VM soundness bugs surfaced as "output divergences" (Lanes A + B, scope FROZEN)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-bytecode-vm-parity-bugs.md)
 - [M-V1-BENCHMARK-BASELINE: Re-curate the Suite and Bank a v1.0.0 Anchor Without Paying for Known Results](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-benchmark-baseline-curation.md)
@@ -184,6 +185,7 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 - [M-V1-STDLIB-SURFACE-POLISH: the last cheap fixes to the Stable stdlib before it freezes](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-stdlib-surface-polish.md)
 - [M-V1-TYVAR-HYGIENE — closed export schemes, fresh record rows, canonical names at the module boundary](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-tyvar-hygiene-and-digest-determinism.md)
 - [M-V1-VERIFICATION-HONESTY-AND-SEMANTIC-DECISIONS: fail loudly, then write the rules down before the freeze](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-verification-honesty-and-semantic-decisions.md)
+- [v1.0.0 roadmap — from the readiness review to a tag](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/ROADMAP.md)
 
 ## v0.64.2 {#planned-for-v0642}
 
@@ -612,6 +614,7 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 - [ailang verify resolves SMT callees by bare name — std/string.length vs std/bytes.length collision](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/verify-bare-name-callee-collision.md)
 - [verify: VERIFIED not refutable when ensures calls a user function (asymmetric SMT gating)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/verify-ensures-verified-without-encodable-refutation.md)
 - [verify: Z3 returns an invalid model on `sat` and AILANG reports VIOLATION on a contract that holds](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/verify-invalid-model-false-violation.md)
+- [cmd/ailang: `ailang verify --mutants` passes vacuous `ensures { true }` when tests kill mutants (`killed_by_proof == 0`) and lacks per-function target scoping](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/verify-mutants-lacks-proof-kill-and-function-scope.md)
 - [`verify` / `ai-check` have a per-function Z3 bound but no total-run budget (#513)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/verify-total-run-budget.md)
 - [WASM type-check budget is still wall-clock by default — the deterministic step ceiling (#662 ask 2) has no design doc](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/wasm-typecheck-step-ceiling-662.md)
 - [std/yaml decode loses mapping key order; reserved words with/recv; no yaml encode](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/yaml-decode-loses-mapping-key-order.md)
@@ -631,4 +634,4 @@ For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/v
 
 ---
 
-*Generated at build time. 427 documents across 59 folders.*
+*Generated at build time. 430 documents across 59 folders.*

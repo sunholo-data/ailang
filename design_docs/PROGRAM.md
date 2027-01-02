@@ -103,6 +103,14 @@ crash, never overflow"; everything smart is above it.
   1. **Landed (`v1.6.4`) — Pre-Dec-29 operator opt-in for unverified `reasoning_effort`** ([`M-AI-REASONING-EFFORT-OPT-IN`](implemented/v1_6_4/m-ai-reasoning-effort-opt-in.md), PR #3005 → `3a8d868db`): `--ai-allow-unverified-effort` and `AILANG_AI_ALLOW_UNVERIFIED_EFFORT` enable explicit opt-in for `deepseek-v4.1-flash:cloud`, `gemini-helium`, and `gpt-6-luna` (`"off"` → `"none"`) while keeping default fail-loud.
   2. **Open (`v1.8.0`) — Package-backed AI providers over host-keyed `! {AI}` transport** ([`M-AI-PACKAGE-BACKED-PROVIDERS`](planned/v1_7_0/m-ai-package-backed-providers.md), subsuming `#2996` / `std-ai-tool-steps-openai-responses-api.md` GPT-6 Luna `/v1/responses` tool steps and `stream-select-events-fold-stateful-handler.md`): move wire codecs to pure `! {}` AILANG packages (`sunholo/openai_responses`, `anthropic_messages`, `ollama_stream`, new `openai_chat`) running over `std/ai/transport` (relative-path/header confinement, `@limit` budgets, `--ai-stub-fixtures`, `--ai-host`, OTLP spans) and add `std/stream.selectEventsFold`.
 
+### 5d. Adoption (people outside Sunholo building with AILANG)
+| Item | State (2027-01-02) | Plan |
+|---|---|---|
+| One sentence that gets any coding agent started | not built | [M-AILANG-APPS](planned/v1_11_0/m-ailang-apps.md) slice A |
+| Proof comparison with Blood's README example | reproduced on v1.10.0, not written up | slice B |
+| Publish to the registry without asking a maintainer | not built; needs its own design and review | slice C |
+| AILANG Apps: a gallery of runnable packages | waits for outside publishers | slices D and E |
+
 ## 6. Health metrics (is the flywheel turning?)
 - **Core change-rate** → 0 (commits to `mk-ast/src/core/` excluding the frozen floor).
 - **AILANG fix-rate** → declining (fixes per benchmark rung).
