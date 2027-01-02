@@ -2640,3 +2640,30 @@ With Ops v1.10.0, pending, diff and worktree all rejected --remote and tried
 the requested temporary directory’s coordinator.db. The build lacks CGO,
 so SQLite could not open. Doc review, llms.txt and five direct ailang checks
 passed. Missing Go blocked docs-build and verify-examples.
+
+## 2027-01-02 — docs-17 follow-up · Claude Code hooks setup & docs-sync hardening (World)
+
+Rewrote `docs/docs/guides/hooks-setup.mdx` against `.claude/settings.json` and
+`scripts/hooks/*`, closing the open follow-up from entry 53. Replaced the obsolete
+native `type: "http"` and deleted `session_end_speak.sh` claims with the
+`coordinator_hook.sh` command wrapper, pure-HTTP container template
+(`scripts/hooks/claude_settings.json`), `X-AILANG-Ingest-Token` / `AILANG_HUB_TOKEN`
+ingest rules, unattended stage isolation (`AILANG_MISSION_STAGE`, `AILANG_TASK_ID`,
+`AILANG_EVAL_RUN`), and the current SessionStart, UserPromptSubmit, PostToolUse
+(`.go`/`.ail` formatting and brain resolution) and Stop (`push_dev_on_stop.sh`)
+hooks. Cut duplicate inbox/coordinator tutorials so the guide shrank from 201 to
+66 lines (−135). Navigation stayed at six navbar items, five sidebar sections,
+15 categories, 147 entries and depth three. Also hardened `docs/scripts/sync-design-docs.sh`
+(in-process title extraction + atomic temp-file writes, cutting runtime under 2s)
+and `docs/scripts/check-stdlib-index.sh` (`AILANG_STDLIB_PATH` defaulted to the
+checkout's `std/` when run from `docs/`).
+
+`docs-sync` passed (`exit_code: 0`, 52 stdlib modules in sync, design-docs and
+roadmap pages refreshed), all 29 benchmark tests in `docs-test-benchmarks` passed,
+and direct `ailang-check` / `ailang-run` passed on `hello.ail` and `yaml_roundtrip.ail`.
+`docusaurus-build` loaded config, sidebars and MDX cleanly before the sandbox
+webpack timeout; removed the temporary `docs/node_modules` symlink before checkpointing.
+Live GitHub PR lookup was unavailable (no network in sandbox); screened open PRs
+(`#3200`, `#3141`, `#3105`, `#3065`) via the mission log with zero overlap.
+Flagged `[ROADMAP-GAP]` for `.claude/settings.json` still referencing missing
+`tools/launchd/spawn-pin-hook.sh`.

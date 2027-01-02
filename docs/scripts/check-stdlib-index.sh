@@ -10,6 +10,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOCS_ROOT="$(dirname "$SCRIPT_DIR")"
+REPO_ROOT="$(dirname "$DOCS_ROOT")"
 INDEX_FILE="$DOCS_ROOT/docs/reference/stdlib.md"
 
 if ! command -v ailang >/dev/null 2>&1; then
@@ -23,9 +24,9 @@ if [ ! -f "$INDEX_FILE" ]; then
   exit 1
 fi
 
-# Modules the binary knows about. The list lines look like:
-#     std/io         Print to stdout and read from stdin.
-listed=$(ailang docs --list 2>/dev/null | awk '/^  std\// {print $1}' | sort -u)
+# Modules the binary knows about against this checkout's std/ root (even when
+# invoked from docs/ via npm run sync-all, where ./std does not exist).
+listed=$(AILANG_STDLIB_PATH="${AILANG_STDLIB_PATH:-$REPO_ROOT/std}" ailang docs --list 2>/dev/null | awk '/^  std\// {print $1}' | sort -u)
 
 # Modules documented in the index. We grep for backticked entries like
 # `std/io` and de-dupe — the prose mentions `std/foo` only in tables.
