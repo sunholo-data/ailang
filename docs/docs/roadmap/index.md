@@ -14,6 +14,10 @@ For completed work, see [Design Documents](/docs/design-docs).
 AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) for release details and the [Stability Promise](/docs/reference/stability) for compatibility guarantees.
 
 
+## v1.11.0 {#planned-for-v1110}
+
+- [M-INTENT-ASSURANCE: show what a proof leaves open, and who decided it](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_11_0/m-intent-assurance.md)
+
 ## v1.8.1 {#planned-for-v181}
 
 - [M-KERNEL-MATH-IN-MODULE: sin, cos and exp without leaving the module](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_8_1/m-kernel-math-in-module.md)
@@ -627,4 +631,4 @@ For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/v
 
 ---
 
-*Generated at build time. 426 documents across 58 folders.*
+*Generated at build time. 427 documents across 59 folders.*

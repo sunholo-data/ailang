@@ -2,7 +2,7 @@
 # sync-design-docs.sh - Generate design docs pages from source at build time
 # This ensures documentation always reflects the actual design docs in the repo
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOCS_DIR="$(dirname "$SCRIPT_DIR")"
@@ -15,34 +15,88 @@ GITHUB_BASE="https://github.com/sunholo-data/ailang/blob/dev/design_docs"
 IMPLEMENTED_OUTPUT="$DOCS_DIR/docs/design-docs.md"
 ROADMAP_OUTPUT="$DOCS_DIR/docs/roadmap/index.md"
 
-# Extract title from markdown file (first H1 heading)
-extract_title() {
-    local file="$1"
-    local title
-    title=$(grep -m1 "^# " "$file" 2>/dev/null || true)
-    title=${title#\# }
-    if [ -z "$title" ]; then
-        # Fallback to filename
-        title=$(basename "$file" .md | tr '_-' ' ')
-    fi
-    echo "$title"
+# Pages are built here, then renamed into place, so an interrupted run never
+# leaves a truncated page. Same directories as the outputs: rename is atomic.
+IMPLEMENTED_TMP="$IMPLEMENTED_OUTPUT.tmp.$$"
+ROADMAP_TMP="$ROADMAP_OUTPUT.tmp.$$"
+trap 'rm -f "$IMPLEMENTED_TMP" "$ROADMAP_TMP"' EXIT
+
+# List a stage's docs as "rank<TAB>folder<TAB>path": folders newest first, files
+# by name ignoring case. LC_ALL=C keeps the order the same on every machine.
+list_docs() {
+    local stage_dir="$DESIGN_DOCS_DIR/$1"
+    local rank=0 folder doc
+
+    ls -1 "$stage_dir" | LC_ALL=C sort -t'.' -k1,1Vr -k2,2nr -k3,3nr |
+        while IFS= read -r folder; do
+            rank=$((rank + 1))
+            for doc in "$stage_dir/$folder"/*.md; do
+                [ -e "$doc" ] || continue
+                printf '%s\t%s\t%s\n' "$rank" "$folder" "$doc"
+            done
+        done | LC_ALL=C sort -t "$(printf '\t')" -k1,1n -k3,3f
 }
 
-# Convert version folder name to display version (v0_3_10 -> v0.3.10)
-format_version() {
-    echo "$1" | sed 's/_/./g'
+# Turn list_docs output into one section per folder. A doc's title is its first
+# H1, or its filename if it has none. One awk process reads every file; starting
+# processes per doc made this step take longer than 9 seconds.
+render_sections() {
+    LC_ALL=C awk -F '\t' -v base="$GITHUB_BASE/$1" -v anchors="$2" '
+        !NF { next }
+        $2 != folder {
+            folder = $2
+            version = folder
+            gsub(/_/, ".", version)
+            anchor = ""
+            if (anchors == "yes") {
+                # Preserve links to the old "Planned for ..." headings.
+                id = version
+                gsub(/\./, "", id)
+                anchor = " {#planned-for-" id "}"
+            }
+            printf "\n## %s%s\n\n", version, anchor
+        }
+        {
+            path = $3
+            filename = path
+            sub(/^.*\//, "", filename)
+
+            title = ""
+            while ((getline line < path) > 0) {
+                if (line ~ /^# /) {
+                    title = substr(line, 3)
+                    break
+                }
+            }
+            close(path)
+            if (title == "") {
+                title = filename
+                sub(/\.md$/, "", title)
+                gsub(/[_-]/, " ", title)
+            }
+
+            printf "- [%s](%s/%s/%s)\n", title, base, folder, filename
+        }
+    '
 }
 
-# Sort versions in reverse semantic order
-sort_versions() {
-    while read -r version; do
-        echo "$version"
-    done | sort -t'.' -k1,1Vr -k2,2nr -k3,3nr
+count_docs() {
+    printf '%s\n' "$1" | awk 'NF { n++ } END { print n + 0 }'
+}
+
+count_folders() {
+    printf '%s\n' "$1" | awk -F '\t' 'NF && $2 != prev { n++; prev = $2 } END { print n + 0 }'
 }
 
 # Generate implemented design docs page
 generate_implemented() {
-    cat > "$IMPLEMENTED_OUTPUT" << 'EOF'
+    local docs total_docs version_count
+    docs=$(list_docs implemented)
+    total_docs=$(count_docs "$docs")
+    version_count=$(count_folders "$docs")
+
+    {
+        cat << 'EOF'
 ---
 title: Design Documents
 sidebar_position: 100
@@ -54,57 +108,31 @@ This page is automatically generated from the [design_docs/implemented](https://
 
 EOF
 
-    # Get all version directories sorted
-    local versions
-    versions=$(ls -1 "$DESIGN_DOCS_DIR/implemented" 2>/dev/null | sort_versions)
+        printf '%s\n' "$docs" | render_sections implemented no
 
-    local total_docs=0
-    local version_count=0
-
-    for version_dir in $versions; do
-        local version_path="$DESIGN_DOCS_DIR/implemented/$version_dir"
-        [ -d "$version_path" ] || continue
-
-        local display_version
-        display_version=$(format_version "$version_dir")
-
-        # Get all markdown files in this version
-        local docs
-        docs=$(ls -1 "$version_path"/*.md 2>/dev/null || true)
-        [ -z "$docs" ] && continue
-
-        version_count=$((version_count + 1))
-
-        echo "" >> "$IMPLEMENTED_OUTPUT"
-        echo "## $display_version" >> "$IMPLEMENTED_OUTPUT"
-        echo "" >> "$IMPLEMENTED_OUTPUT"
-
-        for doc in $docs; do
-            local filename
-            filename=${doc##*/}
-            local title
-            title=$(extract_title "$doc")
-            local github_link="$GITHUB_BASE/implemented/$version_dir/$filename"
-
-            echo "- [$title]($github_link)" >> "$IMPLEMENTED_OUTPUT"
-            total_docs=$((total_docs + 1))
-        done
-    done
-
-    # Add summary at the end
-    cat >> "$IMPLEMENTED_OUTPUT" << EOF
+        # Add summary at the end
+        cat << EOF
 
 ---
 
 *Generated at build time. $total_docs design documents across $version_count versions.*
 EOF
+    } > "$IMPLEMENTED_TMP"
+    mv -f "$IMPLEMENTED_TMP" "$IMPLEMENTED_OUTPUT"
 
     echo "Generated $IMPLEMENTED_OUTPUT ($total_docs docs, $version_count versions)"
 }
 
 # Generate roadmap page from planned design docs
 generate_roadmap() {
-    cat > "$ROADMAP_OUTPUT" << 'EOF'
+    local docs total_docs folder_count
+    # Includes both version and topic directories
+    docs=$(list_docs planned)
+    total_docs=$(count_docs "$docs")
+    folder_count=$(count_folders "$docs")
+
+    {
+        cat << 'EOF'
 ---
 title: Roadmap
 sidebar_position: 1
@@ -122,46 +150,10 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 
 EOF
 
-    # Include both version and topic directories
-    local versions
-    versions=$(ls -1 "$DESIGN_DOCS_DIR/planned" 2>/dev/null | sort_versions)
+        printf '%s\n' "$docs" | render_sections planned yes
 
-    local total_docs=0
-    local folder_count=0
-
-    for version_dir in $versions; do
-        local version_path="$DESIGN_DOCS_DIR/planned/$version_dir"
-        [ -d "$version_path" ] || continue
-
-        local display_version
-        display_version=$(format_version "$version_dir")
-
-        # Get all markdown files in this version
-        local docs
-        docs=$(ls -1 "$version_path"/*.md 2>/dev/null || true)
-        [ -z "$docs" ] && continue
-
-        folder_count=$((folder_count + 1))
-
-        echo "" >> "$ROADMAP_OUTPUT"
-        # Preserve links to the old "Planned for ..." headings.
-        echo "## $display_version {#planned-for-${display_version//./}}" >> "$ROADMAP_OUTPUT"
-        echo "" >> "$ROADMAP_OUTPUT"
-
-        for doc in $docs; do
-            local filename
-            filename=${doc##*/}
-            local title
-            title=$(extract_title "$doc")
-            local github_link="$GITHUB_BASE/planned/$version_dir/$filename"
-
-            echo "- [$title]($github_link)" >> "$ROADMAP_OUTPUT"
-            total_docs=$((total_docs + 1))
-        done
-    done
-
-    # Add vision section
-    cat >> "$ROADMAP_OUTPUT" << 'EOF'
+        # Add vision section
+        cat << 'EOF'
 
 ## Long-term Vision
 
@@ -176,12 +168,14 @@ For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/v
 
 EOF
 
-    # Add footer
-    cat >> "$ROADMAP_OUTPUT" << EOF
+        # Add footer
+        cat << EOF
 ---
 
 *Generated at build time. $total_docs documents across $folder_count folders.*
 EOF
+    } > "$ROADMAP_TMP"
+    mv -f "$ROADMAP_TMP" "$ROADMAP_OUTPUT"
 
     echo "Generated $ROADMAP_OUTPUT ($total_docs docs, $folder_count folders)"
 }
