@@ -104,7 +104,7 @@ func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (byteco
 	}
 	if vm.stackFull() {
 		vm.callbacks--
-		return bytecode.Value{}, vm.recursionLimit()
+		return bytecode.Value{}, vm.recursionLimit(proto)
 	}
 	// Push frame with Caller=nil so OpReturn returns the value directly
 	// to vm.run, which returns it to us. The frame comes from the free list

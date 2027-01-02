@@ -311,7 +311,7 @@ func (vm *VM) runTraced(frame *Frame, inst bytecode.Instruction) (*Frame, error)
 		}
 	}
 	if vm.stackFull() && !isWrapper(c.proto) {
-		return nil, vm.recursionLimit()
+		return nil, vm.recursionLimit(c.proto)
 	}
 	callee := vm.acquireFrame(c.proto, inst.A(), frame)
 	callee.start(c)
@@ -398,7 +398,13 @@ func (vm *VM) goesToCompiled(c *tracedCall) bool {
 func (vm *VM) tracedElsewhere(frame *Frame, c *tracedCall, record bool) (bytecode.Value, error) {
 	if record {
 		if vm.depth() > vm.MaxStack {
-			return bytecode.Value{}, vm.errWrap(frame, "", vm.recursionLimit(), c.inst)
+			limitErr := vm.recursionLimit(c.proto)
+			if c.proto == nil {
+				if hf, ok := c.closure.Proto.(*hostFunc); ok {
+					limitErr = vm.recursionLimitEval(hf.fn)
+				}
+			}
+			return bytecode.Value{}, vm.errWrap(frame, "", limitErr, c.inst)
 		}
 		vm.recordEnter(c.site.Name, c.args)
 	}

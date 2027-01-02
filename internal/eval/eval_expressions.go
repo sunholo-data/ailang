@@ -255,6 +255,19 @@ func (e *CoreEvaluator) evalCoreLambda(lam *core.Lambda) (Value, error) {
 	return fn, err
 }
 
+func spanOfCoreExpr(expr core.CoreExpr) (string, int) {
+	if expr == nil {
+		return "", 0
+	}
+	if p := expr.OriginalSpan(); p.Line > 0 {
+		return p.File, p.Line
+	}
+	if p := expr.Span(); p.Line > 0 {
+		return p.File, p.Line
+	}
+	return "", 0
+}
+
 // buildClosure constructs a FunctionValue for a lambda over the given environment
 // and attaches its effect budgets from type info. Used both by evalCoreLambda and
 // by the LetRec path (eval_patterns.go) — sharing this ensures RECURSIVE functions
@@ -262,12 +275,20 @@ func (e *CoreEvaluator) evalCoreLambda(lam *core.Lambda) (Value, error) {
 // recursive functions built via LetRec never pushed budget frames and escaped
 // enforcement entirely (M-BUDGET-SCOPING-BUG).
 func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*FunctionValue, error) {
+	file, line := spanOfCoreExpr(lam)
+	modPath := ""
+	if e.module != nil {
+		modPath = e.module.path
+	}
 	fn := &FunctionValue{
 		Params:   lam.Params,
 		Body:     lam.Body,
 		Env:      env,
 		Resolver: e.resolver, // M-DX-XPKG-RESOLVE: capture defining module's resolver
 		module:   e.module,
+		Module:   modPath,
+		File:     file,
+		Line:     line,
 		Typed:    false,
 	}
 
@@ -448,6 +469,7 @@ func (e *CoreEvaluator) evalCoreLetRec(letrec *core.LetRec, tail bool) (Value, e
 			if err != nil {
 				return nil, err
 			}
+			fv.Name = core.DisplayFuncName(binding.Name)
 			cells[i].Val = fv
 			cells[i].Init = true
 			continue
@@ -460,6 +482,9 @@ func (e *CoreEvaluator) evalCoreLetRec(letrec *core.LetRec, tail bool) (Value, e
 		cells[i].Visiting = false
 		if err != nil {
 			return nil, err
+		}
+		if fv, ok := val.(*FunctionValue); ok && fv.Name == "" {
+			fv.Name = core.DisplayFuncName(binding.Name)
 		}
 
 		cells[i].Val = val

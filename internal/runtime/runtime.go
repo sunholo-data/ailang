@@ -269,12 +269,13 @@ func (rt *ModuleRuntime) evaluateModule(inst *ModuleInstance) error {
 	evaluator := rt.GetEvaluator()
 	evaluator.SetGlobalResolver(newModuleGlobalResolver(inst, rt))
 
-	// M-CAPABILITY-BUDGETS: Set CoreTypeInfo for effect budget enforcement
+	// M-CAPABILITY-BUDGETS: Set module context (logical path + CoreTypeInfo) for
+	// effect budget enforcement and recursion-limit diagnostics (#2991).
+	var cti types.CoreTypeInfo
 	if inst.CoreTI != nil {
-		if cti, ok := inst.CoreTI.(types.CoreTypeInfo); ok {
-			evaluator.SetCoreTypeInfo(cti)
-		}
+		cti, _ = inst.CoreTI.(types.CoreTypeInfo)
 	}
+	evaluator.SetModuleContext(inst.Path, cti)
 
 	// 2. Iterate over top-level declarations in the Core AST
 	if empty, err := checkCore(inst); empty || err != nil {
@@ -394,10 +395,18 @@ func eachBinding(module string, expr core.CoreExpr, def definer) error {
 func (rt *ModuleRuntime) evaluatorDefiner(inst *ModuleInstance) definer {
 	evaluator := rt.GetEvaluator()
 	define := func(name string, val eval.Value) {
-		// M-VERIFY-CONTRACTS: Attach contracts to FunctionValues
-		if fn, ok := val.(*eval.FunctionValue); ok && inst.Core != nil && inst.Core.Meta != nil {
-			if meta, ok := inst.Core.Meta[name]; ok && len(meta.Contracts) > 0 {
-				attachContracts(fn, name, meta.Contracts)
+		if fn, ok := val.(*eval.FunctionValue); ok {
+			if fn.Name == "" {
+				fn.Name = core.DisplayFuncName(name)
+			}
+			if fn.Module == "" {
+				fn.Module = inst.Path
+			}
+			// M-VERIFY-CONTRACTS: Attach contracts to FunctionValues
+			if inst.Core != nil && inst.Core.Meta != nil {
+				if meta, ok := inst.Core.Meta[name]; ok && len(meta.Contracts) > 0 {
+					attachContracts(fn, name, meta.Contracts)
+				}
 			}
 		}
 		inst.Bindings[name] = val
