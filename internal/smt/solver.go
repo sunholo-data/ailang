@@ -211,7 +211,7 @@ func Solve(smtlib string, config SolverConfig) (*SolverResult, error) {
 
 	// Parse result - Z3 exits 0 for sat/unsat, non-zero for errors
 	// But also exits non-zero when model is unavailable (unsat + get-model)
-	outputStr := strings.TrimSpace(string(output))
+	outputStr := trimLeadingSuccess(strings.TrimSpace(string(output)))
 
 	if strings.HasPrefix(outputStr, "unsat") {
 		result.Status = StatusVerified
@@ -478,6 +478,22 @@ func invalidModelError(output string) string {
 		}
 	}
 	return "an invalid model was generated"
+}
+
+// trimLeadingSuccess strips exact leading "success" response lines emitted by
+// Z3 under smtlib2_compliant=true when a script uses (set-option :rlimit ...).
+// Error lines and solver verdicts (sat/unsat/unknown/timeout) are never stripped.
+func trimLeadingSuccess(output string) string {
+	for {
+		switch {
+		case strings.HasPrefix(output, "success\r\n"):
+			output = strings.TrimSpace(output[len("success\r\n"):])
+		case strings.HasPrefix(output, "success\n"):
+			output = strings.TrimSpace(output[len("success\n"):])
+		default:
+			return output
+		}
+	}
 }
 
 // SolveFile runs Z3 on an SMT-LIB file.

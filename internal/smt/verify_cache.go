@@ -122,6 +122,22 @@ func isCacheableSolverStatus(status SolverStatus) bool {
 	}
 }
 
+// isCacheableSolverResult reports whether res should be stored in the local
+// verify result cache. Results that hit the wall-clock timeout
+// (verification.SolverTimeout) are never stored so a busy machine cannot
+// poison future runs with a cached timeout (M-INTENT-ASSURANCE). Deterministic
+// work-limit unknowns (rlimit embedded in the SMT script) remain cacheable
+// because rlimit is part of ScriptSHA256.
+func isCacheableSolverResult(res *SolverResult) bool {
+	if res == nil || !isCacheableSolverStatus(res.Status) {
+		return false
+	}
+	if res.Status == StatusUnknown && res.ReasonCode == verification.SolverTimeout {
+		return false
+	}
+	return true
+}
+
 func entryFromSolverResult(key string, res *SolverResult) VerifyCacheEntry {
 	var model []ModelBinding
 	if len(res.Model) > 0 {
@@ -157,6 +173,9 @@ func solverResultFromEntry(entry *VerifyCacheEntry, script string) (*SolverResul
 	case "counterexample":
 		status = StatusCounterexample
 	case "unknown":
+		if entry.ReasonCode == verification.SolverTimeout {
+			return nil, false
+		}
 		status = StatusUnknown
 	default:
 		return nil, false
@@ -275,7 +294,7 @@ func solveCached(script string, cfg SolverConfig) (*SolverResult, error) {
 	if err != nil || res == nil {
 		return res, err
 	}
-	if isCacheableSolverStatus(res.Status) {
+	if isCacheableSolverResult(res) {
 		if saveErr := store.Save(key, entryFromSolverResult(key, res)); saveErr != nil {
 			warnVerifyCacheOnce(cacheDir, saveErr)
 		}
