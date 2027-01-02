@@ -24,6 +24,14 @@ func (vm *VM) errWrap(frame *Frame, prefix string, err error, inst bytecode.Inst
 			return inner
 		}
 	}
+	if rle, ok := err.(*eval.RecursionLimitError); ok && rle.Frame.Func != "" && rle.Caller.Func == "" {
+		for i := len(vm.Stack) - 1; i >= 0; i-- {
+			if caller, ok := vm.recursionFrameAt(i); ok && caller.Key != rle.Frame.Key {
+				rle.Caller = caller
+				break
+			}
+		}
+	}
 	if dz, ok := err.(*ailerrors.DivByZeroError); ok && dz.Pos == "" {
 		dz.Pos = frame.Proto.DivPos[frame.IP]
 	}
@@ -146,5 +154,38 @@ func isWrapper(proto *bytecode.FuncPrototype) bool {
 	return strings.HasPrefix(proto.Name, "$prelude.") || strings.HasPrefix(proto.Name, "$builtin.")
 }
 
+func (vm *VM) recursionFrameAt(i int) (eval.RecursionFrame, bool) {
+	f := vm.Stack[i]
+	if f == nil || f.Proto == nil {
+		return eval.RecursionFrame{}, false
+	}
+	fn := eval.FormatRecursionFuncName(f.Proto.Name)
+	if fn == "" {
+		return eval.RecursionFrame{}, false
+	}
+	ip := f.IP
+	if i+1 < len(vm.Stack) && vm.Stack[i+1] != nil && vm.Stack[i+1].Caller == f {
+		ip = f.IP - 1
+	}
+	line := 0
+	if ip >= 0 && ip < len(f.Proto.LineInfo) {
+		line = f.Proto.LineInfo[ip]
+	}
+	return eval.RecursionFrame{
+		Key:  f.Proto.Name,
+		Func: fn,
+		File: f.Proto.File,
+		Line: line,
+	}, true
+}
+
 // recursionLimit is RT_REC_003, the evaluator's own error for the same limit.
-func (vm *VM) recursionLimit() error { return &eval.RecursionLimitError{Limit: vm.MaxStack} }
+func (vm *VM) recursionLimit() error {
+	frames := make([]eval.RecursionFrame, 0, len(vm.Stack))
+	for i := range vm.Stack {
+		if rf, ok := vm.recursionFrameAt(i); ok {
+			frames = append(frames, rf)
+		}
+	}
+	return eval.NewRecursionLimitError(vm.MaxStack, frames)
+}
