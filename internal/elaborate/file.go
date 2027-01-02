@@ -203,16 +203,25 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 			}
 		}
 
-		// Then elaborate statements as expressions
-		var coreDecls []core.CoreExpr
+		// A headerless script has one entry expression (#3109). Use ordinary
+		// block semantics for sequencing, binding scope and the final value.
+		// Files containing only bindings remain importable as modules.
+		var exprs []ast.Expr
 		for _, stmt := range file.Statements {
 			if expr, ok := stmt.(ast.Expr); ok {
-				coreExpr, err := e.elaborateExpr(expr)
-				if err != nil {
-					return nil, err
-				}
-				coreDecls = append(coreDecls, coreExpr)
+				exprs = append(exprs, expr)
 			}
+		}
+		if file.Module == nil && len(exprs) > 1 && ScriptExpr(file) != nil {
+			exprs = []ast.Expr{&ast.Block{Pos: exprs[0].Position(), Exprs: exprs}}
+		}
+		var coreDecls []core.CoreExpr
+		for _, expr := range exprs {
+			coreExpr, err := e.elaborateExpr(expr)
+			if err != nil {
+				return nil, err
+			}
+			coreDecls = append(coreDecls, coreExpr)
 		}
 		if file.Module != nil { // a module of test blocks only (#2232)
 			if err := e.elaborateCheckBodies(file); err != nil {

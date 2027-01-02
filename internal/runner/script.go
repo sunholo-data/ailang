@@ -10,9 +10,9 @@ import (
 	"github.com/sunholo-data/ailang/internal/pipeline"
 )
 
-// runScript runs a file without a module line: it computes the first expression
-// and prints it. The script has no capabilities, whatever --caps says. Like
-// runSingle it returns -1 when the run went well.
+// runScript evaluates a headerless script and prints its final value.
+// The script has no capabilities, whatever --caps says. Like runSingle,
+// it returns -1 when the run went well.
 func runScript(ctx context.Context, result pipeline.Result, opts Options) int {
 	if result.Artifacts.Core == nil || len(result.Artifacts.Core.Decls) == 0 {
 		return -1 // nothing but comments
