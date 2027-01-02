@@ -351,6 +351,12 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 	}
 	validByHarness := map[string][]*BenchmarkResult{}
 	benchSets := map[string]map[string]bool{}
+	// After deduplication each harness contributes at most once per slot.
+	type slotTotals struct {
+		runs, passes int
+		motokoPassed bool
+	}
+	pooled := make(map[slotKey]slotTotals)
 
 	for _, harness := range []string{HarnessMotoko, HarnessPi, HarnessOpenCode} {
 		cands := candidatesByHarness[harness]
@@ -399,7 +405,14 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 		bset := map[string]bool{}
 		for _, r := range deduped {
 			bset[r.ID] = true
+			k := slot(r)
+			totals := pooled[k]
+			totals.runs++
 			if r.Passed() {
+				totals.passes++
+				if harness == HarnessMotoko {
+					totals.motokoPassed = true
+				}
 				passed++
 			} else {
 				cat := r.ErrorCategory
@@ -408,6 +421,7 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 				}
 				failures[cat]++
 			}
+			pooled[k] = totals
 		}
 		benchSets[harness] = bset
 
@@ -439,10 +453,10 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 
 	// Step 4: match each Motoko run to the same trial, seed and mode on each peer.
 	rep.MotokoVsPi = pairArmsBy(validByHarness[HarnessMotoko], validByHarness[HarnessPi], slot)
-	rep.MotokoVsPi.Headroom = CheckHeadroom(rep.MotokoVsPi.OffPass, rep.MotokoVsPi.OffTotal, ceiling)
+	rep.MotokoVsPi.Headroom = matchedControlHeadroom(rep.MotokoVsPi.Pairs, ceiling)
 
 	rep.MotokoVsOpenCode = pairArmsBy(validByHarness[HarnessMotoko], validByHarness[HarnessOpenCode], slot)
-	rep.MotokoVsOpenCode.Headroom = CheckHeadroom(rep.MotokoVsOpenCode.OffPass, rep.MotokoVsOpenCode.OffTotal, ceiling)
+	rep.MotokoVsOpenCode.Headroom = matchedControlHeadroom(rep.MotokoVsOpenCode.Pairs, ceiling)
 
 	if rep.MotokoVsPi.Headroom.Warn {
 		rep.HeadroomWarning = true
@@ -452,14 +466,21 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 		rep.HeadroomWarning = true
 		rep.HeadroomMessages = append(rep.HeadroomMessages, fmt.Sprintf("opencode control (%s): %s", ocModel, rep.MotokoVsOpenCode.Headroom.Message))
 	}
-	// Also flag when both peers sat below ceiling only slightly while motoko itself
-	// is at ceiling with minimal room (e.g. P9 deepseek-v4-flash trial 1: 23/23 vs 20/23)
-	// AND all three arms average above ceiling, or when motoko is saturated on a tiny sample.
-	mkSum := rep.Harnesses[HarnessMotoko]
+	// A pooled ceiling requires comparable observations on all three harnesses.
 	if !rep.HeadroomWarning {
-		mkHeadroom := CheckHeadroom(mkSum.Passed, mkSum.ValidRuns, ceiling)
-		totalValid := mkSum.ValidRuns + rep.Harnesses[HarnessPi].ValidRuns + rep.Harnesses[HarnessOpenCode].ValidRuns
-		totalPass := mkSum.Passed + rep.Harnesses[HarnessPi].Passed + rep.Harnesses[HarnessOpenCode].Passed
+		var shared, mkPass, totalPass int
+		for _, totals := range pooled {
+			if totals.runs != 3 {
+				continue
+			}
+			shared++
+			totalPass += totals.passes
+			if totals.motokoPassed {
+				mkPass++
+			}
+		}
+		totalValid := 3 * shared
+		mkHeadroom := CheckHeadroom(mkPass, shared, ceiling)
 		pooledHeadroom := CheckHeadroom(totalPass, totalValid, ceiling)
 		if mkHeadroom.Warn && pooledHeadroom.Warn {
 			rep.HeadroomWarning = true
@@ -472,6 +493,16 @@ func AnalyzeHarnessKPI(rawRows []*BenchmarkResult, cfg HarnessKPIConfig) (*Harne
 		rep.MotokoVsOpenCode.Pairs = nil
 	}
 	return rep, nil
+}
+
+func matchedControlHeadroom(pairs []Pair, ceiling float64) Headroom {
+	passed := 0
+	for _, pair := range pairs {
+		if pair.OffPass {
+			passed++
+		}
+	}
+	return CheckHeadroom(passed, len(pairs), ceiling)
 }
 
 // FormatHarnessKPI renders a HarnessKPIReport as deterministic Markdown for CLI
@@ -581,7 +612,9 @@ func writePairedRow(b *strings.Builder, label string, p *PairedResult) {
 		mcnemarStr = fmt.Sprintf("p=%.4f (%s)", p.McNemar.PValue, p.McNemar.Method)
 	}
 	hrStr := "ok"
-	if p.Headroom.Warn {
+	if matched == 0 {
+		hrStr = "—"
+	} else if p.Headroom.Warn {
 		hrStr = fmt.Sprintf("WARN (%.1f%% >= %.0f%%)", 100*p.Headroom.Rate, 100*p.Headroom.Ceiling)
 	}
 	b.WriteString(fmt.Sprintf("| %s | %d | %d | %d | %d | %s | %s | %s |\n",

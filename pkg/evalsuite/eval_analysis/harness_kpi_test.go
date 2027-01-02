@@ -473,3 +473,65 @@ func TestFormatHarnessKPIMatchedDelta(t *testing.T) {
 		t.Errorf("aggregate delta changed to %v, want 100", rep.MotokoVsOpenCode.DeltaPP)
 	}
 }
+
+func TestHarnessKPIHeadroomUsesMatchedControls(t *testing.T) {
+	cfg := LocalQwen4HarnessKPIConfig(time.Time{})
+	cfg.HeadroomCeiling = 0.5
+	rows := []*BenchmarkResult{
+		makeKPIRow("shared", cfg.MotokoModel, 1, time.Time{}, false, "timeout", nil),
+		makeKPIRow("shared", cfg.PiModel, 1, time.Time{}, false, "timeout", nil),
+		makeKPIRow("extra", cfg.PiModel, 1, time.Time{}, true, "", nil),
+		makeKPIRow("other", cfg.OpenCodeModel, 1, time.Time{}, true, "", nil),
+	}
+	rep, err := AnalyzeHarnessKPI(rows, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.HeadroomWarning || rep.MotokoVsPi.Headroom.Rate != 0 {
+		t.Errorf("unmatched successes affected headroom: %v", rep.HeadroomMessages)
+	}
+	if !strings.Contains(FormatHarnessKPI(rep), "| motoko vs opencode | 0 | 0 | 0 | 2 | — | unreportable (<10 discordant) | — |") {
+		t.Error("expected unavailable headroom without matched controls")
+	}
+
+	cfg.HeadroomCeiling = 0.9
+	rows = append(rows, makeKPIRow("other", cfg.MotokoModel, 1, time.Time{}, false, "timeout", nil),
+		makeKPIRow("extra", cfg.OpenCodeModel, 1, time.Time{}, false, "timeout", nil))
+	rep, err = AnalyzeHarnessKPI(rows, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oc := rep.MotokoVsOpenCode
+	if !rep.HeadroomWarning || !oc.Headroom.Warn || oc.Headroom.Rate != 1 || oc.OffPass != 1 || oc.OffTotal != 2 {
+		t.Errorf("expected 1/1 matched and 1/2 overall, got %+v", oc)
+	}
+}
+
+func TestHarnessKPIPooledHeadroomRequiresSharedSlots(t *testing.T) {
+	cfg := LocalQwen4HarnessKPIConfig(time.Time{})
+	cfg.HeadroomCeiling = 0.6
+	rows := []*BenchmarkResult{
+		makeKPIRow("shared", cfg.MotokoModel, 1, time.Time{}, true, "", nil),
+		makeKPIRow("shared", cfg.PiModel, 1, time.Time{}, true, "", nil),
+		makeKPIRow("shared", cfg.OpenCodeModel, 1, time.Time{}, true, "", nil),
+		makeKPIRow("pi", cfg.MotokoModel, 1, time.Time{}, true, "", nil),
+		makeKPIRow("pi", cfg.PiModel, 1, time.Time{}, false, "timeout", nil),
+		makeKPIRow("oc", cfg.MotokoModel, 1, time.Time{}, true, "", nil),
+		makeKPIRow("oc", cfg.OpenCodeModel, 1, time.Time{}, false, "timeout", nil),
+	}
+	rep, err := AnalyzeHarnessKPI(rows, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.HeadroomWarning || !strings.Contains(strings.Join(rep.HeadroomMessages, "\n"), "3/3") {
+		t.Errorf("expected pooled warning on the shared slot, got %v", rep.HeadroomMessages)
+	}
+	rows[2].Seed++
+	rep, err = AnalyzeHarnessKPI(rows, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.HeadroomWarning {
+		t.Errorf("no shared slot, got %v", rep.HeadroomMessages)
+	}
+}
