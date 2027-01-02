@@ -33,6 +33,7 @@ import BenchmarkMini from '../components/BenchmarkMini';
 import AddToAgent from '../components/AddToAgent';
 import LocalModels from '../components/LocalModels';
 import SpeedSection from '../components/Speed';
+import Film from '../components/Film';
 
 // Hero Section
 function HeroSection() {
@@ -1535,6 +1536,53 @@ function V1Section() {
   );
 }
 
+// Film Section
+function FilmSection() {
+  return (
+    <section className="film-section" id="two-universes">
+      <div className="film-container">
+        <h2 className="film-title">37 identical steps, and a bug</h2>
+        <p className="film-subtitle">
+          Two copies of the Game of Life match for 37 steps, then one falls apart. A contract
+          finds the bug without running either copy.
+        </p>
+        <Film id="two-universes">
+          Two Universes, 1 min 41 s, with sound. Made by Claude, including the voice. The code and
+          the proof are real:{' '}
+          <a href="https://www.sunholo.com/ailang-demos/life/">run them in your browser</a>, or read
+          the <Link to="/docs/guides/contracts">contracts guide</Link>.
+        </Film>
+      </div>
+      <style>{`
+        .film-section {
+          padding: 4rem 2rem;
+          border-bottom: 1px solid var(--ifm-color-emphasis-200);
+        }
+        .film-container {
+          max-width: 1200px;
+          margin: 0 auto;
+          text-align: center;
+        }
+        .film-title {
+          font-size: 2rem;
+          font-weight: 700;
+          margin: 0 0 0.5rem 0;
+          color: var(--ifm-color-content);
+        }
+        .film-subtitle {
+          font-size: 1.05rem;
+          color: var(--ifm-color-content-secondary);
+          margin: 0 auto;
+          max-width: 720px;
+        }
+        @media (max-width: 600px) {
+          .film-section { padding: 3rem 1rem; }
+        }
+      `}</style>
+    </section>
+  );
+}
+
 // Main Page Component
 export default function Home() {
   const {siteConfig} = useDocusaurusContext();
@@ -1545,6 +1593,7 @@ export default function Home() {
       description="AILANG is a deterministic, effect-typed programming language designed as a safe target for AI-generated programs.">
       <main>
         <HeroSection />
+        <FilmSection />
         <SpeedSection />
         <V1Section />
         <WorkflowSection />

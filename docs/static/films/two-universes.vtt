@@ -1,0 +1,55 @@
+WEBVTT
+
+00:01.300 --> 00:07.263
+This is the Game of Life. It’s a grid of cells, and one small rule.
+
+00:07.913 --> 00:11.801
+With two or three neighbours, a live cell lives on.
+
+00:11.801 --> 00:16.087
+With exactly three, an empty square comes alive.
+
+00:16.087 --> 00:18.566
+Anything else ends up empty.
+
+00:20.116 --> 00:26.326
+Here’s a whole world of it. And here’s a second copy, with the same start.
+
+00:26.326 --> 00:30.620
+But one copy has a bug in its rule. Can you see it?
+
+00:31.370 --> 00:35.640
+Watching won’t help. After ten steps, they match.
+
+00:35.640 --> 00:39.255
+After 37 steps, they still match.
+
+00:40.370 --> 00:45.377
+Step 38. And by the time you’ve noticed, it’s everywhere.
+
+00:47.470 --> 00:52.858
+So go back. This time, don’t watch. Write down what must be true.
+
+00:52.858 --> 00:56.754
+That’s called a contract. This one says:
+
+00:56.754 --> 01:00.555
+always give the same answer as the original rule.
+
+01:00.805 --> 01:04.343
+Now a tool called a prover checks it.
+
+01:04.343 --> 01:10.347
+Not a few examples, but all 512 situations a cell can be in.
+
+01:10.347 --> 01:14.780
+It finds one that fails: a live cell with six neighbours.
+
+01:14.780 --> 01:19.954
+This rule can only count to three, so six looks like two.
+
+01:20.804 --> 01:26.978
+Change one character, and check again. Proven, for every one of them.
+
+01:29.804 --> 01:35.888
+Contracts. Tests try a few cases. A proof covers them all.

@@ -7,6 +7,7 @@ reviewBy: 2027-02-26
 ---
 
 import CodeBlock from '@theme/CodeBlock';
+import Film from '@site/src/components/Film';
 import BasicContracts from '!!raw-loader!@site/../examples/runnable/contracts/basic.ail';
 import ParkExample from '!!raw-loader!@site/../examples/runnable/contracts/park.ail';
 import FinanceExample from '!!raw-loader!@site/../examples/runnable/contracts/finance.ail';
@@ -26,6 +27,10 @@ import ResultErrorGuardExample from '!!raw-loader!@site/../examples/runnable/con
 # Contracts & Verification
 
 AILANG supports **design-by-contract** programming via `requires` (preconditions) and `ensures` (postconditions), checked at runtime with `--verify-contracts` or mathematically proved at compile time with Z3 (`ailang verify`). Grounded in the AWS ARC neurosymbolic approach ([Bayless et al., 2025](https://arxiv.org/abs/2511.09008)).
+
+<Film id="two-universes">
+Two Universes, 1 min 41 s: two copies of the Game of Life match for 37 steps, until a bug shows. A contract finds it without running either one. Made by Claude, including the voice. <a href="https://www.sunholo.com/ailang-demos/life/">Try the proof in your browser</a>.
+</Film>
 
 ![Z3 Contract Pipeline](/img/diagrams/z3-contract-pipeline.svg)
 
