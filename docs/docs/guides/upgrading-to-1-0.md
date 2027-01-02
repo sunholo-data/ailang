@@ -173,6 +173,30 @@ Each of these rejects a program that `0.x` accepted but the documented rules for
 
 One relaxation: an explicit `ailang run --caps <list>` narrower than the entrypoint's declared effects now prints a note and runs, failing only at the first ungranted call. `--caps auto`, `--policy` runs and runs with no `--caps` refuse up front (`E_CAPS_MISSING`), and so do `[bin]` shims: see the `E_CAPS_MISSING` row above, since 0.64 let a narrow shim start.
 
+#### Inline tests check declared effects before running a case
+
+In 1.x, `ailang test` rejects inline `tests [...]` on a function declaring a concrete effect such as `! {IO}`. In older releases a case could pass if its input avoided the effect. The runner now checks the declaration even if you supply a fake callback or choose an input that skips every call to `println`. A row variable alone (`! {e}`) does not trigger this check.
+
+Move the decision into a pure helper and put the inline cases there. Keep the actual IO in the caller. For example, save this as `quiet.ail`.
+
+```ailang
+module quiet
+
+import std/io (println)
+
+pure func message(loud: bool) -> string
+  tests [(false, ""), (true, "hello")] {
+  if loud then "hello" else ""
+}
+
+export func main() -> () ! {IO} {
+  let text = message(true);
+  if text != "" then println(text) else ()
+}
+```
+
+Run `ailang test quiet.ail` to check both decisions. To exercise the output, run `ailang run --caps IO --entry main quiet.ail` and expect `hello`. The `test` command has no `--caps` flag.
+
 ### 14. What is NOT covered by the 1.x Stability Promise
 
 The 1.x promise covers the Stable language syntax, the 17 Stable stdlib modules, the 19 Stable CLI commands, the package format (`ailang.toml`, `ailang.lock`, registry resolution), and the 24 Stable hosted MCP tools. It does **not** cover:
