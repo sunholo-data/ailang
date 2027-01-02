@@ -32,6 +32,9 @@ type Executor struct {
 	evaluator      bool
 	strictBytecode bool
 	engine         EngineStats
+	// interrupt, if not nil, stops what runs on either engine, the loading of a
+	// program included (ContractExerciser.startLimit).
+	interrupt *eval.Interrupt
 
 	// The tests of a file share one compile (named_batch.go).
 	batch                  *namedBatch
@@ -50,6 +53,7 @@ type Executor struct {
 // `ailang test --max-recursion-depth` reaches all of them.
 func (e *Executor) newEvaluator() *eval.CoreEvaluator {
 	ev := eval.NewCoreEvaluator()
+	ev.SetInterrupt(e.interrupt)
 	if e.maxRecursionDepth > 0 {
 		ev.SetMaxRecursionDepth(e.maxRecursionDepth)
 	}

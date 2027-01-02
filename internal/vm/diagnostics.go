@@ -16,11 +16,11 @@ import (
 //
 // A division by zero gets the position the compiler recorded for it.
 //
-// A recursion-limit error is wrapped once, where it was raised. Its text has
-// no position, and it may cross a hundred thousand callback frames.
+// A recursion-limit error and an interrupt are wrapped once, where they were
+// raised. They may cross a hundred thousand callback frames.
 func (vm *VM) errWrap(frame *Frame, prefix string, err error, inst bytecode.Instruction) *VMError {
 	if inner, ok := err.(*VMError); ok {
-		if _, limit := inner.Cause.(*eval.RecursionLimitError); limit {
+		if _, limit := inner.Cause.(*eval.RecursionLimitError); limit || inner.Cause == eval.ErrInterrupted {
 			return inner
 		}
 	}
@@ -30,6 +30,19 @@ func (vm *VM) errWrap(frame *Frame, prefix string, err error, inst bytecode.Inst
 	e := vm.errAt(frame, prefix+err.Error(), inst)
 	e.Cause = err
 	return e
+}
+
+// notCallable is why the closure call inst cannot be made: the run is to stop
+// (Interrupt), or callee is no function.
+func (vm *VM) notCallable(frame *Frame, callee bytecode.Value, inst bytecode.Instruction) error {
+	if vm.Interrupt.Raised() {
+		return vm.errWrap(frame, "", eval.ErrInterrupted, inst)
+	}
+	op := inst.Op()
+	if op == bytecode.OpWide {
+		op = bytecode.OpCall
+	}
+	return vm.errAt(frame, fmt.Sprintf("%s on non-closure (%s)", op, callee.Tag), inst)
 }
 
 // errAt builds a VMError with source-location info from the current frame.

@@ -5,6 +5,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/core"
+	"github.com/sunholo-data/ailang/internal/eval"
 )
 
 // Closure calls from Go (CallClosure, used by HOF builtins), and
@@ -96,6 +97,9 @@ func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (byteco
 	if proto.EvalOnly {
 		result, _, err := vm.callOut(c, args)
 		return vm.settle(result, err)
+	}
+	if vm.Interrupt.Raised() {
+		return bytecode.Value{}, eval.ErrInterrupted
 	}
 	// Counted here and not in a wrapper: this runs once per list element.
 	vm.callbacks++

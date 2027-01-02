@@ -403,8 +403,8 @@ loop:
 
 		case bytecode.OpCall:
 			callee := frame.Regs[inst.A()]
-			if callee.Tag != bytecode.TagClosure {
-				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("CALL on non-closure (%s)", callee.Tag), inst)
+			if callee.Tag != bytecode.TagClosure || vm.Interrupt.Raised() {
+				return bytecode.Value{}, vm.notCallable(frame, callee, inst)
 			}
 			closure := callee.AsClosure()
 			calleeProto, ok := closure.Proto.(*bytecode.FuncPrototype)
@@ -467,8 +467,8 @@ loop:
 
 		case bytecode.OpTailCall:
 			callee := frame.Regs[inst.A()]
-			if callee.Tag != bytecode.TagClosure {
-				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("TAIL_CALL on non-closure (%s)", callee.Tag), inst)
+			if callee.Tag != bytecode.TagClosure || vm.Interrupt.Raised() {
+				return bytecode.Value{}, vm.notCallable(frame, callee, inst)
 			}
 			closure := callee.AsClosure()
 			calleeProto, ok := closure.Proto.(*bytecode.FuncPrototype)
