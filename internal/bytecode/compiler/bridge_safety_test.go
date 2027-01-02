@@ -107,3 +107,25 @@ func TestCompile_ValueDeclReference(t *testing.T) {
 		t.Fatalf("main() = %v, want 123 (a Closure here is G3)", got)
 	}
 }
+
+// #2931: moving main to the evaluator must not hide a second blocker
+// behind a native helper, or include unrelated functions from the image.
+func TestBridgeSafety_ReportsAllReachableBlockers(t *testing.T) {
+	param := []stmt.Param{{Name: "m", Type: opaque}}
+	result := stmt.PrimitiveType{Kind: stmt.PrimInt}
+	img := compileProg(t, &stmt.Program{FuncDecls: []stmt.FuncDecl{
+		{Name: "main", Params: param, Return: bin(stmt.OpAdd, call("first", v("m")), call("helper", v("m")))},
+		evalOnlyFunc("first", param, result),
+		callerOf("helper", "second", param, lit(1)),
+		evalOnlyFunc("second", []stmt.Param{intParam("x")}, result),
+		evalOnlyFunc("unused", param, result),
+	}})
+	main := entryProto(t, img, "main")
+	if !main.EvalOnly || len(main.NestedProtos) != 0 {
+		t.Fatalf("expected a cleared evaluator-only entry, got %+v", main)
+	}
+	got := img.EvalOnlyReachable([]int{img.ProtoIndex(main)})
+	if len(got) != 3 || got[0].Name != "first" || got[1].Name != "main" || got[2].Name != "second" {
+		t.Fatalf("want first, main and second, got %+v", got)
+	}
+}

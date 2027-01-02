@@ -2,7 +2,7 @@ package bytecode
 
 import "sort"
 
-// EvalOnlyEntry is one evaluator-only prototype the strict VM would trap on:
+// EvalOnlyEntry is one evaluator-only prototype in the coverage report:
 // what `ailang check --strict-bytecode` reports as BC001, what a strict run
 // rejects before dispatch, and what a non-strict run warns it will bridge.
 type EvalOnlyEntry struct {
@@ -15,12 +15,9 @@ type EvalOnlyEntry struct {
 // EvalOnlyReachable returns every EvalOnly prototype reachable from roots,
 // sorted by name. A root that is itself EvalOnly is included.
 //
-// Reachability follows NestedProtos, which is the only way bytecode can name
-// another prototype: every call, first-class function reference and lambda
-// goes through OpClosure on a NestedProtos index. That makes the walk exact
-// for what the VM can dispatch — it is the set a strict run would trap on —
-// and keeps imported evaluator-only helpers the program never touches (std
-// carries several, e.g. closure-arg builtins) out of the report.
+// Follow bytecode references and contract clauses. For callers moved to the
+// evaluator by bridge safety, follow the references saved before their bodies
+// were cleared. A function that never compiled has no such references.
 func (img *BytecodeImage) EvalOnlyReachable(roots []int) []EvalOnlyEntry {
 	seen := make(map[int]bool, len(img.Prototypes))
 	stack := append([]int(nil), roots...)
@@ -35,7 +32,8 @@ func (img *BytecodeImage) EvalOnlyReachable(roots []int) []EvalOnlyEntry {
 		p := img.Prototypes[idx]
 		if p.EvalOnly {
 			out = append(out, EvalOnlyEntry{Name: p.Name, File: p.File, Line: p.Line, Reason: p.EvalReason})
-			continue // no body, so nothing further runs on the VM from here
+			stack = append(stack, img.EvalOnlyRefs[idx]...)
+			continue
 		}
 		stack = append(append(stack, p.NestedProtos...), p.Frame.clauses()...)
 	}

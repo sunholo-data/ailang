@@ -61,7 +61,8 @@ func markBridgeUnsafeCallers(img *bytecode.BytecodeImage, prog *stmt.Program, fu
 			if proto.EvalOnly {
 				continue
 			}
-			for _, callee := range sortedKeys(edges[caller]) {
+			refs := sortedKeys(edges[caller])
+			for _, callee := range refs {
 				target := img.Prototypes[callee]
 				if !target.EvalOnly {
 					continue
@@ -79,6 +80,12 @@ func markBridgeUnsafeCallers(img *bytecode.BytecodeImage, prog *stmt.Program, fu
 				if chained {
 					reason = "calls " + target.Name
 				}
+				// Keep every branch for BC001, including calls through native
+				// helpers. markEvalOnly clears the executable references.
+				if img.EvalOnlyRefs == nil {
+					img.EvalOnlyRefs = make(map[int][]int)
+				}
+				img.EvalOnlyRefs[caller] = refs
 				markEvalOnly(proto, fmt.Sprintf("%s; evaluator-only because of %s", reason, root))
 				changed = true
 				break

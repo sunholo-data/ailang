@@ -148,6 +148,10 @@ type BytecodeImage struct {
 	// canonical numeric prototype identity used by CLOSURE indices.
 	Prototypes []*FuncPrototype
 
+	// EvalOnlyRefs retains prototype references for diagnostics when bridge
+	// safety discards a compiled body. The VM never dispatches through it.
+	EvalOnlyRefs map[int][]int
+
 	// EntryPoint is the index in Prototypes of the function the VM should
 	// invoke when running the image. -1 means "no entry point" (e.g. a
 	// library image with only callable functions).
