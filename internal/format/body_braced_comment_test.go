@@ -95,3 +95,37 @@ export func main() -> int {
 		})
 	}
 }
+
+func TestSingleExpressionBodyCommentOrder(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"equation", "=\n  -- group\n\n  -- value\n  42  -- end"},
+		{"braced", "{\n  -- group\n\n  -- value\n  42  -- end\n}"},
+		{"equation_match", "=\n  -- group = {\n\n  -- value\n  match x { _ => 42 }"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "module m\n\nexport func answer(x: int) -> int " + tc.body + "\n"
+			out := fmtWithComments(t, src)
+			assertMarkerPreserved(t, src, out)
+			group, value, expr := strings.Index(out, "-- group"), strings.Index(out, "-- value"), strings.Index(out, "42")
+			if group < 0 || group >= value || value >= expr || !strings.Contains(out[group:value], "\n\n") {
+				t.Fatalf("expected floating group, blank line, leading comment, then expression:\n%s", out)
+			}
+			assertRoundTripAST(t, src, out)
+			assertIdempotent(t, out)
+		})
+	}
+}
+
+func TestEquationBodyCommentLayout(t *testing.T) {
+	const signature = "module m\n\nexport func answer() -> int ="
+	for _, body := range []string{
+		"\n  -- answer\n  42\n",
+		"\n  -- separate group\n\n  42\n",
+		" 42  -- trailing only\n",
+	} {
+		src := signature + body
+		if out := fmtWithComments(t, src); out != src {
+			t.Errorf("unexpected equation layout:\n%s\nwant:\n%s", out, src)
+		}
+	}
+}

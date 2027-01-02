@@ -1,6 +1,6 @@
 # M-WASM-NUMERIC-KERNELS: compile numeric functions to WebAssembly
 
-**Status**: Phases 0 to 2 and Phase 4 are done: compiled code is **on by default since v1.9.0** (2026-12-29). From Phase 3, the Z3 check and the perf-sweep rows remain. Open work: [What is left after v1.9.0](#what-is-left-after-v190). Approved by Mark 2026-12-25, wazero included; scope revised the same day to include records and lists of numbers
+**Status**: Phases 0 to 4 are done: compiled code is **on by default since v1.9.0** (2026-12-29), and Phase 3's Z3 translation-validation suite and perf-sweep rows landed 2027-01-02. Open follow-ups: [What is left after v1.9.0](#what-is-left-after-v190). Approved by Mark 2026-12-25, wazero included; scope revised the same day to include records and lists of numbers
 **Target**: shipped off by default in v1.7.0, on by default in v1.9.0. The open work has no release yet
 **Priority**: P1
 **Estimated**: 2,500 to 3,500 lines and as many of tests (a guess; the spike has 1,850). Four phases, each landed on its own
@@ -258,7 +258,7 @@ back. Where wazero has no compiler for the platform the setting is off, and `on`
       errors, `disasm`, the parity run. Passes when `blur` is at least 10× faster and no parity outcome changes. Done 2026-12-25: 10.7×, 384 programs, no outcome changes.
 - [x] **Phase 2, records and lists:** passes when `nbody` and `align` are at least 10× faster. Done 2026-12-25, together
       with Phase 1: 11.2× and 10.8×. `montecarlo` is about 3.5×, and `similarity` does not change.
-- [ ] **Phase 3, proof:** random programs (done: 3,000 programs of six functions, no difference), the Z3 check, perf-sweep rows, three new programs by an author who has not seen
+- [x] **Phase 3, proof:** random programs (done: 3,000 programs of six functions, no difference), the Z3 check (`internal/kernel/z3_equiv_test.go`, `z3_src_sym_test.go`, `z3_wasm_sym_test.go`: 4 algebraic div/mod lemmas, 24 hand-crafted edge-case proofs, 40 seeded random straight-line integer programs, and 5 non-vacuity Wasm mutation controls), perf-sweep rows (`internal/runner/kernel_bench_test.go` + `tools/perf_sweep.sh`: 7 `kernel_*` ns/op & B/op pairs covering `fib25`, `tailloop1m`, `lifescalar`, `lifepacked`, `blur`, `nbody`, `align`), three new programs by an author who has not seen
       the compiler. **Two independent rounds are done, see below: no wrong answer, nothing more than 5% slower, but 2 of 10 programs gained 2× or more without changes made for them.**
 - [x] **Phase 4, on by default (done in v1.9.0, by Mark's decision, with the two open checks of Phase 3 still to do):** one release after Phase 3, if those programs show no wrong answer and none is more than
       5% slower. Documentation and the AILANG prompt then say what is fast.
@@ -280,7 +280,7 @@ In the order to do them. None changes what a program computes.
    - *Measured (2026-12-31, Linux):* `InstantiateModule` + `Close` from a retained `wazero.CompiledModule` costs ~64 µs and 74 KiB (flat across 1, 10, and 50 functions); re-growing costs 0.71 ms (1 MiB), 1.71 ms (4 MiB), 5.85 ms (16 MiB), 14.78 ms (32 MiB), 26.13 ms (64 MiB), 49.05 ms (128 MiB). Replacing a 128 MiB grown instance returned `HeapAlloc` from 129 MiB back to 1 MiB after GC (Go GC does not pin the buffer). Default threshold set to 16 MiB (`defaultReclaimPages = 256`) with exponential backoff on consecutive over-limit calls and immediate reclaim + reset on any subsequent small call; re-entrancy guarded by `m.active`.
    - *Exit:* the demo's peak is back near 1212 MB with no more than 5% lost on its time, `make vm-parity` and `vm-parity-compiled` have 0
      failed, and the 23 programs of `benchmarks/numeric` stay within noise. If Go's own garbage is what holds the peak up, write that here and stop.
-3. **Finish Phase 3:** the Z3 check, and perf-sweep rows so that a slowdown shows up each month.
+3. **Finish Phase 3** *(done 2027-01-02: Z3 translation validation for straight-line integer kernels in `internal/kernel/z3_equiv_test.go` + `z3_src_sym_test.go` + `z3_wasm_sym_test.go`, and compiled-kernel perf-sweep benchmarks + JSON rows in `internal/runner/kernel_bench_test.go` + `tools/perf_sweep.sh`)*.
 4. **Upgrade wazero** when a release contains its PR 2508. v1.12.0, the one we use and the latest on 2026-12-29, does not. It is the one
    fault behind its issues 2516, 2588 and 2590: a remainder instruction can give a wrong result on ARM. Until then our compiler **must not emit a
    remainder instruction** ([M-KERNEL-LIST-MEMORY](../v1_7_0/m-kernel-list-memory.md)).

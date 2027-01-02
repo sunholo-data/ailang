@@ -95,14 +95,15 @@ func (e *Executor) choose(onVM func() error) (onEvaluator bool, err error) {
 // vmProgram is a compiled test file, loaded on the VM.
 type vmProgram struct {
 	*runtime.Program
-	root     string // the module under test
-	maxDepth int
+	root      string // the module under test
+	maxDepth  int
+	interrupt *eval.Interrupt // of every VM that runs it
 }
 
 // loadVMProgram loads the functions of the root module of res that are named in
 // functions, which may be contract clauses. The error is a notOnVM, or an error of
 // a top-level value.
-func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vmProgram, err error) {
+func loadVMProgram(res pipeline.Result, maxDepth int, interrupt *eval.Interrupt, functions []string) (p *vmProgram, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			p, err = nil, &notOnVM{fmt.Errorf("compile panic: %v", r)}
@@ -122,14 +123,18 @@ func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vm
 	if err != nil {
 		return nil, &notOnVM{fmt.Errorf("bytecode compile: %w", err)}
 	}
-	p = &vmProgram{root: root, maxDepth: maxDepth}
+	p = &vmProgram{root: root, maxDepth: maxDepth, interrupt: interrupt}
 	if err := code.Image.Validate(); err != nil {
 		return nil, &notOnVM{fmt.Errorf("bytecode validate: %w", err)}
 	}
 	if left := code.EvalOnly(); len(left) > 0 {
 		return nil, &notOnVM{runner.StrictEvalOnlyError("the top-level values", left)}
 	}
-	if p.Program, err = rt.LoadProgram(code, nil); errors.Is(err, runtime.ErrNotCompiled) {
+	interruptible := func(m *vm.VM) (func(), error) {
+		m.Interrupt = interrupt
+		return func() {}, nil
+	}
+	if p.Program, err = rt.LoadProgram(code, interruptible); errors.Is(err, runtime.ErrNotCompiled) {
 		return nil, &notOnVM{err}
 	} else if err != nil {
 		// A top-level value of an import failed. The evaluator loads the modules one
@@ -138,7 +143,7 @@ func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vm
 		for strings.HasPrefix(msg, "failed to load dependency ") {
 			_, msg, _ = strings.Cut(msg, ": ")
 		}
-		return nil, errors.New(msg)
+		return nil, &mappedError{msg: msg, err: err}
 	}
 	return p, nil
 }
@@ -167,7 +172,9 @@ type vmCalls struct {
 }
 
 func (p *vmProgram) calls() *vmCalls {
-	return &vmCalls{p, p.NewVM(effects.NewEffContext(nil), p.maxDepth)}
+	machine := p.NewVM(effects.NewEffContext(nil), p.maxDepth)
+	machine.Interrupt = p.interrupt
+	return &vmCalls{p, machine}
 }
 
 func (c *vmCalls) run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecode.Value, error) {
