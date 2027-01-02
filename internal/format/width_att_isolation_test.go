@@ -10,8 +10,11 @@ import (
 
 func TestMeasurementIgnoresInheritedAttachments(t *testing.T) {
 	fixtures := map[string]string{
-		"leading":  "module m\nfunc f() =\n  let a = 1 in\n  -- inner note\n  let b = 2 in\n  b\n",
-		"trailing": "module m\nfunc f() =\n  let a = 1 in -- trailing note\n  let b = 2 in\n  b\n",
+		"if interior": "module m\nfunc f() = if true then\n  -- inner note\n  1\nelse 2\n",
+		// The let has no attachments of its own. Only its nested if does.
+		"nested if": "module m\nfunc f() = let x = if true then\n  -- inner note\n  1 else 2 in x\n",
+		"leading":   "module m\nfunc f() =\n  let a = 1 in\n  -- inner note\n  let b = 2 in\n  b\n",
+		"trailing":  "module m\nfunc f() =\n  let a = 1 in -- trailing note\n  let b = 2 in\n  b\n",
 	}
 
 	for name, src := range fixtures {
@@ -67,8 +70,8 @@ func TestMeasurementIgnoresInheritedAttachments(t *testing.T) {
 // exact-owner hasAnyAttachment gate.
 func TestNestedInteriorCommentsDoNotAttach(t *testing.T) {
 	fixtures := map[string]string{
-		"list interior": "module m\nfunc f() = [1,\n  -- inner note\n  2]\n",
-		"if interior":   "module m\nfunc f() = if true then\n  -- inner note\n  1\nelse 2\n",
+		"list interior":       "module m\nfunc f() = [1,\n  -- inner note\n  2]\n",
+		"inside then operand": "module m\nfunc f() = if true then 1 +\n  -- inner note\n  2 else 3\n",
 	}
 
 	for name, src := range fixtures {

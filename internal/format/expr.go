@@ -436,12 +436,30 @@ func (p *printer) ifExpr(n *ast.If) error {
 	if err := p.expr(n.Condition, precLowest); err != nil {
 		return err
 	}
-	p.w.write(" then ")
-	if err := p.expr(n.Then, precLambda); err != nil {
+	if !p.hasAnyAttachment(n) {
+		p.w.write(" then ")
+		if err := p.expr(n.Then, precLambda); err != nil {
+			return err
+		}
+		p.w.write(" else ")
+		return p.expr(n.Else, precLambda)
+	}
+
+	p.w.write(" then")
+	if err := p.ifArm(n, n.Then, 0); err != nil {
 		return err
 	}
-	p.w.write(" else ")
-	return p.expr(n.Else, precLambda)
+	p.w.hardline()
+	p.w.write("else")
+	return p.ifArm(n, n.Else, 1)
+}
+
+func (p *printer) ifArm(n *ast.If, arm ast.Expr, index int) error {
+	p.w.hardline()
+	p.w.depth++
+	defer func() { p.w.depth-- }()
+	p.emitLeading(n, index)
+	return p.expr(arm, precLambda)
 }
 
 // writeInKeyword emits " in" (plus optional trailing space), inserting a
