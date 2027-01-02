@@ -14,6 +14,11 @@ import (
 	"github.com/sunholo-data/ailang/internal/gitexec"
 )
 
+const compileModeHelp = `  AILANG_COMPILE=on                   Compile hot numeric functions (default where supported)
+  AILANG_COMPILE=off                  Keep numeric functions on the bytecode VM
+  AILANG_COMPILE=always               Compile all eligible functions up front for testing
+  Leave unset to use the VM if compilation is unavailable. Explicit on or always requires compiler support.`
+
 // staleCheckDirs are the source directories the staleness heuristic samples.
 // They are CWD-relative on purpose: the check only means anything when the
 // binary is run from the checkout it was built from.
@@ -336,6 +341,7 @@ func printHelp() {
 	fmt.Println("  DEBUG_CONCURRENCY=1          serve-api per-request eval tracing with goroutine IDs")
 	fmt.Println()
 	fmt.Println("Configuration:")
+	fmt.Println(compileModeHelp)
 	fmt.Println("  AILANG_FS_SANDBOX=<dir>             Restrict FS operations to directory (sandbox)")
 	fmt.Println("  AILANG_FS_SANDBOX_DEBUG=1           Log sandbox path rejections to stderr (exists/isDir/isFile)")
 	fmt.Println("  AILANG_FS_MAX_BYTES=<size>          Cap every FS read (--fs-max-bytes overrides); 0/unset = unbounded")
