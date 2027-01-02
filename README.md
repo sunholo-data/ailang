@@ -47,7 +47,7 @@ available on `PATH`.
 
 ```text
 /plugin marketplace add sunholo-data/ailang_bootstrap
-/plugin install ailang@sunholo-data/ailang_bootstrap
+/plugin install ailang@ailang-marketplace
 ```
 
 ### With OpenAI Codex

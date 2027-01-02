@@ -5,7 +5,7 @@
 - **Full single-file reference + active teaching prompt (v0.16.21):** https://ailang.sunholo.com/llms-full.txt
 - **Hosted MCP server (version-pinned docs, stdlib, examples, benchmarks):** https://mcp.ailang.sunholo.com/mcp/
 - **Installed compiler:** `ailang prompt` prints its bundled prompt. `ailang prompt --version-active` prints the prompt ID.
-- **Last updated:** 2026-12-31T13:00:41Z
+- **Last updated:** 2027-01-02T17:05:18Z
 
 ## Agent Task Routing Table
 
@@ -73,7 +73,7 @@
 
 - [Debugging](https://ailang.sunholo.com/docs/guides/debugging): `ailang inspect`, `check --fix`, and trace workflows
 - [Execution Traces](https://ailang.sunholo.com/docs/guides/traces): `--emit-trace jsonl` structured replay traces
-- [Go Interop](https://ailang.sunholo.com/docs/guides/go-interop): Embedding AILANG in Go via `internal/embed`
+- [Go Interop](https://ailang.sunholo.com/docs/guides/go-interop): Calling AILANG from Go via `ailang run` or `pkg/embed`
 - [WASM Integration](https://ailang.sunholo.com/docs/guides/wasm-integration): Running AILANG in the browser
 - [Benchmarks](https://ailang.sunholo.com/docs/benchmarks/performance): Live model leaderboard and ELO ratings
 

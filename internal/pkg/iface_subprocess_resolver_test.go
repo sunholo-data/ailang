@@ -1,10 +1,11 @@
 package pkg
 
 import (
-	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -78,20 +79,36 @@ func TestResolveIfaceBinary_ErrorsWhenAbsent(t *testing.T) {
 	}
 }
 
-// TestBuildModuleIface_ExportLimitBoundary pins the exactly-at-limit case.
-//
-// Kills: flipping `>` to `>=` in the export-limit check. Measured at iteration
-// 313 (the evaluator's non-blocking finding, reproduced first-party): that
-// mutation reddened NOTHING in the whole package, because only the
-// over-the-limit case was exercised.
+// stopAtIfaceResolution lets limit tests observe admission without starting a
+// compiler. A slow subprocess can otherwise exhaust the compile deadline after
+// the manifest has already passed the check. These tests must run serially.
+func stopAtIfaceResolution(t *testing.T) error {
+	t.Helper()
+	reached := errors.New("reached interface binary resolution")
+	previous := resolveIfaceBinary
+	resolveIfaceBinary = func() (string, error) { return "", reached }
+	t.Cleanup(func() { resolveIfaceBinary = previous })
+	return reached
+}
+
 func TestBuildModuleIface_ExportLimitBoundary(t *testing.T) {
+	reached := stopAtIfaceResolution(t)
 	const modulePath = "test/pkg/boundary"
-	dir := writeIfaceFixture(t, modulePath, "module test/pkg/boundary\n\nexport func ok() -> int { 1 }\n")
-
+	dir := writeIfaceFixture(t, modulePath, "")
 	lim := DefaultPublishLimits()
-	lim.MaxExportedModules = 1 // the fixture declares exactly one exported module
+	lim.MaxExportedModules = 1
 
-	if _, err := BuildModuleIface(context.Background(), dir, modulePath, lim); err != nil {
-		t.Fatalf("exactly-at-limit package must be allowed, got: %v", err)
+	if _, err := BuildModuleIface(t.Context(), dir, modulePath, lim); !errors.Is(err, reached) {
+		t.Errorf("single module at limit should reach binary resolution, got %v", err)
+	}
+	if _, err := BuildModuleIfaces(t.Context(), dir, []string{modulePath}, lim); !errors.Is(err, reached) {
+		t.Errorf("batch at limit should reach binary resolution, got %v", err)
+	}
+
+	// The batch requests only one module, but the limit applies to the whole manifest.
+	writeFile(t, filepath.Join(dir, "ailang.toml"), manifestFor(`"test/pkg/boundary", "test/pkg/other"`))
+	_, err := BuildModuleIfaces(t.Context(), dir, []string{modulePath}, lim)
+	if err == nil || !strings.Contains(err.Error(), "exceeding limit of 1") {
+		t.Errorf("batch should reject over-limit manifest before binary resolution, got %v", err)
 	}
 }

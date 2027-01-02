@@ -14,6 +14,10 @@ For completed work, see [Design Documents](/docs/design-docs).
 AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) for release details and the [Stability Promise](/docs/reference/stability) for compatibility guarantees.
 
 
+## v1.11.0 {#planned-for-v1110}
+
+- [M-INTENT-ASSURANCE: show what a proof leaves open, and who decided it](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_11_0/m-intent-assurance.md)
+
 ## v1.8.1 {#planned-for-v181}
 
 - [M-KERNEL-MATH-IN-MODULE: sin, cos and exp without leaving the module](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_8_1/m-kernel-math-in-module.md)
@@ -166,6 +170,7 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 
 ## v1.0.0 {#planned-for-v100}
 
+- [v1.0.0 roadmap — from the readiness review to a tag](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/ROADMAP.md)
 - [Bar G5 — Simplification Phase 5 Metrics Diff (v1.0.0 Release Notes Fragment)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/g5-simplicity-metrics-fragment.md)
 - [M-BYTECODE-VM-PARITY-BUGS — Three VM soundness bugs surfaced as "output divergences" (Lanes A + B, scope FROZEN)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-bytecode-vm-parity-bugs.md)
 - [M-V1-BENCHMARK-BASELINE: Re-curate the Suite and Bank a v1.0.0 Anchor Without Paying for Known Results](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-benchmark-baseline-curation.md)
@@ -179,7 +184,6 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 - [M-V1-STDLIB-SURFACE-POLISH: the last cheap fixes to the Stable stdlib before it freezes](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-stdlib-surface-polish.md)
 - [M-V1-TYVAR-HYGIENE — closed export schemes, fresh record rows, canonical names at the module boundary](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-tyvar-hygiene-and-digest-determinism.md)
 - [M-V1-VERIFICATION-HONESTY-AND-SEMANTIC-DECISIONS: fail loudly, then write the rules down before the freeze](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-verification-honesty-and-semantic-decisions.md)
-- [v1.0.0 roadmap — from the readiness review to a tag](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/ROADMAP.md)
 
 ## v0.64.2 {#planned-for-v0642}
 
@@ -627,4 +631,4 @@ For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/v
 
 ---
 
-*Generated at build time. 426 documents across 58 folders.*
+*Generated at build time. 427 documents across 59 folders.*

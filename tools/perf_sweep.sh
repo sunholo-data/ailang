@@ -116,6 +116,7 @@ BENCHLOG="$WORK/bench.txt"
 go test ./internal/eval/ -run '^$' -bench 'BenchmarkEval_(ListMapFilter|PatternMatch|StringPipeline)$|BenchmarkMapInsert5K$' -benchmem -count "$BENCH_COUNT" > "$BENCHLOG" 2>&1 || true
 go test ./internal/builtins/ -run '^$' -bench 'Benchmark(ListMap50K|ListFoldl50K|ParseElements_1K)$' -benchmem -count "$BENCH_COUNT" >> "$BENCHLOG" 2>&1 || true
 go test ./internal/runner/ -run '^$' -bench 'BenchmarkVM(Fib25|TailLoop1M|MapFold200K|LifeScalar|LifePacked|LifeSparse|LifeSparseBulk)$' -benchmem -count "$BENCH_COUNT" >> "$BENCHLOG" 2>&1 || true
+go test ./internal/runner/ -run '^$' -bench 'BenchmarkKernel(Fib25|TailLoop1M|LifeScalar|LifePacked|Blur|NBody|Align)$' -benchmem -count "$BENCH_COUNT" >> "$BENCHLOG" 2>&1 || true
 bench_min() { # bench_min <name> <field: ns|B>
   case "$2" in
     ns) awk -v n="$1" '$1 ~ "^"n"-" {print $3}' "$BENCHLOG" | sort -n | head -1 ;;
@@ -155,6 +156,11 @@ LATHOW="tools/bench_workloads.sh --runs $RUNS (AILANG_NO_TRACE=1, first run disc
     short="$(echo "$b" | sed 's/BenchmarkVM//' | tr 'A-Z' 'a-z')"
     metric "vm_${short}_ns_op" "$(bench_min "$b" ns)" ns/op le 0.20 "go test ./internal/runner -bench $b -benchmem -count $BENCH_COUNT, min ns/op (bytecode VM execution only, fresh VM per op; M-VM-QUICK-WINS)"
     metric "vm_${short}_b_op" "$(bench_min "$b" B)" B/op le 0.05 "same run, min B/op (deterministic: per-call closures and tail-call arg slices show here)"
+  done
+  for b in BenchmarkKernelFib25 BenchmarkKernelTailLoop1M BenchmarkKernelLifeScalar BenchmarkKernelLifePacked BenchmarkKernelBlur BenchmarkKernelNBody BenchmarkKernelAlign; do
+    short="$(echo "$b" | sed 's/BenchmarkKernel//' | tr 'A-Z' 'a-z')"
+    metric "kernel_${short}_ns_op" "$(bench_min "$b" ns)" ns/op le 0.20 "go test ./internal/runner -bench $b -benchmem -count $BENCH_COUNT, min ns/op (compiled Wasm numeric kernel execution; M-WASM-NUMERIC-KERNELS Phase 3)"
+    metric "kernel_${short}_b_op" "$(bench_min "$b" B)" B/op le 0.05 "same run, min B/op (compiled kernel boundary allocations)"
   done
 } | jq -s 'add' > "$WORK/metrics.json"
 

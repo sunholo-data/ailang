@@ -11,7 +11,7 @@ import (
 
 // authMiddleware wraps a handler with API key authentication.
 // If no API key is configured (apiKeyHeader or apiKeyEnv is empty), returns the handler unchanged.
-// Requests to meta/health endpoints (/api/_*) and discovery (/.well-known/*) bypass auth.
+// Routes declared under /api/_ (meta, health) and /.well-known/ (discovery) bypass auth.
 // /api/*, custom @route handlers, /mcp/, and /a2a/ are gated when an API key is configured.
 func (s *Server) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	if s.apiKeyHeader == "" || s.apiKeyEnv == "" {
@@ -24,11 +24,10 @@ func (s *Server) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
-
-		// Exempt meta, health, and well-known discovery endpoints from auth
-		if strings.HasPrefix(path, "/api/_") ||
-			strings.HasPrefix(path, "/.well-known/") {
+		// The matched route decides, not the request path: a wildcard, "/" or
+		// "/api/" route also receives paths under the open prefixes.
+		if strings.HasPrefix(r.Pattern, "/api/_") ||
+			strings.HasPrefix(r.Pattern, "/.well-known/") {
 			next(w, r)
 			return
 		}

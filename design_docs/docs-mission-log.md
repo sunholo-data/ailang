@@ -2614,3 +2614,167 @@ No live tasks or merges ran. Doc review and llms.txt checks passed.
 The docs-sync quick check lacked bin/ailang. All five samples passed direct
 ailang check with v1.10.0 against std v1.10.1. Missing Go blocked
 make docs-build and make verify-examples.
+
+## 2027-01-02 — docs-16 · coordinator handoff lookup (World)
+
+The Coordinator Daemon guide now shows how to find a chain by task ID and
+read the handoff after a run hits a cap. It shrank from 203 to 201 lines.
+Navigation stayed at six navbar items, five sidebar sections, 15 categories,
+147 entries and depth three.
+
+AILANG Ops v1.10.0 printed usage for bare `chains view`. With `--remote gcp`,
+both `find --task-id` and `view` reported no match for synthetic IDs. Local
+SQLite required CGO. Doc review and llms.txt checks passed. All five quick
+samples passed direct `ailang check` using the installed CLI because docs-sync
+expected a missing bin/ailang. Missing Go blocked docs-build and verify-examples.
+
+## 2027-01-02 — docs-16 · local worktree lookup (World)
+
+The Coordinator Daemon guide now finds the checkout by task ID and explains
+how to review tasks under a custom state directory. Replacing the fixed paths
+and diagram with the lookup and trace fields cut the page from 201 to 192
+lines. Navigation stayed at six navbar items, five sidebar sections, 15
+categories, 147 entries and depth three.
+
+With Ops v1.10.0, pending, diff and worktree all rejected --remote and tried
+the requested temporary directory’s coordinator.db. The build lacks CGO,
+so SQLite could not open. Doc review, llms.txt and five direct ailang checks
+passed. Missing Go blocked docs-build and verify-examples.
+
+## 2027-01-02 — docs-17 follow-up · Claude Code hooks setup & docs-sync hardening (World)
+
+Rewrote `docs/docs/guides/hooks-setup.mdx` against `.claude/settings.json` and
+`scripts/hooks/*`, closing the open follow-up from entry 53. Replaced the obsolete
+native `type: "http"` and deleted `session_end_speak.sh` claims with the
+`coordinator_hook.sh` command wrapper, pure-HTTP container template
+(`scripts/hooks/claude_settings.json`), `X-AILANG-Ingest-Token` / `AILANG_HUB_TOKEN`
+ingest rules, unattended stage isolation (`AILANG_MISSION_STAGE`, `AILANG_TASK_ID`,
+`AILANG_EVAL_RUN`), and the current SessionStart, UserPromptSubmit, PostToolUse
+(`.go`/`.ail` formatting and brain resolution) and Stop (`push_dev_on_stop.sh`)
+hooks. Cut duplicate inbox/coordinator tutorials so the guide shrank from 201 to
+66 lines (−135). Navigation stayed at six navbar items, five sidebar sections,
+15 categories, 147 entries and depth three. Also hardened `docs/scripts/sync-design-docs.sh`
+(in-process title extraction + atomic temp-file writes, cutting runtime under 2s)
+and `docs/scripts/check-stdlib-index.sh` (`AILANG_STDLIB_PATH` defaulted to the
+checkout's `std/` when run from `docs/`).
+
+`docs-sync` passed (`exit_code: 0`, 52 stdlib modules in sync, design-docs and
+roadmap pages refreshed), all 29 benchmark tests in `docs-test-benchmarks` passed,
+and direct `ailang-check` / `ailang-run` passed on `hello.ail` and `yaml_roundtrip.ail`.
+`docusaurus-build` loaded config, sidebars and MDX cleanly before the sandbox
+webpack timeout; removed the temporary `docs/node_modules` symlink before checkpointing.
+Live GitHub PR lookup was unavailable (no network in sandbox); screened open PRs
+(`#3200`, `#3141`, `#3105`, `#3065`) via the mission log with zero overlap.
+Flagged `[ROADMAP-GAP]` for `.claude/settings.json` still referencing missing
+`tools/launchd/spawn-pin-hook.sh`.
+
+## 2027-01-02 — docs-18 · Go interop guide (World, partial verification)
+
+The guide taught `github.com/sunholo/ailang/internal/embed`. That directory is gone
+and the module is `github.com/sunholo-data/ailang`, so neither Go program could
+compile. Rewrote the embedding half against `pkg/embed`: public import path, bytecode
+VM, concurrent calls, `InvalidateModule`, bare expressions in `Eval`, argument checks
+and `ExitError`. It now says that outside Go modules cannot grant capabilities. Two
+overlapping Go programs became one. Fixed the same stale path in `rt001.md` and the
+llms.txt generator with its three indexes, and added `pkg/...` to the Internal Go
+packages in `stability.md`, as `m-vm-single-engine.md` specifies. Navigation unchanged.
+
+Checked each API row against `pkg/embed/*.go` and its tests. AILANG v1.8.0 checked
+the sample module and printed the documented results. The Go program was not compiled
+because World has no Go command. docs-sync passed. The site build timed out in
+webpack and the long build start exceeded its deadline. Nine benchmark tests passed
+and two render suites lacked `@babel/core`. Sandbox `mktemp` denials blocked
+verify-examples. No live PR lookup; the log shows no overlap.
+
+Follow-ups: `AGENTS.md` and `ARCHITECTURE.md` still name `internal/embed`. In
+`wasm-integration.md`, the first module uses `<>`, which the parser rejects,
+`call(...).result` is shown as `"5 :: Int"` but is a native number, and the source
+build copies `wasm_exec.js` from `misc/wasm` although current Go keeps it in `lib/wasm`.
+
+## 2027-01-02 — docs-18 · WebAssembly guide (World, partial verification)
+
+Fixed the three defects above in `wasm-integration.md`, and these found on the way:
+the guide said JavaScript handlers back `Net` and `Clock`, but both ignore them;
+`callAsync` rejects arrays and objects; the Docusaurus steps put `ailang-repl.js` where
+nothing loads it. Removed the second module example and the CLI/WASM table. The page is
+19 lines shorter; navigation unchanged.
+
+Evidence: `cmd/wasm/*.go`, `web/ailang-repl.js`, and `cmd/wasm/testdata/host.txt`, where a
+registered `httpGet` handler is ignored. AILANG v1.8.0 checked the page's modules (under
+probe names) and ran `add` and `greet`. No JavaScript was run in a browser. docs-sync
+passed. In the long site build the server bundle compiled; the client bundle failed on a
+sandbox EPERM for the main checkout's `docs/package.json`. Nine benchmark tests passed and
+two render suites lacked `@babel/core`. verify-examples timed out. No live PR lookup.
+
+Follow-ups outside this mission's paths:
+- [ROADMAP-GAP] `std/net` cannot be hosted by JavaScript: `internal/builtins/net.go` and
+  `clock.go` bypass `effects.Call`, so `ailangSetEffectHandler` reports success with no effect.
+- After `ailangReset`, `getOrCreateAIHandler` (and the DOM and Msg versions) keeps its old
+  singleton, so setting a handler again does not attach it to the new REPL (read, not run).
+- `docusaurus-deploy.yml` fetches `wasm_exec.js` from `misc/wasm` for Go 1.26.12 without
+  `curl -f`, and `make docs-build` then fetches the Go 1.22.0 copy. Both should use `lib/wasm`
+  of the build's Go.
+- `web/README.md` and `web/example.mdx` repeat the old claims.
+
+## 2027-01-02 — docs-18 · Debugging guide (World, partial verification)
+
+Checked `debugging.md` against the Go source. Corrected:
+- `DEBUG_OPERATOR_LOWERING` is read by no code. Removed here and from `debug-tools.mdx`.
+- `DEBUG_EVAL_APP` and `DEBUG_MATCH` trace only the deprecated evaluator, not the default VM.
+- `Debug.log` writes each line as it is logged, not after the run. `--log-level` filters only
+  JSON lines that carry a severity.
+- `check --fix` allows 128 passes, not 4. The page now says it repeats until none apply.
+- `AILANG_FS_SANDBOX_DEBUG` reports only `exists`, `isDir` and `isFile`. Absolute paths inside
+  the sandbox are allowed.
+- Ollama Cloud models stream without `AILANG_OLLAMA_V1_STREAM`.
+
+Removed the fleet memory bullet (`tools/launchd/mission-control.sh` is gone), the rows that
+`env-vars.md` already has, the tier table that `telemetry.md` already has, and a per-frame
+memory figure that disagreed with `limitations.md`. In `debug-tools.mdx`, dropped the count of
+408 builtins (v1.8.0 lists 537) and fixed the factorial path. `debugging.md` is 16 lines
+shorter and `debug-tools.mdx` one. Navigation unchanged. No Git command, so not committed.
+
+Evidence: AILANG v1.8.0 ran the page's `Debug` sample and `examples/runnable/factorial.ail`.
+A program that logged and then divided by zero kept its log line. The `DEBUG_*`, sandbox and
+Ollama claims were read in source, not run. docs-sync passed before the edits; its roadmap
+refresh was reverted. The site build timed out in webpack, and the long build would not start.
+Nine benchmark tests passed and two render suites lacked `@babel/core`. verify-examples
+reported 0 passed and 39 failed because the sandbox denies `mktemp`. No live PR lookup.
+
+Follow-ups: `examples/runnable/factorial.ail` prints the old path `examples/factorial.ail`.
+`docs/internal/runbooks/mission-bootstrap.md` and `mission-worktree-slots.md` still name
+`mission-control.sh`. `local-ollama.md` sets `OLLAMA_MAX_LOADED_MODELS` to 2; the plist has 3.
+
+## 2027-01-02 — docs-18 · Telemetry guide (World, partial verification)
+
+Checked `telemetry.md` against the Go source and rewrote it shorter. Corrected:
+- `trace`, `serve` and `chains` need the `ailang-ops` binary. The page did not say so.
+- The GitHub Actions `TRACEPARENT` was built from the run ID and job name, which is not a valid
+  W3C value, so it was ignored. The new example generates one.
+- The Cloud Trace test command named `internal/telemetry`; the test is in `internal/platform/otel`.
+- The Jaeger steps read the trace back with `ailang trace list`, which reads Cloud Trace.
+- `compile.pipeline` and `compile.module_pipeline` do not exist; the span is `compile: <file>`.
+- `OTEL_LOG_LEVEL` is read by no code. `OTEL_EXPORTER_OTLP_PROTOCOL` does not affect AILANG's export.
+- A malformed endpoint gives a warning in `run` and nothing in `check` or `repl`; it is not fatal.
+
+Added `AILANG_TRACE_VALUES`, and that Cloud Trace alone needs `--emit-trace otel` for `eval.*`
+spans. Removed sample output naming an internal project, unsourced overhead figures, and details
+of spans emitted by `ailang-ops`, whose source is not here. `debugging.md` no longer calls
+`AILANG_TRACE_VALUES=off` a blanket guarantee. Navigation unchanged. No Git command, so not committed.
+
+Evidence: claims were read in source; no trace was exported. AILANG v1.8.0 ran and checked
+`examples/runnable/hello.ail`. docs-sync passed before the edits. In the long site build the
+server bundle compiled; the client bundle failed on a sandbox EPERM for the main checkout's
+`docs/package.json`. Nine benchmark tests passed and two render suites lacked `@babel/core`.
+verify-examples reported 0 passed and 39 failed because the sandbox denies `mktemp`. Files
+rewritten by docs-sync and verify-examples were restored. No live PR lookup.
+
+Follow-ups outside this mission's paths (read in source, not reproduced):
+- [ROADMAP-GAP] `ailang run` and `ailang check` call `os.Exit` on failure, which skips the deferred
+  span end and telemetry flush, so failed commands lose their root span.
+- [ROADMAP-GAP] `AILANG_TRACE_VALUES=off` does not cover `ai.prompt_preview` and
+  `ai.response_preview`, which the `pkg/ai` clients set unconditionally.
+- `ailang --help` and comments in `main_run_exec.go` and `repl.go` say `GOOGLE_CLOUD_PROJECT`
+  enables Cloud Trace. Only `OTLP_GOOGLE_CLOUD_PROJECT` does. The comment in
+  `gcp_integration_test.go` has the old test path.
+- `env-vars.md` mentions a `--trace-values` flag that `ailang run` does not define.

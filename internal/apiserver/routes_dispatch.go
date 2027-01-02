@@ -121,7 +121,7 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 	if !opt.Raw && len(opt.ParamNames) > 0 {
 		for i, name := range opt.ParamNames {
 			if name == "_headers" && i < len(args) {
-				args[i] = stringMapToJObject(r.Header)
+				args[i] = stringMapToJObject(callerHeaders(r.Header))
 			}
 		}
 	}

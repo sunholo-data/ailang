@@ -97,13 +97,7 @@ func aiStreamDispatch(ctx *EffContext, model *eval.StringValue, messagesArg, too
 		}
 	}
 
-	var resp *ai.Response
-	var stepErr error
-	if opts != nil {
-		resp, stepErr = ctx.AI.StepWithStreamOptions(model.Value, messages, tools, breakpoints, *opts, onChunk)
-	} else {
-		resp, stepErr = ctx.AI.StepWithStream(model.Value, messages, tools, breakpoints, onChunk)
-	}
+	resp, stepErr := ctx.AI.runStep(ctx, model.Value, messages, tools, stepCall{breakpoints: breakpoints, opts: opts, stream: true, onChunk: onChunk})
 	var aiErr *ai.AIError
 	if latchedErr != nil {
 		aiErr = latchedErr
