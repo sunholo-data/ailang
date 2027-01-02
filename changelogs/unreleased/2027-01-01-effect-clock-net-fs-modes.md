@@ -1,0 +1,6 @@
+### Added
+- Parameterised effect modes for `Clock`, `FS`, and `Net` (`M-EFFECT-CLOCK-NET-FS-MODES`):
+  - Closed schema entries and default-mode desugaring in `internal/types`: `Clock[mode=wall|pinned]` (default `wall`), `FS[mode=real|fixture]` (default `real`), and `Net[mode=live|recorded]` (default `live`, coexisting with `Net[scope=public]`), plus call-validation subsumption edges (`pinned → wall`, `fixture → real`, `recorded → live`).
+  - Replay-contract taxonomy rows in `internal/replay` for all six `(effect, mode)` pairs (`pinned`/`fixture`/`recorded` → `deterministic`; `wall`/`real`/`live` → `re-sampleable`) and moded trace emission for `Clock`, `FS`, and `Net` operations.
+  - Fail-loud runtime mode dispatch across both the tree-walking evaluator and the bytecode VM (`--strict-bytecode` native): `Clock[mode=pinned]` requires `AILANG_SEED`/`--seed`/`--virtual-time` (`CLOCK_PINNED_NO_SEED`), `FS[mode=fixture]` requires an active sandbox root (`FS_FIXTURE_NO_SANDBOX`), and `Net[mode=recorded]` fails loudly (`NET_RECORDED_UNSUPPORTED`) rather than issuing live HTTP requests.
+  - Runnable examples `examples/modal_clock.ail` and `examples/modal_net.ail`, updated `docs/docs/guides/parameterised-effects.md`, and end-to-end VM/evaluator parity tests.

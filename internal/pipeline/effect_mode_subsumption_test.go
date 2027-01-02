@@ -47,6 +47,30 @@ export func summarize_routed(s: string) -> string ! {AI[mode=routeable]} = call(
 import std/ai (call)
 export func routed(s: string) -> string ! {AI[mode=routeable]} = call(s)
 export func fixed_caller(s: string) -> string ! {AI} = routed(s)`, true, "Effect mode mismatch: AI requires mode=routeable; declaration provides mode=fixed"},
+		{"clock_pinned_calls_std_clock", `module clock_pinned_calls_std_clock
+import std/clock (now)
+export func pinned_now() -> int ! {Clock[mode=pinned]} = now()`, false, ""},
+		{"clock_wall_cannot_call_pinned", `module clock_wall_cannot_call_pinned
+import std/clock (now)
+export func pinned_now() -> int ! {Clock[mode=pinned]} = now()
+export func wall_caller() -> int ! {Clock} = pinned_now()`, true, "Effect mode mismatch: Clock requires mode=pinned; declaration provides mode=wall"},
+		{"fs_fixture_calls_std_fs", `module fs_fixture_calls_std_fs
+import std/fs (readFile)
+export func load_fixture(p: string) -> string ! {FS[mode=fixture]} = readFile(p)`, false, ""},
+		{"fs_real_cannot_call_fixture", `module fs_real_cannot_call_fixture
+import std/fs (readFile)
+export func load_fixture(p: string) -> string ! {FS[mode=fixture]} = readFile(p)
+export func real_caller(p: string) -> string ! {FS} = load_fixture(p)`, true, "Effect mode mismatch: FS requires mode=fixture; declaration provides mode=real"},
+		{"net_recorded_calls_std_net", `module net_recorded_calls_std_net
+import std/net (httpGet)
+export func fetch_rec(u: string) -> string ! {Net[mode=recorded]} = httpGet(u)`, false, ""},
+		{"net_live_cannot_call_recorded", `module net_live_cannot_call_recorded
+import std/net (httpGet)
+export func fetch_rec(u: string) -> string ! {Net[mode=recorded]} = httpGet(u)
+export func live_caller(u: string) -> string ! {Net} = fetch_rec(u)`, true, "Effect mode mismatch: Net requires mode=recorded; declaration provides mode=live"},
+		{"net_recorded_public_calls_std_net", `module net_recorded_public_calls_std_net
+import std/net (httpGet)
+export func fetch_rec_pub(u: string) -> string ! {Net[mode=recorded, scope=public]} = httpGet(u)`, false, ""},
 	}
 
 	for _, tc := range tests {

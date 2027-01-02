@@ -72,9 +72,9 @@ func TestEffectSchemaErrorShapes(t *testing.T) {
 		},
 		{
 			name:     "params on schema-less effect",
-			anns:     ann("Clock", "mode", "pinned"),
+			anns:     ann("IO", "mode", "buffered"),
 			wantCode: "EFF_PARAMS_NOT_SUPPORTED",
-			wantSubs: []string{"m-effect-clock-net-fs-modes", "Fix:"},
+			wantSubs: []string{"Rand, AI, Clock, FS, Net", "Fix:"},
 		},
 	}
 	for _, tc := range cases {

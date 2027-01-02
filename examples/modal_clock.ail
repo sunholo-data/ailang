@@ -1,0 +1,42 @@
+-- examples/modal_clock.ail
+-- Demonstrates parameterised Clock effect modes (M-EFFECT-CLOCK-NET-FS-MODES):
+--
+--   !{Clock}              -- default (mode=wall, real monotonic wall clock)
+--   !{Clock[mode=wall]}   -- explicit form of the default
+--   !{Clock[mode=pinned]} -- deterministic virtual time (starts at 0, sleep advances)
+--
+-- Clock[mode=pinned] requires deterministic time (AILANG_SEED, --seed, or
+-- --virtual-time). Running without one fails loudly with CLOCK_PINNED_NO_SEED
+-- rather than silently falling back to the wall clock.
+--
+-- Run with:
+--   ailang run --caps Clock,IO --entry main examples/modal_clock.ail
+--   AILANG_SEED=42 ailang run --caps Clock,IO --entry main_pinned examples/modal_clock.ail
+--   ailang run --caps Clock,IO --virtual-time --entry main_pinned examples/modal_clock.ail
+
+module examples/modal_clock
+import std/clock (now, sleep)
+import std/io (println)
+
+export func wall_now() -> int ! {Clock} = now()
+
+export func explicit_wall_now() -> int ! {Clock[mode=wall]} = now()
+
+export func deterministic_tick() -> int ! {Clock[mode=pinned]} {
+  let t0 = now();
+  sleep(250);
+  let t1 = now();
+  t1 - t0
+}
+
+export func main() -> () ! {Clock, IO} {
+  let t1 = wall_now();
+  let t2 = explicit_wall_now();
+  println("wall_now >= 0: ${show(t1 >= 0)}");
+  println("explicit_wall_now >= t1: ${show(t2 >= t1)}")
+}
+
+export func main_pinned() -> () ! {Clock[mode=pinned], IO} {
+  let elapsed = deterministic_tick();
+  println("pinned elapsed ms: ${show(elapsed)}")
+}

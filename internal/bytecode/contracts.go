@@ -12,7 +12,9 @@ type ContractClause struct {
 // modes in a tail call: only if nothing is left to do when it returns
 // (eval.CoreEvaluator.replaceable). A requires clause is done by then.
 func (m *FrameMode) Replaceable() bool {
-	return m == nil || !m.HasBudgets() && m.RandMode == "" && m.NetScope == "" && len(m.Ensures) == 0
+	return m == nil || !m.HasBudgets() &&
+		m.RandMode == "" && m.ClockMode == "" && m.FSMode == "" &&
+		m.NetMode == "" && m.NetScope == "" && len(m.Ensures) == 0
 }
 
 // clauses returns the prototypes of all contract clauses.

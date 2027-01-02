@@ -59,8 +59,11 @@ The parameter schema per effect is **closed and compiler-enforced** in `internal
 |---|---|---|
 | `Rand` | `mode=os` | `mode ∈ {os, seeded, crypto}` |
 | `AI` | `mode=fixed` | `mode ∈ {fixed, routeable, replay-only}`, `scope ∈ {byok}` |
-| `Net` | `(none)` | `scope ∈ {public}` |
-| `Clock`, `FS`, `IO`, `Env`, `Process`, `Debug`, `Declassify` | `(none)` | Bare only (`EFF_PARAMS_NOT_SUPPORTED`) |
+| `Clock` | `mode=wall` | `mode ∈ {wall, pinned}` |
+| `FS` | `mode=real` | `mode ∈ {real, fixture}` |
+| `Net` | `mode=live` | `mode ∈ {live, recorded}`, `scope ∈ {public}` |
+| `Declassify` | `(none)` | `label ∈ <authority label>` |
+| `IO`, `Env`, `Process`, `Debug`, `DB`, `Stream`, `Secret` | `(none)` | Bare only (`EFF_PARAMS_NOT_SUPPORTED`) |
 
 Unknown keys or values fail at elaboration with `EFF_UNKNOWN_PARAM_KEY` or `EFF_UNKNOWN_MODE` listing allowed choices.
 
@@ -83,6 +86,19 @@ Separately, closed-row **call validation** allows `Rand[mode=seeded]` and `Rand[
 | `os` (default) | Global OS-entropy PRNG | `re-sampleable` | Reseedable via `randSeed` |
 | `seeded` | Dedicated deterministic PRNG | `deterministic` | Requires `AILANG_SEED` (fails loudly with `RAND_SEEDED_NO_SEED` if unset; ignores `randSeed`) |
 | `crypto` | `crypto/rand` CSPRNG | `opaque` | Panics loudly on entropy failure |
+
+## `Clock`, `FS`, and `Net` Runtime Modes & Replay Contracts
+
+| Effect | Mode | Runtime Behaviour | Replay Contract | Requirement / Failure |
+|---|---|---|---|---|
+| `Clock` | `wall` (default) | Monotonic wall clock (`--virtual-time` still overrides) | `re-sampleable` | None |
+| `Clock` | `pinned` | Deterministic virtual time (`now()` starts at 0, `sleep(ms)` advances) | `deterministic` | Requires `AILANG_SEED`, `--seed`, or `--virtual-time` (`CLOCK_PINNED_NO_SEED` if unset) |
+| `FS` | `real` (default) | Host filesystem (or configured sandbox) | `re-sampleable` | None |
+| `FS` | `fixture` | Confined sandbox root (`fileguard.Root`) | `deterministic` | Requires `AILANG_FS_SANDBOX` / `--sandbox` (`FS_FIXTURE_NO_SANDBOX` if unset) |
+| `Net` | `live` (default) | Live HTTP transport | `re-sampleable` | None |
+| `Net` | `recorded` | Replay contract reservation (no live network) | `deterministic` | Fails loudly with `NET_RECORDED_UNSUPPORTED` until a replay store is attached |
+
+Runnable examples: `examples/modal_clock.ail`, `examples/modal_net.ail`, `examples/modal_rand.ail`, and `examples/runnable/net_scope_public.ail`.
 
 ## `Net[scope=public]` {#net-scope-public}
 

@@ -80,9 +80,9 @@ type EffContext struct {
 	// logical execution) but RESET per request in Clone (per-request isolation).
 	// The mutex lives inside the pointee, so neither Clone's shallow copy nor
 	// WithBudget's field-by-field rebuild ever copies a lock by value.
-	randMode *randModeState
-	// M-NET-SCOPE-PUBLIC: active Net[scope=public] frames; same lifecycle as randMode.
-	netScope *netScopeState
+	randMode    *randModeState
+	netScope    *netScopeState
+	effectModes *effectModeState // M-EFFECT-CLOCK-NET-FS-MODES: Clock/FS/Net mode stacks; same lifecycle as randMode
 	// seedSet records whether AILANG_SEED was actually present in the environment
 	// (Env.Seed defaults to 0 when unset, a valid seed value, so the value alone
 	// can't distinguish "unset" from "=0"). Gates the seeded-mode source: a
@@ -549,6 +549,7 @@ func (ctx *EffContext) WithBudget(budget *BudgetContext) *EffContext {
 		SpanWrapper:           ctx.SpanWrapper,    // Preserve OTEL span wrapper across budget scopes
 		randMode:              ctx.randMode,       // M-EFFECT-REPLAY-CONTRACTS: SHARE Rand-mode state across budget scopes (same execution)
 		netScope:              ctx.netScope,       // M-NET-SCOPE-PUBLIC: SHARE the public-scope depth (same execution)
+		effectModes:           ctx.effectModes,    // M-EFFECT-CLOCK-NET-FS-MODES: SHARE Clock/FS/Net mode stacks (same execution)
 		seedSet:               ctx.seedSet,        // M-EFFECT-REPLAY-CONTRACTS: preserve AILANG_SEED presence
 		fsRoot:                ctx.fsRoot,         // M-EXECUTOR-POLICY-HARDENING M1: SHARE the sandbox root (owner closes)
 		operatorBudget:        ctx.operatorBudget, // M-EXECUTOR-POLICY-HARDENING M4: SHARE the run ceiling
@@ -767,7 +768,8 @@ func (ctx *EffContext) Clone() interface{} {
 	clone.randMode = nil
 	clone.terminalInput = &terminalInputState{}
 	clone.stdinReader = nil
-	clone.netScope = nil // M-NET-SCOPE-PUBLIC: per-request, like randMode
+	clone.netScope = nil    // M-NET-SCOPE-PUBLIC: per-request, like randMode
+	clone.effectModes = nil // M-EFFECT-CLOCK-NET-FS-MODES: per-request, like randMode
 	// Debug output is per request: a shared accumulator interleaved every
 	// concurrent request's lines and was flushed by whichever finished first
 	// (M-V1-MEMORY-FOOTPRINT F6). The clone inherits the sink, not the buffer.

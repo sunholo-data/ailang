@@ -206,13 +206,12 @@ export func main() -> int ! {Rand[flavor=hot]} { 42 }
 	},
 	{
 		// EFFECT error (M-EFFECT-MODE-VALIDATION) — param on a schema-less effect.
-		// The fix names the tracking doc so the port-sprint unblocks the syntax.
 		name:   "effect_params_not_supported",
 		code:   "EFF_PARAMS_NOT_SUPPORTED",
-		fix:    "m-effect-clock-net-fs-modes",
+		fix:    "drop the parameter and use the bare effect 'IO'",
 		status: "shipped-this-sprint", // M-EFFECT-MODE-VALIDATION
 		src: `module benchmark/solution
-export func main() -> int ! {Clock[mode=pinned]} { 0 }
+export func main() -> int ! {IO[mode=buffered]} { 0 }
 `,
 	},
 }

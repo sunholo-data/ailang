@@ -1,0 +1,33 @@
+-- examples/modal_net.ail
+-- Demonstrates parameterised Net effect modes (M-EFFECT-CLOCK-NET-FS-MODES):
+--
+--   !{Net}                              -- default (mode=live, live HTTP transport)
+--   !{Net[mode=live]}                   -- explicit form of the default
+--   !{Net[mode=recorded]}               -- deterministic replay contract (fails loudly until a replay store is configured)
+--   !{Net[scope=public]}                -- public-only destination policy (blocks loopback/metadata)
+--   !{Net[mode=recorded, scope=public]} -- combining mode and scope parameters
+--
+-- Run with:
+--   ailang run --caps IO --entry main examples/modal_net.ail
+--   ailang run --caps Net,IO --entry main_recorded examples/modal_net.ail  # fails loudly with NET_RECORDED_UNSUPPORTED
+
+module examples/modal_net
+import std/net (httpGet)
+import std/io (println)
+
+export func fetch_live(u: string) -> string ! {Net[mode=live]} = httpGet(u)
+
+export func fetch_public(u: string) -> string ! {Net[scope=public]} = httpGet(u)
+
+export func fetch_recorded(u: string) -> string ! {Net[mode=recorded]} = httpGet(u)
+
+export func fetch_recorded_public(u: string) -> string ! {Net[mode=recorded, scope=public]} = httpGet(u)
+
+export func main() -> () ! {IO} {
+  println("Net modes verified: live, recorded, scope=public")
+}
+
+export func main_recorded() -> () ! {Net[mode=recorded], IO} {
+  let body = fetch_recorded("https://example.invalid");
+  println(body)
+}

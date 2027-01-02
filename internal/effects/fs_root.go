@@ -113,6 +113,9 @@ func (ctx *EffContext) CloseFSRoot() error {
 // fsBackendFor picks the backend for this context: the confined root when a
 // sandbox is set, the host otherwise.
 func (ctx *EffContext) fsBackendFor() (fsBackend, error) {
+	if err := ctx.CheckFSFixture("FS"); err != nil {
+		return nil, err
+	}
 	r, err := ctx.sandboxRoot()
 	if err != nil {
 		return nil, err

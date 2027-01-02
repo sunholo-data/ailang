@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/replay"
 )
 
 // EffOp is a function that implements an effect operation
@@ -85,6 +86,11 @@ func Call(ctx *EffContext, effectName, opName string, args []eval.Value) (eval.V
 	if err := ctx.RequireCapWithBudget(effectName, ""); err != nil {
 		return nil, err
 	}
+	if effectName == "FS" {
+		if err := ctx.CheckFSFixture(opName); err != nil {
+			return nil, err
+		}
+	}
 
 	// Step 2: Lookup effect
 	effectOps, ok := Registry[effectName]
@@ -122,7 +128,15 @@ func Call(ctx *EffContext, effectName, opName string, args []eval.Value) (eval.V
 			argStrs[i] = ctx.RenderTraceValue(a)
 		}
 		resultStr := ctx.renderEffectResult(effectName, opName, args, result)
-		ctx.Trace.RecordEffect(effectName, opName, argStrs, resultStr)
+		if mode, hasMode := ctx.CurrentEffectMode(effectName); hasMode {
+			contract := ""
+			if c, ok := replay.ContractFor(effectName, mode); ok {
+				contract = string(c)
+			}
+			ctx.Trace.RecordModedEffect(effectName, opName, argStrs, resultStr, mode, contract)
+		} else {
+			ctx.Trace.RecordEffect(effectName, opName, argStrs, resultStr)
+		}
 
 		// Also record budget state after this effect
 		if ctx.Budget != nil {
