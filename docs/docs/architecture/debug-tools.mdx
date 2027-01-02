@@ -21,7 +21,7 @@ AILANG provides several CLI tools for understanding the compilation pipeline and
 | `ailang debug ast <file>` | Show Core AST (ANF) structure |
 | `ailang check --debug-compile <file>` | Show compilation phase timing and lowering telemetry |
 | `ailang check --timeout 30s <file>` | Detect compilation hangs with stack dump |
-| `ailang builtins list` | List all 408 registered builtins |
+| `ailang builtins list` | List all registered builtins |
 | `ailang docs <module>` | Show stdlib module documentation |
 
 ## Debug AST
@@ -133,7 +133,7 @@ If the timeout triggers, you'll get a stack dump showing where the compiler is s
 ailang builtins list
 ```
 
-Shows all 408 registered builtins with their effect categories and modules.
+Shows every registered builtin with its effect category and module.
 
 ### Filter by Module
 
@@ -196,13 +196,12 @@ Debug environment variables for detailed tracing:
 |----------|---------|
 | `DEBUG_STRICT=1` | Fail loudly on unhandled cases |
 | `DEBUG_MONO_VERBOSE=1` | Monomorphization tracing |
-| `DEBUG_OPERATOR_LOWERING=1` | Operator resolution details |
 | `DEBUG_PARSER=1` | Token position tracing |
 
 ### Example Usage
 
 ```bash
-DEBUG_STRICT=1 DEBUG_MONO_VERBOSE=1 ailang run examples/factorial.ail
+DEBUG_STRICT=1 DEBUG_MONO_VERBOSE=1 ailang run --caps IO examples/runnable/factorial.ail
 ```
 
 ## Troubleshooting Workflow
