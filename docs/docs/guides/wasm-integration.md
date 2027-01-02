@@ -21,8 +21,10 @@ Download the release bundle (`ailang.wasm`, `wasm_exec.js`, `ailang-repl.js`) or
 ```bash
 curl -L https://github.com/sunholo-data/ailang/releases/latest/download/ailang-wasm.tar.gz | tar -xz
 # Or build from source:
-make build-wasm && cp "$(go env GOROOT)/misc/wasm/wasm_exec.js" .
+make build-wasm && cp bin/ailang.wasm "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/ailang-repl.js /path/to/site/
 ```
+
+`wasm_exec.js` must come from the Go version that built `ailang.wasm`.
 
 <details>
 <summary>HTML, Docusaurus, and React setup snippets</summary>
@@ -50,49 +52,37 @@ make build-wasm && cp "$(go env GOROOT)/misc/wasm/wasm_exec.js" .
 | `init(wasmPath)` / `onReady(cb)` | `Promise` / `void` | Initialize WASM binary and embedded stdlib |
 | `eval(input)` / `command(cmd)` / `reset()` | `string` | Evaluate expression, run REPL command (`:type`, `:help`), or reset state |
 | `getVersion()` / `getVersionInfo()` / `needsContinuation(line)` | `string \| Object \| bool` | Version info and multi-line input check |
-| `loadModule(name, code)` / `listModules()` / `importModule(name)` | `{success, exports?, error?}` | Compile and register AILANG modules (explicit `export` or REPL-style) |
-| `call(mod, fn, ...args)` | `{success, result?, error?}` | Call exported function directly (supports `number`, `string`, `boolean`, `array`) |
-| `setEffectHandler(cap, op, fn)` / `setAIHandler(fn)` / `grantCapability(cap)` | `{success, error?}` | Bridge AILANG capabilities (`IO`, `FS`, `Net`, `AI`, `Clock`) to JS callbacks |
-| `evalAsync(input)` / `callAsync(mod, fn, ...args)` | `Promise` | Async variants required when JS effect handlers return `Promise`s |
+| `loadModule(name, code)` | `{success, exports?, error?}` | Compile and register an AILANG module |
+| `listModules()` / `importModule(name)` | `string[]` / `string` | List loaded modules, or import one into the REPL |
+| `call(mod, fn, ...args)` | `{success, result?, display?, error?}` | Call an exported function. Arguments can be numbers, strings, booleans, arrays or objects; `result` is a JavaScript value and `display` is its AILANG text |
+| `setEffectHandler(cap, op, fn)` / `setAIHandler(fn)` / `grantCapability(cap)` | `{success, error?}` | Bridge AILANG capabilities (`IO`, `FS`, `AI`) to JS callbacks, or grant one that has a built-in implementation (`Net`, `Clock`) |
+| `evalAsync(input)` / `callAsync(mod, fn, ...args)` | `Promise` | Async variants required when JS effect handlers return `Promise`s. `callAsync` takes only number, string and boolean arguments |
 
 ```javascript
 const repl = new AilangREPL();
 await repl.init('/wasm/ailang.wasm');
 
-repl.loadModule('math', `
-let add: Int -> Int -> Int = \\x. \\y. x + y
-let greet = \\name. "Hello, " <> name
+const loaded = repl.loadModule('invoice', `
+module invoice
+import std/math (intToFloat)
+
+export func add(x: int, y: int) -> int = x + y
+export func greet(name: string) -> string = "Hello, \${name}"
+export func calculateTotal(quantity: int, unitPrice: float) -> float =
+  intToFloat(quantity) * unitPrice
 `);
-console.log(repl.call('math', 'add', 2, 3).result); // "5 :: Int"
+if (!loaded.success) throw new Error(loaded.error);
+
+console.log(repl.call('invoice', 'add', 2, 3).result);                // 5
+console.log(repl.call('invoice', 'greet', 'AILANG').result);          // "Hello, AILANG"
+console.log(repl.call('invoice', 'calculateTotal', 3, 19.99).result); // 59.97
 ```
 
-<details>
-<summary>Complete invoice processor HTML example</summary>
-
-```html
-<script src="wasm_exec.js"></script>
-<script src="ailang-repl.js"></script>
-<script>
-  const repl = new AilangREPL();
-  repl.init('/wasm/ailang.wasm').then(() => {
-    const result = repl.loadModule('invoice', `
-let calculateTotal: Int -> Float -> Float = \\quantity. \\unitPrice.
-  int_to_float(quantity) * unitPrice
-let applyDiscount: Float -> Float -> Float = \\total. \\discountPercent.
-  total * (1.0 - discountPercent / 100.0)
-    `);
-    if (result.success) {
-      console.log(repl.call('invoice', 'applyDiscount', 99.95, 10).result);
-    }
-  });
-</script>
-```
-
-</details>
+Inside a JavaScript template literal, write AILANG's `${...}` as `\${...}` and `\` as `\\`.
 
 ## Effect Handlers in the Browser
 
-In the browser, JavaScript callbacks back AILANG's `! {IO}`, `! {Net}`, `! {Clock}`, and `! {AI}` effects. Use `ailangEvalAsync` / `ailangCallAsync` (or `repl.evalAsync` / `repl.callAsync`) whenever any handler is `async`:
+In the browser, JavaScript callbacks can back AILANG's `! {IO}`, `! {FS}`, and `! {AI}` effects. `std/net` and `std/clock` never call JavaScript handlers: they use the HTTP client and clock built into the WASM binary, and only need `grantCapability`. To control a request from JavaScript, `fetch` it yourself and pass the text to `call`. Use `ailangEvalAsync` / `ailangCallAsync` (or `repl.evalAsync` / `repl.callAsync`) whenever any handler is `async`:
 
 ```javascript
 ailangSetEffectHandler("IO", {
@@ -169,7 +159,7 @@ export func relay(to: string, payload: string) -> string ! {Msg} = {
 | Feature | CLI | WASM |
 |---|---|---|
 | Stdlib (`std/*`) | Yes | Embedded (`importModule('std/list')`) |
-| Effects (`IO`, `Net`, `FS`, `AI`, `Clock`) | `--caps` | JS callbacks (`Net` subject to CORS; `FS` via JS storage) |
+| Effects (`IO`, `Net`, `FS`, `AI`, `Clock`) | `--caps` | JS callbacks for `IO`, `FS` and `AI`; built-in `Net` (subject to CORS) and `Clock` |
 | Custom file imports | Yes | Use `loadModule()` |
 | REPL history persistence | Yes | No |
 

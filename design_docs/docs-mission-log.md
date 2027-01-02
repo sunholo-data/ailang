@@ -2614,3 +2614,24 @@ No live tasks or merges ran. Doc review and llms.txt checks passed.
 The docs-sync quick check lacked bin/ailang. All five samples passed direct
 ailang check with v1.10.0 against std v1.10.1. Missing Go blocked
 make docs-build and make verify-examples.
+
+## 2027-01-02 — docs-18 · WASM integration examples (World, partial verification)
+
+Both module examples in the WASM guide failed to compile (`<>` and
+`int_to_float` do not exist). Replaced them with one module that AILANG
+v1.8.0 checks. Corrected the source build's file paths, the values `call`
+returns and the arguments `callAsync` accepts against cmd/wasm/main.go and
+web/ailang-repl.js. The guide no longer says JavaScript handlers back Net
+and Clock. Those builtins bypass the effect table, and host.txt records a
+Net handler being ignored. No WASM binary was run.
+
+docs-sync refreshed the roadmap (adds v1.11.0) and reordered the design doc
+index, then reported std/args, std/jsonschema and std/numeric as drift. All
+three exist in std/, so the index is right and the v1.8.0 binary is older.
+All 29 benchmark tests passed. The site build compiled the server but the
+sandbox denied the client docs/package.json. Sandbox mktemp denials blocked
+verify-examples (39 failed, 9 skipped). Live PRs were not checked.
+
+Follow-ups: web/README.md repeats the old wasm_exec.js path, string results
+and `httpGet` handler. V1 should decide whether Net and Clock handlers are
+meant to work in the browser build.
