@@ -6,6 +6,10 @@ import (
 	"strings"
 )
 
+const runUsage = `Usage: ailang run [--caps IO] [--entry main] [--args-json '<json>'] <file.ail> [-- <program arguments>]
+Put ailang run flags before the file. Put -- immediately after the file to pass all remaining arguments to the program, even flags like --seed.
+  ailang run --caps IO,Env args.ail -- report --seed 7`
+
 // misplacedRunFlag returns the first token after the file path that names one
 // of `ailang run`'s own flags, or "" if there is none.
 //
@@ -36,6 +40,6 @@ func misplacedRunFlag(fs *flag.FlagSet, afterFile []string) string {
 }
 
 func misplacedRunFlagError(tok string) error {
-	return fmt.Errorf("flag %s comes after the file path, so it would be passed to the program instead of to `ailang run`; "+
-		"put it before the file (ailang run [flags] <file.ail>), or put `--` before program arguments that look like flags", tok)
+	return fmt.Errorf("flag %s comes after the file path. For `ailang run`, put it before the file. "+
+		"To pass it to the program, put `--` immediately after the file and before all program arguments", tok)
 }
