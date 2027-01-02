@@ -425,6 +425,11 @@ func (h *Handler) StepWithStream(model string, messages []Message, tools []ToolS
 // (M-AI-PROVIDER-SURFACE-V1-2, #2601). Non-empty opts.ReasoningEffort and
 // positive opts.MaxOutputTokens override handler defaults for this call only.
 func (h *Handler) StepWithStreamOptions(model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint, opts StepOptions, onChunk func(StreamChunk)) (*Response, error) {
+	return h.StepWithStreamOptionsContext(context.Background(), model, messages, tools, cacheBreakpoints, opts, onChunk)
+}
+
+// StepWithStreamOptionsContext passes the caller's cancellation and deadline to the provider.
+func (h *Handler) StepWithStreamOptionsContext(ctx context.Context, model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint, opts StepOptions, onChunk func(StreamChunk)) (*Response, error) {
 	chosenModel := model
 	if chosenModel == "" {
 		chosenModel = h.model
@@ -439,7 +444,7 @@ func (h *Handler) StepWithStreamOptions(model string, messages []Message, tools 
 		// Provider doesn't implement streaming — fall back to non-streaming
 		// StepWithOptions + one synthetic ContentDelta + Usage from the final response.
 		// Preserves the callback contract so callers don't need to branch.
-		resp, err := h.StepWithOptions(chosenModel, messages, tools, cacheBreakpoints, opts)
+		resp, err := h.StepWithOptionsContext(ctx, chosenModel, messages, tools, cacheBreakpoints, opts)
 		if err != nil {
 			return nil, err
 		}
@@ -457,7 +462,7 @@ func (h *Handler) StepWithStreamOptions(model string, messages []Message, tools 
 		}
 		return resp, nil
 	}
-	resp, err := streamingProvider.StreamStep(context.Background(), &Request{
+	resp, err := streamingProvider.StreamStep(ctx, &Request{
 		Model:                          chosenModel,
 		SystemPrompt:                   h.systemPrompt,
 		MaxTokens:                      maxTokens,
@@ -486,6 +491,11 @@ func (h *Handler) StepWithCache(model string, messages []Message, tools []ToolSc
 // Non-empty per-call opts.ReasoningEffort and positive opts.MaxOutputTokens
 // override handler defaults; zero values inherit them.
 func (h *Handler) StepWithOptions(model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint, opts StepOptions) (*Response, error) {
+	return h.StepWithOptionsContext(context.Background(), model, messages, tools, cacheBreakpoints, opts)
+}
+
+// StepWithOptionsContext passes the caller's cancellation and deadline to the provider.
+func (h *Handler) StepWithOptionsContext(ctx context.Context, model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint, opts StepOptions) (*Response, error) {
 	chosenModel := model
 	if chosenModel == "" {
 		chosenModel = h.model
@@ -495,7 +505,7 @@ func (h *Handler) StepWithOptions(model string, messages []Message, tools []Tool
 		effort = opts.ReasoningEffort
 	}
 	maxTokens, maxTokensExplicit := h.effectiveMaxTokens(chosenModel, opts)
-	resp, err := h.provider.Step(context.Background(), &Request{
+	resp, err := h.provider.Step(ctx, &Request{
 		Model:                          chosenModel,
 		SystemPrompt:                   h.systemPrompt,
 		MaxTokens:                      maxTokens,

@@ -11,7 +11,9 @@ import (
 )
 
 // hostCases is every OLLAMA_HOST shape the rig, the plists and the factory
-// have produced, plus the quoting and port edge cases.
+// have produced, plus the quoting edge cases. Invalid ports are deliberately
+// absent: the SDK swapped them for the default port, and the wire client
+// refuses them (TestNewClientInvalidPortNamesTheVariable, #2215).
 var hostCases = []string{
 	"",
 	defaultEndpoint,
@@ -27,8 +29,6 @@ var hostCases = []string{
 	"0.0.0.0:11434",
 	"[::1]:11434",
 	"http://[::1]:11434",
-	"http://10.0.0.5:99999",
-	"http://10.0.0.5:-1",
 	"http://10.0.0.5:11434/v1",
 	"  http://127.0.0.1:11434  ",
 	"http://host:11434/some/path",
@@ -101,6 +101,28 @@ func TestNewClientDoesNotExportOllamaHost(t *testing.T) {
 	}
 	if v, set := os.LookupEnv(config.EnvOllamaHost); set {
 		t.Fatalf("NewClient exported %s=%q; the endpoint must reach the SDK client explicitly", config.EnvOllamaHost, v)
+	}
+}
+
+// TestNewClientInvalidPortNamesTheVariable covers the provider client's three
+// endpoint sources. Each used to fall back to the default port (#2215).
+func TestNewClientInvalidPortNamesTheVariable(t *testing.T) {
+	const bad = "http://10.0.0.5:99999"
+	for name, tc := range map[string]struct {
+		env  string
+		opts []ClientOption
+	}{
+		"OLLAMA_HOST":     {env: bad},
+		"endpoint":        {opts: []ClientOption{WithEndpoint(bad)}},
+		"frozen endpoint": {opts: []ClientOption{WithFrozenEndpoint(bad)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(config.EnvOllamaHost, tc.env)
+			_, err := NewClient(tc.opts...)
+			if err == nil || !strings.Contains(err.Error(), "99999") || !strings.Contains(err.Error(), config.EnvOllamaHost) {
+				t.Fatalf("err = %v, want a refusal naming the port and %s", err, config.EnvOllamaHost)
+			}
+		})
 	}
 }
 

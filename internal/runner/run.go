@@ -658,12 +658,16 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 		return 1
 	}
 
+	// A cancelled AI step can finish normally during signal shutdown.
+	// Both paths share the same trace and debug buffers.
+	emitTraceOnce := sync.OnceFunc(func() { emitRunTrace(ctx, effCtx, emitTrace, traceOpts) })
+	flushDebug := sync.OnceFunc(func() { FlushDebugOutput(effCtx, opts.DebugLogLevel, "") })
 	if opts.TerminalSignalExit != nil {
 		stopSignals = effCtx.InstallWorkerSignalHandler(func(code int) {
 			runlife.Complete(effCtx.CloseWorkers())
 			_ = effCtx.FlushIO()
-			FlushDebugOutput(effCtx, opts.DebugLogLevel, "")
-			emitRunTrace(ctx, effCtx, emitTrace, traceOpts)
+			flushDebug()
+			emitTraceOnce()
 			opts.TerminalSignalExit(code)
 		})
 	}
@@ -719,7 +723,7 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 	stdoutBuf.Flush()
 
 	// Flush Debug ghost effect output to stderr
-	FlushDebugOutput(effCtx, opts.DebugLogLevel, "")
+	flushDebug()
 
 	// M-TRACE-EXPORT: Record module end with duration
 	if effCtx.Trace != nil && effCtx.Trace.Enabled() {
@@ -743,7 +747,7 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 		}
 	}
 
-	emitRunTrace(ctx, effCtx, emitTrace, traceOpts)
+	emitTraceOnce()
 
 	if exitCode != nil && *exitCode != 0 {
 		return *exitCode
