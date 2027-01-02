@@ -105,8 +105,10 @@ flowchart LR
 
 | Queue | Review before deciding |
 |---|---|
-| Local SQLite | List tasks with `ailang coordinator pending`, then inspect the worktree with `ailang coordinator diff <task-id>`. Both commands reject `--remote`. |
+| Local SQLite | List tasks with `ailang coordinator pending`, then review changes with `ailang coordinator diff <task-id>`. Add `--stat` for a summary. |
 | Cloud Firestore | Run `ailang coordinator approvals --remote gcp`. Add `--full` to see the complete diff for each approval. |
+
+For a local task, run `ailang coordinator worktree <task-id>` to find its checkout. If the daemon uses a custom state directory, pass the same `--state-dir DIR` to `pending`, `diff` and `worktree`. All three read local SQLite and reject `--remote`.
 
 Append `--remote local` or `--remote gcp` to each decision to match the queue you reviewed.
 
@@ -114,18 +116,7 @@ Append `--remote local` or `--remote gcp` to each decision to match the queue yo
 - `ailang coordinator reject <task-id> --feedback "Add error handling"` requests changes. The `-f` shorthand works only locally. Local rejection requeues the task by default (up to three iterations) unless you add `--no-retrigger`.
 - `ailang coordinator cancel <task-id>` applies only to queued tasks that haven’t started.
 
-<details>
-<summary>Approval telemetry attributes and local SQLite layout</summary>
-
-```mermaid
-flowchart LR
-    State["~/.ailang/state/"] --> CoordDB[("coordinator.db\n(tasks, approvals, events)")]
-    State --> CollabDB[("collaboration.db\n(messages, threads)")]
-    State --> WT["worktrees/coordinator/task-id/"]
-    CoordDB -->|"OTEL span"| Span["approval.decision\n(task.id, approval.action,\napproval.channel, task.iteration)"]
-```
-
-</details>
+To trace a decision, look for the `approval.decision` span with `task.id`, `approval.action`, `approval.channel` and `task.iteration`.
 
 ## Intent Rows, Tiers and Reason Codes
 
@@ -194,7 +185,7 @@ Export `OTLP_GOOGLE_CLOUD_PROJECT=your-project-id` before starting to emit Cloud
 | Local dashboard unavailable | Check `~/.ailang/logs/server.log` and `http://127.0.0.1:1957/health`. |
 | Local coordinator stopped | Run `ailang coordinator status`. If stopped, run `ailang coordinator start` directly to see errors that `make services-start` discards. |
 | Tasks not executing | [Check the inbox and agent configuration](./coordinator-setup.md#troubleshooting) and verify that the provider executable is on the daemon’s `PATH`. |
-| Merge conflict on approve | Resolve directly inside `~/.ailang/state/worktrees/coordinator/<task-id>/` and commit |
+| Local merge conflict on approval | [Find the task worktree](#workflow-pipelines--approvals), resolve the conflict there and commit. |
 
 ## See Also
 
