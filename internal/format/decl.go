@@ -180,11 +180,15 @@ func (p *printer) funcBody(owner *ast.FuncDecl, body ast.Expr) error {
 			})
 			return err
 		}
-		if p.exceedsWidth(blk.Exprs[0], prefixEquationBody) {
+		if p.hasAnyAttachment(blk) || p.exceedsWidth(blk.Exprs[0], prefixEquationBody) {
 			p.w.write(" =")
 			p.w.hardline()
 			var err error
-			p.w.indented(func() { err = p.expr(blk.Exprs[0], precLowest) })
+			p.w.indented(func() {
+				p.emitBodyComments(blk)
+				err = p.expr(blk.Exprs[0], precLowest)
+				p.emitTrailing(blk, 0)
+			})
 			return err
 		}
 		p.w.write(" = ")

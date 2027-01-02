@@ -590,6 +590,9 @@ func (e *CoreEvaluator) evalBody(fn *FunctionValue, env *Environment) (Value, er
 	if !ok {
 		return nil, fmt.Errorf("function body is not Core AST")
 	}
+	if e.interrupt.Raised() {
+		return nil, ErrInterrupted
+	}
 	oldEnv, oldModule := e.env, e.module
 	defer func() { e.env, e.module = oldEnv, oldModule }()
 	e.env = env

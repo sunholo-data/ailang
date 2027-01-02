@@ -199,8 +199,8 @@ func (vm *VM) wideRecord(frame *Frame, kind bytecode.WideKind, base bytecode.Val
 // other callee goes through CallClosure, and its result is in R[A].
 func (vm *VM) callWide(frame *Frame, inst bytecode.Instruction, args []bytecode.Value) (*Frame, error) {
 	callee := frame.Regs[inst.A()]
-	if callee.Tag != bytecode.TagClosure {
-		return nil, vm.errAt(frame, fmt.Sprintf("CALL on non-closure (%s)", callee.Tag), inst)
+	if callee.Tag != bytecode.TagClosure || vm.Interrupt.Raised() {
+		return nil, vm.notCallable(frame, callee, inst)
 	}
 	next := frame.IP + bytecode.WideSize(frame.Proto.Instructions, frame.IP)
 	proto, ok := callee.AsClosure().Proto.(*bytecode.FuncPrototype)
