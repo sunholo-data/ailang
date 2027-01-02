@@ -11,7 +11,7 @@ import (
 func fixedRSS(b uint64) rssReader { return func(int) (uint64, bool) { return b, true } }
 
 func TestRunBounded_UnderBudgetReturnsOutput(t *testing.T) {
-	out, err := runBounded(t.TempDir(), 1<<30, 10*time.Second, fixedRSS(1<<20), "echo", "ok")
+	out, _, err := runBounded(t.TempDir(), nil, 1<<30, 10*time.Second, fixedRSS(1<<20), "echo", "ok")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -24,13 +24,16 @@ func TestRunBounded_UnderBudgetReturnsOutput(t *testing.T) {
 // reported as a memory budget refusal, not left to take the instance down.
 func TestRunBounded_OverMemoryIsKilledAndNamed(t *testing.T) {
 	start := time.Now()
-	_, err := runBounded(t.TempDir(), 384<<20, 30*time.Second, fixedRSS(600<<20), "sleep", "20")
+	_, stats, err := runBounded(t.TempDir(), nil, 384<<20, 30*time.Second, fixedRSS(600<<20), "sleep", "20")
 	be, ok := asBudgetError(err)
 	if !ok {
 		t.Fatalf("want budgetError, got %v", err)
 	}
 	if be.resource != "memory" || be.observed != "600 MiB" || be.limit != "384 MiB" {
 		t.Fatalf("budgetError = %+v", be)
+	}
+	if be.stats != stats || stats.peakRSS != 600<<20 || stats.wall <= 0 {
+		t.Fatalf("stats = %+v, in the refusal %+v", stats, be.stats)
 	}
 	if time.Since(start) > 5*time.Second {
 		t.Fatalf("child was not killed promptly (%v)", time.Since(start))
@@ -41,7 +44,7 @@ func TestRunBounded_OverMemoryIsKilledAndNamed(t *testing.T) {
 }
 
 func TestRunBounded_OverTimeIsNamed(t *testing.T) {
-	_, err := runBounded(t.TempDir(), 1<<30, 300*time.Millisecond, fixedRSS(1<<20), "sleep", "20")
+	_, _, err := runBounded(t.TempDir(), nil, 1<<30, 300*time.Millisecond, fixedRSS(1<<20), "sleep", "20")
 	be, ok := asBudgetError(err)
 	if !ok || be.resource != "time" {
 		t.Fatalf("want time budgetError, got %v", err)
@@ -51,7 +54,7 @@ func TestRunBounded_OverTimeIsNamed(t *testing.T) {
 // A compile failure is the package's fault and must stay a plain error, never
 // a budget refusal.
 func TestRunBounded_ChildFailureIsNotBudget(t *testing.T) {
-	_, err := runBounded(t.TempDir(), 1<<30, 10*time.Second, fixedRSS(1<<20), "false")
+	_, _, err := runBounded(t.TempDir(), nil, 1<<30, 10*time.Second, fixedRSS(1<<20), "false")
 	if err == nil {
 		t.Fatal("want error from failing child")
 	}
