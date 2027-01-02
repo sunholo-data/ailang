@@ -2744,3 +2744,37 @@ reported 0 passed and 39 failed because the sandbox denies `mktemp`. No live PR 
 Follow-ups: `examples/runnable/factorial.ail` prints the old path `examples/factorial.ail`.
 `docs/internal/runbooks/mission-bootstrap.md` and `mission-worktree-slots.md` still name
 `mission-control.sh`. `local-ollama.md` sets `OLLAMA_MAX_LOADED_MODELS` to 2; the plist has 3.
+
+## 2027-01-02 — docs-18 · Telemetry guide (World, partial verification)
+
+Checked `telemetry.md` against the Go source and rewrote it shorter. Corrected:
+- `trace`, `serve` and `chains` need the `ailang-ops` binary. The page did not say so.
+- The GitHub Actions `TRACEPARENT` was built from the run ID and job name, which is not a valid
+  W3C value, so it was ignored. The new example generates one.
+- The Cloud Trace test command named `internal/telemetry`; the test is in `internal/platform/otel`.
+- The Jaeger steps read the trace back with `ailang trace list`, which reads Cloud Trace.
+- `compile.pipeline` and `compile.module_pipeline` do not exist; the span is `compile: <file>`.
+- `OTEL_LOG_LEVEL` is read by no code. `OTEL_EXPORTER_OTLP_PROTOCOL` does not affect AILANG's export.
+- A malformed endpoint gives a warning in `run` and nothing in `check` or `repl`; it is not fatal.
+
+Added `AILANG_TRACE_VALUES`, and that Cloud Trace alone needs `--emit-trace otel` for `eval.*`
+spans. Removed sample output naming an internal project, unsourced overhead figures, and details
+of spans emitted by `ailang-ops`, whose source is not here. `debugging.md` no longer calls
+`AILANG_TRACE_VALUES=off` a blanket guarantee. Navigation unchanged. No Git command, so not committed.
+
+Evidence: claims were read in source; no trace was exported. AILANG v1.8.0 ran and checked
+`examples/runnable/hello.ail`. docs-sync passed before the edits. In the long site build the
+server bundle compiled; the client bundle failed on a sandbox EPERM for the main checkout's
+`docs/package.json`. Nine benchmark tests passed and two render suites lacked `@babel/core`.
+verify-examples reported 0 passed and 39 failed because the sandbox denies `mktemp`. Files
+rewritten by docs-sync and verify-examples were restored. No live PR lookup.
+
+Follow-ups outside this mission's paths (read in source, not reproduced):
+- [ROADMAP-GAP] `ailang run` and `ailang check` call `os.Exit` on failure, which skips the deferred
+  span end and telemetry flush, so failed commands lose their root span.
+- [ROADMAP-GAP] `AILANG_TRACE_VALUES=off` does not cover `ai.prompt_preview` and
+  `ai.response_preview`, which the `pkg/ai` clients set unconditionally.
+- `ailang --help` and comments in `main_run_exec.go` and `repl.go` say `GOOGLE_CLOUD_PROJECT`
+  enables Cloud Trace. Only `OTLP_GOOGLE_CLOUD_PROJECT` does. The comment in
+  `gcp_integration_test.go` has the old test path.
+- `env-vars.md` mentions a `--trace-values` flag that `ailang run` does not define.
