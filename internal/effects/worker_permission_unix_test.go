@@ -96,7 +96,7 @@ func permissionWorker(t *testing.T, ctx context.Context, kind string, kill func(
 	}
 	if kind == "managed" {
 		path := filepath.Join(t.TempDir(), "ready")
-		mp, err := newManagedProcess(ctx, exe, []string{"-test.run=^TestManagedHelperProcess$", "--", "--managed-worker-helper", "block", path}, kill)
+		mp, err := newManagedProcess(ctx, exe, []string{"-test.run=^TestManagedHelperProcess$", "--", "--managed-worker-helper", "block", path}, nil, kill)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +104,7 @@ func permissionWorker(t *testing.T, ctx context.Context, kind string, kill func(
 		managedAwaitFile(t, path+".ready")
 		return mp, func() error { mp.stopMu.Lock(); defer mp.stopMu.Unlock(); return mp.stopErr }, mp.writerDone
 	}
-	source, err := newProcessSource(ctx, exe, []string{"-test.run=^TestAsyncWorkerHelper$", "--", "--async-worker", "blocked"}, "permission", 0, readFixedChunk, 1, kill)
+	source, err := newProcessSource(ctx, exe, []string{"-test.run=^TestAsyncWorkerHelper$", "--", "--async-worker", "blocked"}, "permission", 0, readFixedChunk, 1, nil, kill)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestWorkerPermissionRejectsCompletedWorkerWithLiveDescendant(t *testing.T) 
 			var op, effect string
 			if kind == "managed" {
 				path := filepath.Join(t.TempDir(), "descendant")
-				mp, err := newManagedProcess(admission.Context(), exe, []string{"-test.run=^TestManagedHelperProcess$", "--", "--managed-worker-helper", "tree_exit", path}, kill)
+				mp, err := newManagedProcess(admission.Context(), exe, []string{"-test.run=^TestManagedHelperProcess$", "--", "--managed-worker-helper", "tree_exit", path}, nil, kill)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -170,7 +170,7 @@ func TestWorkerPermissionRejectsCompletedWorkerWithLiveDescendant(t *testing.T) 
 				op = "cancelProcess"
 				effect = "Process"
 			} else {
-				source, err := newProcessSource(admission.Context(), exe, []string{"-test.run=^TestAsyncWorkerHelper$", "--", "--async-worker", "leader_exit"}, "descendant", 0, readFixedChunk, 1, kill)
+				source, err := newProcessSource(admission.Context(), exe, []string{"-test.run=^TestAsyncWorkerHelper$", "--", "--async-worker", "leader_exit"}, "descendant", 0, readFixedChunk, 1, nil, kill)
 				if err != nil {
 					t.Fatal(err)
 				}

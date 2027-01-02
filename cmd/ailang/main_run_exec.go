@@ -168,6 +168,7 @@ func runFile(filename string, programArgs []string, trace bool, seed int, virtua
 		Process: runner.ProcessOptions{
 			Timeout:   processTimeout,
 			Allowlist: processAllowlist,
+			AllowEnv:  semanticOpts.Process.AllowEnv,
 			MaxOutput: processMaxOutput,
 		},
 		FSMaxBytes:      fsMaxBytes,

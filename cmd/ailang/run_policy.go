@@ -81,6 +81,7 @@ var refusedWithPolicy = []struct{ name, why string }{
 	{"stream-max-message", "restricted mode keeps the default Stream message cap"},
 	{"stream-idle-timeout", "restricted mode keeps the default Stream idle timeout"},
 	{"stream-max-duration", "restricted mode keeps the default Stream max duration"},
+	{"process-allow-env", "child environment is controlled by policy"},
 	{"process-allowlist", "comes from the policy's process_allow"},
 	{"stdlib-path", "module roots are not the caller's to choose"},
 	{"package-dir", "module roots are not the caller's to choose"},

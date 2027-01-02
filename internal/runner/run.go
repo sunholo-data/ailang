@@ -523,7 +523,7 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		return 1
 	}
-	if err := SetupProcessHandler(effCtx, opts.Process.Timeout, opts.Process.Allowlist, opts.Process.MaxOutput); err != nil {
+	if err := setupProcessHandler(effCtx, opts.Process); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		return 1
 	}

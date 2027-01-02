@@ -13,6 +13,7 @@ import (
 //   - Working directory from sandbox
 //   - Managed process tracking (M-ASYNC-IO Phase 3)
 type ProcessContext struct {
+	AllowEnv     []string          // Names to inherit from the host. Nil inherits all, empty inherits none.
 	Timeout      time.Duration     // Maximum execution time
 	MaxOutput    int64             // Maximum stdout/stderr bytes before kill
 	Allowlist    map[string]string // Allowed commands: name → resolved absolute path (nil = all)

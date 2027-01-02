@@ -59,24 +59,24 @@ type processSource struct {
 // NewProcessSource starts one owned process group and one Wait goroutine.
 // A private pipe keeps Wait from closing stdout before its final bytes drain.
 func NewProcessSource(parentCtx context.Context, cmdPath string, args []string, name string, priority int, chunkSize int) (EventSource, error) {
-	return newProcessSource(parentCtx, cmdPath, args, name, priority, readFixedChunk, chunkSize, proctree.KillGroup)
+	return newProcessSource(parentCtx, cmdPath, args, name, priority, readFixedChunk, chunkSize, nil, proctree.KillGroup)
 }
 
 // NewProcessLineSource starts an owned process group whose stdout is delivered
 // line-by-line as SourceText events (capped at maxLineBytes per line), followed
 // by ProcessExited.
 func NewProcessLineSource(parentCtx context.Context, cmdPath string, args []string, name string, priority int, maxLineBytes int) (EventSource, error) {
-	return newProcessSource(parentCtx, cmdPath, args, name, priority, readLines, maxLineBytes, proctree.KillGroup)
+	return newProcessSource(parentCtx, cmdPath, args, name, priority, readLines, maxLineBytes, nil, proctree.KillGroup)
 }
 
 // NewProcessStreamSource starts an owned process group whose stdout is
 // delivered immediately as OS pipe reads return (up to maxChunkSize bytes per
 // SourceBytes event), followed by ProcessExited.
 func NewProcessStreamSource(parentCtx context.Context, cmdPath string, args []string, name string, priority int, maxChunkSize int) (EventSource, error) {
-	return newProcessSource(parentCtx, cmdPath, args, name, priority, readAvailable, maxChunkSize, proctree.KillGroup)
+	return newProcessSource(parentCtx, cmdPath, args, name, priority, readAvailable, maxChunkSize, nil, proctree.KillGroup)
 }
 
-func newProcessSource(parentCtx context.Context, cmdPath string, args []string, name string, priority int, mode processReadMode, chunkSize int, killGroup func(int) error) (EventSource, error) {
+func newProcessSource(parentCtx context.Context, cmdPath string, args []string, name string, priority int, mode processReadMode, chunkSize int, env []string, killGroup func(int) error) (EventSource, error) {
 	if chunkSize <= 0 {
 		return nil, fmt.Errorf("chunkSize must be positive, got %d", chunkSize)
 	}
@@ -90,6 +90,7 @@ func newProcessSource(parentCtx context.Context, cmdPath string, args []string, 
 		return nil, fmt.Errorf("stdout pipe: %w", err)
 	}
 	cmd := exec.CommandContext(ctx, cmdPath, args...)
+	cmd.Env = env
 	proctree.Configure(cmd)
 	ps := &processSource{
 		name: name, priority: priority, ch: make(chan streamEvent, 100),

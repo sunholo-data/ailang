@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/proctree"
 )
 
 // M-ASYNC-IO Phase 3: Process effect operations for managed subprocess stdin writing.
@@ -78,7 +79,7 @@ func spawnManaged(ctx *EffContext, cmd string, cmdArgs []string) (eval.Value, er
 	if err != nil {
 		return nil, err
 	}
-	mp, err := NewManagedProcess(admission.Context(), resolvedPath, cmdArgs)
+	mp, err := newManagedProcess(admission.Context(), resolvedPath, cmdArgs, ctx.Process.inheritedEnv(), proctree.KillGroup)
 	if err != nil {
 		admission.Abort()
 		return nil, &processSpawnStartupError{err}

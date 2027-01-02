@@ -43,15 +43,16 @@ type managedProcess struct {
 }
 
 func NewManagedProcess(parentCtx context.Context, cmdPath string, args []string) (*managedProcess, error) {
-	return newManagedProcess(parentCtx, cmdPath, args, proctree.KillGroup)
+	return newManagedProcess(parentCtx, cmdPath, args, nil, proctree.KillGroup)
 }
 
-func newManagedProcess(parentCtx context.Context, cmdPath string, args []string, killGroup func(int) error) (*managedProcess, error) {
+func newManagedProcess(parentCtx context.Context, cmdPath string, args []string, env []string, killGroup func(int) error) (*managedProcess, error) {
 	if parentCtx == nil {
 		parentCtx = context.Background()
 	}
 	ctx, cancel := context.WithCancel(parentCtx)
 	cmd := exec.CommandContext(ctx, cmdPath, args...)
+	cmd.Env = env
 	proctree.Configure(cmd)
 	// Context, explicit cancellation and natural completion share one checked
 	// termination attempt. Never re-signal a group after its members were killed.
