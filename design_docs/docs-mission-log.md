@@ -2627,3 +2627,16 @@ both `find --task-id` and `view` reported no match for synthetic IDs. Local
 SQLite required CGO. Doc review and llms.txt checks passed. All five quick
 samples passed direct `ailang check` using the installed CLI because docs-sync
 expected a missing bin/ailang. Missing Go blocked docs-build and verify-examples.
+
+## 2027-01-02 — docs-16 · local worktree lookup (World)
+
+The Coordinator Daemon guide now finds the checkout by task ID and explains
+how to review tasks under a custom state directory. Replacing the fixed paths
+and diagram with the lookup and trace fields cut the page from 201 to 192
+lines. Navigation stayed at six navbar items, five sidebar sections, 15
+categories, 147 entries and depth three.
+
+With Ops v1.10.0, pending, diff and worktree all rejected --remote and tried
+the requested temporary directory’s coordinator.db. The build lacks CGO,
+so SQLite could not open. Doc review, llms.txt and five direct ailang checks
+passed. Missing Go blocked docs-build and verify-examples.
