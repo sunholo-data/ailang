@@ -227,6 +227,7 @@ func (a *attacher) subtreeEnd(n ast.Node) int {
 func (a *attacher) walkNode(n ast.Node) {
 	switch v := n.(type) {
 	case *ast.FuncDecl:
+		a.registerTests(v.Tests)
 		if v.Body != nil {
 			if _, isBlock := v.Body.(*ast.Block); !isBlock {
 				a.registerSingleExprBody(v, v.Body)
@@ -649,6 +650,12 @@ func (a *attacher) attachOneWithActive(c lexer.Comment, active []int) (Attachmen
 	if refs := a.byEndLine[cLine]; len(refs) > 0 {
 		bestK, bestList, bestMin := -1, -1, -1
 		for _, r := range refs {
+			// A comment after the closing ] is outside the tests block,
+			// even if the last case ends on the same line.
+			list := &a.lists[r.listIdx]
+			if _, tests := list.owner.(testsOwner); tests && c.Start > list.endByte {
+				continue
+			}
 			if r.minByte < c.Start && r.minByte > bestMin {
 				bestMin, bestK, bestList = r.minByte, r.childIdx, r.listIdx
 			}
