@@ -541,7 +541,7 @@ func (s *Server) buildRoutes() http.Handler {
 
 	// Meta/introspection endpoints, OpenAPI spec + interactive docs.
 	// --no-introspection leaves them unregistered: the paths fall to the
-	// /api/ catch-all (404) but stay in builtinPaths below, so a @route can
+	// /api/ catch-all (404, or 401 without the API key) but stay in builtinPaths below, so a @route can
 	// never claim one.
 	if !s.noIntrospection {
 		mux.HandleFunc("/api/_meta/modules", s.corsWrap(s.handleListModules))

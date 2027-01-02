@@ -88,7 +88,7 @@ By default calls return `{"result": ..., "module": "...", "func": "...", "elapse
 | `[T]` / `array` | `[]` | `{"type": "array", ...}` |
 | `record` / `Json` | `{}` | `{"type": "object"}` |
 
-Fractional/out-of-range ints, non-finite floats, and mismatched record/list fields fail pre-dispatch (`HTTP 400` / MCP `isError` / JSON-RPC `-32602`). `--no-introspection` returns 404 on `/api/_meta/*` and `/api/_health` (paths remain reserved).
+Fractional/out-of-range ints, non-finite floats, and mismatched record/list fields fail pre-dispatch (`HTTP 400` / MCP `isError` / JSON-RPC `-32602`). `--no-introspection` returns 404 (401 without the key, if an API key is set) on `/api/_meta/*` and `/api/_health` (paths remain reserved).
 
 </details>
 
@@ -150,7 +150,7 @@ By default `serve-api` runs only pure functions. Grant capabilities explicitly w
 | `--net-allow-domains L` / `--stream-allow-domains L` | Hosts Net / Stream may reach (`host`, `host:PORT`, `*.example.com`; comma-separated). Default: any public host. Same flags and setup as `ailang run`; serve-api's http/localhost/metadata defaults stay on, but with an allowlist set those destinations must be listed too |
 | `--net-timeout D` / `--net-max-bytes N` | Per-request Net timeout (default `30s`) and response-body cap (default 5 MB), as in `ailang run` |
 | `! {Net[scope=public]}` | Blocks loopback, link-local (`169.254.169.254`), and private IPs at connect time (redirect hops are always checked) |
-| `--api-key-header H --api-key-env VAR` | Require header or `Authorization: Bearer`; covers `/mcp/` and `/a2a/` too, but not `/mcp/connect/`, `/api/_*` or `/.well-known/*` |
+| `--api-key-header H --api-key-env VAR` | Require header or `Authorization: Bearer`; covers `/mcp/` and `/a2a/` too, but not `/mcp/connect/`, `--static` files, or HTTP routes declared under `/api/_` or `/.well-known/`. With `--mcp-connect-only`, `/a2a/` needs an OAuth token instead |
 | `--bind ADDR` | Defaults to `127.0.0.1` (`0.0.0.0` when `PORT` env is set); binds before printing startup banner |
 | `--cors` / `--cors-origin ORIGIN` | Default off; `--cors-origin` enforces allowlist and returns **403** pre-dispatch on unlisted non-GET/HEAD `Origin`s |
 | `--static DIR` / `--static-cache` | Serves static assets with `X-Frame-Options: DENY`, `CSP: frame-ancestors 'none'`, `nosniff`, `no-referrer` (override via `--static-header`) |
