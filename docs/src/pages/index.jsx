@@ -30,7 +30,6 @@ import { STABLE_RELEASE, ACTIVE_PROMPT } from '../constants/version';
 const V1_CANDIDATE = 'v1.0.0-rc.4';
 const IS_V1 = STABLE_RELEASE.startsWith('v1.');
 import BenchmarkMini from '../components/BenchmarkMini';
-import AddToAgent from '../components/AddToAgent';
 import LocalModels from '../components/LocalModels';
 import SpeedSection from '../components/Speed';
 import Film from '../components/Film';
@@ -1590,7 +1589,6 @@ export default function Home() {
         <LocalModels />
         <FeaturesSection />
         <BenchmarkMini />
-        <AddToAgent />
         <DemosShowcase />
         <CTASection />
       </main>
