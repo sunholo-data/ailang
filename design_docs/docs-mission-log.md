@@ -2690,3 +2690,28 @@ Follow-ups: `AGENTS.md` and `ARCHITECTURE.md` still name `internal/embed`. In
 `wasm-integration.md`, the first module uses `<>`, which the parser rejects,
 `call(...).result` is shown as `"5 :: Int"` but is a native number, and the source
 build copies `wasm_exec.js` from `misc/wasm` although current Go keeps it in `lib/wasm`.
+
+## 2027-01-02 — docs-18 · WebAssembly guide (World, partial verification)
+
+Fixed the three defects above in `wasm-integration.md`, and these found on the way:
+the guide said JavaScript handlers back `Net` and `Clock`, but both ignore them;
+`callAsync` rejects arrays and objects; the Docusaurus steps put `ailang-repl.js` where
+nothing loads it. Removed the second module example and the CLI/WASM table. The page is
+19 lines shorter; navigation unchanged.
+
+Evidence: `cmd/wasm/*.go`, `web/ailang-repl.js`, and `cmd/wasm/testdata/host.txt`, where a
+registered `httpGet` handler is ignored. AILANG v1.8.0 checked the page's modules (under
+probe names) and ran `add` and `greet`. No JavaScript was run in a browser. docs-sync
+passed. In the long site build the server bundle compiled; the client bundle failed on a
+sandbox EPERM for the main checkout's `docs/package.json`. Nine benchmark tests passed and
+two render suites lacked `@babel/core`. verify-examples timed out. No live PR lookup.
+
+Follow-ups outside this mission's paths:
+- [ROADMAP-GAP] `std/net` cannot be hosted by JavaScript: `internal/builtins/net.go` and
+  `clock.go` bypass `effects.Call`, so `ailangSetEffectHandler` reports success with no effect.
+- After `ailangReset`, `getOrCreateAIHandler` (and the DOM and Msg versions) keeps its old
+  singleton, so setting a handler again does not attach it to the new REPL (read, not run).
+- `docusaurus-deploy.yml` fetches `wasm_exec.js` from `misc/wasm` for Go 1.26.12 without
+  `curl -f`, and `make docs-build` then fetches the Go 1.22.0 copy. Both should use `lib/wasm`
+  of the build's Go.
+- `web/README.md` and `web/example.mdx` repeat the old claims.
