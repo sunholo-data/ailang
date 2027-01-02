@@ -27,6 +27,8 @@ type Executor struct {
 	rootModule string                          // Key in modules of the module under test (see cacheModules)
 	// maxRecursionDepth is TestConfig.MaxRecursionDepth; 0 = evaluator default.
 	maxRecursionDepth int
+	// stop, if not nil, ends what runs on either engine (ContractExerciser).
+	stop *eval.Stop
 	// evaluator and strictBytecode are those of TestConfig; engine counts the
 	// tests by the engine that ran them.
 	evaluator      bool
@@ -53,6 +55,7 @@ func (e *Executor) newEvaluator() *eval.CoreEvaluator {
 	if e.maxRecursionDepth > 0 {
 		ev.SetMaxRecursionDepth(e.maxRecursionDepth)
 	}
+	ev.SetStop(e.stop)
 	return ev
 }
 

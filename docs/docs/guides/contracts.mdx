@@ -127,8 +127,10 @@ A static `VERIFIED` proof rests on the SMT translation agreeing with the AILANG 
 | Row | Meaning | Exit |
 |---|---|---:|
 | `VERIFIED (exercised: N inputs)` | Proved by Z3 and held on every exercised input | `0` |
-| `VERIFIED (not exercised: <reason>)` | Proved by Z3, but no runtime input could be generated (e.g. unsatisfiable `requires` or unsupported parameter type) | `0` |
+| `VERIFIED (not exercised: <reason>)` | Proved by Z3, but no runtime input could be generated (e.g. unsatisfiable `requires` or unsupported parameter type), or running it reached the time limit | `0` |
 | `CONTRADICTED` | Proved by Z3, but `ensures` returned `false` at runtime — a verifier/runtime disagreement in AILANG; prints the failing input | `1` |
+
+`--timeout` also limits how long each function runs: once for the generated inputs, and once more for the inputs from Z3. A function that does not finish in time is stopped and reported as not exercised, with the limit as the reason. Its proof stands, and the exit code does not change.
 
 The output names the runtime engine (`vm`, `evaluator`, or `vm+evaluator`) and includes per-function `exercise` details in `--json`. Exercising is opt-in and runs only pure functions that Z3 marked `VERIFIED`; passing `--exercise` is a testing check that surfaces disagreements rather than an additional proof.
 

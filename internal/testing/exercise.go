@@ -1,6 +1,7 @@
 package testing
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,8 @@ type ExerciseRun struct {
 
 // ContractExerciser compiles a module once and runs its functions' contracts
 // against random inputs (using the same generators and derived seeds as
-// `ailang test`) and concrete Z3-synthesized inputs.
+// `ailang test`) and concrete Z3-synthesized inputs. Each of these stops after
+// timeout (0: never), also in the middle of a call; the evaluation itself ends.
 type ContractExerciser struct {
 	runner  *Runner
 	file    *ast.File
@@ -72,6 +74,37 @@ func NewContractExerciser(modulePath string, file *ast.File, timeout time.Durati
 		timeout: timeout,
 		funcs:   funcs,
 	}, nil
+}
+
+// startClock starts the time limit for what the executor runs next. expired
+// reports whether the limit was reached, given the error of a call or nil. The
+// caller must call done. Compiling the module is not part of the time.
+func (ex *ContractExerciser) startClock() (expired func(error) bool, done func()) {
+	e := ex.runner.executor
+	_, _ = e.contractCompile() // kept, with its error, which contractOf returns
+	stop := &eval.Stop{}
+	e.stop = stop
+	// The top-level values are computed once. If that was stopped, every later
+	// function gets the same error, although its own clock has not run out.
+	expired = func(err error) bool { return stop.Err() != nil || errors.Is(err, eval.ErrStopped) }
+	if ex.timeout <= 0 {
+		return expired, func() { e.stop = nil }
+	}
+	timer := time.AfterFunc(ex.timeout, stop.Ask)
+	return expired, func() {
+		timer.Stop()
+		e.stop = nil
+	}
+}
+
+// outOfTime is run, which reached the time limit.
+func (ex *ContractExerciser) outOfTime(run ExerciseRun) ExerciseRun {
+	run.SkipKind = SkipKindTimeLimit
+	run.Reason = fmt.Sprintf("running it reached the %v time limit (--timeout)", ex.timeout)
+	if run.Accepted > 0 {
+		run.Reason += fmt.Sprintf(" after %d inputs passed", run.Accepted)
+	}
+	return run
 }
 
 // EngineName returns the aggregate runtime engine used across all exercised
@@ -140,6 +173,8 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 		generators[i] = gen
 	}
 
+	expired, done := ex.startClock()
+	defer done()
 	before := ex.runner.executor.engine
 	contract, err := ex.runner.executor.contractOf(funcName)
 	engine := engineDelta(before, ex.runner.executor.engine)
@@ -162,6 +197,9 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 	run.Engine = engine
 
 	for run.Accepted < target && run.Generated < attempts {
+		if expired(nil) {
+			return ex.outOfTime(run)
+		}
 		run.Generated++
 		values := make([]eval.Value, len(generators))
 		for i, gen := range generators {
@@ -169,6 +207,9 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 		}
 		holds, err := contract.requiresHold(values)
 		if err != nil {
+			if expired(err) {
+				return ex.outOfTime(run)
+			}
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
 				run.FirstRuntimeErr = err.Error()
@@ -183,6 +224,9 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 		inputStr := formatInputValues(params, values)
 		violated, clauseIdx, clauseErr := checkAllEnsures(contract, values)
 		if clauseErr != nil {
+			if expired(clauseErr) {
+				return ex.outOfTime(run)
+			}
 			// Under partial correctness (e.g. a % 0, out-of-range charAt), a
 			// runtime error is not a postcondition contradiction.
 			run.RuntimeErrors++
@@ -215,6 +259,8 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 // ExerciseConcrete runs funcName's ensures clauses on concrete Z3-synthesized
 // inputs, checking requiresHold and every ensures clause on each input.
 func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]ReplayArg) ExerciseRun {
+	expired, done := ex.startClock()
+	defer done()
 	before := ex.runner.executor.engine
 	contract, err := ex.runner.executor.contractOf(funcName)
 	engine := engineDelta(before, ex.runner.executor.engine)
@@ -228,6 +274,9 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 	var run ExerciseRun
 	run.Engine = engine
 	for _, args := range inputs {
+		if expired(nil) {
+			return ex.outOfTime(run)
+		}
 		run.Generated++
 		values := make([]eval.Value, len(args))
 		shown := make([]string, len(args))
@@ -255,6 +304,9 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 
 		holds, err := contract.requiresHold(values)
 		if err != nil {
+			if expired(err) {
+				return ex.outOfTime(run)
+			}
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
 				run.FirstRuntimeErr = err.Error()
@@ -268,6 +320,9 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 
 		violated, clauseIdx, clauseErr := checkAllEnsures(contract, values)
 		if clauseErr != nil {
+			if expired(clauseErr) {
+				return ex.outOfTime(run)
+			}
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
 				run.FirstRuntimeErr = clauseErr.Error()

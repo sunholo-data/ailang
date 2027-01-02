@@ -277,6 +277,9 @@ type tracedCall struct {
 func (vm *VM) runTraced(frame *Frame, inst bytecode.Instruction) (*Frame, error) {
 	site := frame.Proto.TracedSite(inst)
 	inst = site.Inst
+	if err := vm.Stop.Err(); err != nil {
+		return nil, vm.errWrap(frame, "", err, inst)
+	}
 	if op := inst.Op(); op == bytecode.OpEffectCall || op == bytecode.OpBuiltinCallHOF {
 		return vm.tracedBuiltin(frame, site)
 	}

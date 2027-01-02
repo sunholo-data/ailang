@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -134,6 +136,70 @@ export pure func plantedBad(x: int) -> int
 	}
 }
 
+// hangSrc is the evidence file hang.ail of M-INTENT-ASSURANCE: f never returns.
+const hangSrc = `module hang
+
+pure func spin(n: int) -> int ! {} = if n == 0 - 1 then 0 else spin(n + 0)
+
+export pure func f(x: int) -> bool ! {}
+  ensures { result || !result }
+{
+  spin(x) >= 0
+}
+`
+
+// TST-INTENT-17: random inputs meet the time limit in f; in g only Z3 finds inputs.
+func TestExerciseVerifiedReport_TimeLimit(t *testing.T) {
+	requireZ3(t)
+
+	src := hangSrc + `
+export pure func g(x: int) -> bool ! {}
+  requires { x >= 10000 && x <= 10003 }
+  ensures { result || !result }
+{
+  spin(x) >= 0
+}
+`
+	filename := filepath.Join(t.TempDir(), "hang.ail")
+	if err := os.WriteFile(filename, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := pipeline.Run(pipeline.Config{DryLink: true, RelaxModules: true}, pipeline.Source{Code: src, Filename: filename})
+	if err != nil || len(res.Errors) > 0 {
+		t.Fatalf("compile failed: err=%v errors=%v", err, res.Errors)
+	}
+	report := &smt.VerifyReport{
+		Evidence: verification.EncodedEvidence(),
+		Verified: 2,
+		Results:  []smt.VerifyResult{{Function: "f", Status: "verified"}, {Function: "g", Status: "verified"}},
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		exerciseVerifiedReport(report, filename, res, smt.VerifyOptions{CoreTI: res.Artifacts.CoreTI, Timeout: 2 * time.Second})
+	}()
+	select {
+	case <-done:
+	case <-time.After(60 * time.Second):
+		t.Fatal("--exercise is still running long after its 2s limit")
+	}
+
+	for _, r := range report.Results {
+		if r.Status != "verified" || r.Exercise == nil || r.Exercise.Status != "not_exercised" ||
+			!strings.Contains(r.Exercise.Reason, "2s time limit") {
+			t.Errorf("%s: got %+v (ex=%+v), want verified/not_exercised with the time limit as the reason", r.Function, r, r.Exercise)
+			continue
+		}
+		if label := verifiedRowLabel(r); !strings.Contains(label, "not exercised") || !strings.Contains(label, "2s time limit") {
+			t.Errorf("%s: row label = %q, want it to name the time limit", r.Function, label)
+		}
+	}
+	if code := verification.ExitCode(report.Tally(), verification.ExitPolicy{}); code != 0 {
+		t.Errorf("ExitCode = %d, want 0: the proof stands", code)
+	}
+}
+
 // TestVerifyExercise_E2E_TST_VRA_06_07 runs the real `ailang verify --exercise`
 // and `ailang verify --exercise --json` CLI end-to-end.
 func TestVerifyExercise_E2E_TST_VRA_06_07(t *testing.T) {
@@ -255,6 +321,24 @@ export pure func tenth() -> float
 		}
 		if !foundTenth {
 			t.Errorf("tenth not found in JSON results")
+		}
+	})
+
+	t.Run("TST_INTENT_17_hang_ends_at_the_limit", func(t *testing.T) {
+		hang := filepath.Join(dir, "hang.ail")
+		if err := os.WriteFile(hang, []byte(hangSrc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, bin, "verify", "--exercise", "--timeout", "2s", "--relax-modules", hang).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v, want exit 0 soon after the limit\n%s", err, out)
+		}
+		for _, want := range []string{"✓ VERIFIED (", "not exercised: running it reached the 2s time limit"} {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("output missing %q:\n%s", want, out)
+			}
 		}
 	})
 

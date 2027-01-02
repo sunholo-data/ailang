@@ -6,6 +6,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/effects"
 	ailerrors "github.com/sunholo-data/ailang/internal/errors"
+	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
@@ -23,6 +24,7 @@ type VM struct {
 
 	// Effects is the configured host context. Native VM dispatch never uses evaluator fallback.
 	Effects *effects.EffContext
+	Stop    *eval.Stop // if not nil, ends a run at its next call (but machine code does not look at it)
 
 	// EffectCalls counts attempted native host dispatches. A runner must not
 	// replay an execution once this is nonzero, including capability denial.
@@ -430,11 +432,10 @@ loop:
 			if int(calleeProto.NumParams) != argCount {
 				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("CALL: %s expects %d args, got %d", calleeProto.Name, calleeProto.NumParams, argCount), inst)
 			}
-			// EvalOnly stub: dispatch through the evaluator interop bridge.
-			// No new frame is pushed; the result is written into the callee's
-			// register slot (matching the convention OpReturn uses) and the
-			// caller's IP advances past the CALL.
-			if calleeProto.EvalOnly {
+			if err := vm.Stop.Err(); err != nil {
+				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
+			}
+			if calleeProto.EvalOnly { // no frame: the evaluator's result goes where OpReturn would put it
 				result, err := vm.callForeign(frame, closure, inst)
 				if err != nil {
 					return bytecode.Value{}, err
@@ -498,10 +499,10 @@ loop:
 			if int(calleeProto.NumParams) != argCount {
 				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("TAIL_CALL: %s expects %d args, got %d", calleeProto.Name, calleeProto.NumParams, argCount), inst)
 			}
-			// EvalOnly stub in tail position: bridge to the evaluator and
-			// then return the result through the current frame, just as if
-			// the function had run inline.
-			if calleeProto.EvalOnly {
+			if err := vm.Stop.Err(); err != nil {
+				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
+			}
+			if calleeProto.EvalOnly { // its result returns through this frame
 				result, err := vm.callForeign(frame, closure, inst)
 				if err != nil {
 					return bytecode.Value{}, err
@@ -519,7 +520,6 @@ loop:
 			// The arguments live in this frame's registers; resetForTailCall
 			// moves them to the front and zeroes the rest (frame.go).
 			frame.resetForTailCall(calleeProto, int(inst.A())+1, argCount, closure.Captures)
-			// Frame stack depth does NOT grow — that's the whole point.
 			if calleeProto.Frame != nil {
 				if err := vm.enterFrameModes(frame); err != nil {
 					return bytecode.Value{}, vm.errWrap(frame, "", err, inst)

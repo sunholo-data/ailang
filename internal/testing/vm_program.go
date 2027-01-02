@@ -102,7 +102,7 @@ type vmProgram struct {
 // loadVMProgram loads the functions of the root module of res that are named in
 // functions, which may be contract clauses. The error is a notOnVM, or an error of
 // a top-level value.
-func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vmProgram, err error) {
+func loadVMProgram(res pipeline.Result, maxDepth int, functions []string, stop *eval.Stop) (p *vmProgram, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			p, err = nil, &notOnVM{fmt.Errorf("compile panic: %v", r)}
@@ -129,7 +129,8 @@ func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vm
 	if left := code.EvalOnly(); len(left) > 0 {
 		return nil, &notOnVM{runner.StrictEvalOnlyError("the top-level values", left)}
 	}
-	if p.Program, err = rt.LoadProgram(code, nil); errors.Is(err, runtime.ErrNotCompiled) {
+	prepare := func(m *vm.VM) (func(), error) { m.Stop = stop; return func() {}, nil }
+	if p.Program, err = rt.LoadProgram(code, prepare); errors.Is(err, runtime.ErrNotCompiled) {
 		return nil, &notOnVM{err}
 	} else if err != nil {
 		// A top-level value of an import failed. The evaluator loads the modules one
@@ -138,7 +139,7 @@ func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vm
 		for strings.HasPrefix(msg, "failed to load dependency ") {
 			_, msg, _ = strings.Cut(msg, ": ")
 		}
-		return nil, errors.New(msg)
+		return nil, &mappedError{msg: msg, err: err}
 	}
 	return p, nil
 }
@@ -249,8 +250,8 @@ func (p *vmProgram) vmCall(name string) (propertyCall, error) {
 type contractCall func(kind core.ContractKind, index int, args []eval.Value) (eval.Value, error)
 
 // vmContractCall returns the clauses of the function name, which are the functions
-// named in clauses.
-func (p *vmProgram) vmContractCall(name string, clauses map[core.ContractKind][]string) (contractCall, error) {
+// named in clauses. stop, if not nil, can end a call.
+func (p *vmProgram) vmContractCall(name string, clauses map[core.ContractKind][]string, stop *eval.Stop) (contractCall, error) {
 	proto, err := p.function(name)
 	if err != nil {
 		return nil, err
@@ -266,6 +267,7 @@ func (p *vmProgram) vmContractCall(name string, clauses map[core.ContractKind][]
 		}
 	}
 	c := p.calls()
+	c.machine.Stop = stop
 	return func(kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
 		in, err := c.values(args)
 		if err != nil {

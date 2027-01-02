@@ -51,7 +51,8 @@ type testCompile struct {
 }
 
 // vm loads the functions for tests, and the functions with a contract, on the VM.
-func (c *testCompile) vm(maxDepth int) (*vmProgram, error) {
+// stop, if not nil, can end the computation of the top-level values.
+func (c *testCompile) vm(maxDepth int, stop *eval.Stop) (*vmProgram, error) {
 	if !c.loaded {
 		c.loaded = true
 		functions := c.functions
@@ -63,7 +64,7 @@ func (c *testCompile) vm(maxDepth int) (*vmProgram, error) {
 				}
 			}
 		}
-		c.program, c.programErr = loadVMProgram(c.res, maxDepth, functions)
+		c.program, c.programErr = loadVMProgram(c.res, maxDepth, functions, stop)
 	}
 	return c.program, c.programErr
 }
@@ -263,7 +264,7 @@ func (e *Executor) mappedTo(c *testCompile, ent namedEntry, err error) error {
 }
 
 func (e *Executor) vmCall(c *testCompile, name string) (propertyCall, error) {
-	program, err := c.vm(e.maxRecursionDepth)
+	program, err := c.vm(e.maxRecursionDepth, e.stop)
 	if err != nil {
 		return nil, err
 	}

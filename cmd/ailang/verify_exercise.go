@@ -73,6 +73,16 @@ func exerciseOneVerified(
 		}
 	}
 
+	// Too few inputs ran to say that the function was exercised, and more inputs
+	// would only meet the time limit again.
+	if randRun.SkipKind == ailangtesting.SkipKindTimeLimit {
+		return &smt.ExerciseResult{
+			Status: "not_exercised",
+			Engine: randRun.Engine,
+			Reason: randRun.Reason,
+		}
+	}
+
 	// Narrow `requires` clause rejected all (or almost all) random inputs:
 	// ask Z3 for concrete satisfying inputs and run them at runtime.
 	if randRun.SkipKind == ailangtesting.SkipKindOutOfContract || (randRun.Accepted < exerciseZ3MaxInputs && randRun.Discarded > 0) {
@@ -106,6 +116,13 @@ func exerciseOneVerified(
 					Source: source,
 					Engine: engine,
 					Input:  z3Run.Input,
+					Reason: z3Run.Reason,
+				}
+			}
+			if z3Run.SkipKind == ailangtesting.SkipKindTimeLimit {
+				return &smt.ExerciseResult{
+					Status: "not_exercised",
+					Engine: engine,
 					Reason: z3Run.Reason,
 				}
 			}

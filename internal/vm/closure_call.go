@@ -97,6 +97,9 @@ func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (byteco
 		result, _, err := vm.callOut(c, args)
 		return vm.settle(result, err)
 	}
+	if err := vm.Stop.Err(); err != nil {
+		return bytecode.Value{}, err
+	}
 	// Counted here and not in a wrapper: this runs once per list element.
 	vm.callbacks++
 	if vm.calls++; vm.calls > vm.sampleAt {

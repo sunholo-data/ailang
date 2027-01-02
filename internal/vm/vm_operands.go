@@ -55,6 +55,9 @@ func (vm *VM) immediateSlow(frame *Frame, inst bytecode.Instruction) error {
 
 // directCallee returns the prototype a CALL_DIRECT or TAIL_CALL_DIRECT names.
 func (vm *VM) directCallee(frame *Frame, inst bytecode.Instruction) (*bytecode.FuncPrototype, error) {
+	if err := vm.Stop.Err(); err != nil {
+		return nil, vm.errWrap(frame, "", err, inst)
+	}
 	vm.calls++
 	proto := vm.Image.Prototypes[frame.Proto.NestedProtos[inst.C()]]
 	if proto.NumParams != inst.B() || proto.NumCaptures != 0 {

@@ -215,6 +215,9 @@ func (vm *VM) callWide(frame *Frame, inst bytecode.Instruction, args []bytecode.
 		frame.IP = next
 		return frame, nil
 	}
+	if err := vm.Stop.Err(); err != nil {
+		return nil, vm.errWrap(frame, "", err, inst)
+	}
 	captures := bindWide(callee.AsClosure(), args)
 	if bytecode.WideKind(inst.B()) == bytecode.WideTailCall {
 		if frame.modes != nil {
