@@ -1,0 +1,292 @@
+{
+  "schema": "symbiosis/contract-linter-flywheel-input/v1",
+  "triples": [
+    {
+      "triple_id": "triple_auth_expiry_z3",
+      "task_id": "pkg_sunholo_auth_token_remaining_secs",
+      "module": "pkg/sunholo/auth/expiry",
+      "function": "remainingSecs",
+      "proposer_model": "marked/ailang-gemma-4-12b:nvfp4",
+      "quant_tag": "nvfp4",
+      "prompt_version": "ft-compact-v1",
+      "task_prompt": "Compute non-negative remaining seconds until token expiry given expiresAt and nowEpoch.",
+      "uncontracted_source": "export pure func remainingSecs(expiresAt: int, nowEpoch: int) -> int {\n  if expiresAt <= nowEpoch then 0 else expiresAt - nowEpoch\n}",
+      "contracted_source": "export pure func remainingSecs(expiresAt: int, nowEpoch: int) -> int\nrequires { expiresAt >= 0 && nowEpoch >= 0 && expiresAt <= 2000000000 && nowEpoch <= 2000000000 }\nensures { result >= 0 && ((expiresAt <= nowEpoch && result == 0) || (expiresAt > nowEpoch && result == expiresAt - nowEpoch)) }\ntests [((100, 100), 0), ((90, 100), 0), ((125, 100), 25)] {\n  if expiresAt <= nowEpoch then 0 else expiresAt - nowEpoch\n}",
+      "ai_check": {
+        "file": "expiry.ail",
+        "check": { "passed": true, "error_count": 0, "errors": [] },
+        "verify": {
+          "outcome": "verified",
+          "obligations": 1,
+          "available": true,
+          "verified": 1,
+          "counterexample": 0,
+          "inconclusive": 0,
+          "skipped": 0,
+          "errors": 0
+        }
+      },
+      "verify_mutants": {
+        "schema": "ailang.verify.mutants/v1",
+        "passed": true,
+        "manifests": [
+          {
+            "manifest": "expiry.mutants.json",
+            "source": "expiry.ail",
+            "expect": "pass",
+            "raw_passed": true,
+            "passed": true,
+            "summary": {
+              "total": 2,
+              "killed_by_proof": 2,
+              "killed_by_test": 0,
+              "survived": 0,
+              "equivalent_survived": 0,
+              "equivalent_killed": 0,
+              "invalid": 0
+            }
+          }
+        ]
+      },
+      "test_report": { "passed_tests": 4, "failed_tests": 0 }
+    },
+    {
+      "triple_id": "triple_inventory_reorder_testkilled",
+      "task_id": "pkgpar_inventory_reorder_qty",
+      "module": "reorder/reorder",
+      "function": "orderQty",
+      "proposer_model": "marked/ailang-gemma-4-12b:nvfp4",
+      "quant_tag": "nvfp4",
+      "prompt_version": "ft-compact-v1",
+      "task_prompt": "Compute reorder quantity to restore stock up to targetStock when onHand drops to or below minThreshold.",
+      "uncontracted_source": "export pure func orderQty(onHand: int, minThreshold: int, targetStock: int) -> int {\n  if onHand <= minThreshold then targetStock - onHand else 0\n}",
+      "contracted_source": "export pure func orderQty(onHand: int, minThreshold: int, targetStock: int) -> int\nrequires { onHand >= 0 && minThreshold >= 0 && targetStock >= minThreshold && targetStock <= 1000000 }\nensures { result >= 0 }\ntests [((5, 5, 20), 15), ((6, 5, 20), 0), ((0, 3, 10), 10)] {\n  if onHand <= minThreshold then targetStock - onHand else 0\n}",
+      "ai_check": {
+        "file": "reorder.ail",
+        "check": { "passed": true, "error_count": 0, "errors": [] },
+        "verify": {
+          "outcome": "verified",
+          "obligations": 1,
+          "available": true,
+          "verified": 1,
+          "counterexample": 0,
+          "inconclusive": 0,
+          "skipped": 0,
+          "errors": 0
+        }
+      },
+      "verify_mutants": {
+        "schema": "ailang.verify.mutants/v1",
+        "passed": true,
+        "manifests": [
+          {
+            "manifest": "reorder.mutants.json",
+            "source": "reorder.ail",
+            "expect": "pass",
+            "raw_passed": true,
+            "passed": true,
+            "summary": {
+              "total": 2,
+              "killed_by_proof": 0,
+              "killed_by_test": 2,
+              "survived": 0,
+              "equivalent_survived": 0,
+              "equivalent_killed": 0,
+              "invalid": 0
+            }
+          }
+        ]
+      },
+      "test_report": { "passed_tests": 4, "failed_tests": 0 }
+    },
+    {
+      "triple_id": "triple_vacuous_tautology_rejected",
+      "task_id": "pkg_deontic_deadline_vacuous",
+      "module": "pkg/sunholo/deontic/deadline",
+      "function": "clampWindow",
+      "proposer_model": "marked/ailang-gemma-4-12b:nvfp4",
+      "quant_tag": "nvfp4",
+      "prompt_version": "ft-compact-v1",
+      "task_prompt": "Clamp deadline window days into [1, 365].",
+      "uncontracted_source": "export pure func clampWindow(days: int) -> int {\n  if days < 1 then 1 else if days > 365 then 365 else days\n}",
+      "contracted_source": "export pure func clampWindow(days: int) -> int\nensures { result == result }\ntests [(30, 30)] {\n  if days < 1 then 1 else if days > 365 then 365 else days\n}",
+      "ai_check": {
+        "file": "deadline.ail",
+        "check": { "passed": true, "error_count": 0, "errors": [] },
+        "verify": {
+          "outcome": "verified",
+          "obligations": 1,
+          "available": true,
+          "verified": 1,
+          "counterexample": 0,
+          "inconclusive": 0,
+          "skipped": 0,
+          "errors": 0
+        }
+      },
+      "verify_mutants": {
+        "schema": "ailang.verify.mutants/v1",
+        "passed": false,
+        "manifests": [
+          {
+            "manifest": "deadline.mutants.json",
+            "source": "deadline.ail",
+            "expect": "pass",
+            "raw_passed": true,
+            "passed": false,
+            "summary": {
+              "total": 1,
+              "killed_by_proof": 0,
+              "killed_by_test": 0,
+              "survived": 1,
+              "equivalent_survived": 0,
+              "equivalent_killed": 0,
+              "invalid": 0
+            }
+          }
+        ]
+      },
+      "test_report": { "passed_tests": 2, "failed_tests": 0 }
+    },
+    {
+      "triple_id": "triple_caller_requires_violation_rejected",
+      "task_id": "pkgpar_chess_caller_bit_uncontracted",
+      "module": "attacks/attacks",
+      "function": "knightMaskUnchecked",
+      "proposer_model": "marked/ailang-gemma-4-12b:nvfp4",
+      "quant_tag": "nvfp4",
+      "prompt_version": "ft-compact-v1",
+      "task_prompt": "Call board.bit(sq) without constraining sq in 0..63.",
+      "uncontracted_source": "export pure func knightMaskUnchecked(sq: int) -> int { bit(sq) }",
+      "contracted_source": "export pure func knightMaskUnchecked(sq: int) -> int\nensures { result != -1 }\ntests [(0, 1)] { bit(sq) }",
+      "ai_check": {
+        "file": "attacks.ail",
+        "check": { "passed": true, "error_count": 0, "errors": [] },
+        "verify": {
+          "outcome": "verified",
+          "obligations": 1,
+          "available": true,
+          "verified": 1,
+          "counterexample": 0,
+          "inconclusive": 0,
+          "skipped": 0,
+          "errors": 0,
+          "uncontracted_requires_violations": [
+            { "function": "helperUncontracted", "status": "uncontracted" }
+          ]
+        }
+      },
+      "verify_mutants": {
+        "schema": "ailang.verify.mutants/v1",
+        "passed": true,
+        "manifests": [
+          {
+            "manifest": "attacks.mutants.json",
+            "source": "attacks.ail",
+            "expect": "pass",
+            "raw_passed": true,
+            "passed": true,
+            "summary": {
+              "total": 1,
+              "killed_by_proof": 1,
+              "killed_by_test": 0,
+              "survived": 0,
+              "equivalent_survived": 0,
+              "equivalent_killed": 0,
+              "invalid": 0
+            }
+          }
+        ]
+      },
+      "test_report": { "passed_tests": 2, "failed_tests": 0 }
+    },
+    {
+      "triple_id": "triple_heldout_leak_rejected",
+      "task_id": "contract_bst_validate",
+      "source_benchmark_id": "contract_bst_validate",
+      "module": "benchmark/solution",
+      "function": "isValidBst",
+      "proposer_model": "marked/ailang-gemma-4-12b:nvfp4",
+      "quant_tag": "nvfp4",
+      "prompt_version": "ft-compact-v1",
+      "task_prompt": "Validate binary search tree ordering invariants.",
+      "uncontracted_source": "export pure func isValidBst(x: int) -> bool { true }",
+      "contracted_source": "export pure func isValidBst(x: int) -> bool\nensures { result == true }\ntests [(1, true)] { true }",
+      "ai_check": {
+        "file": "solution.ail",
+        "check": { "passed": true, "error_count": 0, "errors": [] },
+        "verify": {
+          "outcome": "verified",
+          "obligations": 1,
+          "available": true,
+          "verified": 1,
+          "counterexample": 0,
+          "inconclusive": 0,
+          "skipped": 0,
+          "errors": 0
+        }
+      },
+      "verify_mutants": {
+        "schema": "ailang.verify.mutants/v1",
+        "passed": true,
+        "manifests": [
+          {
+            "manifest": "bst.mutants.json",
+            "source": "solution.ail",
+            "expect": "pass",
+            "raw_passed": true,
+            "passed": true,
+            "summary": {
+              "total": 1,
+              "killed_by_proof": 1,
+              "killed_by_test": 0,
+              "survived": 0,
+              "equivalent_survived": 0,
+              "equivalent_killed": 0,
+              "invalid": 0
+            }
+          }
+        ]
+      },
+      "test_report": { "passed_tests": 2, "failed_tests": 0 }
+    }
+  ],
+  "paired_trials": [
+    {
+      "benchmark_id": "contract_leap_year",
+      "trial": 1,
+      "baseline_passed": false,
+      "baseline_error_category": "logic_error",
+      "candidate_passed": true,
+      "candidate_error_category": "",
+      "downstream_ai_check": {
+        "check": { "passed": true, "error_count": 0 },
+        "verify": { "obligations": 1, "verified": 1, "counterexample": 0, "errors": 0 }
+      }
+    },
+    {
+      "benchmark_id": "contract_sorted_merge",
+      "trial": 1,
+      "baseline_passed": false,
+      "baseline_error_category": "logic_error",
+      "candidate_passed": true,
+      "candidate_error_category": ""
+    },
+    {
+      "benchmark_id": "contract_matrix_determinant",
+      "trial": 1,
+      "baseline_passed": false,
+      "baseline_error_category": "logic_error",
+      "candidate_passed": false,
+      "candidate_error_category": "logic_error"
+    },
+    {
+      "benchmark_id": "balanced_parens",
+      "trial": 1,
+      "baseline_passed": true,
+      "baseline_error_category": "",
+      "candidate_passed": true,
+      "candidate_error_category": ""
+    }
+  ]
+}

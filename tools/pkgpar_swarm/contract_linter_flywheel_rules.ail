@@ -1,0 +1,258 @@
+module tools/pkgpar_swarm/contract_linter_flywheel_rules
+
+-- Pure AILANG (D-6) Z3-verified referee, body-mutation non-vacuity check
+-- (`ailang.verify.mutants/v1`), downstream caller-`requires` activation gate
+-- (`cmd/ailang/ai_check.go` `uncontracted_requires_violations`), stateless
+-- specification-triple Clause 2 flywheel admission (`9e`), and paired
+-- `logic_error` uplift evaluator (`9b`) for Symbiosis Queue Item 9.
+--
+-- Kept pure (`! {}`) and total over all integer/string inputs so every exported
+-- rule is statically proved by Z3 via `ailang verify` (`0` caveats, `0`
+-- uncontracted) and passes 100% of QuickCheck properties via `ailang test`
+-- (`0` skipped).
+
+-- Mutation-gate non-vacuity check over `ailang verify --mutants --json`
+-- (`ailang.verify.mutants/v1`):
+--   - `rawPassed`: baseline unmutated source passed `ailang verify` and `tests`.
+--   - `totalMutants >= 1`: at least one body mutation was tested (rejects empty
+--     manifests). Bounded at `<= 1,000,000` so `killedByProof + killedByTest`
+--     is provably free of `int64` overflow.
+--   - `invalidMutants == 0`: fail-loud on unreadable test files or unmatched
+--     mutation spans (`M-VERIFY-MUTANTS-UNREADABLE-TEST-INPUTS`).
+--   - `survivedMutants == 0`: rejects vacuous tautologies such as
+--     `ensures { true }` or `ensures { result == result }` where Z3 verifies
+--     the contract on the original body (`1/1`) yet body mutants survive.
+--   - `killedByProof + killedByTest == totalMutants`: every non-equivalent
+--     mutant was killed by either Z3 proof or boundary tests.
+export pure func passesMutationNonVacuity(
+  rawPassed: bool,
+  totalMutants: int,
+  killedByProof: int,
+  killedByTest: int,
+  survivedMutants: int,
+  invalidMutants: int
+) -> bool
+ensures {
+  rawPassed || (!result),
+  (totalMutants >= 1 && totalMutants <= 1000000) || (!result),
+  (invalidMutants == 0 && survivedMutants == 0) || (!result),
+  (!result) || (killedByProof >= 0 && killedByTest >= 0 && (killedByProof >= 1 || killedByTest >= 1))
+}
+  tests [
+    ((true, 2, 2, 0, 0, 0), true),
+    ((true, 3, 2, 1, 0, 0), true),
+    ((true, 1, 0, 1, 0, 0), true),
+    ((false, 2, 2, 0, 0, 0), false),
+    ((true, 0, 0, 0, 0, 0), false),
+    ((true, 2, 1, 0, 1, 0), false),
+    ((true, 2, 1, 0, 0, 1), false),
+    ((true, 2, -1, 3, 0, 0), false),
+    ((true, 2, 1, 2, 0, 0), false)
+  ] {
+  if !rawPassed then
+    false
+  else if totalMutants < 1 || totalMutants > 1000000 then
+    false
+  else if invalidMutants != 0 || survivedMutants != 0 then
+    false
+  else if killedByProof < 0 || killedByProof > totalMutants ||
+          killedByTest < 0 || killedByTest > totalMutants then
+    false
+  else
+    (killedByProof + killedByTest) == totalMutants
+}
+
+-- Downstream caller-`requires` activation gate over `ailang ai-check` JSON
+-- (`cmd/ailang/ai_check.go:56,255,317`, Symbiosis Queue Item 9b):
+-- Without `--strict`, `ailang ai-check` exits `0` with `verify.outcome == "verified"`
+-- even when an uncontracted caller breaks an imported function's `requires`
+-- (reporting it only in `verify.uncontracted_requires_violations`); with
+-- `--strict`, `ai-check` also rejects recursive helpers whose own contracts hit
+-- bounded-unrolling `inconclusive`. Checking the four JSON counters directly
+-- enforces `uncontracted_requires_violations == 0` without false-failing on
+-- `inconclusive` obligations.
+export pure func passesDownstreamCallerRequiresGate(
+  checkPassed: bool,
+  verifyCounterexamples: int,
+  verifyErrors: int,
+  uncontractedRequiresViolations: int
+) -> bool
+ensures {
+  result == (checkPassed && verifyCounterexamples == 0 && verifyErrors == 0 && uncontractedRequiresViolations == 0),
+  (uncontractedRequiresViolations == 0) || (!result)
+}
+  tests [
+    ((true, 0, 0, 0), true),
+    ((false, 0, 0, 0), false),
+    ((true, 1, 0, 0), false),
+    ((true, 0, 1, 0), false),
+    ((true, 0, 0, 1), false),
+    ((true, 0, 0, 3), false)
+  ] {
+  checkPassed &&
+  verifyCounterexamples == 0 &&
+  verifyErrors == 0 &&
+  uncontractedRequiresViolations == 0
+}
+
+-- Queue Item 9(e) Clause 2 specification-triple admission classifier.
+-- Decouples stateless `(function, contract, tests)` specification triples
+-- (where `:nvfp4` Best-of-2 proposes candidate specs, and Z3 + `ailang test` +
+-- `ailang verify --mutants` act as the sole referee) from multi-turn trajectory
+-- rollouts (`clause2_selftrain_rules.isOnPolicy12BAttempt`, which stays 8-bit):
+--   1. Sealed Held-Out ID or SimHash near-duplicate -> `reject_heldout_or_neardup`
+--   2. Self-graded, compile failure, `< 1` verified obligation, Z3 counterexample/error,
+--      or caller-`requires` violation -> `reject_compiler_or_z3_referee`
+--   3. Failing/missing tests or vacuous spec (`!nonVacuous`) -> `reject_vacuous_or_untested_spec`
+--   4. At least 1 mutant killed directly by Z3 proof -> `admit_z3_proved_nonvacuous_spec`
+--   5. Non-vacuous spec whose mutants were killed by boundary tests -> `admit_test_killed_nonvacuous_spec`
+export pure func admitContractSpecFlywheelTriple(
+  isHeldOutId: bool,
+  isNearDup: bool,
+  checkPassed: bool,
+  verifyObligations: int,
+  verifyVerified: int,
+  verifyCounterexamples: int,
+  verifyErrors: int,
+  uncontractedRequiresViolations: int,
+  testsPassed: int,
+  testsFailed: int,
+  nonVacuous: bool,
+  killedByProof: int,
+  isSelfGradedOnly: bool
+) -> string
+ensures {
+  result == "reject_heldout_or_neardup" ||
+  result == "reject_compiler_or_z3_referee" ||
+  result == "reject_vacuous_or_untested_spec" ||
+  result == "admit_z3_proved_nonvacuous_spec" ||
+  result == "admit_test_killed_nonvacuous_spec",
+  (!isHeldOutId && !isNearDup) || (result == "reject_heldout_or_neardup"),
+  (result != "admit_z3_proved_nonvacuous_spec" && result != "admit_test_killed_nonvacuous_spec") ||
+    (!isHeldOutId && !isNearDup && !isSelfGradedOnly && checkPassed &&
+     verifyObligations >= 1 && verifyVerified == verifyObligations &&
+     verifyCounterexamples == 0 && verifyErrors == 0 &&
+     uncontractedRequiresViolations == 0 && testsFailed == 0 &&
+     testsPassed >= 1 && nonVacuous),
+  (result != "admit_z3_proved_nonvacuous_spec") || (killedByProof >= 1)
+}
+  tests [
+    ((true, false, true, 1, 1, 0, 0, 0, 3, 0, true, 1, false), "reject_heldout_or_neardup"),
+    ((false, true, true, 1, 1, 0, 0, 0, 3, 0, true, 1, false), "reject_heldout_or_neardup"),
+    ((false, false, true, 1, 1, 0, 0, 0, 3, 0, true, 1, true), "reject_compiler_or_z3_referee"),
+    ((false, false, true, 0, 0, 0, 0, 0, 3, 0, true, 0, false), "reject_compiler_or_z3_referee"),
+    ((false, false, true, 2, 1, 0, 0, 0, 3, 0, true, 1, false), "reject_compiler_or_z3_referee"),
+    ((false, false, true, 1, 1, 0, 0, 1, 3, 0, true, 1, false), "reject_compiler_or_z3_referee"),
+    ((false, false, true, 1, 1, 0, 0, 0, 3, 0, false, 0, false), "reject_vacuous_or_untested_spec"),
+    ((false, false, true, 1, 1, 0, 0, 0, 0, 0, true, 1, false), "reject_vacuous_or_untested_spec"),
+    ((false, false, true, 1, 1, 0, 0, 0, 3, 1, true, 1, false), "reject_vacuous_or_untested_spec"),
+    ((false, false, true, 1, 1, 0, 0, 0, 3, 0, true, 2, false), "admit_z3_proved_nonvacuous_spec"),
+    ((false, false, true, 1, 1, 0, 0, 0, 3, 0, true, 0, false), "admit_test_killed_nonvacuous_spec")
+  ] {
+  if isHeldOutId || isNearDup then
+    "reject_heldout_or_neardup"
+  else if isSelfGradedOnly || !checkPassed ||
+          verifyObligations < 1 || verifyVerified != verifyObligations ||
+          verifyCounterexamples != 0 || verifyErrors != 0 ||
+          uncontractedRequiresViolations != 0 then
+    "reject_compiler_or_z3_referee"
+  else if testsFailed != 0 || testsPassed < 1 || !nonVacuous then
+    "reject_vacuous_or_untested_spec"
+  else if killedByProof >= 1 then
+    "admit_z3_proved_nonvacuous_spec"
+  else
+    "admit_test_killed_nonvacuous_spec"
+}
+
+-- Queue Item 9(b) paired trial classifier (`Arm A` control vs `Arm B` `SolverJudge`
+-- contract-lint pass). Because `benchmarks/*.yml` has 0 static `category: logic_error`
+-- specs, `logic_error` is stratified dynamically from Arm A's `RunMetrics.ErrorCategory`
+-- while tracking Arm A baseline passes for regressions.
+export pure func classifyLogicErrorPairedTrial(
+  baselinePassed: bool,
+  baselineErrorCategory: string,
+  candidatePassed: bool,
+  anyInfraTainted: bool
+) -> string
+ensures {
+  result == "invalid_infra_tainted" ||
+  result == "baseline_pass_preserved" ||
+  result == "baseline_pass_regressed" ||
+  result == "logic_error_rescued" ||
+  result == "logic_error_persisted" ||
+  result == "other_failure_rescued" ||
+  result == "other_failure_persisted",
+  (!anyInfraTainted) || (result == "invalid_infra_tainted"),
+  (result != "logic_error_rescued") ||
+    (!anyInfraTainted && !baselinePassed && baselineErrorCategory == "logic_error" && candidatePassed),
+  (result != "baseline_pass_regressed") ||
+    (!anyInfraTainted && baselinePassed && !candidatePassed)
+}
+  tests [
+    ((false, "logic_error", true, true), "invalid_infra_tainted"),
+    ((true, "", true, false), "baseline_pass_preserved"),
+    ((true, "", false, false), "baseline_pass_regressed"),
+    ((false, "logic_error", true, false), "logic_error_rescued"),
+    ((false, "logic_error", false, false), "logic_error_persisted"),
+    ((false, "compile_error", true, false), "other_failure_rescued"),
+    ((false, "runtime_error", false, false), "other_failure_persisted")
+  ] {
+  if anyInfraTainted then
+    "invalid_infra_tainted"
+  else if baselinePassed then
+    if candidatePassed then "baseline_pass_preserved" else "baseline_pass_regressed"
+  else if baselineErrorCategory == "logic_error" then
+    if candidatePassed then "logic_error_rescued" else "logic_error_persisted"
+  else if candidatePassed then
+    "other_failure_rescued"
+  else
+    "other_failure_persisted"
+}
+
+-- Queue Item 9(b) overall uplift bar evaluator:
+--   - Refuses any run with infra-tainted pairs (`api_error`, `timeout`, `executor_error`)
+--     or out-of-range counts.
+--   - Enforces the Symbiosis frontier guardrail ("Opus must not get worse") when
+--     `requireZeroFrontierRegression == true` (`baselinePassesRegressed > 0` rejects).
+--   - Requires at least 1 `logic_error` rescue and strict net paired gain
+--     (`logicErrorsRescued + otherFailuresRescued > baselinePassesRegressed`).
+export pure func evaluateContractLintUpliftBar(
+  logicErrorsRescued: int,
+  otherFailuresRescued: int,
+  baselinePassesRegressed: int,
+  taintedPairs: int,
+  requireZeroFrontierRegression: bool
+) -> string
+ensures {
+  result == "invalid_tainted_or_counts" ||
+  result == "reject_frontier_regression" ||
+  result == "no_net_uplift" ||
+  result == "pass_contract_lint_uplift_bar",
+  (taintedPairs == 0) || (result == "invalid_tainted_or_counts"),
+  (!requireZeroFrontierRegression || baselinePassesRegressed <= 0) ||
+    (result == "invalid_tainted_or_counts" || result == "reject_frontier_regression"),
+  (result != "pass_contract_lint_uplift_bar") ||
+    (taintedPairs == 0 && logicErrorsRescued >= 1 && baselinePassesRegressed >= 0)
+}
+  tests [
+    ((3, 1, 0, 1, true), "invalid_tainted_or_counts"),
+    ((3, 1, 1, 0, true), "reject_frontier_regression"),
+    ((3, 1, 1, 0, false), "pass_contract_lint_uplift_bar"),
+    ((0, 2, 0, 0, true), "no_net_uplift"),
+    ((1, 0, 1, 0, false), "no_net_uplift"),
+    ((2, 0, 0, 0, true), "pass_contract_lint_uplift_bar")
+  ] {
+  if taintedPairs != 0 ||
+     logicErrorsRescued < 0 || logicErrorsRescued > 1000000 ||
+     otherFailuresRescued < 0 || otherFailuresRescued > 1000000 ||
+     baselinePassesRegressed < 0 then
+    "invalid_tainted_or_counts"
+  else if requireZeroFrontierRegression && baselinePassesRegressed > 0 then
+    "reject_frontier_regression"
+  else
+    let totalWins = logicErrorsRescued + otherFailuresRescued in
+    if logicErrorsRescued < 1 || totalWins <= baselinePassesRegressed then
+      "no_net_uplift"
+    else
+      "pass_contract_lint_uplift_bar"
+}
