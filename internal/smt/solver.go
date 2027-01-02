@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -132,6 +133,51 @@ const noPrintSuccess = "(set-option :print-success false) "
 // it get-model leaves out the inputs the solver did not need.
 const fullModel = "(set-option :smtlib2_compliant false) (get-model)"
 
+// After unsat Z3 rejects each get-model and get-value request and exits 1.
+// Only those diagnostics are compatible with a proof (#2942).
+var noModelDiagnostic = regexp.MustCompile(`^\(error "(line [0-9]+ column [0-9]+: )?model is not available"\)$`)
+
+func validUnsatOutput(tail string, err error) bool {
+	if tail == "" {
+		return err == nil
+	}
+	if err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+			return false
+		}
+	}
+	for line := range strings.SplitSeq(tail, "\n") {
+		if !noModelDiagnostic.MatchString(strings.TrimSpace(line)) {
+			return false
+		}
+	}
+	return true
+}
+
+// A string in a counterexample can itself contain text that looks like an error.
+// Only a top-level diagnostic can invalidate the answer. Preserve Z3's special
+// invalid-model classification only when there are no other errors.
+func satDiagnostics(output string) (invalidModel string, failed bool) {
+	if !strings.Contains(output, "(error") {
+		return "", false
+	}
+	exprs, err := ParseSExprs(output)
+	if err != nil {
+		return "", true
+	}
+	for _, expr := range exprs {
+		if expr.Head() != "error" {
+			continue
+		}
+		if !strings.Contains(expr.Original, "an invalid model was generated") {
+			return "", true
+		}
+		invalidModel = expr.Original
+	}
+	return invalidModel, false
+}
+
 // Solve runs Z3 on an SMT-LIB program and parses the result. The solver has a
 // hard wall-clock bound of the greater of the configured timeout and effective
 // Z3 timeout, plus solverKillGrace. Expiry returns StatusUnknown with a
@@ -213,40 +259,36 @@ func Solve(smtlib string, config SolverConfig) (*SolverResult, error) {
 	// But also exits non-zero when model is unavailable (unsat + get-model)
 	outputStr := strings.TrimSpace(string(output))
 
-	if strings.HasPrefix(outputStr, "unsat") {
+	answer, tail, _ := strings.Cut(outputStr, "\n")
+	answer = strings.TrimSpace(answer)
+	switch answer {
+	case "unsat":
+		if !validUnsatOutput(tail, err) {
+			break
+		}
 		result.Status = StatusVerified
 		return result, nil
-	}
-
-	// Z3 with model_validate=true prints sat followed by
-	// `(error "... an invalid model was generated")` (and exits non-zero) when
-	// its own model fails to satisfy the assertions. Never report that as a
-	// counterexample — classify it as StatusUnknown + verification.InvalidModel
-	// so solverVerifyResult reports inconclusive.
-	if isInvalidModelOutput(outputStr) {
-		result.Status = StatusUnknown
-		result.ReasonCode = verification.InvalidModel
-		result.Error = invalidModelError(outputStr)
+	case "sat":
+		invalidModel, failed := satDiagnostics(tail)
+		if invalidModel != "" {
+			// model_validate=true rejected the model. Leave the verdict
+			// inconclusive even when Z3 also returned a non-zero exit code.
+			result.Status = StatusUnknown
+			result.ReasonCode = verification.InvalidModel
+			result.Error = invalidModel
+		} else if err == nil && !failed {
+			result.Status = StatusCounterexample
+		} else {
+			break
+		}
 		result.Model = parseModel(outputStr)
 		fillResultSort(result.Model, smtlib)
 		return result, nil
-	}
-
-	if strings.HasPrefix(outputStr, "sat") {
-		result.Status = StatusCounterexample
-		result.Model = parseModel(outputStr)
-		fillResultSort(result.Model, smtlib)
-		return result, nil
-	}
-
-	if strings.HasPrefix(outputStr, "unknown") {
+	case "unknown":
 		result.ReasonCode = verification.SolverUnknown
 		result.Status = StatusUnknown
 		return result, nil
-	}
-
-	// Check for timeout
-	if strings.Contains(outputStr, "timeout") {
+	case "timeout":
 		result.Status = StatusUnknown
 		result.Error = "solver timeout"
 		result.ReasonCode = verification.SolverTimeout
@@ -461,23 +503,6 @@ func Z3Version() string {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
-}
-
-// isInvalidModelOutput reports whether Z3 rejected its own sat model under
-// model_validate=true.
-func isInvalidModelOutput(output string) bool {
-	return strings.Contains(output, "an invalid model was generated")
-}
-
-// invalidModelError extracts Z3's model-validation diagnostic line if present.
-func invalidModelError(output string) string {
-	for _, line := range strings.Split(output, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.Contains(trimmed, "an invalid model was generated") {
-			return trimmed
-		}
-	}
-	return "an invalid model was generated"
 }
 
 // SolveFile runs Z3 on an SMT-LIB file.

@@ -106,6 +106,8 @@ var verifyExitCases = []verifyExitCase{
 	{name: "verified", fixture: "half.ail", solver: "unsat", solverOut: "unsat", wantCode: 0, wantOutcome: "verified"},
 	{name: "counterexample", fixture: "half.ail", solver: "sat", solverOut: "sat", wantCode: 1, wantOutcome: "counterexample"},
 	{name: "solver error", fixture: "half.ail", solver: "crash", solverRC: 1, wantCode: 1, wantOutcome: "error"},
+	{name: "encoding error after unsat", fixture: "half.ail", solver: "bad-script",
+		solverOut: "unsat\n(error \"line 4 column 8: unknown constant missing_symbol\")", solverRC: 1, wantCode: 1, wantOutcome: "error"},
 	{name: "solver unknown", fixture: "half.ail", solver: "unknown", solverOut: "unknown", wantCode: 1, wantOutcome: "error"},
 	{name: "solver timeout", fixture: "half.ail", solver: "timeout", solverOut: "timeout", wantCode: 1, wantOutcome: "error"},
 	{name: "inconclusive", fixture: "sumto.ail", solver: "sat", solverOut: "sat", wantCode: 1, wantOutcome: "inconclusive",
