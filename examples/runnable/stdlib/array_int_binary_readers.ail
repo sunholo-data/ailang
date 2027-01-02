@@ -1,0 +1,45 @@
+-- Decode fixed-width integers (i64, i32, u32, u16; LE and BE) from a binary
+-- buffer using std/bytes scalar readers and std/array packed/strided decoders.
+-- Builds a 6-byte header plus two 16-byte rows, extracts header fields with
+-- readU32BE / readU16LE, decodes columns with decodeI64LEStrided / decodeI32BEStrided /
+-- decodeU16BEStrided, and shows typed Err rejection on a truncated buffer.
+module examples/runnable/stdlib/array_int_binary_readers
+
+import std/array (
+  toList,
+  decodeI32LE, decodeU16BE,
+  decodeI64LEStrided, decodeI32BEStrided, decodeU16BEStrided
+)
+import std/bytes (fromInts, concat, readU32BE, readU16LE)
+import std/option (Some, None)
+import std/result (Result, Ok, Err)
+
+func showDecoded(label: string, r: Result[Array[int], string]) -> () ! {IO} = match r {
+  Ok(arr) => println("${label}: ${show(toList(arr))}"),
+  Err(_) => println("${label}: rejected")
+}
+
+export func main() -> () ! {IO} {
+  -- 6-byte header: u32 BE magic (0x00000100 = 256) + u16 LE version (2)
+  let header = fromInts([0, 0, 1, 0, 2, 0])
+  -- Two 16-byte rows: [0..8) i64 LE id, [8..12) i32 BE delta, [12..14) u16 BE flags, [14..16) pad
+  let row0 = fromInts([255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 251, 0, 7, 0, 0])
+  let row1 = fromInts([42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 1, 0, 0, 0])
+  let table = concat(header, concat(row0, row1))
+
+  match (readU32BE(table, 0), readU16LE(table, 4)) {
+    (Some(magic), Some(ver)) => println("header: magic=${show(magic)}, version=${show(ver)}"),
+    _ => println("header: short")
+  }
+
+  -- Strided column extraction in one pass per column
+  showDecoded("ids (i64 LE)", decodeI64LEStrided(table, 6, 16, 2))
+  showDecoded("deltas (i32 BE)", decodeI32BEStrided(table, 14, 16, 2))
+  showDecoded("flags (u16 BE)", decodeU16BEStrided(table, 18, 16, 2))
+
+  -- Packed decode and truncated-buffer rejection
+  let packedI32 = fromInts([120, 86, 52, 18, 255, 255, 255, 255])
+  showDecoded("packed i32 LE", decodeI32LE(packedI32))
+  showDecoded("packed u16 BE", decodeU16BE(fromInts([18, 52, 255, 255])))
+  showDecoded("truncated i32 LE", decodeI32LE(fromInts([1, 2, 3])))
+}
