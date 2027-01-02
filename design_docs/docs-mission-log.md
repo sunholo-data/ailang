@@ -2614,3 +2614,26 @@ No live tasks or merges ran. Doc review and llms.txt checks passed.
 The docs-sync quick check lacked bin/ailang. All five samples passed direct
 ailang check with v1.10.0 against std v1.10.1. Missing Go blocked
 make docs-build and make verify-examples.
+
+## 2027-01-02 — docs-17 · hooks setup (World, partial verification)
+
+Closed the follow-up from entry 53. The guide described `type: "http"` hooks
+and a deleted `session_end_speak.sh`. It now lists the command hooks in
+`.claude/settings.json`, including the Stop hook that pushes `dev` and its two
+opt-outs, and shows how `coordinator_hook.sh` forwards events to a remote
+server. Corrected the inbox section: `session_start.sh` reads the cloud store
+by default. Removed the copied chain config and message commands. The page
+is 107 lines shorter and navigation is unchanged.
+
+Checked each listed script against its source and `.claude/settings.json`. The
+server code is not in this repository, so its behavior comes from
+`.claude/rules/cloud-endpoints.md`. No hooks were run. The short site build
+timed out in webpack and the long build start exceeded its deadline. docs-sync
+failed on std/args, std/jsonschema and std/numeric, which AILANG v1.8.0 lacks
+and this checkout (std v1.10.2) has. Reverted its changes to the generated
+pages. Open PRs were not checked (no network).
+
+Follow-ups: `.claude/settings.json` runs `tools/launchd/spawn-pin-hook.sh` for
+Agent and Task calls, but that file is not in the repository. The GitHub Actions
+example in `guides/telemetry.md` builds an invalid `TRACEPARENT` from the run ID
+and job name.

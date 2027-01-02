@@ -1,73 +1,49 @@
 ---
 sidebar_position: 5
 title: Hooks Setup
-description: Configure Claude Code hooks for telemetry and agent integration
-reviewed: 2026-11-26
-reviewBy: 2027-02-26
+description: Claude Code hooks in the AILANG repository for telemetry, inbox context, formatting and dev pushes
+reviewed: 2027-01-02
+reviewBy: 2027-04-02
 ---
 
 # Claude Code Hooks Setup
 
-**Status**: ✅ **Working** (HTTP hooks)
-
-AILANG uses Claude Code's native HTTP hooks (`type: "http"`) for telemetry and agent integration. This eliminates shell script dependencies and enables cloud deployment.
+The AILANG repository configures its Claude Code hooks in [`.claude/settings.json`](https://github.com/sunholo-data/ailang/blob/dev/.claude/settings.json). They are all command hooks. `coordinator_hook.sh` forwards events to the local AILANG server, and the other scripts add session context, format edited files and push `dev`.
 
 ## What's Configured
 
-### Hooks Enabled
+| Event | Script | Purpose |
+|-------|--------|---------|
+| SessionStart | `session_start.sh` | Show pending approvals, unread messages and the active sprint |
+| SessionStart | `git_health.sh` | Warn about a checkout in a bad git state and sweep finished worktrees |
+| SessionStart | `cloud_setup.sh` | Install missing tools. Runs only when `CLAUDE_CODE_REMOTE=true` |
+| UserPromptSubmit | `brain_on_prompt.sh`, `microrag_userprompt.sh` | Add relevant [brain](./brain-cache.md) and [MicroRAG](./microrag.md) context |
+| PostToolUse (Edit, Write) | `format_go.sh`, `format_ail.sh` | Format the edited `.go` or `.ail` file |
+| PostToolUse (Bash) | `brain_resolution.sh` | Store git commits in the brain |
+| Stop | `push_dev_on_stop.sh` | Push local `dev` to `origin`, rebasing first when that is clean |
+| SessionStart, PreToolUse, PostToolUse, PostToolUseFailure, SubagentStart, SubagentStop, Stop | `coordinator_hook.sh` | Forward the event for telemetry |
 
-AILANG configures hooks in `.claude/settings.json` for the following events:
+`microrag_userprompt.sh` is in `.claude/skills/microrag/frontends/claude-code/`. The others are in `scripts/hooks/`.
 
-| Event | Hook Type | Purpose |
-|-------|-----------|---------|
-| **SessionStart** | HTTP + command | Telemetry + inbox check (`session_start.sh`) |
-| **PreToolUse** | HTTP | Track tool execution start |
-| **PostToolUse** | HTTP + command | Telemetry + Go formatting (`format_go.sh`) |
-| **PostToolUseFailure** | HTTP | Track tool failures |
-| **SubagentStart** | HTTP | Track subagent spawning |
-| **SubagentStop** | HTTP | Track subagent completion |
-| **Stop** | HTTP + command | Telemetry + session end |
+:::caution The Stop hook pushes commits
+Set `AILANG_AUTOPUSH=0` to stop the automatic push, or `AILANG_AUTOREBASE=0` to push only when no rebase is needed.
+:::
 
-### HTTP Hook Architecture
+## Event Forwarding
 
-```mermaid
-flowchart TD
-    E["Claude Code Event (JSON)"] -->|"POST /api/hooks/claude\nHeaders: Task-Id, Chain-Id, Stage-Id, Message-Id"| S["AILANG Server (127.0.0.1:1957)\nhandlers_claude_hooks.go"]
-    S -->|"Route by hook_event_name"| DB["Observatory Store\n(SQLite / Firestore)"]
-    S -->|"WebSocket broadcast"| D["Dashboard\n(Real-time monitoring)"]
-```
+`coordinator_hook.sh` reads the event JSON from stdin and posts it to `http://127.0.0.1:1957/api/hooks/claude`. It adds the task, chain, stage and message IDs from the `AILANG_*_ID` environment variables as headers.
 
-### Configuration File
+The script always exits 0 and discards connection errors, so a stopped server never interrupts a session. This is why the repository uses it instead of Claude Code's `type: "http"` hooks, which report a refused connection as a hook error.
 
-`.claude/settings.json` — HTTP hooks configured alongside essential command hooks:
+To forward events from another project, copy the script there and register it for each event you want:
 
 ```json title=".claude/settings.json (excerpt)"
 {
   "hooks": {
     "SessionStart": [{
-      "hooks": [
-        {
-          "type": "command",
-          "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/hooks/session_start.sh"
-        },
-        {
-          "type": "http",
-          "url": "http://127.0.0.1:1957/api/hooks/claude",
-          "headers": {
-            "X-Ailang-Task-Id": "${AILANG_TASK_ID}",
-            "X-Ailang-Chain-Id": "${AILANG_CHAIN_ID}"
-          },
-          "allowedEnvVars": ["AILANG_TASK_ID", "AILANG_CHAIN_ID",
-                             "AILANG_STAGE_ID", "AILANG_MESSAGE_ID"],
-          "timeout": 5
-        }
-      ]
-    }],
-    "PreToolUse": [{
-      "matcher": "*",
       "hooks": [{
-        "type": "http",
-        "url": "http://127.0.0.1:1957/api/hooks/claude",
+        "type": "command",
+        "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/hooks/coordinator_hook.sh",
         "timeout": 5
       }]
     }]
@@ -75,127 +51,44 @@ flowchart TD
 }
 ```
 
+### Remote Server
+
+Pass the endpoint as the script's first argument, for example `coordinator_hook.sh https://your-host/api/hooks/claude`. Set the same `AILANG_HUB_TOKEN` on the server and in the hook's environment. The script sends it as `X-AILANG-Ingest-Token`.
+
+On the server, `AILANG_INGEST_AUTH` decides what happens to events without a valid token. `warn` (the default) accepts and logs them, and `enforce` refuses them. A server bound to loopback does not check.
+
 ## Quick Start
 
-### 1. Start the Server
-
-HTTP hooks require the AILANG server to be running:
+The server and the `messages` and `chains` commands need `ailang-ops` installed beside `ailang` or on `PATH`. From an AILANG checkout:
 
 ```bash
-ailang serve                    # Start on default port 1957
-# or
-make services-start             # Start server + coordinator together
+make services-start                  # server on port 1957, plus the coordinator
+curl http://127.0.0.1:1957/health    # confirm the server is up
 ```
 
-### 2. Verify Hooks Are Working
-
-Start a Claude Code session and check the server logs:
+Start a Claude Code session, then look for its activity:
 
 ```bash
-# In another terminal, watch the server output
-# You should see:
-# claude-hooks: SessionStart session=... workspace=...
-# claude-hooks: PreToolUse session=... tool=Read
-# claude-hooks: PostToolUse tool_use_id=... tool=Read
-```
-
-### 3. Check Messages
-
-```bash
-# Check for unread messages
-ailang messages list --unread
-
-# Read a specific message
-ailang messages read <id>
-
-# Acknowledge all messages
-ailang messages ack --all
-```
-
-For messaging, see [Agent Messaging](/docs/guides/agent-messaging).
-
-## SessionStart Hook Behavior
-
-When you start a Claude Code session, the SessionStart hook:
-
-1. **Runs `session_start.sh`** — checks for unread messages via `ailang messages list --unread --json`
-2. **Fires HTTP hook** — sends SessionStart event to observatory for session tracking
-3. **Outputs summary** to stdout (appears in system reminders)
-4. **Does NOT auto-mark as read** (prevents race conditions)
-
-## Coordinator Integration
-
-The AILANG coordinator handles agent-to-agent handoffs automatically:
-
-```yaml title="~/.ailang/config.yaml"
-coordinator:
-  agents:
-    - id: design-doc-creator
-      trigger_on_complete: [sprint-planner]    # Auto-handoff
-    - id: sprint-planner
-      trigger_on_complete: [sprint-executor]
-    - id: sprint-executor
-      trigger_on_complete: []                  # End of chain
-```
-
-When a coordinator-managed agent completes work, the coordinator automatically triggers the next agent in the chain. No hook-based handoff needed.
-
-## Cloud Deployment
-
-For cloud deployments, HTTP hooks work without any CLI dependencies:
-
-1. **Set auth token**: `AILANG_HUB_TOKEN=<secret>` on the server, and send it from the hook as
-   `Authorization: Bearer <secret>`. `AILANG_INGEST_AUTH` decides what a hook without it gets:
-   `warn` (default) accepts and logs it, `enforce` refuses it. A server bound to loopback never checks.
-2. **Configure hook URL**: Point to your Cloud Run endpoint
-3. **No bash/jq/curl needed**: HTTP hooks are built into Claude Code
-
-## Monitoring
-
-### View Hook Logs
-
-```bash
-tail -f ~/.ailang/state/hooks.log
-```
-
-### Check Observatory
-
-```bash
-# View recent sessions
-ailang dashboard spans --limit 10
-
-# View execution chains
 ailang chains list --since 24h
 ```
 
-## Remaining Command Hooks
+## SessionStart Hook Behavior
 
-These command hooks are still used (not replaced by HTTP):
+`session_start.sh` reads the shared cloud inbox by default. Set `AILANG_STORAGE_MESSAGING=local` to read this machine's inbox instead. It prints a summary into the session and leaves messages unread. See [Agent Messaging](./agent-messaging.md) for reading and acknowledging them.
 
-| Hook | Script | Purpose |
-|------|--------|---------|
-| SessionStart | `session_start.sh` | Check inbox, set up environment |
-| SessionStart | `cloud_setup.sh` | Cloud environment setup |
-| PostToolUse | `format_go.sh` | Auto-format Go files on Edit/Write |
-| Stop | `session_end_speak.sh` | Text-to-speech session summary |
+It prints nothing for coordinator tasks, mission stages and eval runs, which set `AILANG_TASK_ID`, `AILANG_MISSION_STAGE` or `AILANG_EVAL_RUN=1`.
 
 ## Troubleshooting
 
-### Hooks not firing?
-
-1. **Check server is running**: `curl http://127.0.0.1:1957/health`
-2. **Check hook logs**: `tail -f ~/.ailang/state/hooks.log`
-3. **HTTP hooks fail silently**: Claude Code won't block if the server is down
-
-### Messages not appearing?
-
-1. **Check database**: `ailang messages list --unread`
-2. **Send test message**: `ailang messages send user "test" --title "Test"`
-3. **Check SQLite**: `sqlite3 ~/.ailang/state/collaboration.db "SELECT COUNT(*) FROM messages"`
+| Problem | Check |
+|---------|-------|
+| No telemetry | `curl http://127.0.0.1:1957/health`. Forwarding failures are silent, so check the server first |
+| No inbox summary | `tail -f ~/.ailang/state/hooks.log` shows what `session_start.sh` did |
+| Wrong unread count | The summary names the store it read. Compare it with `AILANG_STORAGE_MESSAGING` in your shell |
+| `dev` was not pushed | `tail ~/.ailang/state/autopush.log` |
 
 ## Related Documentation
 
-- **[Agent Workflows](./agent-workflows.mdx)** — Interactive ↔ coordinator task handoffs
-- **[Coordinator Guide](./coordinator.md)** — Agent orchestration and task delegation
-- **[Agent Messaging](./agent-messaging.md)** — Inter-project communication
-- **[Telemetry Guide](./telemetry.md)** — Distributed tracing and observability
+- [Agent Workflows](./agent-workflows.mdx): handoffs between interactive sessions and the coordinator
+- [Coordinator Guide](./coordinator.md): agent chains and approvals
+- [Telemetry Guide](./telemetry.md): tracing and observability
