@@ -11,12 +11,12 @@ import (
 func fixedRSS(b uint64) rssReader { return func(int) (uint64, bool) { return b, true } }
 
 func TestRunBounded_UnderBudgetReturnsOutput(t *testing.T) {
-	out, err := runBounded(t.TempDir(), 1<<30, 10*time.Second, fixedRSS(1<<20), "echo", "ok")
+	res, err := runBounded(boundedSpec{dir: t.TempDir(), rssCap: 1 << 30, wall: 10 * time.Second, readRSS: fixedRSS(1 << 20)}, "echo", "ok")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if strings.TrimSpace(string(out)) != "ok" {
-		t.Fatalf("output = %q", out)
+	if strings.TrimSpace(string(res.stdout)) != "ok" {
+		t.Fatalf("output = %q", res.stdout)
 	}
 }
 
@@ -24,7 +24,7 @@ func TestRunBounded_UnderBudgetReturnsOutput(t *testing.T) {
 // reported as a memory budget refusal, not left to take the instance down.
 func TestRunBounded_OverMemoryIsKilledAndNamed(t *testing.T) {
 	start := time.Now()
-	_, err := runBounded(t.TempDir(), 384<<20, 30*time.Second, fixedRSS(600<<20), "sleep", "20")
+	_, err := runBounded(boundedSpec{dir: t.TempDir(), rssCap: 384 << 20, wall: 30 * time.Second, readRSS: fixedRSS(600 << 20)}, "sleep", "20")
 	be, ok := asBudgetError(err)
 	if !ok {
 		t.Fatalf("want budgetError, got %v", err)
@@ -41,7 +41,7 @@ func TestRunBounded_OverMemoryIsKilledAndNamed(t *testing.T) {
 }
 
 func TestRunBounded_OverTimeIsNamed(t *testing.T) {
-	_, err := runBounded(t.TempDir(), 1<<30, 300*time.Millisecond, fixedRSS(1<<20), "sleep", "20")
+	_, err := runBounded(boundedSpec{dir: t.TempDir(), rssCap: 1 << 30, wall: 300 * time.Millisecond, readRSS: fixedRSS(1 << 20)}, "sleep", "20")
 	be, ok := asBudgetError(err)
 	if !ok || be.resource != "time" {
 		t.Fatalf("want time budgetError, got %v", err)
@@ -51,7 +51,7 @@ func TestRunBounded_OverTimeIsNamed(t *testing.T) {
 // A compile failure is the package's fault and must stay a plain error, never
 // a budget refusal.
 func TestRunBounded_ChildFailureIsNotBudget(t *testing.T) {
-	_, err := runBounded(t.TempDir(), 1<<30, 10*time.Second, fixedRSS(1<<20), "false")
+	_, err := runBounded(boundedSpec{dir: t.TempDir(), rssCap: 1 << 30, wall: 10 * time.Second, readRSS: fixedRSS(1 << 20)}, "false")
 	if err == nil {
 		t.Fatal("want error from failing child")
 	}

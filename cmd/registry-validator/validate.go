@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -23,8 +22,10 @@ import (
 // Uses `ailang check --package .` for packages with ailang.toml (resolves dependencies
 // and cross-module types), falls back to per-file checks for bare packages.
 // A non-nil error means the check was stopped by the validator's budget, not
-// that the package failed to compile.
-func runAilangCheck(dir string) (bool, string, error) {
+// that the package failed to compile. The stats are those of the package check
+// alone; downloading dependencies is not in them, and per-file checks have none.
+func runAilangCheck(dir string) (bool, string, checkStats, error) {
+	var none checkStats
 	// If ailang.toml exists, use package-level check (resolves deps + cross-module types)
 	if strutil.FileExists(filepath.Join(dir, "ailang.toml")) {
 		// Step 1: Rewrite any remaining path deps to registry versions.
@@ -52,13 +53,13 @@ func runAilangCheck(dir string) (bool, string, error) {
 		// with ailang install modifying ailang.toml or ailang lock silently failing.
 		resolveManifest, err := pkg.LoadManifest(dir)
 		if err != nil {
-			return false, fmt.Sprintf("Failed to load manifest for dependency resolution: %v", err), nil
+			return false, fmt.Sprintf("Failed to load manifest for dependency resolution: %v", err), none, nil
 		}
 
 		if len(resolveManifest.Dependencies) > 0 {
 			resolved, err := pkg.ResolveDependencies(resolveManifest, dir)
 			if err != nil {
-				return false, fmt.Sprintf("Dependency resolution failed: %v", err), nil
+				return false, fmt.Sprintf("Dependency resolution failed: %v", err), none, nil
 			}
 
 			locked := make([]pkg.LockedPackage, len(resolved))
@@ -68,26 +69,26 @@ func runAilangCheck(dir string) (bool, string, error) {
 
 			lf := pkg.NewLockFile(locked, "registry-validator")
 			if err := lf.Save(dir); err != nil {
-				return false, fmt.Sprintf("Failed to write lock file: %v", err), nil
+				return false, fmt.Sprintf("Failed to write lock file: %v", err), none, nil
 			}
 			log.Printf("Resolved %d dependencies, lock file written", len(resolved))
 		} else {
 			// No deps — write empty lock file for consistency
 			lf := pkg.NewLockFile(nil, "registry-validator")
 			if err := lf.Save(dir); err != nil {
-				return false, fmt.Sprintf("Failed to write lock file: %v", err), nil
+				return false, fmt.Sprintf("Failed to write lock file: %v", err), none, nil
 			}
 		}
 
 		// Step 3: Run package-level type check, bounded (see bounded.go)
-		output, err := runBounded(dir, checkRSSCap, checkWallCap, procRSS, "ailang", "check", "--package", ".")
+		res, err := runBounded(checkSpec(dir, limits.check), "ailang", "check", "--package", ".")
 		if be, ok := asBudgetError(err); ok {
-			return false, "", be
+			return false, "", res.stats, &checkRefusal{budgetError: be, budget: budget, host: thisHost()}
 		}
 		if err != nil {
-			return false, string(output), nil
+			return false, string(res.stdout), res.stats, nil
 		}
-		return true, "", nil
+		return true, "", res.stats, nil
 	}
 
 	// Fallback: check individual files (for packages without ailang.toml)
@@ -99,15 +100,17 @@ func runAilangCheck(dir string) (bool, string, error) {
 		return nil
 	})
 
+	deadline := time.Now().Add(limits.check)
 	for _, f := range files {
-		cmd := exec.Command("ailang", "check", f)
-		cmd.Dir = dir
-		output, err := cmd.CombinedOutput()
+		res, err := runBounded(checkSpec(dir, time.Until(deadline)), "ailang", "check", f)
+		if be, ok := asBudgetError(err); ok {
+			return false, "", none, be
+		}
 		if err != nil {
-			return false, string(output), nil
+			return false, string(res.stdout), none, nil
 		}
 	}
-	return true, "", nil
+	return true, "", none, nil
 }
 
 // verifyWallCap bounds the whole-package Z3 run (M-PKG-QUALITY-LADDER M2).
@@ -124,18 +127,14 @@ const verifyWallCap = 120 * time.Second
 // sunholo/deontic alone proves 7/7. A failed run now returns an error the
 // caller BANKS (validation.contracts_error) rather than counting zero.
 func runAilangVerify(dir string) (*pkg.PackageVerifyReport, error) {
-	cmd := exec.Command("ailang", "verify", "--package", ".", "--json", "--wall-cap", verifyWallCap.String())
-	cmd.Dir = dir
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	runErr := cmd.Run()
+	res, runErr := runBounded(boundedSpec{dir: dir, wall: limits.verify},
+		"ailang", "verify", "--package", ".", "--json", "--wall-cap", verifyWallCap.String())
 	// verify exits 1 on counterexamples/errors but still prints the report;
 	// decode first and only surface runErr when there is nothing to decode.
-	report, decodeErr := pkg.DecodePackageVerifyReport(stdout.Bytes())
+	report, decodeErr := pkg.DecodePackageVerifyReport(res.stdout)
 	if decodeErr != nil {
 		if runErr != nil {
-			return nil, fmt.Errorf("verify --package: %v: %s", runErr, strutil.Truncate(strings.TrimSpace(stderr.String()), 400))
+			return nil, fmt.Errorf("verify --package: %w: %s", runErr, strutil.Truncate(strings.TrimSpace(string(res.stderr)), 400))
 		}
 		return nil, decodeErr
 	}
@@ -171,13 +170,15 @@ func runAilangStrictBytecode(dir string) *pkg.StrictBytecodeResult {
 		return res
 	}
 	seen := make(map[string]bool)
+	deadline := time.Now().Add(limits.strict)
 	for _, f := range files {
-		cmd := exec.Command("ailang", "check", "--strict-bytecode", "--relax-modules", "--json", f)
-		cmd.Dir = dir
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout = &stdout
-		cmd.Stderr = &stderr
-		runErr := cmd.Run()
+		run, runErr := runBounded(boundedSpec{dir: dir, wall: time.Until(deadline)},
+			"ailang", "check", "--strict-bytecode", "--relax-modules", "--json", f)
+		if be, ok := asBudgetError(runErr); ok {
+			res.OK = false
+			res.Error = fmt.Sprintf("strict-bytecode %s: %v", filepath.Base(f), be)
+			return res
+		}
 		var parsed struct {
 			Passed bool `json:"passed"`
 			Errors []struct {
@@ -185,10 +186,10 @@ func runAilangStrictBytecode(dir string) *pkg.StrictBytecodeResult {
 				Message string `json:"message"`
 			} `json:"errors"`
 		}
-		if jErr := json.Unmarshal(stdout.Bytes(), &parsed); jErr != nil {
+		if jErr := json.Unmarshal(run.stdout, &parsed); jErr != nil {
 			if runErr != nil {
 				res.OK = false
-				res.Error = fmt.Sprintf("strict-bytecode %s: %v: %s", filepath.Base(f), runErr, strutil.Truncate(strings.TrimSpace(stderr.String()), 200))
+				res.Error = fmt.Sprintf("strict-bytecode %s: %v: %s", filepath.Base(f), runErr, strutil.Truncate(strings.TrimSpace(string(run.stderr)), 200))
 				return res
 			}
 			continue

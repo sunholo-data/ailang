@@ -189,6 +189,27 @@ class C change.
 The facade package's `[effects].max` must cover the functions it re-exports: re-exporting
 a `! {Net}` function under `max = []` fails `ailang check` and names the function.
 
+## Check Budgets
+
+The registry compiles your package on a small Linux machine, with a cap on memory and on time. A package that goes over either is refused with HTTP 422, which `ailang publish` prints in full. A package that does not compile is refused with HTTP 400 instead.
+
+| Line | What it tells you |
+|---|---|
+| `Budget` | The memory cap and where it came from, the machine's own limit, `GOMEMLIMIT` (the size the compiler tries to stay under), and the time cap |
+| `Measured` | The highest memory seen, and how long the check ran. Memory is sampled, so a short spike can be missed |
+| `Environment` | Operating system, processor type, `GOMAXPROCS` (how many CPUs the compiler uses) and validator version |
+
+**A check on your own machine does not compare.** One package peaked at 241 MB on a laptop and went over 384 MiB on the validator. The refusal therefore includes a `docker run` command with the same limits, when the validator knows them:
+
+- Run it in the package directory. It works on a copy and does not change your files.
+- Exit status 137 means the container ran out of memory too: the package needs trimming.
+- If it passes, or you cannot pull the image, send the whole refusal to AILANG core. The hosted machine has its own sandbox, which Docker does not copy, so results can still differ.
+- `{ path = ... }` dependencies outside the package directory are not in the container. Replace them with published versions first.
+
+**What to trim:** records with many fields, and functions with long chains of `let`, have cost the most memory in past reports. Split them, or split the package.
+
+Each published version records what its check used, in `metadata.json` under `validation`: `check_peak_rss` (bytes) and `check_wall_ms`. A field is absent when it was not measured, and on versions published before it existed.
+
 ## Hiding and Removing Versions
 
 Only the registry's maintainer can do this. To ask for it, or to report a problem, see [Reporting a package](./report-a-package.md).

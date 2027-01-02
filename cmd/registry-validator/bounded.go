@@ -32,23 +32,38 @@ const (
 	// delivered before Cloud Run abandons the request.
 	checkWallCap = 200 * time.Second
 	rssPollEvery = 100 * time.Millisecond
+	// pipeDrainDelay is how long a finished or killed child's output pipes may
+	// stay open. Killing a child does not kill the children it started, and one
+	// that inherited the pipe would otherwise hold the request until it exits.
+	pipeDrainDelay = 2 * time.Second
 )
 
-// checkRSSCap is set once in main from instanceRSSCap, before serving.
-var checkRSSCap = fallbackRSSCap
+// childLimits are the kill deadlines of the children that compile or verify
+// uploaded source, and how a check's memory is read.
+type childLimits struct {
+	check   time.Duration
+	verify  time.Duration
+	strict  time.Duration // all files of one package together
+	readRSS rssReader
+}
+
+// limits is a variable so tests can shorten the deadlines. verify stops itself
+// at verifyWallCap, but only between modules; its deadline is for a module that
+// never finishes, so it leaves room for a slow last one.
+var limits = childLimits{check: checkWallCap, verify: checkWallCap, strict: checkWallCap, readRSS: procRSS}
 
 // budgetError reports a child stopped for exceeding the validator's budget.
 type budgetError struct {
+	command  string
 	resource string // "memory" or "time"
 	limit    string
 	observed string
+	stats    checkStats
 }
 
 func (e *budgetError) Error() string {
-	return fmt.Sprintf("`ailang check --package .` exceeded the registry validator's %s budget (%s; observed %s) and was stopped. "+
-		"The package itself may be valid: measure locally with a cold cache — "+
-		"`AILANG_NO_CACHE=1 /usr/bin/time -l ailang check --package .` — and report the numbers to AILANG core.",
-		e.resource, e.limit, e.observed)
+	return fmt.Sprintf("`%s` exceeded the registry validator's %s budget (%s; observed %s) and was stopped.",
+		e.command, e.resource, e.limit, e.observed)
 }
 
 // rssReader returns a process's resident set size in bytes, or false when it
@@ -80,20 +95,57 @@ func procRSS(pid int) (uint64, bool) {
 	return 0, false
 }
 
-// runBounded runs name+args in dir and returns its combined output. A child that
-// passes rssCap or wall is killed and reported as a *budgetError; any other
-// failure is returned as the plain run error.
-func runBounded(dir string, rssCap uint64, wall time.Duration, readRSS rssReader, name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), wall)
+// boundedSpec says where and within what limits a child runs.
+type boundedSpec struct {
+	dir     string
+	wall    time.Duration
+	rssCap  uint64
+	readRSS rssReader // nil: memory is neither sampled nor capped
+	env     []string  // nil: inherit the validator's environment
+	// combined puts stderr into stdout, in the order it was written.
+	combined bool
+}
+
+// checkStats is what a child cost. peakRSS is the highest sample, so it can miss
+// a short spike; it is 0 when no sample was taken.
+type checkStats struct {
+	peakRSS uint64
+	wall    time.Duration
+}
+
+type boundedResult struct {
+	stdout, stderr []byte
+	stats          checkStats
+}
+
+// runBounded runs name+args under spec. A child that passes the memory or time
+// cap is killed and reported as a *budgetError; any other failure is returned as
+// the plain run error. The result is valid in every case.
+func runBounded(spec boundedSpec, name string, args ...string) (boundedResult, error) {
+	over := func(resource, limit, observed string, stats checkStats) error {
+		command := strings.Join(append([]string{name}, args...), " ")
+		command = strings.ReplaceAll(command, spec.dir+string(os.PathSeparator), "")
+		return &budgetError{command: command, resource: resource, limit: limit, observed: observed, stats: stats}
+	}
+	if spec.wall <= 0 { // several children share one deadline and it has passed
+		return boundedResult{}, over("time", "shared by all files of the package", "none left", checkStats{})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), spec.wall)
 	defer cancel()
 
-	var out bytes.Buffer
+	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = dir
-	cmd.Stdout = &out
-	cmd.Stderr = &out
+	cmd.Dir = spec.dir
+	cmd.Env = spec.env
+	cmd.WaitDelay = pipeDrainDelay
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if spec.combined {
+		cmd.Stderr = &stdout
+	}
+	start := time.Now()
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return boundedResult{}, err
 	}
 
 	done := make(chan error, 1)
@@ -102,25 +154,33 @@ func runBounded(dir string, rssCap uint64, wall time.Duration, readRSS rssReader
 	ticker := time.NewTicker(rssPollEvery)
 	defer ticker.Stop()
 	var peak uint64
+	result := func() boundedResult {
+		return boundedResult{stdout: stdout.Bytes(), stderr: stderr.Bytes(), stats: checkStats{peakRSS: peak, wall: time.Since(start)}}
+	}
 	for {
 		select {
 		case err := <-done:
-			if ctx.Err() == context.DeadlineExceeded {
-				return out.Bytes(), &budgetError{resource: "time", limit: wall.String(), observed: "still running at the cap"}
+			res := result()
+			if err != nil && ctx.Err() == context.DeadlineExceeded {
+				err = over("time", spec.wall.String(), "still running at the cap", res.stats)
 			}
-			return out.Bytes(), err
+			return res, err
 		case <-ticker.C:
-			rss, ok := readRSS(cmd.Process.Pid)
+			if spec.readRSS == nil {
+				continue
+			}
+			rss, ok := spec.readRSS(cmd.Process.Pid)
 			if !ok {
 				continue
 			}
 			if rss > peak {
 				peak = rss
 			}
-			if rss > rssCap {
+			if rss > spec.rssCap {
 				_ = cmd.Process.Kill()
 				<-done
-				return out.Bytes(), &budgetError{resource: "memory", limit: mib(rssCap), observed: mib(peak)}
+				res := result()
+				return res, over("memory", mib(spec.rssCap), mib(peak), res.stats)
 			}
 		}
 	}
@@ -164,18 +224,30 @@ func parseMemTotal(b []byte) (uint64, bool) {
 	return 0, false
 }
 
-// instanceRSSCap returns the check's memory cap and where the limit came from.
-func instanceRSSCap(readFile func(string) ([]byte, error)) (uint64, string) {
+// instanceMemLimit returns the instance's memory limit and the file it was read
+// from, or false when none is readable.
+func instanceMemLimit(readFile func(string) ([]byte, error)) (uint64, string, bool) {
 	for _, src := range memLimitSources {
 		b, err := readFile(src.path)
 		if err != nil {
 			continue
 		}
 		if limit, ok := src.parse(b); ok {
-			return rssCapForLimit(limit), fmt.Sprintf("%s limit %s", src.path, mib(limit))
+			return limit, src.path, true
 		}
 	}
-	return fallbackRSSCap, "no readable memory limit; fallback"
+	return 0, "", false
+}
+
+const noLimitSource = "no readable memory limit; fallback"
+
+// instanceRSSCap returns the check's memory cap and where the limit came from.
+func instanceRSSCap(readFile func(string) ([]byte, error)) (uint64, string) {
+	limit, path, ok := instanceMemLimit(readFile)
+	if !ok {
+		return fallbackRSSCap, noLimitSource
+	}
+	return rssCapForLimit(limit), fmt.Sprintf("%s limit %s", path, mib(limit))
 }
 
 // rssCapForLimit leaves checkRSSHeadroom under limit, or a quarter of it on an
