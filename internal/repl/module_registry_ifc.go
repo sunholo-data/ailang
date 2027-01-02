@@ -41,6 +41,9 @@ func (mr *ModuleRegistry) ifcImports(name string, file *ast.File, scope *types.T
 			continue
 		}
 		if imp.ModuleAlias != "" {
+			for member, ctor := range mod.exportedCtors {
+				out.Types.BindConstructor(imp.ModuleAlias+"."+member, ctor.Module, ctor.TypeName)
+			}
 			for exportName, export := range mod.Exports {
 				ref := mr.resolveExportRefLocked(imp.Path, exportName)
 				out.Add(imp.ModuleAlias+"."+exportName, ref.Module+"."+ref.Name, export.IFC)

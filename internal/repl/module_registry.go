@@ -44,6 +44,8 @@ type RegisteredModule struct {
 	// TypeNames: the types this module declares, so importers resolve a bare
 	// name to this module (M-V1-NOMINAL-TYPE-IDENTITY).
 	TypeNames []string
+	// Only constructors of exported types are visible through a module alias.
+	exportedCtors map[string]*CachedConstructor
 	// Newtypes: aliases in TypeAliases that are single-constructor ADTs
 	// wrapping a record (field access only; they stay nominal).
 	Newtypes map[string]bool

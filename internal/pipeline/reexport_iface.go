@@ -109,6 +109,13 @@ func bindAliasedReexports(imports *moduleImports, alias string, dep *iface.Iface
 			imports.GlobalRefs[qualified] = item.Ref
 			imports.IFC.Add(qualified, key, item.IFC)
 		}
+		// An explicit constructor re-export keeps its original factory even
+		// when the facade gives the constructor a different public name.
+		if ctor := rx.Items.Constructors[name]; ctor != nil {
+			if _, taken := imports.GlobalRefs[qualified]; !taken {
+				resolveConstructorImport(qualified, o.Module, ctor, imports, Config{})
+			}
+		}
 		if rx.Items.Types[name] != nil {
 			imports.ExplicitTypes[qualified] = types.TypeRef{Module: o.Module, Name: o.Name}
 		}

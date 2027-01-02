@@ -71,9 +71,15 @@ func TestReexport_IdentityOnBothEngines(t *testing.T) {
 			},
 		},
 		{
-			// What a module alias supports: functions and types. (Qualified
-			// constructors, `C.Red`, are IMP010 through any module alias today,
-			// facade or not.) The match names the origin's constructors.
+			name: "qualified constructors retain their defining module",
+			want: "red\nblue 9\n",
+			files: map[string]string{
+				"lib/facade.ail": "module lib/facade\nexport import lib/color (Red as Crimson, Blue, name)\n",
+				"main.ail": "module main\nimport std/io (println)\nimport lib/facade as F\nimport lib/color as C\n" +
+					"export func main() -> () ! {IO} { println(C.name(F.Crimson)); println(F.name(F.Blue(9))) }\n",
+			},
+		},
+		{
 			name: "module alias access through a facade",
 			want: "blue 7\n2\n",
 			files: map[string]string{

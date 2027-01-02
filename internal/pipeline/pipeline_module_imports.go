@@ -207,6 +207,14 @@ func resolveModuleImports(
 					fmt.Printf("  Module alias %s.%s -> %s\n", imp.ModuleAlias, name, key)
 				}
 			}
+			// Qualified constructors use the same factory and scheme as selective
+			// imports, without introducing any bare bindings (#3019).
+			for name, ctor := range depIface.Constructors {
+				qualified := imp.ModuleAlias + "." + name
+				if _, taken := imports.GlobalRefs[qualified]; !taken && depIface.Types[ctor.TypeName] != nil {
+					resolveConstructorImport(qualified, depIface.Module, ctor, imports, cfg)
+				}
+			}
 			for name := range depIface.Types {
 				qualifiedName := fmt.Sprintf("%s.%s", imp.ModuleAlias, name)
 				imports.ExplicitTypes[qualifiedName] = types.TypeRef{Module: depIface.Module, Name: name}
