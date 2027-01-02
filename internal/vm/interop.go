@@ -75,6 +75,10 @@ type interopState struct {
 	CheckArg func(arg eval.Value, t types.Type, where string) (eval.Value, error)
 	// HostResult, if not nil, does the same for the result of an effect built-in.
 	HostResult func(spec *builtins.BuiltinSpec, result eval.Value) (eval.Value, error)
+	// Stop, if not nil, can end a run from another goroutine (eval.Stop). The VM
+	// looks at it on every call. Machine code does not: a VM that has a Stop must
+	// not have a compiler (hot.go).
+	Stop *eval.Stop
 	// pending is a call an evaluator function ended with, to be made by
 	// whoever called that function (settle, finishTail).
 	pending *pendingCall

@@ -198,6 +198,9 @@ func (vm *VM) wideRecord(frame *Frame, kind bytecode.WideKind, base bytecode.Val
 // here, so that calls and tail calls count and recur as ordinary ones do. Any
 // other callee goes through CallClosure, and its result is in R[A].
 func (vm *VM) callWide(frame *Frame, inst bytecode.Instruction, args []bytecode.Value) (*Frame, error) {
+	if err := vm.Stop.Err(); err != nil {
+		return nil, vm.errWrap(frame, "", err, inst)
+	}
 	callee := frame.Regs[inst.A()]
 	if callee.Tag != bytecode.TagClosure {
 		return nil, vm.errAt(frame, fmt.Sprintf("CALL on non-closure (%s)", callee.Tag), inst)

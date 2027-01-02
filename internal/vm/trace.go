@@ -334,6 +334,9 @@ func (vm *VM) runTraced(frame *Frame, inst bytecode.Instruction) (*Frame, error)
 // traceCallee works out what a call calls, and with what.
 func (vm *VM) traceCallee(frame *Frame, site *bytecode.CallSite) (*tracedCall, error) {
 	inst := site.Inst
+	if err := vm.Stop.Err(); err != nil {
+		return nil, vm.errWrap(frame, "", err, inst)
+	}
 	c := &tracedCall{site: site, inst: inst, next: frame.IP + 1, callee: frame.Regs[inst.A()]}
 	switch inst.Op() {
 	case bytecode.OpWide:

@@ -101,8 +101,8 @@ type vmProgram struct {
 
 // loadVMProgram loads the functions of the root module of res that are named in
 // functions, which may be contract clauses. The error is a notOnVM, or an error of
-// a top-level value.
-func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vmProgram, err error) {
+// a top-level value. stop can end the computation of those values.
+func loadVMProgram(res pipeline.Result, maxDepth int, stop *eval.Stop, functions []string) (p *vmProgram, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			p, err = nil, &notOnVM{fmt.Errorf("compile panic: %v", r)}
@@ -129,7 +129,11 @@ func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vm
 	if left := code.EvalOnly(); len(left) > 0 {
 		return nil, &notOnVM{runner.StrictEvalOnlyError("the top-level values", left)}
 	}
-	if p.Program, err = rt.LoadProgram(code, nil); errors.Is(err, runtime.ErrNotCompiled) {
+	stoppable := func(m *vm.VM) (func(), error) {
+		m.Stop = stop
+		return func() {}, nil
+	}
+	if p.Program, err = rt.LoadProgram(code, stoppable); errors.Is(err, runtime.ErrNotCompiled) {
 		return nil, &notOnVM{err}
 	} else if err != nil {
 		// A top-level value of an import failed. The evaluator loads the modules one
@@ -138,7 +142,7 @@ func loadVMProgram(res pipeline.Result, maxDepth int, functions []string) (p *vm
 		for strings.HasPrefix(msg, "failed to load dependency ") {
 			_, msg, _ = strings.Cut(msg, ": ")
 		}
-		return nil, errors.New(msg)
+		return nil, &mappedError{msg: msg, err: err}
 	}
 	return p, nil
 }
@@ -166,8 +170,10 @@ type vmCalls struct {
 	machine *vm.VM
 }
 
-func (p *vmProgram) calls() *vmCalls {
-	return &vmCalls{p, p.NewVM(effects.NewEffContext(nil), p.maxDepth)}
+func (p *vmProgram) calls(stop *eval.Stop) *vmCalls {
+	m := p.NewVM(effects.NewEffContext(nil), p.maxDepth)
+	m.Stop = stop
+	return &vmCalls{p, m}
 }
 
 func (c *vmCalls) run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecode.Value, error) {
@@ -225,12 +231,12 @@ func (c *vmCalls) qualified(v eval.Value) eval.Value {
 }
 
 // vmCall returns the function name as the predicate of a property is called.
-func (p *vmProgram) vmCall(name string) (propertyCall, error) {
+func (p *vmProgram) vmCall(name string, stop *eval.Stop) (propertyCall, error) {
 	proto, err := p.function(name)
 	if err != nil {
 		return nil, err
 	}
-	c := p.calls()
+	c := p.calls(stop)
 	return func(args []eval.Value) (eval.Value, error) {
 		in, err := c.values(args)
 		if err != nil {
@@ -250,7 +256,7 @@ type contractCall func(kind core.ContractKind, index int, args []eval.Value) (ev
 
 // vmContractCall returns the clauses of the function name, which are the functions
 // named in clauses.
-func (p *vmProgram) vmContractCall(name string, clauses map[core.ContractKind][]string) (contractCall, error) {
+func (p *vmProgram) vmContractCall(name string, clauses map[core.ContractKind][]string, stop *eval.Stop) (contractCall, error) {
 	proto, err := p.function(name)
 	if err != nil {
 		return nil, err
@@ -265,7 +271,7 @@ func (p *vmProgram) vmContractCall(name string, clauses map[core.ContractKind][]
 			protos[kind] = append(protos[kind], c)
 		}
 	}
-	c := p.calls()
+	c := p.calls(stop)
 	return func(kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
 		in, err := c.values(args)
 		if err != nil {

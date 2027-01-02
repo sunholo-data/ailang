@@ -32,6 +32,9 @@ type Executor struct {
 	evaluator      bool
 	strictBytecode bool
 	engine         EngineStats
+	// stop, if not nil, ends what the executor evaluates when it asks. An
+	// evaluator or a VM keeps the one that is set when it is made.
+	stop *eval.Stop
 
 	// The tests of a file share one compile (named_batch.go).
 	batch                  *namedBatch
@@ -50,6 +53,7 @@ type Executor struct {
 // `ailang test --max-recursion-depth` reaches all of them.
 func (e *Executor) newEvaluator() *eval.CoreEvaluator {
 	ev := eval.NewCoreEvaluator()
+	ev.SetStop(e.stop)
 	if e.maxRecursionDepth > 0 {
 		ev.SetMaxRecursionDepth(e.maxRecursionDepth)
 	}

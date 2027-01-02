@@ -73,6 +73,10 @@ func exerciseOneVerified(
 		}
 	}
 
+	if randRun.TimedOut {
+		return exerciseTimedOut(randRun, randRun.Engine)
+	}
+
 	// Narrow `requires` clause rejected all (or almost all) random inputs:
 	// ask Z3 for concrete satisfying inputs and run them at runtime.
 	if randRun.SkipKind == ailangtesting.SkipKindOutOfContract || (randRun.Accepted < exerciseZ3MaxInputs && randRun.Discarded > 0) {
@@ -108,6 +112,9 @@ func exerciseOneVerified(
 					Input:  z3Run.Input,
 					Reason: z3Run.Reason,
 				}
+			}
+			if z3Run.TimedOut {
+				return exerciseTimedOut(z3Run, engine)
 			}
 			total := randRun.Accepted + z3Run.Accepted
 			if total > 0 {
@@ -165,6 +172,13 @@ func exerciseOneVerified(
 		Engine: randRun.Engine,
 		Reason: randRun.Reason,
 	}
+}
+
+// exerciseTimedOut is the row of a function that was stopped at the time limit.
+// It is not "exercised", also when some inputs passed before: the function may
+// not return for the one it was stopped on. The reason counts those inputs.
+func exerciseTimedOut(run ailangtesting.ExerciseRun, engine string) *smt.ExerciseResult {
+	return &smt.ExerciseResult{Status: "not_exercised", Engine: engine, Reason: run.Reason}
 }
 
 func combineEngines(a, b string) string {

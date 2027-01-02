@@ -74,6 +74,9 @@ func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (byteco
 	if closure.Tag != bytecode.TagClosure {
 		return bytecode.Value{}, fmt.Errorf("CallClosure: expected closure, got %s", closure.Tag)
 	}
+	if err := vm.Stop.Err(); err != nil {
+		return bytecode.Value{}, err
+	}
 	c := closure.AsClosure()
 	proto, ok := c.Proto.(*bytecode.FuncPrototype)
 	if !ok {

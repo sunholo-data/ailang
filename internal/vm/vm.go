@@ -406,6 +406,9 @@ loop:
 			if callee.Tag != bytecode.TagClosure {
 				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("CALL on non-closure (%s)", callee.Tag), inst)
 			}
+			if err := vm.Stop.Err(); err != nil {
+				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
+			}
 			closure := callee.AsClosure()
 			calleeProto, ok := closure.Proto.(*bytecode.FuncPrototype)
 			if !ok {
@@ -446,9 +449,7 @@ loop:
 			if vm.stackFull() && !isWrapper(calleeProto) {
 				return bytecode.Value{}, vm.recursionLimit()
 			}
-			// Advance the caller's IP past the CALL before pushing the new
-			// frame so that on RETURN we resume at the next instruction.
-			frame.IP++
+			frame.IP++ // resume after the call
 			newF := vm.acquireFrame(calleeProto, inst.A(), frame)
 			for i := 0; i < argCount; i++ {
 				newF.Regs[i] = frame.Regs[int(inst.A())+1+i]
@@ -469,6 +470,9 @@ loop:
 			callee := frame.Regs[inst.A()]
 			if callee.Tag != bytecode.TagClosure {
 				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("TAIL_CALL on non-closure (%s)", callee.Tag), inst)
+			}
+			if err := vm.Stop.Err(); err != nil {
+				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 			}
 			closure := callee.AsClosure()
 			calleeProto, ok := closure.Proto.(*bytecode.FuncPrototype)
@@ -619,18 +623,14 @@ loop:
 		case bytecode.OpMakeList:
 			start, count := int(inst.B()), int(inst.C())
 			elems := make([]bytecode.Value, count)
-			for i := 0; i < count; i++ {
-				elems[i] = frame.Regs[start+i]
-			}
+			copy(elems, frame.Regs[start:start+count])
 			frame.Regs[inst.A()] = bytecode.NewList(elems)
 			frame.IP++
 
 		case bytecode.OpMakeTuple:
 			start, count := int(inst.B()), int(inst.C())
 			elems := make([]bytecode.Value, count)
-			for i := 0; i < count; i++ {
-				elems[i] = frame.Regs[start+i]
-			}
+			copy(elems, frame.Regs[start:start+count])
 			frame.Regs[inst.A()] = bytecode.NewTuple(elems)
 			frame.IP++
 

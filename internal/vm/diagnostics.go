@@ -17,10 +17,11 @@ import (
 // A division by zero gets the position the compiler recorded for it.
 //
 // A recursion-limit error is wrapped once, where it was raised. Its text has
-// no position, and it may cross a hundred thousand callback frames.
+// no position, and it may cross a hundred thousand callback frames. So may the
+// error of a run that was stopped.
 func (vm *VM) errWrap(frame *Frame, prefix string, err error, inst bytecode.Instruction) *VMError {
 	if inner, ok := err.(*VMError); ok {
-		if _, limit := inner.Cause.(*eval.RecursionLimitError); limit {
+		if _, limit := inner.Cause.(*eval.RecursionLimitError); limit || inner.Cause == eval.ErrStopped {
 			return inner
 		}
 	}

@@ -8,8 +8,8 @@ import (
 // withTimeout runs f and returns its result, or ok = false when f has not
 // returned within limit (0 = no limit).
 //
-// Neither engine can be stopped from outside, so after a timeout f is still
-// running and still owns the executor. The caller must not touch the executor
+// It does not stop f (eval.Stop would, see ContractExerciser), so after a timeout
+// f is still running and still owns the executor. The caller must not touch the executor
 // again, and must end the run: the process exit is what stops f.
 func withTimeout[T any](limit time.Duration, f func() T) (res T, ok bool) {
 	if limit <= 0 {
