@@ -1,5 +1,5 @@
-// Package fake is the ProxyAudit known-positive fixture: three nil-Proxy
-// literals the audit must report and two clean ones it must not.
+// Package fake is the ProxyAudit known-positive fixture covering all five
+// transport construction shapes plus negative controls proving type resolution.
 package fake
 
 import (
@@ -22,4 +22,11 @@ func clean() *http.Client {
 
 func pinnedProxy() *http.Transport {
 	return &http.Transport{Proxy: http.ProxyURL(nil)}
+}
+
+// Transport is a local non-http struct (negative control: type resolution must ignore it).
+type Transport struct{}
+
+func localTransport() *Transport {
+	return &Transport{}
 }
