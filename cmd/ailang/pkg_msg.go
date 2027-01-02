@@ -163,10 +163,7 @@ func pkgNotifyUpgradeCommand(args []string) error {
 		return fmt.Errorf("invalid package message: %w", err)
 	}
 
-	if pkgSendUpgradeEnvelopeHook == nil {
-		return fmt.Errorf("ailang pkg notify-upgrade: requires ops message plane (not available in language-only build; use ailang-ops)")
-	}
-	return pkgSendUpgradeEnvelopeHook(env)
+	return sendUpgradeEnvelope(env)
 }
 
 func pkgAffectedByCommand(args []string) error {
@@ -245,11 +242,3 @@ func findAffectedWorkspaces(pkgName string) []string {
 
 	return nil
 }
-
-// Ops-registered package messaging hooks (M-PLATFORM-SPLIT S8).
-// Wired by cmd/ailang/ops_default.go in default builds; nil in -tags ailang_lang.
-var (
-	pkgEmitPublishMessagesHook func(manifest *pkg.PackageManifest, cwd, contentHash, interfaceHash string, signatures []string)
-	pkgSendUpgradeEnvelopeHook func(env *pkgmsg.PackageMessageEnvelope) error
-	pkgCheckRatchetInboxHook   func(changed []pkg.ResolvedPackage, prevVersions map[string]string)
-)

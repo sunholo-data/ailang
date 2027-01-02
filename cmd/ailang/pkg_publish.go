@@ -309,15 +309,3 @@ func uploadTarballWithTimeout(url string, tarballData []byte, allowDottedToolNam
 		return fmt.Errorf("publish failed (HTTP %d): %s", resp.StatusCode, string(body))
 	}
 }
-
-// emitPublishMessages auto-emits package coordination messages after a successful publish.
-// Delegates to the ops-registered hook (M-PLATFORM-SPLIT S8); in language-only
-// builds (-tags ailang_lang), prints an explicit notice to stderr rather than
-// silently dropping notifications.
-func emitPublishMessages(manifest *pkg.PackageManifest, cwd, contentHash, interfaceHash string, signatures []string) {
-	if pkgEmitPublishMessagesHook == nil {
-		fmt.Fprintln(os.Stderr, "note: package publish notifications not sent (not available in language-only build; use ailang-ops)")
-		return
-	}
-	pkgEmitPublishMessagesHook(manifest, cwd, contentHash, interfaceHash, signatures)
-}
