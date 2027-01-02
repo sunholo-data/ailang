@@ -80,3 +80,28 @@ func TestRegistryNominalIdentity_SameNamedConstructorsCoexist(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistryQualifiedConstructor(t *testing.T) {
+	reg := NewModuleRegistry()
+	for _, name := range []string{"a", "b"} {
+		if _, err := reg.LoadModule(name, "module "+name+"\nexport type Color = Red | Shade(int)\nexport pure func get(c: Color) -> int = match c { Red => 1, Shade(n) => n }\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := reg.LoadModule("facade", "module facade\nexport import b (Shade as Tint)\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reg.LoadModule("main", `module main
+import a as A
+import b as B
+import facade as F
+export pure func run() -> int = A.get(A.Red) + B.get(F.Tint(3))
+`); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := reg.InvokeExport("main", "run", nil)
+	if err != nil || fmt.Sprint(got) != "4" {
+		t.Fatalf("run = %v, %v; want 4", got, err)
+	}
+}

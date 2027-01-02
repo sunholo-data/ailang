@@ -115,6 +115,12 @@ func (mr *ModuleRegistry) load(name, sourceCode string) ([]string, error) {
 				mod, ok := mr.modules[imp.Path]
 				mr.mu.RUnlock()
 				if ok {
+					for member, ctor := range mod.exportedCtors {
+						globalRefs[imp.ModuleAlias+"."+member] = core.GlobalRef{
+							Module: core.ADTModule,
+							Name:   core.ADTFactoryName(ctor.Module, ctor.TypeName, ctor.CtorName),
+						}
+					}
 					// Add all exports with qualified names (cache.get, cache.put, etc.)
 					for exportName := range mod.Exports {
 						qualifiedName := fmt.Sprintf("%s.%s", imp.ModuleAlias, exportName)
@@ -533,6 +539,7 @@ func (mr *ModuleRegistry) load(name, sourceCode string) ([]string, error) {
 		TypeAliases:       localAliases,
 		TypeAliasParams:   localAliasParams,
 		TypeNames:         elaborate.LocalTypeNames(program.File),
+		exportedCtors:     exportedConstructors(program.File, localCtors, reexports),
 		Newtypes:          newtypes,
 		Script:            elaborate.ScriptExpr(program.File),
 		IFCTypes:          iface.PublishedIFCTypes(scope, program.File, ifcImports.Types),

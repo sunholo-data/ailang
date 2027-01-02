@@ -179,3 +179,30 @@ func (mr *ModuleRegistry) constructorsInScope(name string, file *ast.File) (chos
 // constructor), so loading a module that declares a same-named constructor no
 // longer replaces another module's.
 func ctorKey(module, ctor string) string { return module + "::" + ctor }
+
+// exportedConstructors keeps private ADTs out of qualified access (#3019).
+func exportedConstructors(file *ast.File, local map[string]*CachedConstructor, rx *RegistryReexports) map[string]*CachedConstructor {
+	if file == nil || (len(local) == 0 && rx == nil) {
+		return nil
+	}
+	public := map[string]bool{}
+	for _, nodes := range [][]ast.Node{file.Decls, file.Statements} {
+		for _, node := range nodes {
+			if td, ok := node.(*ast.TypeDecl); ok && td.Exported {
+				public[td.Name] = true
+			}
+		}
+	}
+	out := make(map[string]*CachedConstructor)
+	if rx != nil {
+		for name, ctor := range rx.Ctors {
+			out[name] = ctor
+		}
+	}
+	for _, ctor := range local {
+		if public[ctor.TypeName] {
+			out[ctor.CtorName] = ctor
+		}
+	}
+	return out
+}
