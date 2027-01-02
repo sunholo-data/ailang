@@ -269,8 +269,8 @@ ailang micro-rag init >/dev/null 2>&1 || true
 ailang micro-rag bootstrap --scope user --no-embed 2>/dev/null | tail -3
 ```
 
-after the binary lands. So `codex plugin add sunholo-data/ailang_bootstrap`
-or `/plugin install ailang@sunholo-data/ailang_bootstrap` ends with a
+after the binary lands. So `codex plugin add ailang@ailang-marketplace`
+or `/plugin install ailang@ailang-marketplace` ends with a
 populated brain corpus and a working μRAG out of the box. Re-run with
 `--no-embed` removed once Ollama is available to upgrade the corpus to
 embedding-backed retrieval.

@@ -22,15 +22,19 @@ import TestsExample from '!!raw-loader!@site/../examples/runnable/recursion_fact
 ### Claude Code & Codex CLI
 
 ```bash
+# Install AILANG first
+curl -fsSL https://ailang.sunholo.com/install.sh | bash
+
 # Claude Code
 /plugin marketplace add sunholo-data/ailang_bootstrap
 /plugin install ailang
 
 # Codex CLI
-codex plugin add https://github.com/sunholo-data/ailang_bootstrap
+codex plugin marketplace add sunholo-data/ailang_bootstrap --ref stable
+codex plugin add ailang@ailang-marketplace
 ```
 
-The plugin bundles the `ailang` binary, local execution MCP (`ailang_prompt`, `ailang_check`, `ailang_run`, `ailang_eval`, `ailang_builtins`), slash commands (`/ailang:prompt`, `/ailang:new`, `/ailang:run`, `/ailang:challenge`), and teaching prompts. See [ailang_bootstrap](https://github.com/sunholo-data/ailang_bootstrap) for details.
+The plugin needs the `ailang` CLI on your `PATH` and Node.js 18 or newer. It adds a local execution MCP (`ailang_prompt`, `ailang_check`, `ailang_run`, `ailang_eval`, `ailang_builtins`), slash commands (`/ailang:prompt`, `/ailang:new`, `/ailang:run`, `/ailang:challenge`), and teaching prompts. See [ailang_bootstrap](https://github.com/sunholo-data/ailang_bootstrap) for details.
 
 ```mermaid
 flowchart LR
