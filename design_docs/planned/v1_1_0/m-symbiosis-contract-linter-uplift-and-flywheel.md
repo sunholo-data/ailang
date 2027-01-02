@@ -1,0 +1,71 @@
+# M-SYMBIOSIS-CONTRACT-LINTER-UPLIFT-AND-FLYWHEEL: Bigger-Model `SolverJudge` Eval Uplift (`9b`) & Non-Vacuous Clause 2 Self-Training Flywheel (`9e`)
+
+**Status**: Zero-GPU design, cross-layer referee audit, and `D-6` Z3-verified AILANG tooling complete (`2027-01-02`, Symbiosis Iteration 12; live `:nvfp4` GPU runs `[GPU-NEEDED]`)
+**Mission**: [symbiosis-mission.md](../../symbiosis-mission.md) — Queue Item 9(b) (Clause 4) & Queue Item 9(e) (Clause 2)
+**Related**:
+- [m-symbiosis-ai-contract-linter-cost-audit.md](m-symbiosis-ai-contract-linter-cost-audit.md) (Queue Item 9d `$0` Cloud Run GPU vs. Studio Executor cost audit)
+- [m-symbiosis-clause2-compiler-graded-self-training.md](m-symbiosis-clause2-compiler-graded-self-training.md) (Queue Item 6 Clause 2 self-training filter & 25-benchmark Held-Out seal)
+- [m-verify-mutation-gate.md](../../implemented/v1_1_0/m-verify-mutation-gate.md) (`ailang verify --mutants`, `ailang.verify.mutants/v1`)
+- [m-verify-result-cache-proof-replay.md](m-verify-result-cache-proof-replay.md) (`v1.10.2` content-addressed `$AILANG_STATE_DIR/verify-cache`)
+
+---
+
+## 1. Purpose & Hypotheses Under Test
+
+Queue Item 9 tests two distinct cross-layer Symbiosis loops powered by `ai_contract_linter` (`marked/ailang-gemma-4-12b:nvfp4`, `Best-of-2`, `8.5 GB` Metal RAM co-resident on Mac Studio `:11436`):
+
+1. **Sub-item `9(b)` — Small-Model-Assists-Big-Model Uplift (Clause 4 / Motoko `SolverJudge`)**:
+   - **Direct `logic_error` rescue**: When a larger coding model (`claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, or local `Qwen 3.8 27B`; all `D-4`-compliant subscription/local lanes, zero API credits) produces code that type-checks and runs without crashing (`check.passed == true`) yet computes the wrong value on an edge case (`RunMetrics.ErrorCategory == "logic_error"`), an opt-in pre-completion `SolverJudge` pass synthesizes candidate `requires`/`ensures` contracts and adversarial boundary `tests [...]` via local `12B :nvfp4` and checks them with Z3 + `ailang test` + `ailang verify --mutants`. Any Z3 counterexample or failed boundary test surfaces to the coding model for one final repair turn before stopping.
+   - **Downstream caller-`requires` uplift**: When imported dependency packages expose Z3-proved `requires`/`ensures` contracts via `ailang pkg docs <vendor/name> --signatures` / `<vendor/name>/<module>` or `pilotlib.py` JSON-`iface` pre-injection, `ailang ai-check` populates `verify.uncontracted_requires_violations` whenever an uncontracted downstream caller fails to guard a callee's precondition.
+   - **Falsifiable bar**: Paired `ailang eval-paired` wins strictly exceed losses (`pairedWins > pairedLosses`) on baseline `logic_error` tasks **and** frontier baseline passes show zero net regression (*"Opus must not get worse"* guardrail). Either outcome counts once measured and banked.
+
+2. **Sub-item `9(e)` — Non-Vacuous Spec-Triple Self-Training Flywheel (Clause 2)**:
+   - Every `(function, contract, tests)` triple proposed by `ai_contract_linter` across non-held-out packages that passes `ailang check`, Z3 `ailang verify` (`0` counterexamples, `0` errors, `0` `uncontracted_requires_violations`), `ailang test` (`testsPassed >= 1`, `testsFailed == 0`), **and** body-mutation non-vacuity (`ailang verify --mutants --json`: `total >= 1`, `invalid == 0`, `survived == 0`, `killed_by_proof + killed_by_test == total`) is banked into a sealed, task-disjoint `symbiosis/clause2-sft-row/v1` training pool (`train.jsonl` / `valid.jsonl`) for future `12B` and `27B` rounds.
+
+---
+
+## 2. Five Live-Verified Cross-Layer Traps Closed Before Spending GPU Time (`v1.10.2`)
+
+Auditing `9(b)` and `9(e)` against live `sunholo-data/ailang` (`v1.10.2`, `2027-01-02`) uncovered five concrete cross-layer defects that would have silently invalidated or blocked the attended GPU runs:
+
+| # | Join | Verified Repo Fact (`v1.10.2`) | Mitigation / Routing |
+|---|---|---|---|
+| **1** | **Language → Model (`ailang docs`)** | `ailang pkg docs <vendor/name>/<module>` and `--signatures` (`cmd/ailang/pkg_docs_module.go:422,478`) print `f.Contracts`, **but**: (a) `ailang docs std/<module>` (`cmd/ailang/docs.go:426-490`, `docs_signatures.go:69-94`) and `ailang docs --all-functions` (`docs_all_functions.go:51-95`) drop all `requires`/`ensures` clauses on stdlib exports (`std/audio.durationMs`, `std/math.clampInt`, `std/string.formatFixed`); (b) bare `ailang pkg docs <vendor/name>` (`pkg_docs.go:56-62`) prints only static `AGENT.md` prose; and (c) `ailang iface --compact` (`check.go:447-503`) omits `f.Contracts`. | Filed [docs-stdlib-omits-contracts.md](../ailang-core-triage/docs-stdlib-omits-contracts.md) to `ailang-core-triage` (alongside Iteration 8's `iface-compact-omits-contracts.md`). `9(b)` downstream package arm explicitly passes `ailang pkg docs <pkg> --signatures` / `PILOT_INLINE_IFACE=1` (JSON `iface` + contracts) so contracts are visible today. |
+| **2** | **Compiler → Harness (`ai_check.go` exit 0 on caller-`requires` violations)** | In `cmd/ailang/ai_check.go:56,255,317` and `verify_caller_requires_e2e_test.go:88-100`, calling `ailang ai-check <file.ail>` **without `--strict`** sets `verify.outcome: "verified"` and **exits `0`** even when `verify.uncontracted_requires_violations` is non-empty! Conversely, passing `--strict` also fails `inconclusive` bounded-unrolling recursive contracts (`strictFlagHelp`, `ai_check.go:129`). | Z3-proved `passesDownstreamCallerRequiresGate` (`contract_linter_flywheel_rules.ail`) inspects `ai-check` JSON directly (`check.passed && verify.counterexample == 0 && verify.errors == 0 && len(verify.uncontracted_requires_violations) == 0`), enforcing caller-`requires` violations deterministically without false-failing recursive `inconclusive` helpers. |
+| **3** | **Eval Harness → Measurement (`logic_error` is dynamic, not a YAML tag)** | Across all `benchmarks/*.yml` files (`workspace-search` on `benchmarks/`), **0** benchmark specs carry `category: logic_error`. `logic_error` is a dynamic `RunMetrics.ErrorCategory` outcome (*compiled + ran cleanly, wrong output*). | `9(b)` runs paired Arm A (control) and Arm B (`SolverJudge` contract-lint) across the fixed benchmark cohort (`--trials 2 --parallel 1`) and uses `contract_linter_flywheel.ail` (`classifyLogicErrorPairedTrial`) to stratify baseline `logic_error` rescues against baseline-pass regressions (`baseline_pass_regressed == 0` on Opus). |
+| **4** | **Harness Boundary (`motoko_ext_ailang_lint` ABI 8.0 vs. `verify_command`)** | Per the Symbiosis Boundaries table, building a new ABI 8.0 Motoko extension belongs to `motoko-mission.md`, not Symbiosis. Meanwhile, Motoko profiles (`ailang_tools.json` `verify_command`, verified in `tools/pkgpar_swarm/pilot.sh:318-327`) already support custom `SolverJudge` exit scripts today, and `v1.10.2` landed `$AILANG_STATE_DIR/verify-cache` memoizing repeated Z3 queries. | Routed **Row 29** (`motoko_ext_ailang_lint` ABI 8.0 extension, gated on positive `9(b)` uplift) to [motoko-mission.md](../../motoko-mission.md). `9(b)` runs immediately on `motoko main` via a profile copy whose `verify_command` runs `ai-check` JSON + `ai_contract_linter.py` + `verify --mutants` with shared `AILANG_STATE_DIR` Z3 cache. |
+| **5** | **Referee → Clause 2 Flywheel (`ensures { true }` vacuity leak & `:nvfp4` trajectory vs. spec-triple split)** | (a) `passesCompilerReferee` (`clause2_selftrain_rules.ail:123`) checks `verifyVerified == verifyObligations` and `testsPassed > 0` — which a tautological contract `ensures { result == result }` + 1 trivial test passes! Without `ailang verify --mutants --json` (`v1.10.1` `#2876` package-aware mutation gate), vacuous contracts would enter the training pool. (b) `isOnPolicy12BAttempt` (`clause2_selftrain_rules.ail:91`) rightly bans 4-bit `:nvfp4` for *multi-turn agent trajectories* (`75.0% → 41.7%` Core collapse), which would reject `100%` of `:nvfp4`-proposed `ai_contract_linter` triples if fed as raw rollouts. | Built dedicated Z3-proved `passesMutationNonVacuity` + `admitContractSpecFlywheelTriple` (`contract_linter_flywheel_rules.ail`) and `! {IO, FS}` `contract_linter_flywheel.ail`: requires `ailang.verify.mutants/v1` `total >= 1`, `invalid == 0`, `survived == 0`, `killed_by_proof + killed_by_test == total`, seals all `25` Held-Out benchmarks via `std/simhash`, and emits stateless single-turn specification SFT rows (`loss_mask_policy: "assistant_verified_contract_spec"`) while keeping multi-turn trajectory rollouts strictly 8-bit (`mxfp8`/`q8_0`/`bf16`). |
+
+---
+
+## 3. Z3-Proved `D-6` AILANG Referee & Uplift Architecture (`tools/pkgpar_swarm/`)
+
+All `9(b)` and `9(e)` referee, non-vacuity, Held-Out sealing, dataset-splitting, and paired-uplift rules live in public `tools/pkgpar_swarm/` (ADR-003 Bucket 2, zero dependency on `tools/finetune/`):
+
+1. **`tools/pkgpar_swarm/contract_linter_flywheel_rules.ail` (`! {}` pure, `5/5` exported functions Z3-proved via `ailang verify`, `0` caveats, `0` uncontracted)**:
+   - `passesMutationNonVacuity`: requires `rawPassed`, `totalMutants >= 1`, `invalidMutants == 0`, `survivedMutants == 0`, `killedByProof >= 0`, `killedByTest >= 0`, and `killedByProof + killedByTest == totalMutants`. Rejects vacuous `ensures { true }` / `ensures { result == result }` contracts (`survivedMutants > 0`), empty mutant manifests (`totalMutants == 0`), and `M-VERIFY-MUTANTS-UNREADABLE-TEST-INPUTS` broken test manifests (`invalidMutants > 0`).
+   - `passesDownstreamCallerRequiresGate`: enforces `checkPassed && verifyCounterexamples == 0 && verifyErrors == 0 && uncontractedRequiresViolations == 0` on `ailang ai-check` JSON.
+   - `admitContractSpecFlywheelTriple`: priority-ordered Clause 2 flywheel classifier (`reject_heldout_or_neardup` → `reject_compiler_or_z3_referee` → `reject_vacuous_or_untested_spec` → `admit_z3_proved_nonvacuous_spec` / `admit_test_killed_nonvacuous_spec`).
+   - `classifyLogicErrorPairedTrial`: classifies each `(Arm A baseline, Arm B contract-lint)` benchmark-trial pair into `invalid_infra_tainted`, `logic_error_rescued`, `logic_error_persisted`, `other_failure_rescued`, `other_failure_persisted`, `baseline_pass_preserved`, or `baseline_pass_regressed`.
+   - `evaluateContractLintUpliftBar`: evaluates paired uplift (`invalid_tainted_run`, `reject_frontier_regression`, `no_net_uplift`, `pass_contract_lint_uplift_bar`), enforcing `frontierRegressions == 0` when `requireZeroFrontierRegression == true` (*"Opus must not get worse"*).
+
+2. **`tools/pkgpar_swarm/contract_linter_flywheel.ail` (`! {IO, FS}` narrow-cap CLI + pure `embed.Engine` test entrypoints)**:
+   - Reuses `loadHeldOutSealFromBenchmarks` (`25` Held-Out Core, Stretch, and retired benchmarks at `seal_manifest_sha256: "sha256:eaf6542aab5a2866acab152c16c108044922e503cc60b62a977a609040b05b7f"`) from `clause2_selftrain_filter.ail` and `isTaskInValidSplit5` from `clause2_selftrain_rules.ail`.
+   - Unpacks raw `ailang ai-check` JSON (`check`, `verify`, `uncontracted_requires_violations`), `ailang verify --mutants --json` (`ailang.verify.mutants/v1` `summary.{total,killed_by_proof,killed_by_test,survived,invalid}`), and `ailang test --json` (`passed_tests`, `failed_tests`).
+   - Emits signed `symbiosis/clause2-contract-flywheel-receipt/v1` JSON (`zero_heldout_leaks: true`), optional task-disjoint `dataset/{train.jsonl,valid.jsonl,clause2_contract_flywheel_manifest.json}` (`symbiosis/clause2-sft-row/v1`), and `symbiosis/clause4-contract-lint-uplift/v1` paired `logic_error` + downstream caller-`requires` uplift summary.
+
+---
+
+## 4. Attended `[GPU-NEEDED]` Execution Protocol (Zero API Credits, `D-4` Compliant)
+
+Live `:nvfp4` inference, bigger-model Motoko runs, and downstream package runs are **UNMEASURED** in this confined World episode. Run the two attended commands recorded under Queue Item 9 in `design_docs/symbiosis-mission.md` under `rig.lock`:
+
+- **Protocol `9(b)` (`SolverJudge` paired `logic_error` & downstream caller-`requires` uplift)**:
+  1. Hold `rig.lock` and serve co-resident `marked/ailang-gemma-4-12b:nvfp4` (`8.5 GB` Metal RAM) on `:11436` (`OLLAMA_CONTEXT_LENGTH=16384`), with `v1.10.2` Z3 result cache active (`AILANG_VERIFY_CACHE` default on under `$OUT_DIR/ailang_state/verify-cache`).
+  2. Run **Arm A (Control)** through `motoko` (subscription Claude Haiku/Opus or local `Qwen 3.8 27B`, `--trials 2 --parallel 1`) with standard `verify_command`, banking durable `motoko_sessions/*.jsonl` via `ailang chains import-motoko`.
+  3. Run **Arm B (Treatment — `SolverJudge` contract-lint + `uncontracted_requires_violations` gate)** on the identical benchmark set and trials using a copied Motoko profile whose `verify_command` runs `ailang ai-check` (failing if `len(verify.uncontracted_requires_violations) > 0` or `verify.counterexample > 0`), invokes `ai_contract_linter.py` (`Best-of-2` `:nvfp4`) + `ailang verify --mutants --json` on uncontracted pure exports, and surfaces any Z3 counterexample or failing boundary test to the agent before exit; plus a paired `tools/pkgpar_swarm/pilot.sh` `PILOT_INLINE_IFACE=1` package slice testing downstream caller-`requires` compliance.
+  4. Run `ailang eval-paired --wire=false --json` and `ailang run --caps IO,FS --entry main tools/pkgpar_swarm/contract_linter_flywheel.ail` to score `logic_error_rescued`, `baseline_pass_regressed`, and `evaluateContractLintUpliftBar` (promoting `motoko-mission.md` Row 29 only if `pass_contract_lint_uplift_bar`).
+
+- **Protocol `9(e)` (Clause 2 non-vacuous `(function, contract, tests)` flywheel harvest)**:
+  1. Run `ai_contract_linter.py` (`Best-of-2` `marked/ailang-gemma-4-12b:nvfp4`) over non-held-out `ailang-packages` / `tools/pkgpar_swarm/task-*` uncontracted `export pure func` targets, capturing per-function `ai_check.json`, `verify_mutants.json` (`ailang verify --mutants --json`), and `test.json`.
+  2. Run `ailang run --caps IO,FS --entry main tools/pkgpar_swarm/contract_linter_flywheel.ail` against `benchmarks/` (`max_neardup_hamming: 6`) to reject any Held-Out or near-duplicate function, reject vacuous mutant-surviving specs, sign `contract_flywheel_receipt.json` (`zero_heldout_leaks: true`), and emit task-disjoint `dataset/{train.jsonl,valid.jsonl}` for the next Clause 2 `12B` / `27B` self-training round.

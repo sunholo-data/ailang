@@ -1,0 +1,817 @@
+-- Symbiosis Queue Item 9(b) & 9(e) (Clauses 2 & 4: `ai_contract_linter` uplift
+-- & non-vacuous self-training flywheel):
+-- Narrow-cap (`! {IO, FS}`, zero `Env` cap) referee, 25-benchmark `std/simhash`
+-- Held-Out seal verifier, task-disjoint SFT specification dataset emitter, and
+-- paired `logic_error` + downstream caller-`requires` uplift scorer (`D-6`).
+--
+-- Run from repository root (works identically inside confined World `ailang-run`
+-- with `caps: ["IO", "FS"]` and on the host):
+--   ailang run --caps IO,FS --entry main tools/pkgpar_swarm/contract_linter_flywheel.ail \
+--     <<< '{"input":"tools/pkgpar_swarm/testdata/contract_linter_flywheel_fixture.json"}'
+
+module tools/pkgpar_swarm/contract_linter_flywheel
+
+import std/crypto (sha256Hex)
+import std/fs (readFile, writeFile, fileExists, mkdirAll)
+import std/io (println, eprintln, readLineOpt, exit)
+import std/json (Json, decode, encode, jo, ja, js, jint, jb, kv, get, getString, getInt, getBool, getArray)
+import std/list (map, filter, foldl, length, any)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/simhash (simhash, hammingDistance)
+import std/string (join, split, trim, toLower, replace)
+import tools/pkgpar_swarm/clause2_selftrain_rules (
+  isSealedHeldOutTask,
+  isNearDupOfHeldOut,
+  isTaskInValidSplit5
+)
+import tools/pkgpar_swarm/clause2_selftrain_filter (
+  HeldOutSealEntry,
+  loadHeldOutSealFromBenchmarks,
+  extractYamlTaskPrompt
+)
+import tools/pkgpar_swarm/contract_linter_flywheel_rules (
+  passesMutationNonVacuity,
+  passesDownstreamCallerRequiresGate,
+  admitContractSpecFlywheelTriple,
+  classifyLogicErrorPairedTrial,
+  evaluateContractLintUpliftBar
+)
+
+export type AiCheckSummary = {
+  checkPassed: bool,
+  obligations: int,
+  verified: int,
+  counterexamples: int,
+  errors: int,
+  uncontractedRequiresViolations: int
+}
+
+export type MutantsSummary = {
+  rawPassed: bool,
+  totalNonEquiv: int,
+  killedByProof: int,
+  killedByTest: int,
+  survived: int,
+  invalid: int
+}
+
+export type TestSummary = {
+  passed: int,
+  failed: int
+}
+
+export type SpecTripleCandidate = {
+  tripleId: string,
+  taskId: string,
+  sourceBenchmarkId: string,
+  moduleName: string,
+  functionName: string,
+  proposerModel: string,
+  quantTag: string,
+  promptVersion: string,
+  taskPrompt: string,
+  uncontractedSource: string,
+  contractedSource: string,
+  aiCheckJson: string,
+  mutantsJson: string,
+  testJson: string,
+  isSelfGradedOnly: bool
+}
+
+export type PairedTrialEntry = {
+  benchmarkId: string,
+  trial: int,
+  baselinePassed: bool,
+  baselineErrorCategory: string,
+  candidatePassed: bool,
+  candidateErrorCategory: string,
+  downstreamAiCheckJson: string
+}
+
+export type FlywheelOpts = {
+  inputPath: string,
+  benchmarksDir: string,
+  maxNearDupHamming: int,
+  requireZeroFrontierRegression: bool,
+  outPath: string,
+  datasetDir: string
+}
+
+export type FlywheelArtifacts = {
+  report: Json,
+  zeroHeldOutLeaks: bool,
+  distinctAdmittedTasks: int,
+  trainCount: int,
+  validCount: int,
+  trainJsonl: string,
+  validJsonl: string,
+  manifestJson: string
+}
+
+type EvaluatedTriple = {
+  tripleId: string,
+  taskId: string,
+  moduleName: string,
+  functionName: string,
+  proposerModel: string,
+  quantTag: string,
+  promptVersion: string,
+  taskPrompt: string,
+  uncontractedSource: string,
+  contractedSource: string,
+  sourceSha256: string,
+  verdict: string,
+  isHeldOutId: bool,
+  isNearDup: bool,
+  minHeldOutHamming: int,
+  nearestHeldOutId: string,
+  nonVacuous: bool,
+  callerRequiresClean: bool,
+  killedByProof: int,
+  killedByTest: int,
+  survivedMutants: int
+}
+
+export pure func defaultFlywheelOpts() -> FlywheelOpts = {
+  inputPath: "tools/pkgpar_swarm/testdata/contract_linter_flywheel_fixture.json",
+  benchmarksDir: "benchmarks",
+  maxNearDupHamming: 6,
+  requireZeroFrontierRegression: true,
+  outPath: "",
+  datasetDir: ""
+}
+
+pure func strOr(j: Json, k: string, fallback: string) -> string =
+  match getString(j, k) {
+    Some(s) => s,
+    None => fallback
+  }
+
+pure func intOr(j: Json, k: string, fallback: int) -> int =
+  match getInt(j, k) {
+    Some(n) => n,
+    None => fallback
+  }
+
+pure func boolOr(j: Json, k: string, fallback: bool) -> bool =
+  match getBool(j, k) {
+    Some(b) => b,
+    None => fallback
+  }
+
+pure func normalizeForSimhash(s: string) -> string =
+  let collapsed = replace(replace(replace(s, "\r\n", "\n"), "\t", " "), "<LANG>", "AILANG") in
+  let toks = filter(\w. w != "", split(toLower(collapsed), " ")) in
+  trim(join(" ", toks))
+
+pure func clampBitDist(d: int) -> int =
+  if d < 0 then 0 else if d > 64 then 64 else d
+
+pure func nearestHeldOut(candidateText: string, entries: [HeldOutSealEntry]) -> { dist: int, id: string } =
+  let norm = normalizeForSimhash(candidateText) in
+  if norm == "" then
+    { dist: 64, id: "" }
+  else
+    let h = simhash(norm) in
+    foldl(\best e.
+      let d = clampBitDist(hammingDistance(h, e.promptHash)) in
+      if d < best.dist then { dist: d, id: e.id } else best,
+      { dist: 64, id: "" },
+      entries
+    )
+
+pure func computeSealManifestDigest(entries: [HeldOutSealEntry]) -> string =
+  let lines = map(\e. "${e.id}:${e.promptSha256}", entries) in
+  sha256Hex(join("\n", lines))
+
+-- Unpacks `ailang ai-check <file.ail>` unified JSON (`{check, verify}`) as well
+-- as standalone `ailang verify --json` reports. Fails closed (`checkPassed: false`,
+-- `errors: 1`) on malformed or empty JSON.
+export pure func parseAiCheckJson(raw: string) -> AiCheckSummary =
+  if trim(raw) == "" then
+    { checkPassed: false, obligations: 0, verified: 0, counterexamples: 0, errors: 1, uncontractedRequiresViolations: 0 }
+  else
+    match decode(raw) {
+      Err(_) =>
+        { checkPassed: false, obligations: 0, verified: 0, counterexamples: 0, errors: 1, uncontractedRequiresViolations: 0 },
+      Ok(doc) =>
+        match (get(doc, "check"), get(doc, "verify")) {
+          (Some(cObj), Some(vObj)) =>
+            let violCount = match getArray(vObj, "uncontracted_requires_violations") {
+              Some(arr) => length(arr),
+              None => intOr(vObj, "uncontracted_requires_violations_count", 0)
+            } in
+            {
+              checkPassed: boolOr(cObj, "passed", false) && intOr(cObj, "error_count", 0) == 0,
+              obligations: intOr(vObj, "obligations", 0),
+              verified: intOr(vObj, "verified", 0),
+              counterexamples: intOr(vObj, "counterexample", 0),
+              errors: intOr(vObj, "errors", 0),
+              uncontractedRequiresViolations: violCount
+            },
+          _ =>
+            let violCount = match getArray(doc, "uncontracted_requires_violations") {
+              Some(arr) => length(arr),
+              None => intOr(doc, "uncontracted_requires_violations_count", 0)
+            } in
+            {
+              checkPassed: boolOr(doc, "check_passed", true),
+              obligations: intOr(doc, "obligations", intOr(doc, "total", 0)),
+              verified: intOr(doc, "verified", 0),
+              counterexamples: intOr(doc, "counterexample", 0),
+              errors: intOr(doc, "errors", 0),
+              uncontractedRequiresViolations: violCount
+            }
+        }
+    }
+
+pure func foldManifestMutantSummaries(items: [Json], acc: MutantsSummary) -> MutantsSummary =
+  match items {
+    [] => acc,
+    [m, ...rest] =>
+      let mRaw = boolOr(m, "raw_passed", false) && strOr(m, "error", "") == "" in
+      let nextAcc = match get(m, "summary") {
+        None => {
+          rawPassed: false,
+          totalNonEquiv: acc.totalNonEquiv,
+          killedByProof: acc.killedByProof,
+          killedByTest: acc.killedByTest,
+          survived: acc.survived,
+          invalid: acc.invalid + 1
+        },
+        Some(s) =>
+          let tot = intOr(s, "total", 0) in
+          let eqSurv = intOr(s, "equivalent_survived", 0) in
+          let eqKill = intOr(s, "equivalent_killed", 0) in
+          let nonEquiv = tot - eqSurv - eqKill in
+          {
+            rawPassed: acc.rawPassed && mRaw,
+            totalNonEquiv: acc.totalNonEquiv + (if nonEquiv < 0 then 0 else nonEquiv),
+            killedByProof: acc.killedByProof + intOr(s, "killed_by_proof", 0),
+            killedByTest: acc.killedByTest + intOr(s, "killed_by_test", 0),
+            survived: acc.survived + intOr(s, "survived", 0),
+            invalid: acc.invalid + intOr(s, "invalid", 0)
+          }
+      } in
+      foldManifestMutantSummaries(rest, nextAcc)
+  }
+
+-- Unpacks `ailang verify --mutants <manifest> --json` (`ailang.verify.mutants/v1`).
+-- Fails closed (`rawPassed: false`, `invalid: 1`) on empty or malformed JSON.
+export pure func parseMutantsReportJson(raw: string) -> MutantsSummary =
+  if trim(raw) == "" then
+    { rawPassed: false, totalNonEquiv: 0, killedByProof: 0, killedByTest: 0, survived: 0, invalid: 1 }
+  else
+    match decode(raw) {
+      Err(_) =>
+        { rawPassed: false, totalNonEquiv: 0, killedByProof: 0, killedByTest: 0, survived: 0, invalid: 1 },
+      Ok(doc) =>
+        match getArray(doc, "manifests") {
+          Some(manifests) =>
+            match manifests {
+              [] => { rawPassed: false, totalNonEquiv: 0, killedByProof: 0, killedByTest: 0, survived: 0, invalid: 1 },
+              _ =>
+                let topPassed = boolOr(doc, "passed", false) in
+                foldManifestMutantSummaries(
+                  manifests,
+                  { rawPassed: topPassed, totalNonEquiv: 0, killedByProof: 0, killedByTest: 0, survived: 0, invalid: 0 }
+                )
+            },
+          None =>
+            let tot = intOr(doc, "total", 0) in
+            let eqSurv = intOr(doc, "equivalent_survived", 0) in
+            let eqKill = intOr(doc, "equivalent_killed", 0) in
+            let nonEquiv = tot - eqSurv - eqKill in
+            {
+              rawPassed: boolOr(doc, "raw_passed", false),
+              totalNonEquiv: if nonEquiv < 0 then 0 else nonEquiv,
+              killedByProof: intOr(doc, "killed_by_proof", 0),
+              killedByTest: intOr(doc, "killed_by_test", 0),
+              survived: intOr(doc, "survived", 0),
+              invalid: intOr(doc, "invalid", 0)
+            }
+        }
+    }
+
+-- Unpacks `ailang test --json` output (`{passed_tests, failed_tests}` or `{summary: ...}`).
+export pure func parseTestSummaryJson(raw: string) -> TestSummary =
+  if trim(raw) == "" then
+    { passed: 0, failed: 1 }
+  else
+    match decode(raw) {
+      Err(_) => { passed: 0, failed: 1 },
+      Ok(doc) =>
+        match get(doc, "summary") {
+          Some(s) =>
+            {
+              passed: intOr(s, "passed", intOr(s, "passed_tests", 0)),
+              failed: intOr(s, "failed", intOr(s, "failed_tests", 0))
+            },
+          None =>
+            {
+              passed: intOr(doc, "passed_tests", intOr(doc, "passed", 0)),
+              failed: intOr(doc, "failed_tests", intOr(doc, "failed", 0))
+            }
+        }
+    }
+
+pure func jsonFieldAsRaw(j: Json, objKey: string, strKey: string) -> string =
+  match getString(j, strKey) {
+    Some(s) => s,
+    None =>
+      match get(j, objKey) {
+        Some(sub) => encode(sub),
+        None => ""
+      }
+  }
+
+pure func parseTripleCandidate(j: Json) -> Result[SpecTripleCandidate, string] =
+  match (getString(j, "triple_id"), getString(j, "task_id"), getString(j, "contracted_source")) {
+    (Some(tid), Some(taskId), Some(cSrc)) =>
+      if trim(tid) == "" || trim(taskId) == "" then
+        Err("triple_id and task_id must be non-empty")
+      else
+        Ok({
+          tripleId: trim(tid),
+          taskId: trim(taskId),
+          sourceBenchmarkId: trim(strOr(j, "source_benchmark_id", "")),
+          moduleName: trim(strOr(j, "module", "")),
+          functionName: trim(strOr(j, "function", "")),
+          proposerModel: trim(strOr(j, "proposer_model", "marked/ailang-gemma-4-12b:nvfp4")),
+          quantTag: trim(strOr(j, "quant_tag", "nvfp4")),
+          promptVersion: trim(strOr(j, "prompt_version", "ft-compact-v1")),
+          taskPrompt: strOr(j, "task_prompt", ""),
+          uncontractedSource: strOr(j, "uncontracted_source", ""),
+          contractedSource: cSrc,
+          aiCheckJson: jsonFieldAsRaw(j, "ai_check", "ai_check_json"),
+          mutantsJson: jsonFieldAsRaw(j, "verify_mutants", "verify_mutants_json"),
+          testJson: jsonFieldAsRaw(j, "test_report", "test_json"),
+          isSelfGradedOnly: boolOr(j, "is_self_graded_only", false)
+        }),
+    _ => Err("spec triple entry missing 'triple_id', 'task_id', or 'contracted_source'")
+  }
+
+pure func parseTripleList(items: [Json], acc: [SpecTripleCandidate]) -> Result[[SpecTripleCandidate], string] =
+  match items {
+    [] => Ok(acc),
+    [h, ...rest] =>
+      match parseTripleCandidate(h) {
+        Ok(c) => parseTripleList(rest, acc ++ [c]),
+        Err(e) => Err(e)
+      }
+  }
+
+pure func parsePairedTrial(j: Json) -> Result[PairedTrialEntry, string] =
+  match getString(j, "benchmark_id") {
+    None => Err("paired_trial entry missing 'benchmark_id'"),
+    Some(bid) =>
+      if trim(bid) == "" then Err("paired_trial 'benchmark_id' must be non-empty")
+      else
+        Ok({
+          benchmarkId: trim(bid),
+          trial: intOr(j, "trial", 1),
+          baselinePassed: boolOr(j, "baseline_passed", false),
+          baselineErrorCategory: trim(strOr(j, "baseline_error_category", "")),
+          candidatePassed: boolOr(j, "candidate_passed", false),
+          candidateErrorCategory: trim(strOr(j, "candidate_error_category", "")),
+          downstreamAiCheckJson: jsonFieldAsRaw(j, "downstream_ai_check", "downstream_ai_check_json")
+        })
+  }
+
+pure func parsePairedTrialList(items: [Json], acc: [PairedTrialEntry]) -> Result[[PairedTrialEntry], string] =
+  match items {
+    [] => Ok(acc),
+    [h, ...rest] =>
+      match parsePairedTrial(h) {
+        Ok(p) => parsePairedTrialList(rest, acc ++ [p]),
+        Err(e) => Err(e)
+      }
+  }
+
+pure func isInfraCategory(cat: string) -> bool =
+  cat == "api_error" || cat == "timeout" || cat == "executor_error" || cat == "infra_error"
+
+pure func evaluateOneTriple(
+  c: SpecTripleCandidate,
+  sealEntries: [HeldOutSealEntry],
+  maxNearDupHamming: int
+) -> EvaluatedTriple =
+  let heldOutById = isSealedHeldOutTask(c.taskId) || isSealedHeldOutTask(c.sourceBenchmarkId) in
+  let fingerprintText = "${c.taskPrompt}\n${c.uncontractedSource}" in
+  let near = nearestHeldOut(fingerprintText, sealEntries) in
+  let nearDup = isNearDupOfHeldOut(near.dist, maxNearDupHamming) in
+  let ai = parseAiCheckJson(c.aiCheckJson) in
+  let mut = parseMutantsReportJson(c.mutantsJson) in
+  let tst = parseTestSummaryJson(c.testJson) in
+  let nonVacuous = passesMutationNonVacuity(
+    mut.rawPassed,
+    mut.totalNonEquiv,
+    mut.killedByProof,
+    mut.killedByTest,
+    mut.survived,
+    mut.invalid
+  ) in
+  let callerClean = passesDownstreamCallerRequiresGate(
+    ai.checkPassed,
+    ai.counterexamples,
+    ai.errors,
+    ai.uncontractedRequiresViolations
+  ) in
+  let verdict = admitContractSpecFlywheelTriple(
+    heldOutById,
+    nearDup,
+    ai.checkPassed,
+    ai.obligations,
+    ai.verified,
+    ai.counterexamples,
+    ai.errors,
+    ai.uncontractedRequiresViolations,
+    tst.passed,
+    tst.failed,
+    nonVacuous,
+    mut.killedByProof,
+    c.isSelfGradedOnly
+  ) in
+  {
+    tripleId: c.tripleId,
+    taskId: c.taskId,
+    moduleName: c.moduleName,
+    functionName: c.functionName,
+    proposerModel: c.proposerModel,
+    quantTag: c.quantTag,
+    promptVersion: c.promptVersion,
+    taskPrompt: c.taskPrompt,
+    uncontractedSource: c.uncontractedSource,
+    contractedSource: c.contractedSource,
+    sourceSha256: sha256Hex(c.contractedSource),
+    verdict: verdict,
+    isHeldOutId: heldOutById,
+    isNearDup: nearDup,
+    minHeldOutHamming: near.dist,
+    nearestHeldOutId: near.id,
+    nonVacuous: nonVacuous,
+    callerRequiresClean: callerClean,
+    killedByProof: mut.killedByProof,
+    killedByTest: mut.killedByTest,
+    survivedMutants: mut.survived
+  }
+
+pure func isAdmittedSpecVerdict(v: string) -> bool =
+  v == "admit_z3_proved_nonvacuous_spec" || v == "admit_test_killed_nonvacuous_spec"
+
+pure func collectDistinctAdmittedTasks(rows: [EvaluatedTriple], acc: [string]) -> [string] =
+  match rows {
+    [] => acc,
+    [r, ...rest] =>
+      let next = if any(\x. x == r.taskId, acc) then acc else acc ++ [r.taskId] in
+      collectDistinctAdmittedTasks(rest, next)
+  }
+
+pure func findTaskIdx(target: string, ids: [string], idx: int) -> int =
+  match ids {
+    [] => -1,
+    [h, ...rest] =>
+      if h == target then idx else findTaskIdx(target, rest, idx + 1)
+  }
+
+pure func splitForTask(taskId: string, distinctIds: [string]) -> string =
+  let idx = findTaskIdx(taskId, distinctIds, 0) in
+  if isTaskInValidSplit5(idx, length(distinctIds)) then "valid" else "train"
+
+pure func tripleToSftJsonLine(r: EvaluatedTriple, splitName: string, sealDigest: string) -> string =
+  let promptText = if trim(r.taskPrompt) != "" then
+    r.taskPrompt
+  else
+    "Synthesize a non-vacuous Z3-verifiable requires/ensures contract and boundary tests for exported pure function ${r.functionName} in module ${r.moduleName}:\n\n${r.uncontractedSource}" in
+  encode(jo([
+    kv("schema", js("symbiosis/clause2-sft-row/v1")),
+    kv("task_id", js(r.taskId)),
+    kv("rollout_id", js(r.tripleId)),
+    kv("split", js(splitName)),
+    kv("admission_kind", js(r.verdict)),
+    kv("task_group", js("contract_spec_flywheel_9e")),
+    kv("loss_mask_policy", js("assistant_verified_contract_spec")),
+    kv("proposer_model", js(r.proposerModel)),
+    kv("quant_tag", js(r.quantTag)),
+    kv("prompt_version", js(r.promptVersion)),
+    kv("module", js(r.moduleName)),
+    kv("function", js(r.functionName)),
+    kv("task_prompt", js(promptText)),
+    kv("uncontracted_source", js(r.uncontractedSource)),
+    kv("source_code", js(r.contractedSource)),
+    kv("source_sha256", js("sha256:${r.sourceSha256}")),
+    kv("killed_by_proof", jint(r.killedByProof)),
+    kv("killed_by_test", jint(r.killedByTest)),
+    kv("min_heldout_hamming", jint(r.minHeldOutHamming)),
+    kv("nearest_heldout_id", js(r.nearestHeldOutId)),
+    kv("seal_manifest_sha256", js("sha256:${sealDigest}"))
+  ]))
+
+pure func toTrailingNewlineJsonl(lines: [string]) -> string =
+  match lines {
+    [] => "",
+    _ => "${join("\n", lines)}\n"
+  }
+
+pure func tripleDecisionJson(r: EvaluatedTriple, distinctIds: [string]) -> Json =
+  let splitVal = if isAdmittedSpecVerdict(r.verdict) then splitForTask(r.taskId, distinctIds) else "excluded" in
+  jo([
+    kv("triple_id", js(r.tripleId)),
+    kv("task_id", js(r.taskId)),
+    kv("module", js(r.moduleName)),
+    kv("function", js(r.functionName)),
+    kv("verdict", js(r.verdict)),
+    kv("split", js(splitVal)),
+    kv("non_vacuous", jb(r.nonVacuous)),
+    kv("caller_requires_clean", jb(r.callerRequiresClean)),
+    kv("killed_by_proof", jint(r.killedByProof)),
+    kv("killed_by_test", jint(r.killedByTest)),
+    kv("survived_mutants", jint(r.survivedMutants)),
+    kv("is_heldout_id", jb(r.isHeldOutId)),
+    kv("is_neardup", jb(r.isNearDup)),
+    kv("min_heldout_hamming", jint(r.minHeldOutHamming)),
+    kv("nearest_heldout_id", js(r.nearestHeldOutId)),
+    kv("source_sha256", js("sha256:${r.sourceSha256}"))
+  ])
+
+pure func evaluatePairedUpliftSection(
+  pairs: [PairedTrialEntry],
+  requireZeroFrontierRegression: bool
+) -> Json =
+  let classified = map(\p.
+    let tainted = (!p.baselinePassed && isInfraCategory(p.baselineErrorCategory)) ||
+                  (!p.candidatePassed && isInfraCategory(p.candidateErrorCategory)) in
+    let cls = classifyLogicErrorPairedTrial(
+      p.baselinePassed,
+      p.baselineErrorCategory,
+      p.candidatePassed,
+      tainted
+    ) in
+    let downstreamClean = if trim(p.downstreamAiCheckJson) == "" then
+      true
+    else
+      let dAi = parseAiCheckJson(p.downstreamAiCheckJson) in
+      passesDownstreamCallerRequiresGate(
+        dAi.checkPassed,
+        dAi.counterexamples,
+        dAi.errors,
+        dAi.uncontractedRequiresViolations
+      ) in
+    { pair: p, cls: cls, downstreamClean: downstreamClean },
+    pairs
+  ) in
+  let logicRescued = length(filter(\x. x.cls == "logic_error_rescued", classified)) in
+  let logicPersisted = length(filter(\x. x.cls == "logic_error_persisted", classified)) in
+  let otherRescued = length(filter(\x. x.cls == "other_failure_rescued", classified)) in
+  let otherPersisted = length(filter(\x. x.cls == "other_failure_persisted", classified)) in
+  let passPreserved = length(filter(\x. x.cls == "baseline_pass_preserved", classified)) in
+  let passRegressed = length(filter(\x. x.cls == "baseline_pass_regressed", classified)) in
+  let taintedCount = length(filter(\x. x.cls == "invalid_infra_tainted", classified)) in
+  let downstreamViolations = length(filter(\x. !x.downstreamClean, classified)) in
+  let barVerdict = evaluateContractLintUpliftBar(
+    logicRescued,
+    otherRescued,
+    passRegressed,
+    taintedCount,
+    requireZeroFrontierRegression
+  ) in
+  jo([
+    kv("schema", js("symbiosis/clause4-contract-lint-uplift/v1")),
+    kv("require_zero_frontier_regression", jb(requireZeroFrontierRegression)),
+    kv("uplift_verdict", js(barVerdict)),
+    kv("counts", jo([
+      kv("total_pairs", jint(length(pairs))),
+      kv("baseline_logic_errors", jint(logicRescued + logicPersisted)),
+      kv("logic_error_rescued", jint(logicRescued)),
+      kv("logic_error_persisted", jint(logicPersisted)),
+      kv("other_failure_rescued", jint(otherRescued)),
+      kv("other_failure_persisted", jint(otherPersisted)),
+      kv("baseline_pass_preserved", jint(passPreserved)),
+      kv("baseline_pass_regressed", jint(passRegressed)),
+      kv("tainted_pairs", jint(taintedCount)),
+      kv("downstream_caller_requires_failures", jint(downstreamViolations))
+    ])),
+    kv("trials", ja(map(\x.
+      jo([
+        kv("benchmark_id", js(x.pair.benchmarkId)),
+        kv("trial", jint(x.pair.trial)),
+        kv("outcome", js(x.cls)),
+        kv("downstream_caller_requires_clean", jb(x.downstreamClean))
+      ]),
+      classified
+    )))
+  ])
+
+export pure func buildFlywheelArtifacts(
+  inputJson: string,
+  sealEntries: [HeldOutSealEntry],
+  maxNearDupHamming: int,
+  requireZeroFrontierRegression: bool
+) -> Result[FlywheelArtifacts, string] =
+  if maxNearDupHamming < 0 || maxNearDupHamming > 64 then
+    Err("max_neardup_hamming must be in 0..64, got ${show(maxNearDupHamming)}")
+  else
+    match decode(inputJson) {
+      Err(e) => Err("invalid contract-linter input JSON: ${e}"),
+      Ok(root) =>
+        let rawTriples = match getArray(root, "triples") {
+          Some(arr) => arr,
+          None => []
+        } in
+        let rawPairs = match getArray(root, "paired_trials") {
+          Some(arr) => arr,
+          None => []
+        } in
+        match (parseTripleList(rawTriples, []), parsePairedTrialList(rawPairs, [])) {
+          (Err(e), _) => Err(e),
+          (_, Err(e)) => Err(e),
+          (Ok(triples), Ok(pairs)) =>
+            let evaluated = map(\t. evaluateOneTriple(t, sealEntries, maxNearDupHamming), triples) in
+            let admittedZ3 = filter(\r. r.verdict == "admit_z3_proved_nonvacuous_spec", evaluated) in
+            let admittedTest = filter(\r. r.verdict == "admit_test_killed_nonvacuous_spec", evaluated) in
+            let admittedAll = filter(\r. isAdmittedSpecVerdict(r.verdict), evaluated) in
+            let rejHeldOut = filter(\r. r.verdict == "reject_heldout_or_neardup", evaluated) in
+            let rejReferee = filter(\r. r.verdict == "reject_compiler_or_z3_referee", evaluated) in
+            let rejVacuous = filter(\r. r.verdict == "reject_vacuous_or_untested_spec", evaluated) in
+            let leaked = filter(\r. r.isHeldOutId || r.isNearDup, admittedAll) in
+            let zeroLeaks = length(leaked) == 0 in
+            let distinctTasks = collectDistinctAdmittedTasks(admittedAll, []) in
+            let trainRows = filter(\r. splitForTask(r.taskId, distinctTasks) == "train", admittedAll) in
+            let validRows = filter(\r. splitForTask(r.taskId, distinctTasks) == "valid", admittedAll) in
+            let sealDigest = computeSealManifestDigest(sealEntries) in
+            let trainJsonl = toTrailingNewlineJsonl(map(\r. tripleToSftJsonLine(r, "train", sealDigest), trainRows)) in
+            let validJsonl = toTrailingNewlineJsonl(map(\r. tripleToSftJsonLine(r, "valid", sealDigest), validRows)) in
+            let manifestDoc = jo([
+              kv("schema", js("symbiosis/clause2-contract-flywheel-manifest/v1")),
+              kv("seal_manifest_sha256", js("sha256:${sealDigest}")),
+              kv("zero_heldout_leaks", jb(zeroLeaks)),
+              kv("task_disjoint_split", jb(true)),
+              kv("distinct_admitted_tasks", jint(length(distinctTasks))),
+              kv("train_rows", jint(length(trainRows))),
+              kv("valid_rows", jint(length(validRows))),
+              kv("train_sha256", js("sha256:${sha256Hex(trainJsonl)}")),
+              kv("valid_sha256", js("sha256:${sha256Hex(validJsonl)}"))
+            ]) in
+            let upliftDoc = evaluatePairedUpliftSection(pairs, requireZeroFrontierRegression) in
+            let reportDoc = jo([
+              kv("schema", js("symbiosis/clause2-contract-flywheel-receipt/v1")),
+              kv("sealed_heldout_count", jint(length(sealEntries))),
+              kv("seal_manifest_sha256", js("sha256:${sealDigest}")),
+              kv("max_neardup_hamming", jint(maxNearDupHamming)),
+              kv("zero_heldout_leaks", jb(zeroLeaks)),
+              kv("flywheel_counts", jo([
+                kv("total_triples", jint(length(evaluated))),
+                kv("admitted_total", jint(length(admittedAll))),
+                kv("admitted_z3_proved_nonvacuous", jint(length(admittedZ3))),
+                kv("admitted_test_killed_nonvacuous", jint(length(admittedTest))),
+                kv("rejected_heldout_or_neardup", jint(length(rejHeldOut))),
+                kv("rejected_compiler_or_z3_referee", jint(length(rejReferee))),
+                kv("rejected_vacuous_or_untested", jint(length(rejVacuous)))
+              ])),
+              kv("dataset_split", jo([
+                kv("task_disjoint", jb(true)),
+                kv("distinct_admitted_tasks", jint(length(distinctTasks))),
+                kv("train_rows", jint(length(trainRows))),
+                kv("valid_rows", jint(length(validRows)))
+              ])),
+              kv("decisions", ja(map(\r. tripleDecisionJson(r, distinctTasks), evaluated))),
+              kv("paired_uplift", upliftDoc)
+            ]) in
+            Ok({
+              report: reportDoc,
+              zeroHeldOutLeaks: zeroLeaks,
+              distinctAdmittedTasks: length(distinctTasks),
+              trainCount: length(trainRows),
+              validCount: length(validRows),
+              trainJsonl: trainJsonl,
+              validJsonl: validJsonl,
+              manifestJson: encode(manifestDoc)
+            })
+        }
+    }
+
+pure func optsFromJsonInput(raw: string) -> Result[FlywheelOpts, string] =
+  let d = defaultFlywheelOpts() in
+  if trim(raw) == "" then
+    Ok(d)
+  else
+    match decode(raw) {
+      Err(e) => Err("invalid options JSON: ${e}"),
+      Ok(obj) =>
+        Ok({
+          inputPath: strOr(obj, "input", d.inputPath),
+          benchmarksDir: strOr(obj, "benchmarks_dir", d.benchmarksDir),
+          maxNearDupHamming: intOr(obj, "max_neardup_hamming", d.maxNearDupHamming),
+          requireZeroFrontierRegression: boolOr(obj, "require_zero_frontier_regression", d.requireZeroFrontierRegression),
+          outPath: strOr(obj, "out", d.outPath),
+          datasetDir: strOr(obj, "dataset_dir", d.datasetDir)
+        })
+    }
+
+pure func parseSealYamlItem(j: Json) -> Result[HeldOutSealEntry, string] =
+  match (getString(j, "id"), getString(j, "path"), getString(j, "yaml")) {
+    (Some(id), Some(p), Some(raw)) =>
+      let prompt = extractYamlTaskPrompt(raw) in
+      Ok({
+        id: id,
+        path: p,
+        promptHash: simhash(prompt),
+        promptSha256: sha256Hex(prompt)
+      }),
+    _ => Err("seal item missing id, path, or yaml")
+  }
+
+pure func parseSealYamlList(items: [Json], acc: [HeldOutSealEntry]) -> Result[[HeldOutSealEntry], string] =
+  match items {
+    [] => Ok(acc),
+    [head, ...rest] =>
+      match parseSealYamlItem(head) {
+        Ok(e) => parseSealYamlList(rest, acc ++ [e]),
+        Err(err) => Err(err)
+      }
+  }
+
+-- Pure (`! {}`) entry point returning `{report, train_jsonl, valid_jsonl, manifest_json}` for Go `pkg/embed` tests.
+export pure func renderFlywheelBundleForTest(inputJson: string, sealYamlsJson: string, cfgJson: string) -> string =
+  match optsFromJsonInput(cfgJson) {
+    Err(e) => "{\"error\":${encode(js(e))}}",
+    Ok(opts) =>
+      match decode(sealYamlsJson) {
+        Err(e) => "{\"error\":${encode(js(e))}}",
+        Ok(arrDoc) =>
+          match getArray(arrDoc, "benchmarks") {
+            None => "{\"error\":\"missing benchmarks array\"}",
+            Some(items) =>
+              match parseSealYamlList(items, []) {
+                Err(e) => "{\"error\":${encode(js(e))}}",
+                Ok(seal) =>
+                  match buildFlywheelArtifacts(inputJson, seal, opts.maxNearDupHamming, opts.requireZeroFrontierRegression) {
+                    Err(e) => "{\"error\":${encode(js(e))}}",
+                    Ok(art) =>
+                      encode(jo([
+                        kv("report", art.report),
+                        kv("train_jsonl", js(art.trainJsonl)),
+                        kv("valid_jsonl", js(art.validJsonl)),
+                        kv("manifest_json", js(art.manifestJson))
+                      ]))
+                  }
+              }
+          }
+      }
+  }
+
+func readAllLines(acc: [string]) -> string ! {IO} =
+  match readLineOpt() {
+    Some(line) => readAllLines(acc ++ [line]),
+    None => join("\n", acc)
+  }
+
+export func main() -> () ! {IO, FS} {
+  let rawCfg = readAllLines([]);
+  match optsFromJsonInput(rawCfg) {
+    Err(e) => {
+      eprintln("contract_linter_flywheel: ${e}");
+      exit(2)
+    },
+    Ok(opts) =>
+      if !fileExists(opts.inputPath) then {
+        eprintln("contract_linter_flywheel: input file not found: ${opts.inputPath}");
+        exit(2)
+      } else
+        match loadHeldOutSealFromBenchmarks(opts.benchmarksDir) {
+          Err(e) => {
+            eprintln("contract_linter_flywheel: ${e}");
+            exit(2)
+          },
+          Ok(sealEntries) => {
+            let inputRaw = readFile(opts.inputPath);
+            match buildFlywheelArtifacts(inputRaw, sealEntries, opts.maxNearDupHamming, opts.requireZeroFrontierRegression) {
+              Err(e) => {
+                eprintln("contract_linter_flywheel: ${e}");
+                exit(1)
+              },
+              Ok(art) => {
+                let rendered = encode(art.report);
+                if trim(opts.outPath) != "" then
+                  writeFile(opts.outPath, "${rendered}\n")
+                else
+                  ();
+                if trim(opts.datasetDir) != "" then {
+                  mkdirAll(opts.datasetDir);
+                  writeFile("${opts.datasetDir}/train.jsonl", art.trainJsonl);
+                  writeFile("${opts.datasetDir}/valid.jsonl", art.validJsonl);
+                  writeFile("${opts.datasetDir}/clause2_contract_flywheel_manifest.json", "${art.manifestJson}\n")
+                } else
+                  ();
+                println(rendered);
+                if !art.zeroHeldOutLeaks then
+                  exit(1)
+                else
+                  ()
+              }
+            }
+          }
+        }
+  }
+}

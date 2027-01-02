@@ -528,6 +528,20 @@ leaves as a fleet ticket (Guardrails), never as a row.
     and one real `package:<dir>` World swarm worker episode completes with its `<episode>.transcript.jsonl`
     and `motoko` session receipt banked · 1–2 iterations
 
+29. [PARKED — routed from `symbiosis-mission.md` item 9b (2027-01-02); after row 24] **Opt-in ABI 8.0 `motoko_ext_ailang_lint` (`SolverJudge` / post-edit `12B :nvfp4` Z3 contract + `verify --mutants` synthesis pass)** ·
+    clauses 3+5 · Symbiosis Queue Item 9(b) tests whether giving larger coding models (Haiku, Sonnet, Opus,
+    `Qwen 3.8 27B`) an automatic local `AILANG 12B :nvfp4` (`Best-of-2`, `8.5 GB` Metal RAM) Z3 contract +
+    adversarial boundary-test pass before completion rescues `logic_error` failures and downstream
+    `uncontracted_requires_violations` (`cmd/ailang/ai_check.go:56`) without regressing frontier pass rates.
+    Until an ABI 8.0 extension exists, Symbiosis Item 9(b) runs its paired A/B trial via Motoko's profile
+    `ailang_tools.json` `verify_command` hook (`m-symbiosis-contract-linter-uplift-and-flywheel.md`).
+    **Done when**: if Item 9(b)'s `verify_command` paired trial shows positive net uplift (`pairedWins >
+    pairedLosses`, `0` Opus regressions), `motoko_ext_ailang_lint` runs as an opt-in ABI 8.0 extension
+    calling `ailang ai-check` (enforcing `len(verify.uncontracted_requires_violations) == 0` without
+    false-failing on recursive `inconclusive` helpers) + `ailang verify --mutants --json` (leveraging
+    `v1.10.2`'s `$AILANG_STATE_DIR/verify-cache`), `make verify_extensions` is green, and paired
+    before/after uplift on `mk-main` supports keeping it — dropped otherwise · 1–2 iterations
+
 **Moved out at the 2026-10-01 grooming (`D-MOTOKO-GROOM-1`)** — the fork-era loop-health rows are
 harness work, which Gate 2 keeps out of product loops. They left as fleet tickets (`ailang mission
 ticket open`), not as rows here:

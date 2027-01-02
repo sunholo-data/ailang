@@ -1,0 +1,105 @@
+-- Pure unit and negative-control tests for Symbiosis Queue Item 9(b) & 9(e):
+-- `contract_linter_flywheel_rules.ail` + `contract_linter_flywheel.ail`.
+--
+-- Run: ailang test tools/pkgpar_swarm/contract_linter_flywheel_test.ail
+
+module tools/pkgpar_swarm/contract_linter_flywheel_test
+
+import std/crypto (sha256Hex)
+import std/json (decode, get, getInt, getString, getBool)
+import std/option (Some)
+import std/result (Ok)
+import std/simhash (simhash)
+import std/string (contains)
+import tools/pkgpar_swarm/clause2_selftrain_filter (HeldOutSealEntry)
+import tools/pkgpar_swarm/contract_linter_flywheel_rules (
+  passesMutationNonVacuity,
+  passesDownstreamCallerRequiresGate,
+  admitContractSpecFlywheelTriple,
+  classifyLogicErrorPairedTrial,
+  evaluateContractLintUpliftBar
+)
+import tools/pkgpar_swarm/contract_linter_flywheel (
+  parseAiCheckJson,
+  parseMutantsReportJson,
+  parseTestSummaryJson,
+  buildFlywheelArtifacts
+)
+
+pure func syntheticSeal() -> [HeldOutSealEntry] =
+  let p = "Write a program in AILANG that validates whether a binary tree satisfies binary search tree ordering." in
+  [{
+    id: "contract_bst_validate",
+    path: "benchmarks/contract_bst_validate.yml",
+    promptHash: simhash(p),
+    promptSha256: sha256Hex(p)
+  }]
+
+test "passesMutationNonVacuity rejects vacuous mutant survivors, empty manifests, and invalid mutants" {
+  passesMutationNonVacuity(true, 2, 2, 0, 0, 0) &&
+  passesMutationNonVacuity(true, 2, 1, 1, 0, 0) &&
+  !passesMutationNonVacuity(true, 0, 0, 0, 0, 0) &&
+  !passesMutationNonVacuity(true, 1, 0, 0, 1, 0) &&
+  !passesMutationNonVacuity(true, 1, 0, 0, 0, 1) &&
+  !passesMutationNonVacuity(false, 2, 2, 0, 0, 0)
+}
+
+test "parseAiCheckJson and passesDownstreamCallerRequiresGate catch uncontracted_requires_violations even when verify.outcome is verified" {
+  let cleanRaw = "{\"check\":{\"passed\":true,\"error_count\":0},\"verify\":{\"outcome\":\"verified\",\"obligations\":1,\"verified\":1,\"counterexample\":0,\"inconclusive\":1,\"errors\":0}}" in
+  let violRaw = "{\"check\":{\"passed\":true,\"error_count\":0},\"verify\":{\"outcome\":\"verified\",\"obligations\":1,\"verified\":1,\"counterexample\":0,\"errors\":0,\"uncontracted_requires_violations\":[{\"function\":\"badCaller\"}]}}" in
+  let c = parseAiCheckJson(cleanRaw) in
+  let v = parseAiCheckJson(violRaw) in
+  passesDownstreamCallerRequiresGate(c.checkPassed, c.counterexamples, c.errors, c.uncontractedRequiresViolations) &&
+  v.uncontractedRequiresViolations == 1 &&
+  !passesDownstreamCallerRequiresGate(v.checkPassed, v.counterexamples, v.errors, v.uncontractedRequiresViolations)
+}
+
+test "parseMutantsReportJson accounts for equivalent mutants and fails closed on empty manifests" {
+  let okRaw = "{\"schema\":\"ailang.verify.mutants/v1\",\"passed\":true,\"manifests\":[{\"raw_passed\":true,\"summary\":{\"total\":3,\"killed_by_proof\":1,\"killed_by_test\":1,\"survived\":0,\"equivalent_survived\":1,\"equivalent_killed\":0,\"invalid\":0}}]}" in
+  let emptyRaw = "{\"schema\":\"ailang.verify.mutants/v1\",\"passed\":true,\"manifests\":[]}" in
+  let mOk = parseMutantsReportJson(okRaw) in
+  let mEmpty = parseMutantsReportJson(emptyRaw) in
+  mOk.totalNonEquiv == 2 &&
+  passesMutationNonVacuity(mOk.rawPassed, mOk.totalNonEquiv, mOk.killedByProof, mOk.killedByTest, mOk.survived, mOk.invalid) &&
+  mEmpty.invalid == 1 &&
+  !passesMutationNonVacuity(mEmpty.rawPassed, mEmpty.totalNonEquiv, mEmpty.killedByProof, mEmpty.killedByTest, mEmpty.survived, mEmpty.invalid)
+}
+
+test "parseTestSummaryJson handles top-level and summary-nested counts and fails closed on malformed JSON" {
+  let t1 = parseTestSummaryJson("{\"passed_tests\":4,\"failed_tests\":0}") in
+  let t2 = parseTestSummaryJson("{\"summary\":{\"passed\":3,\"failed\":1}}") in
+  let tBad = parseTestSummaryJson("{broken") in
+  t1.passed == 4 && t1.failed == 0 &&
+  t2.passed == 3 && t2.failed == 1 &&
+  tBad.passed == 0 && tBad.failed == 1
+}
+
+test "admitContractSpecFlywheelTriple enforces Held-Out seal > Z3 referee > non-vacuity priority" {
+  admitContractSpecFlywheelTriple(true, false, true, 1, 1, 0, 0, 0, 3, 0, true, 1, false) == "reject_heldout_or_neardup" &&
+  admitContractSpecFlywheelTriple(false, true, true, 1, 1, 0, 0, 0, 3, 0, true, 1, false) == "reject_heldout_or_neardup" &&
+  admitContractSpecFlywheelTriple(false, false, true, 1, 1, 0, 0, 1, 3, 0, true, 1, false) == "reject_compiler_or_z3_referee" &&
+  admitContractSpecFlywheelTriple(false, false, true, 1, 1, 0, 0, 0, 3, 0, false, 0, false) == "reject_vacuous_or_untested_spec" &&
+  admitContractSpecFlywheelTriple(false, false, true, 1, 1, 0, 0, 0, 3, 0, true, 1, false) == "admit_z3_proved_nonvacuous_spec" &&
+  admitContractSpecFlywheelTriple(false, false, true, 1, 1, 0, 0, 0, 3, 0, true, 0, false) == "admit_test_killed_nonvacuous_spec"
+}
+
+test "classifyLogicErrorPairedTrial and evaluateContractLintUpliftBar reject frontier regressions and tainted trials" {
+  classifyLogicErrorPairedTrial(false, "logic_error", true, false) == "logic_error_rescued" &&
+  classifyLogicErrorPairedTrial(true, "", false, false) == "baseline_pass_regressed" &&
+  classifyLogicErrorPairedTrial(false, "logic_error", true, true) == "invalid_infra_tainted" &&
+  evaluateContractLintUpliftBar(3, 0, 1, 0, true) == "reject_frontier_regression" &&
+  evaluateContractLintUpliftBar(2, 0, 0, 0, true) == "pass_contract_lint_uplift_bar" &&
+  evaluateContractLintUpliftBar(0, 2, 0, 0, true) == "no_net_uplift"
+}
+
+test "buildFlywheelArtifacts quarantines SimHash near-duplicate Held-Out prompts and emits task-disjoint SFT splits" {
+  let nearDupInput = "{\"triples\":[{\"triple_id\":\"t_dup\",\"task_id\":\"custom_bst_check\",\"module\":\"m\",\"function\":\"f\",\"task_prompt\":\"Write a program in AILANG that validates whether a binary tree satisfies binary search tree ordering.\",\"uncontracted_source\":\"\",\"contracted_source\":\"export pure func f(x: int) -> bool ensures { result } tests [(1, true)] { true }\",\"ai_check\":{\"check\":{\"passed\":true,\"error_count\":0},\"verify\":{\"obligations\":1,\"verified\":1,\"counterexample\":0,\"errors\":0}},\"verify_mutants\":{\"passed\":true,\"manifests\":[{\"raw_passed\":true,\"summary\":{\"total\":1,\"killed_by_proof\":1,\"killed_by_test\":0,\"survived\":0,\"invalid\":0}}]},\"test_report\":{\"passed_tests\":1,\"failed_tests\":0}}],\"paired_trials\":[]}" in
+  match buildFlywheelArtifacts(nearDupInput, syntheticSeal(), 6, true) {
+    Ok(art) =>
+      art.zeroHeldOutLeaks &&
+      art.trainCount == 0 &&
+      art.validCount == 0 &&
+      contains(art.manifestJson, "\"zero_heldout_leaks\":true"),
+    _ => false
+  }
+}
