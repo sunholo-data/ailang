@@ -1,7 +1,8 @@
 # M-AILANG-APPS: make it easy to start, publish and share something built in AILANG
 
-**Status**: Planned. On the roadmap (Mark, attended 2027-01-02). Not queued for the mission loop yet
-**Target**: v1.11.0 for slices A to C. D and E follow only if C brings outside publishers
+**Status**: Planned. Direction approved and queued (Mark, attended 2027-01-02). C and D each need their own
+approved design before any code. Progress is tracked in [M-BLOOD-HILL-CLIMB](m-blood-hill-climb.md)
+**Target**: v1.11.0 for slices A to C, then D and E
 **Priority**: P1
 **Dependencies**: none for A and B. C builds on scoped publish keys and on
 [M-PKG-NAMESPACE-MIGRATION](../v1_8_0/m-pkg-namespace-migration.md)
@@ -34,8 +35,8 @@ The full comparison, including where Blood is ahead, is in the
 | What does the registry already store? | Effects for each package, and contracts verified out of contracts total (`sunholo/life`: 8 of 8) |
 | What does an agent see if pointed at our repository? | `AGENTS.md`, which is for people changing AILANG, not for people using it |
 
-So a marketplace opened today would show almost only our own work. Opening up publishing comes before
-building a shop front.
+So a marketplace opened today would show almost only our own work, and little of it can be run. We need
+both: more apps of our own, and a way for other people to publish theirs.
 
 ## Slices
 
@@ -104,12 +105,23 @@ A view of the existing registry, not a second one. An app is a package you can r
 A starter template that goes from idea to published link, and about ten small, good apps to open with.
 Reuse what exists first: Game of Life, the terminal UI and the browser demos.
 
-## Order, and when to stop
+Mission loops build the apps (Mark, 2027-01-02). An app counts only if:
 
-A and B first, because they help whatever happens next. Then C. D and E start once **five publishers
-outside Sunholo** have each published a package. That number is a proposal for Mark to change. If C has
-been open for 30 days without reaching it, the problem is reach or usefulness, and a shop front will not
-fix either.
+- a person would use it again, or send it to someone;
+- it starts with one command or one click;
+- its contracts say something about what the app is for, not only that a result is positive;
+- it asks for no more access than it needs;
+- Mark or another person has tried it.
+
+Loops can produce many apps quickly. Ten good ones help, and a hundred thin ones would hide them.
+
+## Order
+
+A and B first, because they help whatever happens next. C and the apps in E can then run side by side, and
+D opens once there are about ten apps worth showing.
+
+Count outside publishers separately from our own apps. If C has been open for 30 days and nobody outside
+Sunholo has published, the problem is reach or usefulness, and more of our own apps will not fix it.
 
 ## Not doing
 
@@ -119,6 +131,5 @@ fix either.
 
 ## Open questions for Mark
 
-1. Is five outside publishers in 30 days the right bar for D?
-2. Who answers abuse reports once anyone can publish?
-3. Which domain should other people's browser apps run on?
+1. Who answers abuse reports once anyone can publish?
+2. Which domain should other people's browser apps run on?

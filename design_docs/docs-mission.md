@@ -322,6 +322,20 @@ made the fail-closed answer moot this time but won't always.
 Measured 2026-10-01 at `91eb860a2`: `docs/docs` is 184 pages / 68,687 lines. Each item records the
 **line count before**; the evaluator checks the line count after. Targets are ceilings, not goals.
 
+**First (Mark, attended 2027-01-02): docs-23, then docs-24.** They add pages on purpose, so the "leave the
+site shorter" rule does not apply to them. Keep them short anyway.
+
+- `[NEXT]` **docs-23 · one sentence that gets any coding agent started.** Design: [M-AILANG-APPS](planned/v1_11_0/m-ailang-apps.md) slice A. Publish
+  `docs/static/agent.md` (at most 60 lines, served at `https://ailang.sunholo.com/agent.md`): install AILANG, check the
+  version, read `ailang prompt`, write a small program, run `ailang check` and `ailang verify`. Put "Set up AILANG from
+  https://ailang.sunholo.com/agent.md and write a verified program with it." first among the homepage install
+  options. Leave `README.md` alone: this schedule may not deliver it. Do not copy syntax rules into the page; `ailang prompt` is the source. Done when every command in the
+  page works in order in a clean container with no AILANG installed. Trials with fresh agents are a separate, attended step.
+- `[NEXT]` **docs-24 · the pagination example, proved.** Design: [M-AILANG-APPS](planned/v1_11_0/m-ailang-apps.md) slice B, including its ground rules about what not to
+  claim. Add the example to the [contracts guide](https://ailang.sunholo.com/docs/guides/contracts) as a section, not a
+  new page: the bug, the counterexample, the fix and the proof, with the overflow note. Credit Blood's README and link to
+  it. The social post is Mark's.
+
 1. `[LANDED PR #2698]` **docs-14 · clause 5 · three camps: two pages → half a page.** `guides/three-camps-comparison.md`
    (213 lines) + `guides/three-camps-self-audit.md` (276) + a mention in `intro.mdx` say one thing.
    Mark 2026-10-01: "two pages on three camps is almost 1.5 pages too many". Keep ONE short section

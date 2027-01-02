@@ -114,10 +114,10 @@ Dated, so later entries can disagree with earlier ones.
     - **Reach.** 38,475 stars against our 40, and the OpenCode audience behind it.
     - **Speed.** It compiles to native code. We run on a bytecode VM, roughly in Python's range. Against Rust the picture is mixed: [Blood Evals](https://bloodevals.org/) measures straight ports at 0.74 times Rust's speed (3 ports) and redesigned ones at 1.46 times (6 ports).
     - **Shipping a program.** It builds a standalone binary. An AILANG command needs `ailang` installed.
-    - **Systems libraries.** Native windows, PostgreSQL, Redis, gRPC and GPU. We found no PostgreSQL, Redis or native-window package in our registry.
+    - **Systems libraries.** Native windows, PostgreSQL, Redis, gRPC and GPU. We found no PostgreSQL, Redis or native-window package in our registry, and `std/net` has no raw sockets to build a database client on.
     - **Parallel work.** Structured tasks, channels and cancellation. Our concurrency syntax is still reserved words.
-    - **Testing code with side effects.** Tests swap in a fake disk or clock inside the language. Ours is planned: [M-E3](planned/v1_1_0/m-e3-test-time-effect-substitutes.md).
-    - **Fast re-checks.** It skips checks and tests whose results cannot have changed. Ours is planned for proofs: [M-VERIFY-RESULT-CACHE](planned/v1_1_0/m-verify-result-cache-proof-replay.md).
+    - **Testing code with side effects.** Tests swap in a fake disk or clock inside the language. We have a virtual clock (`--virtual-time`). A fake disk and recorded network answers are planned: [M-E3](planned/v1_1_0/m-e3-test-time-effect-substitutes.md).
+    - **Fast re-checks.** It skips checks and tests whose results cannot have changed. We cache proof results since 2027-01-01 (#3280), but `ailang test` runs everything again.
     - **Getting started.** One sentence to paste into an agent.
   - **AILANG is ahead on:**
     - **Proof.** `ailang verify` proves contracts for every allowed input. Blood's contracts are runtime checks.
@@ -139,4 +139,4 @@ Dated, so later entries can disagree with earlier ones.
   - LSP v2 (`inbox_1797803323051_c07e83de`): unsaved in-memory buffer handling across `internal/lsp/definition.go` and `internal/pipeline/pipeline_module_phases.go:198`, incremental `didChange` diagnostics (`M-AILANG-LSP-INCREMENTAL`), and prioritized IDE methods (`rename`, `formatting`, `completion`, `signatureHelp`, `inlayHint`, `documentHighlight`, `callHierarchy`).
   - Read-only filesystem effect mode `FS[mode=read]` (`inbox_1797803323991_f0ad8c16`, `#2590`): split read vs. write/append in `std/fs` so `--caps` grants can permit reads without authorizing writes.
   - Packed and strided integer binary readers in `std/bytes` and `std/array` (`inbox_1797803324866_3069b24a`, `#2592`): signed/unsigned fixed-width LE/BE strided decoders with bounds checking and evaluator+VM parity.
-- **2027-01-02.** From Blood's launch: a one-sentence agent setup, publishing without asking us, and a gallery of runnable apps on the existing registry. Plan: [M-AILANG-APPS](planned/v1_11_0/m-ailang-apps.md).
+- **2027-01-02.** From Blood's launch: a one-sentence agent setup, publishing without asking us, and a gallery of runnable apps on the existing registry. Plan: [M-AILANG-APPS](planned/v1_11_0/m-ailang-apps.md). The gaps are tracked in [M-BLOOD-HILL-CLIMB](planned/v1_11_0/m-blood-hill-climb.md).

@@ -104,12 +104,14 @@ crash, never overflow"; everything smart is above it.
   2. **Open (`v1.8.0`) — Package-backed AI providers over host-keyed `! {AI}` transport** ([`M-AI-PACKAGE-BACKED-PROVIDERS`](planned/v1_7_0/m-ai-package-backed-providers.md), subsuming `#2996` / `std-ai-tool-steps-openai-responses-api.md` GPT-6 Luna `/v1/responses` tool steps and `stream-select-events-fold-stateful-handler.md`): move wire codecs to pure `! {}` AILANG packages (`sunholo/openai_responses`, `anthropic_messages`, `ollama_stream`, new `openai_chat`) running over `std/ai/transport` (relative-path/header confinement, `@limit` budgets, `--ai-stub-fixtures`, `--ai-host`, OTLP spans) and add `std/stream.selectEventsFold`.
 
 ### 5d. Adoption (people outside Sunholo building with AILANG)
+The scoreboard and the order of work: [M-BLOOD-HILL-CLIMB](planned/v1_11_0/m-blood-hill-climb.md).
+
 | Item | State (2027-01-02) | Plan |
 |---|---|---|
-| One sentence that gets any coding agent started | not built | [M-AILANG-APPS](planned/v1_11_0/m-ailang-apps.md) slice A |
-| Proof comparison with Blood's README example | reproduced on v1.10.0, not written up | slice B |
-| Publish to the registry without asking a maintainer | not built; needs its own design and review | slice C |
-| AILANG Apps: a gallery of runnable packages | waits for outside publishers | slices D and E |
+| One sentence that gets any coding agent started | queued: docs-23 | [M-AILANG-APPS](planned/v1_11_0/m-ailang-apps.md) slice A |
+| Proof comparison with Blood's README example | reproduced on v1.10.0; queued: docs-24 | slice B |
+| Publish to the registry without asking a maintainer | design queued: H11 | slice C |
+| AILANG Apps: a gallery of runnable packages | opens at about ten good apps | slices D and E |
 
 ## 6. Health metrics (is the flywheel turning?)
 - **Core change-rate** → 0 (commits to `mk-ast/src/core/` excluding the frozen floor).

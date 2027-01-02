@@ -17,6 +17,7 @@ AILANG v1.0.0 shipped on December 9, 2026. See [What 1.0 Means](/docs/why-1-0) f
 ## v1.11.0 {#planned-for-v1110}
 
 - [M-AILANG-APPS: make it easy to start, publish and share something built in AILANG](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_11_0/m-ailang-apps.md)
+- [M-BLOOD-HILL-CLIMB: close the gaps that matter between AILANG and Blood, one measured step at a time](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_11_0/m-blood-hill-climb.md)
 - [M-INTENT-ASSURANCE: show what a proof leaves open, and who decided it](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_11_0/m-intent-assurance.md)
 
 ## v1.8.1 {#planned-for-v181}
@@ -634,4 +635,4 @@ For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/v
 
 ---
 
-*Generated at build time. 430 documents across 59 folders.*
+*Generated at build time. 431 documents across 59 folders.*
