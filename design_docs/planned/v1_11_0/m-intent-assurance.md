@@ -335,9 +335,12 @@ For the unattended loop: one slice per episode, in this order. Each fits the lim
 
 | Slice | What to build | Done when |
 |---|---|---|
-| **S1** | Make `verify --exercise` stop at its time limit (V19). The exerciser stores `timeout` and never reads it | `hang.ail` with `--timeout 2s` ends within a few seconds, its row says it was not exercised because the limit was hit, and the evaluation really stops instead of running on in the background (TST-INTENT-17) |
+| **S1** | Make `verify --exercise` stop at its time limit (V19). The exerciser stores `timeout` and never reads it | `hang.ail.txt`, copied to a temporary `hang.ail`, with `--timeout 2s` ends within a few seconds, its row says it was not exercised because the limit was hit, and the evaluation really stops instead of running on in the background (TST-INTENT-17) |
 | **S2** | M0 without the exit-code change: the typed "covers nothing" result and the `vacuous` caveat in text and JSON | TST-INTENT-12, 13 and 14 pass, every exit code is unchanged, and the PR lists what the caveat flags in `std/` and `examples/` |
 | **S3** | M1: `verify --questions`, marked Experimental. It may take two episodes: `internal/smt` first, then the command | The M1 tests pass, including 15 and 16. Output uses only the wording in the claims table |
+
+**Never commit `hang.ail.txt` as a `.ail` file.** CI runs every tracked `.ail` file (`make vm-parity-tests`), and this one
+never ends. Tests must write it to a temporary folder.
 
 **The loop must not** do any of these before `D-71` is ruled: make `--strict` fail on a `vacuous` proof, write an answers
 file, touch `executor_tools/` or any Stable response, use the claims table in public marketing or docs pages, run the M3
