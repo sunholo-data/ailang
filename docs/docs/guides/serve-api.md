@@ -97,7 +97,7 @@ Fractional/out-of-range ints, non-finite floats, and mismatched record/list fiel
 | Annotation | Effect |
 |---|---|
 | `@route("METHOD", "/path")` | Custom path (`GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD`, `OPTIONS`, `WS`) |
-| `@raw` | Pass `{body, headers, method, path, query}` record instead of parsed args. Served only at its `@route` path |
+| `@raw` | Pass `{body, headers, method, path, query}` record instead of parsed args. Served only at its `@route` path, never as an MCP tool or A2A skill; without `@route` it is not served |
 | `@nowrap` | Return raw JSON without envelope; auto-unwraps JSON object/array strings; strips `_headers` field into HTTP headers |
 | `@noexpose` | Hide from HTTP/OpenAPI/A2A/MCP (re-exposed if `@route` is present) |
 | `@nomcp` | Hide from MCP `tools/list` & `tools/call` only (survives `@route`) |
@@ -131,11 +131,11 @@ export pure func download() -> {_body: bytes, _status: int, _headers: Json} =
                  kv("Content-Disposition", js("attachment; filename=hello.txt"))])}
 ```
 
-Declare `_headers: Json` on non-`@raw` `@route` or MCP functions to read HTTP headers without advertising them in schemas. Return `Result[T, E]` to map `Ok(v)` → `200` (unwrapped) and `Err("msg")` → `400`, or `Err({_status: 404, message: "..."})` for custom HTTP status codes (and MCP `isError: true`).
+Declare `_headers: Json` on a non-`@raw` function to read the HTTP headers of the request, over `@route`, MCP or A2A. It is not in MCP tool schemas, and a value the client sends for it is ignored. Declare it last: an A2A caller passes arguments by position and can then leave it out. Return `Result[T, E]` to map `Ok(v)` → `200` (unwrapped) and `Err("msg")` → `400`, or `Err({_status: 404, message: "..."})` for custom HTTP status codes (and MCP `isError: true`).
 
 ### One Address per Route
 
-Without `--routes-only`, an exported function also answers at `/api/{module}/{function}`, even when it has a `@route`. With `--routes-only`, only the declared `@route` paths answer, and everything else is a 404.
+Without `--routes-only`, an exported function also answers at `/api/{module}/{function}`, even when it has a `@route` (except a `@raw` function). With `--routes-only`, only the declared `@route` paths answer, and everything else is a 404.
 
 When a function fails while running, the reply is a 500. On loopback it carries the engine's error text. On any other address it says only that the function failed, and the details are in the server log. A2A replies follow the same rule, but the log records only that the call failed, because it never holds what a caller sent. An `Err(...)` that your function returns is always sent as you wrote it.
 
@@ -150,7 +150,7 @@ By default `serve-api` runs only pure functions. Grant capabilities explicitly w
 | `--net-allow-domains L` / `--stream-allow-domains L` | Hosts Net / Stream may reach (`host`, `host:PORT`, `*.example.com`; comma-separated). Default: any public host. Same flags and setup as `ailang run`; serve-api's http/localhost/metadata defaults stay on, but with an allowlist set those destinations must be listed too |
 | `--net-timeout D` / `--net-max-bytes N` | Per-request Net timeout (default `30s`) and response-body cap (default 5 MB), as in `ailang run` |
 | `! {Net[scope=public]}` | Blocks loopback, link-local (`169.254.169.254`), and private IPs at connect time (redirect hops are always checked) |
-| `--api-key-header H --api-key-env VAR` | Require header or `Authorization: Bearer`; bypasses `/api/_health`, `/api/_meta/*`, MCP, A2A |
+| `--api-key-header H --api-key-env VAR` | Require header or `Authorization: Bearer`; covers `/mcp/` and `/a2a/` too, but not `/mcp/connect/`, `/api/_*` or `/.well-known/*` |
 | `--bind ADDR` | Defaults to `127.0.0.1` (`0.0.0.0` when `PORT` env is set); binds before printing startup banner |
 | `--cors` / `--cors-origin ORIGIN` | Default off; `--cors-origin` enforces allowlist and returns **403** pre-dispatch on unlisted non-GET/HEAD `Origin`s |
 | `--static DIR` / `--static-cache` | Serves static assets with `X-Frame-Options: DENY`, `CSP: frame-ancestors 'none'`, `nosniff`, `no-referrer` (override via `--static-header`) |

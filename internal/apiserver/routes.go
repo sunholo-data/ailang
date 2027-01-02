@@ -102,6 +102,18 @@ func paramTypeToString(t ast.Type) string {
 // @route annotations found in the parsed AST.
 func extractRouteAnnotations(modInfo *ModuleInfo, file *ast.File) {
 	for _, fn := range file.Funcs {
+		isRaw := fn.GetAnnotation("raw") != nil
+		if isRaw {
+			for i := range modInfo.Exports {
+				if modInfo.Exports[i].Name == fn.Name {
+					modInfo.Exports[i].IsRaw = true // with or without @route
+				}
+			}
+			if fn.IsExport && fn.GetAnnotation("route") == nil && fn.GetAnnotation("noexpose") == nil &&
+				fn.GetAnnotation("mcp_token_verifier") == nil && fn.GetAnnotation("mcp_ui_resource") == nil {
+				log.Printf("  WARNING: %s/%s is not served: a @raw function is served only at an @route path", modInfo.Path, fn.Name)
+			}
+		}
 		routeAnn := fn.GetAnnotation("route")
 		if routeAnn == nil || len(routeAnn.Args) < 2 {
 			continue
@@ -113,7 +125,6 @@ func extractRouteAnnotations(modInfo *ModuleInfo, file *ast.File) {
 		}
 		method := methodLit.Value.(string)
 		path := pathLit.Value.(string)
-		isRaw := fn.GetAnnotation("raw") != nil
 		isNowrap := fn.GetAnnotation("nowrap") != nil
 		var effs []string
 		for _, e := range fn.Effects {
@@ -127,7 +138,6 @@ func extractRouteAnnotations(modInfo *ModuleInfo, file *ast.File) {
 			if modInfo.Exports[i].Name == fn.Name {
 				modInfo.Exports[i].RouteMethod = method
 				modInfo.Exports[i].RoutePath = path
-				modInfo.Exports[i].IsRaw = isRaw
 				modInfo.Exports[i].IsNowrap = isNowrap
 				modInfo.Exports[i].IsWS = method == "WS"
 				modInfo.Exports[i].Effects = effs
@@ -483,7 +493,7 @@ func (s *Server) registerCustomRoutes(mux *http.ServeMux, builtinPaths map[strin
 func buildHttpRequestRecord(r *http.Request, body []byte) map[string]interface{} {
 	return map[string]interface{}{
 		"body":    string(body),
-		"headers": stringMapToJObject(r.Header),
+		"headers": stringMapToJObject(callerHeaders(r.Header)),
 		"method":  r.Method,
 		"path":    r.URL.Path,
 		"query":   stringMapToJObject(r.URL.Query()),

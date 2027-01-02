@@ -76,20 +76,15 @@ func (r *Reporter) reportJSON(result *SuiteResult) error {
 func (r *Reporter) formatTestsJSON(tests []TestResult) []map[string]interface{} {
 	output := make([]map[string]interface{}, len(tests))
 	for i, test := range tests {
-		entry := map[string]interface{}{
-			"id":       test.ID(),
+		output[i] = map[string]interface{}{
 			"name":     test.Name,
 			"status":   string(test.Status),
 			"duration": test.Duration.String(),
 			"location": test.Location,
 		}
-		if test.Module != "" {
-			entry["module"] = test.Module
-		}
 		if test.Error != "" {
-			entry["error"] = test.Error
+			output[i]["error"] = test.Error
 		}
-		output[i] = entry
 	}
 	return output
 }
@@ -115,8 +110,7 @@ func (r *Reporter) formatPropertiesJSON(result *SuiteResult) []map[string]interf
 	properties := result.Properties
 	output := make([]map[string]interface{}, len(properties))
 	for i, prop := range properties {
-		entry := map[string]interface{}{
-			"id":               prop.ID(),
+		output[i] = map[string]interface{}{
 			"name":             prop.Name,
 			"status":           string(prop.Status),
 			"duration":         prop.Duration.String(),
@@ -127,19 +121,15 @@ func (r *Reporter) formatPropertiesJSON(result *SuiteResult) []map[string]interf
 			"skip_kind":        prop.SkipKind,
 			"seed":             strconv.FormatInt(prop.Seed, 10),
 		}
-		if prop.Module != "" {
-			entry["module"] = prop.Module
-		}
 		if prop.Error != "" {
-			entry["error"] = prop.Error
+			output[i]["error"] = prop.Error
 		}
 		if prop.FailingInput != "" {
-			entry["failing_input"] = prop.FailingInput
+			output[i]["failing_input"] = prop.FailingInput
 		}
 		if prop.Status == StatusFail {
-			entry["replay"] = replayCommand(result)
+			output[i]["replay"] = replayCommand(result)
 		}
-		output[i] = entry
 	}
 	return output
 }

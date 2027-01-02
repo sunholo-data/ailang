@@ -167,6 +167,10 @@ func (ms *MCPServer) registerTools() {
 			if export.IsNoMCP {
 				continue // @nomcp: served over HTTP/OpenAPI/A2A but absent from MCP
 			}
+			if export.IsRaw {
+				log.Printf("  MCP: %s/%s is @raw and is served only at its @route path", modPath, export.Name)
+				continue // a tool call has no HTTP request record to give it
+			}
 			if ms.listed && export.IsAgentOnly {
 				continue // @mcp_agent_only: on /mcp/, not on the listed surface
 			}
@@ -389,6 +393,34 @@ func validateOptionalParams(export ExportInfo) error {
 	return nil
 }
 
+// callerHeaders is h without the headers that serve-api itself adds: its public
+// URL, and the gate's identity (a tool reads it as _auth) and admission.
+func callerHeaders(h http.Header) http.Header {
+	h = h.Clone()
+	h.Del(publicBaseHeader)
+	h.Del(identityHeader)
+	h.Del(admittedHeader)
+	return h
+}
+
+// bindRequestHeaders puts the request's headers in the _headers slot of
+// positional args, over anything the client sent there. A client may leave out
+// a last _headers; any other missing argument still fails the call.
+func bindRequestHeaders(export ExportInfo, args []any, h http.Header) []any {
+	for i, name := range export.ParamNames {
+		if name != headersParam {
+			continue
+		}
+		if i == len(args) {
+			args = append(args, nil)
+		}
+		if i < len(args) {
+			args[i] = stringMapToJObject(callerHeaders(h))
+		}
+	}
+	return args
+}
+
 // makeToolHandler creates a ToolHandler that calls the AILANG function.
 // Accepts both named parameters ({"filepath": "x"}) and legacy positional
 // format ({"args": ["x"]}) for backward compatibility.
@@ -508,10 +540,7 @@ func (ms *MCPServer) makeToolHandler(modulePath string, export ExportInfo) mcp.T
 			if name == headersParam && i < len(args) {
 				var h http.Header
 				if extra := req.GetExtra(); extra != nil && extra.Header != nil {
-					h = extra.Header.Clone()
-					h.Del(publicBaseHeader) // serve-api's own, not the client's
-					h.Del(identityHeader)   // the gate's; the tool reads it as _auth
-					h.Del(admittedHeader)   // the gate's
+					h = callerHeaders(extra.Header)
 				}
 				args[i] = stringMapToJObject(h)
 			}

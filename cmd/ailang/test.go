@@ -148,8 +148,7 @@ func runTestFiles(total *ailangTesting.SuiteResult, files []string, cfg ailangTe
 			// A file whose tests cannot run is a failure. It used to be a line on
 			// stderr and an exit code of 0.
 			total.AddTestResult(ailangTesting.TestResult{
-				Module: testFileModule(cfg, file, nil),
-				Name:   "run", Status: ailangTesting.StatusFail, Error: err.Error(), Location: file,
+				Name: "run", Status: ailangTesting.StatusFail, Error: err.Error(), Location: file,
 			})
 			continue
 		}
@@ -190,9 +189,7 @@ func runTestFile(filename string, cfg ailangTesting.TestConfig) (*ailangTesting.
 	file := p.ParseFile()
 	if errs := p.Errors(); len(errs) > 0 {
 		result := ailangTesting.NewSuiteResult(filename)
-		fail := parseFailure(filename, errs)
-		fail.Module = testFileModule(cfg, filename, file)
-		result.AddTestResult(fail)
+		result.AddTestResult(parseFailure(filename, errs))
 		return result, nil
 	}
 
@@ -210,24 +207,6 @@ func runTestFile(filename string, cfg ailangTesting.TestConfig) (*ailangTesting.
 	}
 
 	return result, nil
-}
-
-// testFileModule resolves the canonical module identity for synthetic CLI test
-// results (parse or runner setup failures) using the same rules as RunTestsFromFileWithConfig.
-func testFileModule(cfg ailangTesting.TestConfig, filename string, file *ast.File) string {
-	declared := ""
-	if file != nil && file.Module != nil {
-		declared = file.Module.Path
-	}
-	if cfg.WorkspaceRoot != "" {
-		if id, err := ailangTesting.ResolveModuleIdentity(cfg.WorkspaceRoot, filename, declared); err == nil {
-			return id
-		}
-	}
-	if declared != "" {
-		return declared
-	}
-	return filepath.ToSlash(filepath.Clean(filename))
 }
 
 // parseFailure is the failed test that stands for a file that does not parse. Its

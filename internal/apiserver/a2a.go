@@ -57,7 +57,7 @@ func (s *Server) buildAgentCard(r *http.Request) map[string]any {
 			if export.Arity < 0 {
 				continue
 			}
-			if !s.isExposed(export) {
+			if !s.isA2AServed(export) {
 				continue
 			}
 
@@ -159,7 +159,7 @@ func (s *Server) dispatchA2A(w http.ResponseWriter, r *http.Request) (string, a2
 
 	switch req.Method {
 	case "tasks/send":
-		s.handleA2ATaskSend(w, &req)
+		s.handleA2ATaskSend(w, r, &req)
 		return req.Method, a2aOutcome{result: "answered"}
 	case "message/send":
 		return req.Method, s.handleA2AMessageSend(w, r, &req)
@@ -174,7 +174,7 @@ func (s *Server) dispatchA2A(w http.ResponseWriter, r *http.Request) (string, a2
 }
 
 // handleA2ATaskSend handles tasks/send - executes an AILANG function.
-func (s *Server) handleA2ATaskSend(w http.ResponseWriter, req *a2aRequest) {
+func (s *Server) handleA2ATaskSend(w http.ResponseWriter, r *http.Request, req *a2aRequest) {
 	var params a2aTaskSendParams
 	if err := json.Unmarshal(req.Params, &params); err != nil {
 		a2aError(w, req.ID, -32602, "invalid params: "+err.Error())
@@ -218,7 +218,7 @@ func (s *Server) handleA2ATaskSend(w http.ResponseWriter, req *a2aRequest) {
 	var target ExportInfo
 	for _, e := range modInfo.Exports {
 		if e.Name == funcName {
-			found = s.isExposed(e)
+			found = s.isA2AServed(e)
 			target = e
 			break
 		}
@@ -258,6 +258,7 @@ func (s *Server) handleA2ATaskSend(w http.ResponseWriter, req *a2aRequest) {
 		}
 	}
 
+	args = bindRequestHeaders(target, args, r.Header)
 	args, bindErr := bindCallArgs(target, args)
 	if bindErr != nil {
 		a2aError(w, req.ID, -32602, fmt.Sprintf("invalid arguments: %v", bindErr))
