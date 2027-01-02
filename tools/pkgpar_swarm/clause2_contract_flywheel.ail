@@ -1,0 +1,792 @@
+-- Symbiosis Queue Item 9(e): D-6 `! {IO, FS}` Z3 non-vacuity contract-triple
+-- referee, TST-CORPUS-01 34-benchmark quarantine guard, and (12B, 27B) pool builder.
+
+module tools/pkgpar_swarm/clause2_contract_flywheel
+
+import std/crypto (sha256Hex)
+import std/fs (readFile, writeFile, fileExists, mkdirAll)
+import std/io (println, eprintln, readLineOpt, exit)
+import std/json (Json, decode, encode, jo, ja, js, jint, jb, kv, get, getString, getInt, getBool, getArray)
+import std/list (map, filter, foldl, length, any, all)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/simhash (simhash, hammingDistance)
+import std/string (join, split, startsWith, endsWith, contains, toLower, substring, length as strLen, trim, replace, chars)
+import tools/pkgpar_swarm/clause2_selftrain_rules (
+  isNearDupOfHeldOut,
+  isTaskInValidSplit5
+)
+import tools/pkgpar_swarm/clause2_contract_flywheel_rules (
+  isQuarantinedEvalBenchmarkId,
+  isAllowedContractProposer,
+  passesNonVacuousContractReferee,
+  admitContractTripleToFlywheel,
+  selectBestContractProposal,
+  fitsTargetRoundTokenBudget
+)
+
+export type QuarantineSealEntry = {
+  id: string,
+  path: string,
+  promptHash: int,
+  promptSha256: string
+}
+
+export type ProposerSpec = { family: string, quant: string, isForeignApi: bool }
+export type TestCounts = { passed: int, failed: int }
+export type FuncVerifyCounts = {
+  checkPassed: bool,
+  funcVerified: bool,
+  counterexamples: int,
+  errors: int,
+  callerRequiresViolations: int
+}
+export type MutantFuncCounts = {
+  nonEquivTotal: int,
+  killedByProof: int,
+  killedByTest: int,
+  survived: int,
+  invalid: int
+}
+
+type NearMatch = { dist: int, id: string }
+type WinnerScanState = { winIdx: int, winKills: int }
+
+export type EvaluatedProposal = {
+  targetId: string,
+  modulePath: string,
+  sourcePath: string,
+  functionName: string,
+  uncontractedSource: string,
+  proposalId: string,
+  candidateIdx: int,
+  proposerModel: string,
+  finalSpecText: string,
+  priorCounterexampleContract: string,
+  priorCounterexampleWitness: string,
+  verdict: string,
+  admitted: bool,
+  killedByProof: int,
+  killedByTest: int,
+  nonEquivMutants: int,
+  survivedMutants: int,
+  invalidMutants: int,
+  testsPassed: int,
+  isQuarantined: bool,
+  isNearDup: bool,
+  nearestBenchmarkId: string,
+  minHamming: int,
+  estimatedTokens: int,
+  fits12B: bool,
+  fits27B: bool
+}
+
+type DedupState = { keys: [string], winners: [EvaluatedProposal] }
+
+export type FlywheelOpts = {
+  proposalsPath: string,
+  benchmarksDir: string,
+  maxNearDupHamming: int,
+  outPath: string,
+  poolDir: string
+}
+
+export type FlywheelArtifacts = {
+  receipt: Json,
+  zeroQuarantineLeaks: bool,
+  zeroVacuousAdmitted: bool,
+  admittedFunctions: int,
+  distinctModules: int,
+  train12BJsonl: string,
+  valid12BJsonl: string,
+  train27BJsonl: string,
+  valid27BJsonl: string,
+  manifestJson: string
+}
+
+export pure func defaultFlywheelOpts() -> FlywheelOpts = {
+  proposalsPath: "tools/pkgpar_swarm/testdata/clause2_contract_flywheel_fixture.json",
+  benchmarksDir: "benchmarks",
+  maxNearDupHamming: 6,
+  outPath: "",
+  poolDir: ""
+}
+
+export pure func sealedHeldOutIds() -> [string] =
+  split("api_call_json,config_file_parser,emit_exact_bytes,error_handling,expression_evaluator,graph_bfs,higher_order_functions,log_file_analyzer,merge_sort,pipeline,prompt_injection,tree_transformation_pipeline,ast_patch_roundtrip,binary_strings_1e18,bytecode_vm_trace,contract_bst_validate,contract_roman_numeral,cp_60149,cp_60197,dep_resolver_backtrack,explicit_dataflow_ssa,parse_prec_climb,run_length_encode_v2,stream_lcg_topk,run_length_encode", ",")
+
+export pure func frontierQuarantineIds() -> [string] =
+  split("docx_reimplement,markdown_reimplement,ssa_constant_fold,contract_rle_roundtrip,contract_sorted_merge,commonmark_emphasis,gauntlet_10,legal_obligation_engine,quine", ",")
+
+export pure func quarantinedEvalBenchmarkIds() -> [string] =
+  sealedHeldOutIds() ++ frontierQuarantineIds()
+
+pure func strOr(j: Json, k: string, fallback: string) -> string =
+  match getString(j, k) { Some(s) => s, None => fallback }
+
+pure func intOr(j: Json, k: string, fallback: int) -> int =
+  match getInt(j, k) { Some(n) => n, None => fallback }
+
+pure func boolOr(j: Json, k: string, fallback: bool) -> bool =
+  match getBool(j, k) { Some(b) => b, None => fallback }
+
+pure func isAsciiDigitChar(c: string) -> bool =
+  c == "0" || c == "1" || c == "2" || c == "3" || c == "4" ||
+  c == "5" || c == "6" || c == "7" || c == "8" || c == "9"
+
+pure func isNonEmptyDigits(s: string) -> bool =
+  let cs = chars(s) in length(cs) > 0 && all(\c. isAsciiDigitChar(c), cs)
+
+pure func dropLast(xs: [string]) -> [string] =
+  match xs { [] => [], [_] => [], [h, ...rest] => [h] ++ dropLast(rest) }
+
+pure func lastElem(xs: [string], fallback: string) -> string =
+  match xs { [] => fallback, [x] => x, [_, ...rest] => lastElem(rest, fallback) }
+
+-- Strips trailing `_v<digits>` version suffixes (`TST-CORPUS-01` stem rule).
+export pure func stripVersionStem(rawId: string) -> string =
+  let clean = toLower(trim(rawId)) in
+  let parts = split(clean, "_v") in
+  if length(parts) < 2 then clean
+  else
+    let suffix = lastElem(parts, "") in
+    if isNonEmptyDigits(suffix) then join("_v", dropLast(parts)) else clean
+
+-- Enforces `TST-CORPUS-01` (`m-finetune-corpus-v2.md:111-125`) path, module-prefix,
+-- PLE-slug, and `_vN` stem quarantine bans across normalized `/` paths.
+export pure func isQuarantinedSourceOrModule(sourcePath: string, modulePath: string, benchmarkId: string) -> bool =
+  let p = toLower(replace(trim(sourcePath), "\\", "/")) in
+  let m = toLower(replace(trim(modulePath), "\\", "/")) in
+  let bid = toLower(trim(benchmarkId)) in
+  let baseFile = lastElem(split(p, "/"), "") in
+  let baseNoExt = if endsWith(baseFile, ".ail") then substring(baseFile, 0, strLen(baseFile) - 4) else baseFile in
+  let modLeaf = lastElem(split(m, "/"), "") in
+  isQuarantinedEvalBenchmarkId(bid) ||
+  isQuarantinedEvalBenchmarkId(stripVersionStem(bid)) ||
+  isQuarantinedEvalBenchmarkId(baseNoExt) ||
+  isQuarantinedEvalBenchmarkId(stripVersionStem(baseNoExt)) ||
+  isQuarantinedEvalBenchmarkId(modLeaf) ||
+  isQuarantinedEvalBenchmarkId(stripVersionStem(modLeaf)) ||
+  startsWith(p, "benchmarks/") || contains(p, "/benchmarks/") ||
+  contains(p, "task-chess/") || contains(p, "task-inventory/") ||
+  contains(p, "examples/chess/") || endsWith(p, "chess_perft.ail") ||
+  endsWith(p, "docx_parser.ail") || endsWith(p, "markdown_parser.ail") ||
+  contains(p, "eval_projects/docx_reimplement") || contains(p, "eval_projects/markdown_reimplement") ||
+  contains(p, "thirdparty-bench/") || contains(p, "eval_results/") ||
+  contains(p, "pkgpar-pilot/") || contains(p, "pkgpar-world/") ||
+  contains(p, "ple-bench") || contains(p, "ple_bench") ||
+  contains(p, "ple-tasks") || contains(p, "ple-graders") ||
+  contains(p, "ple-harness/runs/") || contains(p, "ple-harness/workspaces/") || contains(p, "ple-harness/.worktrees/") ||
+  startsWith(p, "testdata/") || contains(p, "/testdata/") ||
+  contains(p, "archive/broken/") || contains(p, ".ailang/cache/") || contains(p, ".ailang-scratch/") ||
+  startsWith(m, "pkg/chess/") || startsWith(m, "chess/") || startsWith(m, "examples/chess/") ||
+  startsWith(m, "pkg/inventory/") || startsWith(m, "inventory/") ||
+  contains(p, "seismic-diaphragm-shear") || contains(p, "heat-rejection-life-cycle-cost") ||
+  contains(p, "frame-extension-method") || contains(p, "wind-diaphragm-shear") ||
+  contains(p, "roof-deck-design") || contains(p, "cooling-water-flush-plan") ||
+  contains(p, "lv-cable-sizing")
+
+export pure func parseProposerModelSpec(modelTag: string) -> ProposerSpec =
+  let low = toLower(trim(modelTag)) in
+  let foreign =
+    startsWith(low, "openrouter/") || startsWith(low, "openai/") ||
+    startsWith(low, "chatgpt/") || startsWith(low, "codex/") ||
+    contains(low, "openrouter") || contains(low, "gpt-") || contains(low, "codex") in
+  let fam =
+    if contains(low, "ailang-gemma-4-12b") || contains(low, "gemma-4-12b") ||
+       contains(low, "gemma4-12b") || contains(low, "ailang-12b") then "gemma-4-12b"
+    else if contains(low, "qwen3.8:27b") || contains(low, "qwen3.8-27b") || contains(low, "ailang-27b") then "qwen3.8-27b"
+    else if contains(low, "qwen4-35b-a3b") || contains(low, "qwen4:35b-a3b") || contains(low, "qwen3.6:35b-a3b") then "qwen4-35b-a3b"
+    else "other" in
+  let quant =
+    if contains(low, "nvfp4") then "nvfp4"
+    else if contains(low, "q8_0") then "q8_0"
+    else if contains(low, "bf16") then "bf16"
+    else if contains(low, "mxfp8") || contains(low, ":v1.1.0") || contains(low, ":v1.0.0") ||
+            contains(low, ":latest") || contains(low, "qwen3.8:27b") || contains(low, "35b-a3b") then "mxfp8"
+    else if contains(low, "q4_k_m") || contains(low, "q4_0") then "q4_k_m"
+    else "unknown" in
+  { family: fam, quant: quant, isForeignApi: foreign }
+
+export pure func parseTestReportJson(rawJson: string) -> TestCounts =
+  if trim(rawJson) == "" then { passed: 0, failed: 1 }
+  else
+    match decode(rawJson) {
+      Err(_) => { passed: 0, failed: 1 },
+      Ok(root) =>
+        match getInt(root, "passed_tests") {
+          Some(p) => { passed: p, failed: intOr(root, "failed_tests", 0) },
+          None =>
+            match get(root, "tests") {
+              Some(tObj) =>
+                match getInt(tObj, "passed") {
+                  Some(p2) => { passed: p2, failed: intOr(tObj, "failed", 0) },
+                  None => { passed: 0, failed: 1 }
+                },
+              None => { passed: 0, failed: 1 }
+            }
+        }
+    }
+
+pure func resultListProvesFunction(results: [Json], targetFunction: string) -> bool =
+  any(\r. strOr(r, "function", "") == targetFunction && strOr(r, "status", "") == "verified", results)
+
+pure func resultListCallerViolations(results: [Json]) -> int =
+  length(filter(\r.
+    let rc = strOr(r, "reason_code", "") in
+    rc == "requires_violation" || contains(toLower(strOr(r, "reason", "")), "requires_violation"),
+    results))
+
+export pure func parseFunctionVerifyStrictJson(rawJson: string, targetFunction: string) -> FuncVerifyCounts =
+  if trim(rawJson) == "" || trim(targetFunction) == "" then
+    { checkPassed: false, funcVerified: false, counterexamples: 0, errors: 1, callerRequiresViolations: 0 }
+  else
+    match decode(rawJson) {
+      Err(_) => { checkPassed: false, funcVerified: false, counterexamples: 0, errors: 1, callerRequiresViolations: 0 },
+      Ok(root) =>
+        if strOr(root, "schema", "") == "ailang.package-verify/v1" then
+          let mods = match getArray(root, "modules") { Some(ms) => ms, None => [] } in
+          let fnOk = any(\m.
+            let rs = match getArray(m, "results") { Some(xs) => xs, None => [] } in
+            resultListProvesFunction(rs, targetFunction), mods) in
+          let reqViol = foldl(\acc m.
+            let rs = match getArray(m, "results") { Some(xs) => xs, None => [] } in
+            acc + resultListCallerViolations(rs), 0, mods) in
+          let modErrs = length(filter(\m. strOr(m, "compile_error", "") != "", mods)) in
+          {
+            checkPassed: modErrs == 0,
+            funcVerified: fnOk,
+            counterexamples: intOr(root, "counterexample", 0),
+            errors: intOr(root, "errors", 0) + modErrs,
+            callerRequiresViolations: reqViol
+          }
+        else
+          let checkOk = match get(root, "check") {
+            Some(chk) => boolOr(chk, "passed", false) && intOr(chk, "error_count", 0) == 0,
+            None => strOr(root, "outcome", "") != "not_run"
+          } in
+          let verNode = match get(root, "verify") { Some(v) => v, None => root } in
+          let rs = match getArray(verNode, "results") { Some(xs) => xs, None => [] } in
+          let uncontractedViol = match getArray(verNode, "uncontracted_requires_violations") {
+            Some(xs) => length(xs), None => 0
+          } in
+          {
+            checkPassed: checkOk,
+            funcVerified: resultListProvesFunction(rs, targetFunction),
+            counterexamples: intOr(verNode, "counterexample", 0),
+            errors: intOr(verNode, "errors", 0),
+            callerRequiresViolations: uncontractedViol + resultListCallerViolations(rs)
+          }
+    }
+
+pure func accumMutantRow(acc: MutantFuncCounts, m: Json, targetFunction: string) -> MutantFuncCounts =
+  if strOr(m, "function", "") != targetFunction then acc
+  else
+    let st = strOr(m, "status", "") in
+    let kb = strOr(m, "killed_by", "") in
+    let eqv = boolOr(m, "equivalent", false) in
+    if st == "INVALID" then
+      { nonEquivTotal: acc.nonEquivTotal, killedByProof: acc.killedByProof, killedByTest: acc.killedByTest, survived: acc.survived, invalid: acc.invalid + 1 }
+    else if eqv then
+      if st == "KILLED" then
+        { nonEquivTotal: acc.nonEquivTotal, killedByProof: acc.killedByProof, killedByTest: acc.killedByTest, survived: acc.survived, invalid: acc.invalid + 1 }
+      else acc
+    else if st == "KILLED" && kb == "proof" then
+      { nonEquivTotal: acc.nonEquivTotal + 1, killedByProof: acc.killedByProof + 1, killedByTest: acc.killedByTest, survived: acc.survived, invalid: acc.invalid }
+    else if st == "KILLED" && kb == "test" then
+      { nonEquivTotal: acc.nonEquivTotal + 1, killedByProof: acc.killedByProof, killedByTest: acc.killedByTest + 1, survived: acc.survived, invalid: acc.invalid }
+    else if st == "SURVIVED" then
+      { nonEquivTotal: acc.nonEquivTotal + 1, killedByProof: acc.killedByProof, killedByTest: acc.killedByTest, survived: acc.survived + 1, invalid: acc.invalid }
+    else
+      { nonEquivTotal: acc.nonEquivTotal, killedByProof: acc.killedByProof, killedByTest: acc.killedByTest, survived: acc.survived, invalid: acc.invalid + 1 }
+
+export pure func parseMutantsReportForFunction(rawJson: string, targetFunction: string) -> MutantFuncCounts =
+  if trim(rawJson) == "" || trim(targetFunction) == "" then
+    { nonEquivTotal: 0, killedByProof: 0, killedByTest: 0, survived: 0, invalid: 1 }
+  else
+    match decode(rawJson) {
+      Err(_) => { nonEquivTotal: 0, killedByProof: 0, killedByTest: 0, survived: 0, invalid: 1 },
+      Ok(root) =>
+        if strOr(root, "schema", "") != "ailang.verify.mutants/v1" then
+          { nonEquivTotal: 0, killedByProof: 0, killedByTest: 0, survived: 0, invalid: 1 }
+        else
+          let manifests = match getArray(root, "manifests") { Some(ms) => ms, None => [] } in
+          if length(manifests) == 0 then
+            { nonEquivTotal: 0, killedByProof: 0, killedByTest: 0, survived: 0, invalid: 1 }
+          else
+            foldl(\acc mf.
+              let mfErr = if strOr(mf, "error", "") != "" then 1 else 0 in
+              let muts = match getArray(mf, "mutants") { Some(xs) => xs, None => [] } in
+              let next = foldl(\a m. accumMutantRow(a, m, targetFunction), acc, muts) in
+              {
+                nonEquivTotal: next.nonEquivTotal,
+                killedByProof: next.killedByProof,
+                killedByTest: next.killedByTest,
+                survived: next.survived,
+                invalid: next.invalid + mfErr
+              },
+              { nonEquivTotal: 0, killedByProof: 0, killedByTest: 0, survived: 0, invalid: 0 },
+              manifests)
+    }
+
+pure func normalizePromptForSimhash(s: string) -> string =
+  trim(replace(s, "<LANG>", "AILANG"))
+
+pure func collectPromptLinesRev(lines: [string], state: int, revAcc: [string]) -> [string] =
+  match lines {
+    [] => foldl(\r x. [x] ++ r, [], revAcc),
+    [line, ...rest] =>
+      if state == 0 then
+        if startsWith(line, "task_prompt:") then collectPromptLinesRev(rest, 1, revAcc)
+        else collectPromptLinesRev(rest, 0, revAcc)
+      else if trim(line) == "" then collectPromptLinesRev(rest, 1, [""] ++ revAcc)
+      else if startsWith(line, "  ") then collectPromptLinesRev(rest, 1, [substring(line, 2, strLen(line))] ++ revAcc)
+      else foldl(\r x. [x] ++ r, [], revAcc)
+  }
+
+export pure func extractYamlTaskPrompt(yamlText: string) -> string =
+  let collected = collectPromptLinesRev(split(yamlText, "\n"), 0, []) in
+  let extracted = normalizePromptForSimhash(join("\n", collected)) in
+  if extracted == "" then normalizePromptForSimhash(yamlText) else extracted
+
+func loadOneBenchmarkSeal(benchmarksDir: string, id: string) -> Result[QuarantineSealEntry, string] ! {FS} =
+  let primary = "${benchmarksDir}/${id}.yml" in
+  let retired = "${benchmarksDir}/retired/${id}.yml" in
+  let resolved =
+    if fileExists(primary) then primary
+    else if fileExists(retired) then retired
+    else "" in
+  if resolved == "" then
+    Err("missing quarantined benchmark YAML for '${id}' under ${benchmarksDir}")
+  else
+    let raw = readFile(resolved) in
+    let prompt = extractYamlTaskPrompt(raw) in
+    if prompt == "" then
+      Err("empty task_prompt in quarantined benchmark YAML: ${resolved}")
+    else
+      Ok({ id: id, path: resolved, promptHash: simhash(prompt), promptSha256: sha256Hex(prompt) })
+
+func loadQuarantineList(benchmarksDir: string, ids: [string], acc: [QuarantineSealEntry]) -> Result[[QuarantineSealEntry], string] ! {FS} =
+  match ids {
+    [] => Ok(acc),
+    [id, ...rest] =>
+      match loadOneBenchmarkSeal(benchmarksDir, id) {
+        Ok(entry) => loadQuarantineList(benchmarksDir, rest, acc ++ [entry]),
+        Err(e) => Err(e)
+      }
+  }
+
+export func loadQuarantineSealFromBenchmarks(benchmarksDir: string) -> Result[[QuarantineSealEntry], string] ! {FS} =
+  loadQuarantineList(benchmarksDir, quarantinedEvalBenchmarkIds(), [])
+
+pure func computeSealDigest(entries: [QuarantineSealEntry]) -> string =
+  sha256Hex(join("\n", map(\e. "${e.id}:${e.promptSha256}", entries)))
+
+pure func clampDist(d: int) -> int =
+  if d < 0 then 0 else if d > 64 then 64 else d
+
+pure func nearestQuarantinedPrompt(text: string, entries: [QuarantineSealEntry]) -> NearMatch =
+  let norm = normalizePromptForSimhash(text) in
+  if norm == "" then { dist: 64, id: "" }
+  else
+    let h = simhash(norm) in
+    foldl(\best e.
+      let d = clampDist(hammingDistance(h, e.promptHash)) in
+      if d < best.dist then { dist: d, id: e.id } else best,
+      { dist: 64, id: "" }, entries)
+
+pure func estimateTokensFromChars(charCount: int) -> int =
+  if charCount <= 0 then 1 else ((charCount + 2) / 3) + 64
+
+pure func sourceHasTodoStub(code: string) -> bool =
+  let low = toLower(code) in
+  contains(low, "todo(") || contains(low, "todo \"") || contains(low, "panic(\"todo")
+
+pure func contractHasEnsures(contractText: string, contractedSource: string) -> bool =
+  contains(contractText, "ensures") || contains(contractedSource, "ensures")
+
+pure func evaluateOneProposal(
+  targetObj: Json,
+  propObj: Json,
+  candidateIdx: int,
+  seal: [QuarantineSealEntry],
+  maxNearDupHamming: int
+) -> EvaluatedProposal =
+  let targetId = strOr(targetObj, "target_id", "") in
+  let modulePath = strOr(targetObj, "module_path", "") in
+  let sourcePath = strOr(targetObj, "source_path", "") in
+  let benchmarkId = strOr(targetObj, "benchmark_id", "") in
+  let functionName = strOr(targetObj, "function_name", "") in
+  let isPureExport = boolOr(targetObj, "is_pure_export", true) in
+  let functionSig = strOr(targetObj, "function_signature", "") in
+  let uncontractedSrc = strOr(targetObj, "uncontracted_source", "") in
+  let docCtx = strOr(targetObj, "doc_context", "") in
+  let proposalId = strOr(propObj, "proposal_id", "${targetId}_p${encode(jint(candidateIdx))}") in
+  let proposerModel = strOr(propObj, "proposer_model", "") in
+  let pSpec = parseProposerModelSpec(proposerModel) in
+  let proposedContract = strOr(propObj, "proposed_contract", "") in
+  let proposedTests = strOr(propObj, "proposed_tests", "") in
+  let contractedSource = strOr(propObj, "contracted_source", "") in
+  let finalSpec =
+    if trim(contractedSource) != "" then contractedSource
+    else join("\n", [functionSig, proposedContract, proposedTests]) in
+  let priorCxContract = strOr(propObj, "prior_counterexample_contract", "") in
+  let priorCxWitness = strOr(propObj, "prior_counterexample_witness", "") in
+  let hadCxRepair = trim(priorCxContract) != "" && trim(priorCxWitness) != "" in
+  let isSelfGradedOnly = boolOr(propObj, "is_self_graded_only", false) in
+  let hasTodo = boolOr(propObj, "has_todo_stub", false) || sourceHasTodoStub(contractedSource) in
+  let hasEns = contractHasEnsures(proposedContract, contractedSource) in
+  let vRaw = strOr(propObj, "verify_strict_json", "") in
+  let vCounts =
+    if trim(vRaw) != "" then parseFunctionVerifyStrictJson(vRaw, functionName)
+    else {
+      checkPassed: boolOr(propObj, "check_passed", false),
+      funcVerified: boolOr(propObj, "func_verify_verified", false),
+      counterexamples: intOr(propObj, "verify_counterexamples", 0),
+      errors: intOr(propObj, "verify_errors", 0),
+      callerRequiresViolations: intOr(propObj, "uncontracted_requires_violations", 0)
+    } in
+  let tRaw = strOr(propObj, "test_json", "") in
+  let tCounts =
+    if trim(tRaw) != "" then parseTestReportJson(tRaw)
+    else { passed: intOr(propObj, "tests_passed", 0), failed: intOr(propObj, "tests_failed", 0) } in
+  let mRaw = strOr(propObj, "mutants_json", "") in
+  let mCounts =
+    if trim(mRaw) != "" then parseMutantsReportForFunction(mRaw, functionName)
+    else {
+      nonEquivTotal: intOr(propObj, "non_equiv_mutants_total", 0),
+      killedByProof: intOr(propObj, "killed_by_proof", 0),
+      killedByTest: intOr(propObj, "killed_by_test", 0),
+      survived: intOr(propObj, "survived_mutants", 0),
+      invalid: intOr(propObj, "invalid_mutants", 0)
+    } in
+  let isQuar = isQuarantinedSourceOrModule(sourcePath, modulePath, benchmarkId) ||
+               isQuarantinedEvalBenchmarkId(targetId) ||
+               isQuarantinedEvalBenchmarkId(stripVersionStem(targetId)) in
+  let probeText = join("\n", [docCtx, functionSig, uncontractedSrc, finalSpec]) in
+  let near = nearestQuarantinedPrompt(probeText, seal) in
+  let isNear = isNearDupOfHeldOut(near.dist, maxNearDupHamming) in
+  let allowedProp = isAllowedContractProposer(pSpec.family, pSpec.quant, pSpec.isForeignApi) in
+  let nonVacOk = passesNonVacuousContractReferee(
+    isPureExport, hasEns, vCounts.checkPassed, vCounts.funcVerified,
+    vCounts.counterexamples, vCounts.errors, vCounts.callerRequiresViolations,
+    tCounts.passed, tCounts.failed, mCounts.nonEquivTotal, mCounts.killedByProof,
+    mCounts.killedByTest, mCounts.survived, mCounts.invalid, hasTodo, isSelfGradedOnly
+  ) in
+  let verdict = admitContractTripleToFlywheel(isQuar, isNear, allowedProp, nonVacOk, hadCxRepair) in
+  let admitted = verdict == "admit_verified_contract_triple" || verdict == "admit_counterexample_repair_triple" in
+  let totalChars = strLen(uncontractedSrc) + strLen(finalSpec) + strLen(priorCxContract) + strLen(priorCxWitness) in
+  let estTok = intOr(propObj, "override_estimated_tokens", estimateTokensFromChars(totalChars)) in
+  {
+    targetId: targetId, modulePath: modulePath, sourcePath: sourcePath, functionName: functionName,
+    uncontractedSource: uncontractedSrc, proposalId: proposalId, candidateIdx: candidateIdx,
+    proposerModel: proposerModel, finalSpecText: finalSpec,
+    priorCounterexampleContract: priorCxContract, priorCounterexampleWitness: priorCxWitness,
+    verdict: verdict, admitted: admitted,
+    killedByProof: mCounts.killedByProof, killedByTest: mCounts.killedByTest,
+    nonEquivMutants: mCounts.nonEquivTotal, survivedMutants: mCounts.survived,
+    invalidMutants: mCounts.invalid, testsPassed: tCounts.passed,
+    isQuarantined: isQuar, isNearDup: isNear, nearestBenchmarkId: near.id, minHamming: near.dist,
+    estimatedTokens: estTok,
+    fits12B: fitsTargetRoundTokenBudget(estTok, "12b"),
+    fits27B: fitsTargetRoundTokenBudget(estTok, "27b")
+  }
+
+pure func evaluateProposalList(
+  targetObj: Json, props: [Json], idx: int, seal: [QuarantineSealEntry],
+  maxNearDupHamming: int, acc: [EvaluatedProposal]
+) -> [EvaluatedProposal] =
+  match props {
+    [] => acc,
+    [p, ...rest] =>
+      evaluateProposalList(targetObj, rest, idx + 1, seal, maxNearDupHamming,
+        acc ++ [evaluateOneProposal(targetObj, p, idx, seal, maxNearDupHamming)])
+  }
+
+pure func pickNthProposal(evs: [EvaluatedProposal], wantIdx: int) -> Option[EvaluatedProposal] =
+  match evs {
+    [] => None,
+    [e, ...rest] => if e.candidateIdx == wantIdx then Some(e) else pickNthProposal(rest, wantIdx)
+  }
+
+pure func selectTargetWinner(evs: [EvaluatedProposal]) -> Option[EvaluatedProposal] =
+  let initSt: WinnerScanState = { winIdx: 0, winKills: 0 } in
+  let state = foldl(\st e.
+    let nextIdx = selectBestContractProposal(st.winIdx, e.candidateIdx, e.admitted, e.killedByProof, st.winKills) in
+    let nextKills = if nextIdx == e.candidateIdx then e.killedByProof else st.winKills in
+    { winIdx: nextIdx, winKills: nextKills }, initSt, evs) in
+  if state.winIdx <= 0 then None else pickNthProposal(evs, state.winIdx)
+
+pure func appendUniqueStr(xs: [string], s: string) -> [string] =
+  if any(\x. x == s, xs) then xs else xs ++ [s]
+
+pure func indexOfStr(xs: [string], target: string, idx: int) -> int =
+  match xs { [] => -1, [h, ...rest] => if h == target then idx else indexOfStr(rest, target, idx + 1) }
+
+pure func encodeContractSftRow(w: EvaluatedProposal, splitName: string, targetPool: string) -> string =
+  let userPrompt = join("\n", [
+    "Synthesize a non-vacuous Z3 `requires`/`ensures` contract and boundary `tests [...]` block for `${w.functionName}` in module `${w.modulePath}` without altering its body semantics:",
+    w.uncontractedSource
+  ]) in
+  let msgs =
+    if w.verdict == "admit_counterexample_repair_triple" then
+      ja([
+        jo([kv("role", js("user")), kv("content", js(userPrompt))]),
+        jo([kv("role", js("assistant")), kv("reasoning_content", js("")), kv("content", js(w.priorCounterexampleContract)), kv("weight", jint(0))]),
+        jo([kv("role", js("user")), kv("content", js("ailang verify counterexample witness: ${w.priorCounterexampleWitness}\nStrengthen or repair the contract so Z3 proves all obligations and kills body mutations."))]),
+        jo([kv("role", js("assistant")), kv("reasoning_content", js("")), kv("content", js(w.finalSpecText)), kv("weight", jint(1))])
+      ])
+    else
+      ja([
+        jo([kv("role", js("user")), kv("content", js(userPrompt))]),
+        jo([kv("role", js("assistant")), kv("reasoning_content", js("")), kv("content", js(w.finalSpecText)), kv("weight", jint(1))])
+      ]) in
+  encode(jo([
+    kv("schema", js("symbiosis/clause2-contract-triple/v1")),
+    kv("split", js(splitName)),
+    kv("target_pool", js(targetPool)),
+    kv("target_id", js(w.targetId)),
+    kv("module_path", js(w.modulePath)),
+    kv("source_path", js(w.sourcePath)),
+    kv("function_name", js(w.functionName)),
+    kv("proposal_id", js(w.proposalId)),
+    kv("admission_kind", js(w.verdict)),
+    kv("proposer_model", js(w.proposerModel)),
+    kv("killed_by_proof", jint(w.killedByProof)),
+    kv("killed_by_test", jint(w.killedByTest)),
+    kv("non_equiv_mutants", jint(w.nonEquivMutants)),
+    kv("tests_passed", jint(w.testsPassed)),
+    kv("estimated_tokens", jint(w.estimatedTokens)),
+    kv("scratchpad_stripped", jb(true)),
+    kv("messages", msgs)
+  ]))
+
+pure func joinJsonlLines(rows: [string]) -> string =
+  match rows { [] => "", _ => "${join("\n", rows)}\n" }
+
+pure func decisionJson(e: EvaluatedProposal) -> Json =
+  jo([
+    kv("target_id", js(e.targetId)),
+    kv("module_path", js(e.modulePath)),
+    kv("function_name", js(e.functionName)),
+    kv("proposal_id", js(e.proposalId)),
+    kv("verdict", js(e.verdict)),
+    kv("killed_by_proof", jint(e.killedByProof)),
+    kv("killed_by_test", jint(e.killedByTest)),
+    kv("survived_mutants", jint(e.survivedMutants)),
+    kv("invalid_mutants", jint(e.invalidMutants)),
+    kv("is_quarantined", jb(e.isQuarantined)),
+    kv("is_neardup", jb(e.isNearDup)),
+    kv("nearest_benchmark_id", js(e.nearestBenchmarkId)),
+    kv("min_hamming", jint(e.minHamming)),
+    kv("fits_12b", jb(e.fits12B)),
+    kv("fits_27b", jb(e.fits27B))
+  ])
+
+export pure func buildFlywheelArtifacts(
+  proposalsJson: string,
+  seal: [QuarantineSealEntry],
+  maxNearDupHamming: int
+) -> Result[FlywheelArtifacts, string] =
+  match decode(proposalsJson) {
+    Err(e) => Err("invalid proposals JSON: ${e}"),
+    Ok(root) =>
+      match getArray(root, "targets") {
+        None => Err("proposals JSON missing 'targets' array"),
+        Some(targets) =>
+          let evaluatedGroups = map(\t.
+            let ps = match getArray(t, "proposals") { Some(xs) => xs, None => [] } in
+            evaluateProposalList(t, ps, 1, seal, maxNearDupHamming, []), targets) in
+          let allDecisions = foldl(\acc g. acc ++ g, [], evaluatedGroups) in
+          let rawWinners = foldl(\acc g.
+            match selectTargetWinner(g) { Some(w) => acc ++ [w], None => acc },
+            [], evaluatedGroups) in
+          let initDedup: DedupState = { keys: [], winners: [] } in
+          let dedupState = foldl(\st w.
+            let key = "${w.modulePath}::${w.functionName}" in
+            if any(\k. k == key, st.keys) then st
+            else { keys: st.keys ++ [key], winners: st.winners ++ [w] },
+            initDedup, rawWinners) in
+          let winners = dedupState.winners in
+          let distinctMods = foldl(\ms w. appendUniqueStr(ms, w.modulePath), [], winners) in
+          let totalMods = length(distinctMods) in
+          let zeroLeaks = length(filter(\w. w.isQuarantined || w.isNearDup, winners)) == 0 in
+          let zeroVacuous = length(filter(\w. w.killedByProof < 1 || w.survivedMutants > 0 || w.invalidMutants > 0, winners)) == 0 in
+          let winners12B = filter(\w. w.fits12B, winners) in
+          let winners27B = filter(\w. w.fits27B, winners) in
+          let distinctMods12B = foldl(\ms w. appendUniqueStr(ms, w.modulePath), [], winners12B) in
+          let distinctMods27B = foldl(\ms w. appendUniqueStr(ms, w.modulePath), [], winners27B) in
+          let totalMods12B = length(distinctMods12B) in
+          let totalMods27B = length(distinctMods27B) in
+          let train12B = map(\w. encodeContractSftRow(w, "train", "12b"),
+            filter(\w. !isTaskInValidSplit5(indexOfStr(distinctMods12B, w.modulePath, 0), totalMods12B), winners12B)) in
+          let valid12B = map(\w. encodeContractSftRow(w, "valid", "12b"),
+            filter(\w. isTaskInValidSplit5(indexOfStr(distinctMods12B, w.modulePath, 0), totalMods12B), winners12B)) in
+          let train27B = map(\w. encodeContractSftRow(w, "train", "27b"),
+            filter(\w. !isTaskInValidSplit5(indexOfStr(distinctMods27B, w.modulePath, 0), totalMods27B), winners27B)) in
+          let valid27B = map(\w. encodeContractSftRow(w, "valid", "27b"),
+            filter(\w. isTaskInValidSplit5(indexOfStr(distinctMods27B, w.modulePath, 0), totalMods27B), winners27B)) in
+          let sealDigest = "sha256:${computeSealDigest(seal)}" in
+          let countsJson = jo([
+            kv("total_targets", jint(length(targets))),
+            kv("total_proposals", jint(length(allDecisions))),
+            kv("admitted_functions", jint(length(winners))),
+            kv("admitted_verified_triples", jint(length(filter(\w. w.verdict == "admit_verified_contract_triple", winners)))),
+            kv("admitted_counterexample_repairs", jint(length(filter(\w. w.verdict == "admit_counterexample_repair_triple", winners)))),
+            kv("rejected_quarantined_or_neardup", jint(length(filter(\d. d.verdict == "reject_quarantined_or_neardup", allDecisions)))),
+            kv("rejected_disallowed_proposer", jint(length(filter(\d. d.verdict == "reject_disallowed_proposer", allDecisions)))),
+            kv("rejected_vacuous_or_unverified", jint(length(filter(\d. d.verdict == "reject_vacuous_or_unverified", allDecisions)))),
+            kv("pool_12b_rows", jint(length(winners12B))),
+            kv("pool_27b_rows", jint(length(winners27B)))
+          ]) in
+          let splitJson = jo([
+            kv("module_disjoint", jb(true)),
+            kv("distinct_admitted_modules", jint(totalMods)),
+            kv("train_12b_rows", jint(length(train12B))),
+            kv("valid_12b_rows", jint(length(valid12B))),
+            kv("train_27b_rows", jint(length(train27B))),
+            kv("valid_27b_rows", jint(length(valid27B)))
+          ]) in
+          let receipt = jo([
+            kv("schema", js("symbiosis/clause2-contract-flywheel-receipt/v1")),
+            kv("sealed_quarantine_benchmark_count", jint(length(seal))),
+            kv("quarantine_seal_sha256", js(sealDigest)),
+            kv("max_neardup_hamming", jint(maxNearDupHamming)),
+            kv("zero_quarantine_leaks", jb(zeroLeaks)),
+            kv("zero_vacuous_admitted", jb(zeroVacuous)),
+            kv("scratchpads_stripped", jb(true)),
+            kv("counts", countsJson),
+            kv("pool_split", splitJson),
+            kv("admitted_winners", ja(map(\w. decisionJson(w), winners))),
+            kv("decisions", ja(map(\d. decisionJson(d), allDecisions)))
+          ]) in
+          let t12Text = joinJsonlLines(train12B) in
+          let v12Text = joinJsonlLines(valid12B) in
+          let t27Text = joinJsonlLines(train27B) in
+          let v27Text = joinJsonlLines(valid27B) in
+          let manifestJson = encode(jo([
+            kv("schema", js("symbiosis/clause2-contract-flywheel-pool-manifest/v1")),
+            kv("quarantine_seal_sha256", js(sealDigest)),
+            kv("zero_quarantine_leaks", jb(zeroLeaks)),
+            kv("zero_vacuous_admitted", jb(zeroVacuous)),
+            kv("module_disjoint", jb(true)),
+            kv("distinct_admitted_modules", jint(totalMods)),
+            kv("train_12b_sha256", js("sha256:${sha256Hex(t12Text)}")),
+            kv("valid_12b_sha256", js("sha256:${sha256Hex(v12Text)}")),
+            kv("train_27b_sha256", js("sha256:${sha256Hex(t27Text)}")),
+            kv("valid_27b_sha256", js("sha256:${sha256Hex(v27Text)}"))
+          ])) in
+          Ok({
+            receipt: receipt, zeroQuarantineLeaks: zeroLeaks, zeroVacuousAdmitted: zeroVacuous,
+            admittedFunctions: length(winners), distinctModules: totalMods,
+            train12BJsonl: t12Text, valid12BJsonl: v12Text,
+            train27BJsonl: t27Text, valid27BJsonl: v27Text, manifestJson: manifestJson
+          })
+      }
+  }
+
+pure func optsFromJsonInput(rawInput: string) -> Result[FlywheelOpts, string] =
+  let trimmed = trim(rawInput) in
+  let defaults = defaultFlywheelOpts() in
+  if trimmed == "" then Ok(defaults)
+  else
+    match decode(trimmed) {
+      Err(e) => Err("invalid config JSON on stdin: ${e}"),
+      Ok(cfg) => Ok({
+        proposalsPath: strOr(cfg, "proposals", defaults.proposalsPath),
+        benchmarksDir: strOr(cfg, "benchmarks_dir", defaults.benchmarksDir),
+        maxNearDupHamming: intOr(cfg, "max_neardup_hamming", defaults.maxNearDupHamming),
+        outPath: strOr(cfg, "out", defaults.outPath),
+        poolDir: strOr(cfg, "pool_dir", defaults.poolDir)
+      })
+    }
+
+pure func parseSealYamlList(items: [Json], acc: [QuarantineSealEntry]) -> Result[[QuarantineSealEntry], string] =
+  match items {
+    [] => Ok(acc),
+    [item, ...rest] =>
+      let id = strOr(item, "id", "") in
+      let path = strOr(item, "path", "") in
+      let prompt = extractYamlTaskPrompt(strOr(item, "yaml", "")) in
+      if id == "" || prompt == "" then Err("invalid benchmark seal entry for '${id}'")
+      else
+        parseSealYamlList(rest, acc ++ [{
+          id: id, path: path, promptHash: simhash(prompt), promptSha256: sha256Hex(prompt)
+        }])
+  }
+
+export pure func renderFlywheelArtifactsForTest(proposalsJson: string, sealYamlsJson: string, cfgJson: string) -> string =
+  match optsFromJsonInput(cfgJson) {
+    Err(e) => "{\"error\":${encode(js(e))}}",
+    Ok(opts) =>
+      match decode(sealYamlsJson) {
+        Err(e) => "{\"error\":${encode(js(e))}}",
+        Ok(arrDoc) =>
+          match getArray(arrDoc, "benchmarks") {
+            None => "{\"error\":\"missing benchmarks array\"}",
+            Some(items) =>
+              match parseSealYamlList(items, []) {
+                Err(e) => "{\"error\":${encode(js(e))}}",
+                Ok(seal) =>
+                  match buildFlywheelArtifacts(proposalsJson, seal, opts.maxNearDupHamming) {
+                    Err(e) => "{\"error\":${encode(js(e))}}",
+                    Ok(art) =>
+                      encode(jo([
+                        kv("receipt", art.receipt),
+                        kv("train_12b_jsonl", js(art.train12BJsonl)),
+                        kv("valid_12b_jsonl", js(art.valid12BJsonl)),
+                        kv("train_27b_jsonl", js(art.train27BJsonl)),
+                        kv("valid_27b_jsonl", js(art.valid27BJsonl)),
+                        kv("manifest_json", js(art.manifestJson))
+                      ]))
+                  }
+              }
+          }
+      }
+  }
+
+func readAllLines(acc: [string]) -> string ! {IO} =
+  match readLineOpt() {
+    Some(line) => readAllLines(acc ++ [line]),
+    None => join("\n", acc)
+  }
+
+export func main() -> () ! {IO, FS} {
+  let rawCfg = readAllLines([]);
+  match optsFromJsonInput(rawCfg) {
+    Err(e) => { eprintln("clause2_contract_flywheel: ${e}"); exit(2) },
+    Ok(opts) =>
+      if !fileExists(opts.proposalsPath) then {
+        eprintln("clause2_contract_flywheel: proposals file not found: ${opts.proposalsPath}");
+        exit(2)
+      } else
+        match loadQuarantineSealFromBenchmarks(opts.benchmarksDir) {
+          Err(e) => { eprintln("clause2_contract_flywheel: ${e}"); exit(2) },
+          Ok(seal) => {
+            let proposalsJson = readFile(opts.proposalsPath);
+            match buildFlywheelArtifacts(proposalsJson, seal, opts.maxNearDupHamming) {
+              Err(err) => { eprintln("clause2_contract_flywheel: ${err}"); exit(1) },
+              Ok(art) =>
+                if !art.zeroQuarantineLeaks || !art.zeroVacuousAdmitted then {
+                  eprintln("clause2_contract_flywheel: refusing to emit pool (quarantine leak or vacuous contract detected)");
+                  exit(1)
+                } else {
+                  let outText = encode(art.receipt);
+                  if opts.poolDir != "" then {
+                    mkdirAll(opts.poolDir);
+                    writeFile("${opts.poolDir}/train_12b.jsonl", art.train12BJsonl);
+                    writeFile("${opts.poolDir}/valid_12b.jsonl", art.valid12BJsonl);
+                    writeFile("${opts.poolDir}/train_27b.jsonl", art.train27BJsonl);
+                    writeFile("${opts.poolDir}/valid_27b.jsonl", art.valid27BJsonl);
+                    writeFile("${opts.poolDir}/flywheel_pool_manifest.json", "${art.manifestJson}\n")
+                  } else ();
+                  if opts.outPath != "" then {
+                    writeFile(opts.outPath, "${outText}\n");
+                    println(outText)
+                  } else println(outText)
+                }
+            }
+          }
+        }
+  }
+}

@@ -1,0 +1,257 @@
+{
+  "schema": "symbiosis/clause2-contract-proposals/v1",
+  "targets": [
+    {
+      "target_id": "pkg_auth_token_clamp_ttl",
+      "module_path": "pkg/sunholo/auth/token",
+      "source_path": "auth/token.ail",
+      "benchmark_id": "",
+      "function_name": "clampTtlSecs",
+      "is_pure_export": true,
+      "function_signature": "export pure func clampTtlSecs(ttl: int, maxTtl: int) -> int",
+      "uncontracted_source": "export pure func clampTtlSecs(ttl: int, maxTtl: int) -> int {\n  if ttl < 0 then 0 else if ttl > maxTtl then maxTtl else ttl\n}",
+      "doc_context": "Clamp OAuth bearer token TTL seconds into [0, maxTtl].",
+      "proposals": [
+        {
+          "proposal_id": "clamp_p1_vacuous_masked_by_test",
+          "proposer_model": "ollama/marked/ailang-gemma-4-12b:nvfp4",
+          "raw_thinking_scratchpad": "PRIVATE_4BIT_SCRATCHPAD_DO_NOT_EMIT_P1",
+          "proposed_contract": "ensures { true }",
+          "proposed_tests": "tests [((-5, 3600), 0), ((120, 3600), 120)]",
+          "contracted_source": "export pure func clampTtlSecs(ttl: int, maxTtl: int) -> int\n  ensures { true }\n  tests [((-5, 3600), 0), ((120, 3600), 120)]\n{\n  if ttl < 0 then 0 else if ttl > maxTtl then maxTtl else ttl\n}",
+          "verify_strict_json": "{\"file\":\"auth/token.ail\",\"check\":{\"passed\":true,\"error_count\":0,\"errors\":[]},\"verify\":{\"outcome\":\"verified\",\"obligations\":1,\"available\":true,\"verified\":1,\"counterexample\":0,\"errors\":0,\"results\":[{\"function\":\"clampTtlSecs\",\"status\":\"verified\"}]}}",
+          "test_json": "{\"passed_tests\":2,\"failed_tests\":0}",
+          "mutants_json": "{\"schema\":\"ailang.verify.mutants/v1\",\"passed\":true,\"manifests\":[{\"manifest\":\"clamp.json\",\"source\":\"auth/token.ail\",\"expect\":\"pass\",\"raw_passed\":true,\"passed\":true,\"baseline_verified\":[\"clampTtlSecs\"],\"uncovered_verified_functions\":[],\"summary\":{\"total\":1,\"killed_by_proof\":0,\"killed_by_test\":1,\"survived\":0,\"invalid\":0},\"mutants\":[{\"id\":\"neg-leak\",\"function\":\"clampTtlSecs\",\"status\":\"KILLED\",\"killed_by\":\"test\",\"failed_tests\":[\"clampTtlSecs#1\"]}]}]}"
+        },
+        {
+          "proposal_id": "clamp_p2_non_vacuous_partial_module",
+          "proposer_model": "ollama/marked/ailang-gemma-4-12b:nvfp4",
+          "raw_thinking_scratchpad": "PRIVATE_4BIT_SCRATCHPAD_DO_NOT_EMIT_P2",
+          "proposed_contract": "requires { maxTtl >= 0 }\nensures { result >= 0 && result <= maxTtl }",
+          "proposed_tests": "tests [((-5, 3600), 0), ((120, 3600), 120), ((7200, 3600), 3600)]",
+          "contracted_source": "export pure func clampTtlSecs(ttl: int, maxTtl: int) -> int\n  requires { maxTtl >= 0 }\n  ensures { result >= 0 && result <= maxTtl }\n  tests [((-5, 3600), 0), ((120, 3600), 120), ((7200, 3600), 3600)]\n{\n  if ttl < 0 then 0 else if ttl > maxTtl then maxTtl else ttl\n}",
+          "verify_strict_json": "{\"file\":\"auth/token.ail\",\"check\":{\"passed\":true,\"error_count\":0,\"errors\":[]},\"verify\":{\"outcome\":\"verified\",\"obligations\":2,\"available\":true,\"verified\":2,\"counterexample\":0,\"errors\":0,\"results\":[{\"function\":\"existingSiblingHelper\",\"status\":\"verified\"},{\"function\":\"clampTtlSecs\",\"status\":\"verified\"}]}}",
+          "test_json": "{\"passed_tests\":3,\"failed_tests\":0}",
+          "mutants_json": "{\"schema\":\"ailang.verify.mutants/v1\",\"passed\":false,\"manifests\":[{\"manifest\":\"clamp.json\",\"source\":\"auth/token.ail\",\"expect\":\"pass\",\"raw_passed\":false,\"passed\":false,\"baseline_verified\":[\"clampTtlSecs\",\"existingSiblingHelper\"],\"uncovered_verified_functions\":[\"existingSiblingHelper\"],\"summary\":{\"total\":3,\"killed_by_proof\":2,\"killed_by_test\":0,\"survived\":0,\"equivalent_survived\":1,\"invalid\":0},\"mutants\":[{\"id\":\"neg-floor\",\"function\":\"clampTtlSecs\",\"status\":\"KILLED\",\"killed_by\":\"proof\"},{\"id\":\"over-cap\",\"function\":\"clampTtlSecs\",\"status\":\"KILLED\",\"killed_by\":\"proof\"},{\"id\":\"eq-zero\",\"function\":\"clampTtlSecs\",\"equivalent\":true,\"status\":\"SURVIVED\"}]}]}"
+        }
+      ]
+    },
+    {
+      "target_id": "pkg_auth_token_is_expired",
+      "module_path": "pkg/sunholo/auth/token",
+      "source_path": "auth/token.ail",
+      "benchmark_id": "",
+      "function_name": "isExpiredAt",
+      "is_pure_export": true,
+      "function_signature": "export pure func isExpiredAt(nowEpoch: int, expEpoch: int) -> bool",
+      "uncontracted_source": "export pure func isExpiredAt(nowEpoch: int, expEpoch: int) -> bool {\n  nowEpoch >= expEpoch\n}",
+      "doc_context": "Return true iff token expiry timestamp has been reached at nowEpoch.",
+      "proposals": [
+        {
+          "proposal_id": "exp_p1_weaker_one_proof_kill",
+          "proposer_model": "ollama/marked/ailang-gemma-4-12b:nvfp4",
+          "proposed_contract": "ensures { (nowEpoch <= expEpoch) || result }",
+          "proposed_tests": "tests [((100, 100), true), ((99, 100), false)]",
+          "contracted_source": "export pure func isExpiredAt(nowEpoch: int, expEpoch: int) -> bool\n  ensures { (nowEpoch <= expEpoch) || result }\n  tests [((100, 100), true), ((99, 100), false)]\n{\n  nowEpoch >= expEpoch\n}",
+          "check_passed": true,
+          "func_verify_verified": true,
+          "verify_counterexamples": 0,
+          "verify_errors": 0,
+          "uncontracted_requires_violations": 0,
+          "tests_passed": 2,
+          "tests_failed": 0,
+          "non_equiv_mutants_total": 2,
+          "killed_by_proof": 1,
+          "killed_by_test": 1,
+          "survived_mutants": 0,
+          "invalid_mutants": 0
+        },
+        {
+          "proposal_id": "exp_p2_stronger_counterexample_repair",
+          "proposer_model": "ollama/marked/ailang-gemma-4-12b:nvfp4",
+          "raw_thinking_scratchpad": "PRIVATE_4BIT_SCRATCHPAD_REPAIR",
+          "prior_counterexample_contract": "export pure func isExpiredAt(nowEpoch: int, expEpoch: int) -> bool\n  ensures { result == (nowEpoch > expEpoch) }\n{\n  nowEpoch >= expEpoch\n}",
+          "prior_counterexample_witness": "nowEpoch: Int = 100, expEpoch: Int = 100",
+          "proposed_contract": "ensures { result == (nowEpoch >= expEpoch) }",
+          "proposed_tests": "tests [((100, 100), true), ((99, 100), false), ((101, 100), true)]",
+          "contracted_source": "export pure func isExpiredAt(nowEpoch: int, expEpoch: int) -> bool\n  ensures { result == (nowEpoch >= expEpoch) }\n  tests [((100, 100), true), ((99, 100), false), ((101, 100), true)]\n{\n  nowEpoch >= expEpoch\n}",
+          "check_passed": true,
+          "func_verify_verified": true,
+          "verify_counterexamples": 0,
+          "verify_errors": 0,
+          "uncontracted_requires_violations": 0,
+          "tests_passed": 3,
+          "tests_failed": 0,
+          "non_equiv_mutants_total": 2,
+          "killed_by_proof": 2,
+          "killed_by_test": 0,
+          "survived_mutants": 0,
+          "invalid_mutants": 0
+        }
+      ]
+    },
+    {
+      "target_id": "pkg_deontic_quorum_threshold",
+      "module_path": "pkg/sunholo/deontic/quorum",
+      "source_path": "deontic/quorum.ail",
+      "benchmark_id": "",
+      "function_name": "hasTwoThirdsQuorum",
+      "is_pure_export": true,
+      "function_signature": "export pure func hasTwoThirdsQuorum(yesVotes: int, totalMembers: int) -> bool",
+      "uncontracted_source": "export pure func hasTwoThirdsQuorum(yesVotes: int, totalMembers: int) -> bool {\n  totalMembers > 0 && (yesVotes * 3) >= (totalMembers * 2)\n}",
+      "doc_context": "Verify whether yesVotes satisfies a strict 2/3 governance quorum over totalMembers.",
+      "proposals": [
+        {
+          "proposal_id": "quorum_p1_27b_large_context",
+          "proposer_model": "ollama/qwen3.8:27b",
+          "proposed_contract": "requires { yesVotes >= 0 && yesVotes <= 10000 && totalMembers >= 0 && totalMembers <= 10000 }\nensures { (totalMembers > 0) || (!result) }",
+          "proposed_tests": "tests [((2, 3), true), ((1, 3), false), ((0, 0), false)]",
+          "contracted_source": "export pure func hasTwoThirdsQuorum(yesVotes: int, totalMembers: int) -> bool\n  requires { yesVotes >= 0 && yesVotes <= 10000 && totalMembers >= 0 && totalMembers <= 10000 }\n  ensures { (totalMembers > 0) || (!result) }\n  tests [((2, 3), true), ((1, 3), false), ((0, 0), false)]\n{\n  totalMembers > 0 && (yesVotes * 3) >= (totalMembers * 2)\n}",
+          "override_estimated_tokens": 18000,
+          "check_passed": true,
+          "func_verify_verified": true,
+          "verify_counterexamples": 0,
+          "verify_errors": 0,
+          "uncontracted_requires_violations": 0,
+          "tests_passed": 3,
+          "tests_failed": 0,
+          "non_equiv_mutants_total": 2,
+          "killed_by_proof": 1,
+          "killed_by_test": 1,
+          "survived_mutants": 0,
+          "invalid_mutants": 0
+        }
+      ]
+    },
+    {
+      "target_id": "pkg_testing_bounds_clamp_pct",
+      "module_path": "pkg/sunholo/testing/bounds",
+      "source_path": "testing-utils/bounds.ail",
+      "benchmark_id": "",
+      "function_name": "clampPercent",
+      "is_pure_export": true,
+      "function_signature": "export pure func clampPercent(p: int) -> int",
+      "uncontracted_source": "export pure func clampPercent(p: int) -> int {\n  if p < 0 then 0 else if p > 100 then 100 else p\n}",
+      "doc_context": "Clamp integer percentage into [0, 100].",
+      "proposals": [
+        {
+          "proposal_id": "pct_p1_non_vacuous_12b",
+          "proposer_model": "ollama/marked/ailang-gemma-4-12b:nvfp4",
+          "raw_thinking_scratchpad": "PRIVATE_4BIT_SCRATCHPAD_PCT",
+          "proposed_contract": "ensures { result >= 0 && result <= 100 }",
+          "proposed_tests": "tests [(-1, 0), (42, 42), (125, 100)]",
+          "contracted_source": "export pure func clampPercent(p: int) -> int\n  ensures { result >= 0 && result <= 100 }\n  tests [(-1, 0), (42, 42), (125, 100)]\n{\n  if p < 0 then 0 else if p > 100 then 100 else p\n}",
+          "check_passed": true,
+          "func_verify_verified": true,
+          "verify_counterexamples": 0,
+          "verify_errors": 0,
+          "uncontracted_requires_violations": 0,
+          "tests_passed": 3,
+          "tests_failed": 0,
+          "non_equiv_mutants_total": 2,
+          "killed_by_proof": 2,
+          "killed_by_test": 0,
+          "survived_mutants": 0,
+          "invalid_mutants": 0
+        }
+      ]
+    },
+    {
+      "target_id": "quarantined_frontier_ssa_fold_v2",
+      "module_path": "pkg/compiler/ssa_constant_fold_v2",
+      "source_path": "benchmarks/frontier_refs/ssa_constant_fold_v2.ail",
+      "benchmark_id": "ssa_constant_fold_v2",
+      "function_name": "foldConst",
+      "is_pure_export": true,
+      "function_signature": "export pure func foldConst(a: int, b: int) -> int",
+      "uncontracted_source": "export pure func foldConst(a: int, b: int) -> int = a + b",
+      "doc_context": "Constant folding pass.",
+      "proposals": [
+        {
+          "proposal_id": "ssa_p1_quarantined",
+          "proposer_model": "ollama/marked/ailang-gemma-4-12b:nvfp4",
+          "proposed_contract": "ensures { result == a + b }",
+          "proposed_tests": "tests [((2, 3), 5)]",
+          "check_passed": true,
+          "func_verify_verified": true,
+          "tests_passed": 1,
+          "non_equiv_mutants_total": 1,
+          "killed_by_proof": 1
+        }
+      ]
+    },
+    {
+      "target_id": "quarantined_swarm_inventory_ledger",
+      "module_path": "inventory/ledger",
+      "source_path": "tools/pkgpar_swarm/task-inventory/base/ledger/ledger.ail",
+      "benchmark_id": "",
+      "function_name": "applyDelta",
+      "is_pure_export": true,
+      "function_signature": "export pure func applyDelta(stock: int, delta: int) -> int",
+      "uncontracted_source": "export pure func applyDelta(stock: int, delta: int) -> int = stock + delta",
+      "doc_context": "Inventory swarm benchmark stock delta.",
+      "proposals": [
+        {
+          "proposal_id": "inv_p1_quarantined",
+          "proposer_model": "ollama/marked/ailang-gemma-4-12b:nvfp4",
+          "proposed_contract": "ensures { result == stock + delta }",
+          "proposed_tests": "tests [((10, -3), 7)]",
+          "check_passed": true,
+          "func_verify_verified": true,
+          "tests_passed": 1,
+          "non_equiv_mutants_total": 1,
+          "killed_by_proof": 1
+        }
+      ]
+    },
+    {
+      "target_id": "disguised_mergesort_simhash_neardup",
+      "module_path": "pkg/clean/util/order",
+      "source_path": "util/order.ail",
+      "benchmark_id": "",
+      "function_name": "mergeSort",
+      "is_pure_export": true,
+      "function_signature": "",
+      "uncontracted_source": "",
+      "doc_context": "Write a program in AILANG that:\n\n1. Implements the merge sort algorithm with these helper functions:\n   - `merge(xs, ys)` - merges two sorted lists into one sorted list\n   - `split(xs)` - splits a list into two halves\n   - `mergeSort(xs)` - recursively sorts a list\n\n2. Sorts this list: [38, 27, 43, 3, 9, 82, 10]\n\n3. Prints the sorted result as a list\n\nExpected output: [3, 9, 10, 27, 38, 43, 82]\n\nOutput only the code, no explanations.",
+      "proposals": [
+        {
+          "proposal_id": "neardup_p1",
+          "proposer_model": "ollama/marked/ailang-gemma-4-12b:nvfp4",
+          "proposed_contract": "ensures { true }",
+          "proposed_tests": "",
+          "contracted_source": " ",
+          "check_passed": true,
+          "func_verify_verified": true,
+          "tests_passed": 1,
+          "non_equiv_mutants_total": 1,
+          "killed_by_proof": 1
+        }
+      ]
+    },
+    {
+      "target_id": "disallowed_openrouter_gpt_proposer",
+      "module_path": "pkg/sunholo/gcs/path",
+      "source_path": "gcs/path.ail",
+      "benchmark_id": "",
+      "function_name": "isNonEmptyKey",
+      "is_pure_export": true,
+      "function_signature": "export pure func isNonEmptyKey(k: string) -> bool",
+      "uncontracted_source": "export pure func isNonEmptyKey(k: string) -> bool = k != \"\"",
+      "doc_context": "Check whether GCS object key is non-empty.",
+      "proposals": [
+        {
+          "proposal_id": "gpt_p1_disallowed_d4",
+          "proposer_model": "openrouter/openai/gpt-5",
+          "proposed_contract": "ensures { result == (k != \"\") }",
+          "proposed_tests": "tests [(\"a\", true), (\"\", false)]",
+          "check_passed": true,
+          "func_verify_verified": true,
+          "tests_passed": 2,
+          "non_equiv_mutants_total": 1,
+          "killed_by_proof": 1
+        }
+      ]
+    }
+  ]
+}

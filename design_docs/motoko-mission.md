@@ -528,6 +528,20 @@ leaves as a fleet ticket (Guardrails), never as a row.
     and one real `package:<dir>` World swarm worker episode completes with its `<episode>.transcript.jsonl`
     and `motoko` session receipt banked · 1–2 iterations
 
+29. [PARKED — routed from `symbiosis-mission.md` item 9b (2027-01-02); after row 24] **Opt-in ABI 8.0 `motoko_ext_ailang_lint` (`SolverJudge` post-edit local `12B :nvfp4` Z3 contract & boundary-test pass)** ·
+    clauses 3+5 · Symbiosis Queue Item 9(b) (`design_docs/symbiosis-mission.md:819`) asks whether larger coding
+    models (Haiku, Sonnet, Opus, `Qwen 3.8 27B`) gain paired accuracy on `logic_error` benchmarks when `motoko`
+    runs an opt-in pre-stop `SolverJudge` extension backed by co-resident local `marked/ailang-gemma-4-12b:nvfp4`
+    (`8.5 GB` Metal RAM, `Best-of-2`, `10.6–36 s`/fn, `7/12 = 58.3%` non-vacuous PoC yield at `0%` false-positive
+    noise when gated by `ailang check --verify --strict` + `ailang test` + Z3 `killed_by == "proof" >= 1`
+    body-mutation non-vacuity in `tools/pkgpar_swarm/clause2_contract_flywheel_rules.ail`). Per Symbiosis's
+    Boundaries table, `motoko` ABI 8.0 extensions belong in `mk-main` under this mission (`make verify_extensions`).
+    **Done when**: `motoko_ext_ailang_lint` runs as an opt-in ABI 8.0 pre-stop extension in `mk-main` (`make
+    verify_extensions` green), rejects any proposal with `killed_by_proof == 0` (`ensures { true }` vacuity guard),
+    and one `ailang eval-paired` on/off comparison on local `qwen3.8:27b` (and one `D-4` Claude lane) over
+    `logic_error`-headroom benchmarks is banked with discordant-pair counts recorded · 1–2 iterations + rig time
+    under `rig.lock`
+
 **Moved out at the 2026-10-01 grooming (`D-MOTOKO-GROOM-1`)** — the fork-era loop-health rows are
 harness work, which Gate 2 keeps out of product loops. They left as fleet tickets (`ailang mission
 ticket open`), not as rows here:

@@ -1,0 +1,122 @@
+-- Pure unit and negative-control tests for Symbiosis Queue Item 9(e) (Clause 2 flywheel):
+-- `clause2_contract_flywheel_rules.ail` + `clause2_contract_flywheel.ail`.
+--
+-- Run: ailang test tools/pkgpar_swarm/clause2_contract_flywheel_test.ail
+
+module tools/pkgpar_swarm/clause2_contract_flywheel_test
+
+import std/crypto (sha256Hex)
+import std/list (length, all)
+import std/result (Ok, Err)
+import std/simhash (simhash)
+import std/string (contains, join)
+import tools/pkgpar_swarm/clause2_contract_flywheel_rules (
+  isQuarantinedEvalBenchmarkId,
+  isAllowedContractProposer,
+  passesNonVacuousContractReferee,
+  admitContractTripleToFlywheel,
+  selectBestContractProposal,
+  fitsTargetRoundTokenBudget
+)
+import tools/pkgpar_swarm/clause2_contract_flywheel (
+  QuarantineSealEntry,
+  quarantinedEvalBenchmarkIds,
+  stripVersionStem,
+  isQuarantinedSourceOrModule,
+  parseProposerModelSpec,
+  parseFunctionVerifyStrictJson,
+  parseMutantsReportForFunction,
+  buildFlywheelArtifacts
+)
+
+pure func syntheticSeal() -> [QuarantineSealEntry] =
+  let p = "Write a program in AILANG that implements merge sort with merge, split, and mergeSort on [38, 27, 43, 3, 9, 82, 10]." in
+  [{
+    id: "merge_sort",
+    path: "benchmarks/merge_sort.yml",
+    promptHash: simhash(p),
+    promptSha256: sha256Hex(p)
+  }]
+
+test "all 34 sealed Held-Out, Retired, and Frontier benchmark IDs are blocked" {
+  let ids = quarantinedEvalBenchmarkIds() in
+  length(ids) == 34 &&
+  all(\id. isQuarantinedEvalBenchmarkId(id), ids) &&
+  !isQuarantinedEvalBenchmarkId("pkg_sunholo_auth_token")
+}
+
+test "TST-CORPUS-01 blocks _vN stems, frontier_refs, task-chess, task-inventory, and PLE slugs" {
+  stripVersionStem("merge_sort_v3") == "merge_sort" &&
+  stripVersionStem("docx_reimplement_v12") == "docx_reimplement" &&
+  stripVersionStem("auth_v_helper") == "auth_v_helper" &&
+  isQuarantinedSourceOrModule("benchmarks/frontier_refs/ssa_constant_fold_v2.ail", "pkg/x", "") &&
+  isQuarantinedSourceOrModule("tools/pkgpar_swarm/task-inventory/base/a.ail", "pkg/x", "") &&
+  isQuarantinedSourceOrModule("tools/pkgpar_swarm/task-chess/base/board/board.ail", "board", "") &&
+  isQuarantinedSourceOrModule("clean/file.ail", "inventory/stock", "") &&
+  isQuarantinedSourceOrModule("docparse/services/docx_parser.ail", "docparse/docx", "") &&
+  isQuarantinedSourceOrModule("ple-harness/runs/trial1/seismic-diaphragm-shear.ail", "ple/s", "") &&
+  !isQuarantinedSourceOrModule("auth/token.ail", "pkg/sunholo/auth/token", "")
+}
+
+test "D-4 proposer parser allows local 12B nvfp4/mxfp8 and local 27B/35B-A3B but rejects OpenRouter/GPT/Codex" {
+  let p12 = parseProposerModelSpec("ollama/marked/ailang-gemma-4-12b:nvfp4") in
+  let p27 = parseProposerModelSpec("ollama/qwen3.8:27b") in
+  let pOr = parseProposerModelSpec("openrouter/openai/gpt-5") in
+  let pCx = parseProposerModelSpec("codex/gpt-5.3-codex") in
+  isAllowedContractProposer(p12.family, p12.quant, p12.isForeignApi) &&
+  isAllowedContractProposer(p27.family, p27.quant, p27.isForeignApi) &&
+  !isAllowedContractProposer(pOr.family, pOr.quant, pOr.isForeignApi) &&
+  !isAllowedContractProposer(pCx.family, pCx.quant, pCx.isForeignApi)
+}
+
+test "parseMutantsReportForFunction catches vacuous test-only kills and scopes to targetFunction" {
+  let vacuousMutJson = "{\"schema\":\"ailang.verify.mutants/v1\",\"passed\":true,\"manifests\":[{\"passed\":true,\"mutants\":[{\"id\":\"m1\",\"function\":\"f\",\"status\":\"KILLED\",\"killed_by\":\"test\"}]}]}" in
+  let partialModJson = "{\"schema\":\"ailang.verify.mutants/v1\",\"passed\":false,\"manifests\":[{\"passed\":false,\"uncovered_verified_functions\":[\"otherFn\"],\"mutants\":[{\"id\":\"m1\",\"function\":\"f\",\"status\":\"KILLED\",\"killed_by\":\"proof\"},{\"id\":\"m2\",\"function\":\"f\",\"equivalent\":true,\"status\":\"SURVIVED\"},{\"id\":\"m3\",\"function\":\"otherFn\",\"status\":\"SURVIVED\"}]}]}" in
+  let cVac = parseMutantsReportForFunction(vacuousMutJson, "f") in
+  let cPart = parseMutantsReportForFunction(partialModJson, "f") in
+  cVac.killedByProof == 0 && cVac.killedByTest == 1 &&
+  !passesNonVacuousContractReferee(true, true, true, true, 0, 0, 0, 2, 0, cVac.nonEquivTotal, cVac.killedByProof, cVac.killedByTest, cVac.survived, cVac.invalid, false, false) &&
+  cPart.nonEquivTotal == 1 && cPart.killedByProof == 1 && cPart.survived == 0 && cPart.invalid == 0 &&
+  passesNonVacuousContractReferee(true, true, true, true, 0, 0, 0, 2, 0, cPart.nonEquivTotal, cPart.killedByProof, cPart.killedByTest, cPart.survived, cPart.invalid, false, false)
+}
+
+test "parseFunctionVerifyStrictJson requires targetFunction verified and zero caller requires violations" {
+  let okJson = "{\"check\":{\"passed\":true,\"error_count\":0},\"verify\":{\"counterexample\":0,\"errors\":0,\"results\":[{\"function\":\"clamp\",\"status\":\"verified\"}]}}" in
+  let violJson = "{\"check\":{\"passed\":true,\"error_count\":0},\"verify\":{\"counterexample\":0,\"errors\":0,\"results\":[{\"function\":\"clamp\",\"status\":\"verified\"}],\"uncontracted_requires_violations\":[{\"function\":\"badCaller\"}]}}" in
+  let cOk = parseFunctionVerifyStrictJson(okJson, "clamp") in
+  let cWrongFn = parseFunctionVerifyStrictJson(okJson, "other") in
+  let cViol = parseFunctionVerifyStrictJson(violJson, "clamp") in
+  cOk.checkPassed && cOk.funcVerified && cOk.callerRequiresViolations == 0 &&
+  !cWrongFn.funcVerified &&
+  cViol.callerRequiresViolations == 1
+}
+
+test "Best-of-N selector upgrades to strictly higher proof-kill proposal and strips 4-bit scratchpads" {
+  let proposals = join("", [
+    "{\"targets\":[",
+    "{\"target_id\":\"t_auth\",\"module_path\":\"pkg/a/m1\",\"source_path\":\"a/m1.ail\",\"function_name\":\"f1\",",
+    "\"function_signature\":\"export pure func f1(x: int) -> int\",\"uncontracted_source\":\"export pure func f1(x: int) -> int = x\",",
+    "\"proposals\":[",
+    "{\"proposal_id\":\"p1_vacuous\",\"proposer_model\":\"ollama/marked/ailang-gemma-4-12b:nvfp4\",\"raw_thinking_scratchpad\":\"LEAK_ME_NOT\",",
+    "\"proposed_contract\":\"ensures { true }\",\"check_passed\":true,\"func_verify_verified\":true,\"tests_passed\":1,\"non_equiv_mutants_total\":1,\"killed_by_proof\":0,\"killed_by_test\":1},",
+    "{\"proposal_id\":\"p2_strong\",\"proposer_model\":\"ollama/marked/ailang-gemma-4-12b:nvfp4\",\"raw_thinking_scratchpad\":\"LEAK_ME_NOT\",",
+    "\"proposed_contract\":\"ensures { result == x }\",\"check_passed\":true,\"func_verify_verified\":true,\"tests_passed\":2,\"non_equiv_mutants_total\":2,\"killed_by_proof\":2,\"killed_by_test\":0}",
+    "]}",
+    "]}"
+  ]) in
+  match buildFlywheelArtifacts(proposals, syntheticSeal(), 6) {
+    Ok(art) =>
+      art.zeroQuarantineLeaks &&
+      art.zeroVacuousAdmitted &&
+      art.admittedFunctions == 1 &&
+      contains(art.train12BJsonl, "\"proposal_id\":\"p2_strong\"") &&
+      !contains(art.train12BJsonl, "p1_vacuous") &&
+      !contains(art.train12BJsonl, "LEAK_ME_NOT") &&
+      selectBestContractProposal(1, 2, true, 3, 1) == 2 &&
+      admitContractTripleToFlywheel(false, false, true, true, true) == "admit_counterexample_repair_triple" &&
+      fitsTargetRoundTokenBudget(12288, "12b") &&
+      !fitsTargetRoundTokenBudget(12289, "12b") &&
+      fitsTargetRoundTokenBudget(24000, "27b"),
+    Err(_) => false
+  }
+}
