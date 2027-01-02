@@ -608,3 +608,63 @@ func TestTerminalCancelledControlRecovery(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalOversizedControlDeadline(t *testing.T) {
+	for _, intro := range []string{"\x1b[", "\x1bO"} {
+		for _, tc := range []struct {
+			name        string
+			early, late string
+			want        string
+		}{
+			{"no tail", "", "a", "Key(Text(a))"},
+			{"partial tail", ";2", "7", "Key(Text(7))"},
+			{"timely final", "D", "a", "Key(Text(a))"},
+		} {
+			t.Run(intro[1:]+"/"+tc.name, func(t *testing.T) {
+				var d terminalDecoder
+				start := time.Now()
+				deadline := start.Add(terminalEscapeDelay)
+				if err := d.feed([]byte(intro+strings.Repeat("1", 63)), start); err != nil {
+					t.Fatal(err)
+				}
+				if ev, err := d.next(start, false); err == nil || ev != nil || !strings.Contains(err.Error(), "exceeds 64") {
+					t.Fatalf("want one overflow error, got %v, %v", ev, err)
+				}
+				if tc.early != "" {
+					before := deadline.Add(-time.Millisecond)
+					if err := d.feed([]byte(tc.early), before); err != nil {
+						t.Fatal(err)
+					}
+					if ev, err := d.next(before, false); err != nil || ev != nil {
+						t.Fatalf("control tail leaked: %v, %v", ev, err)
+					}
+				}
+				if err := d.feed([]byte(tc.late), deadline); err != nil {
+					t.Fatal(err)
+				}
+				if ev, err := d.next(deadline, false); err != nil || ev == nil || ev.String() != tc.want {
+					t.Fatalf("want %s, got %v, %v", tc.want, ev, err)
+				}
+			})
+		}
+	}
+}
+
+func TestTerminalOversizedControlBufferedBeforeDeadline(t *testing.T) {
+	var d terminalDecoder
+	start := time.Now()
+	deadline := start.Add(terminalEscapeDelay)
+	// The host can deliver both chunks before the decoder runs.
+	if err := d.feed([]byte("\x1b["+strings.Repeat("1", 63)), start); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.feed([]byte("x"), deadline); err != nil {
+		t.Fatal(err)
+	}
+	if ev, err := d.next(deadline, false); err == nil || ev != nil {
+		t.Fatalf("want one control error, got %v, %v", ev, err)
+	}
+	if ev, err := d.next(deadline, false); err != nil || ev == nil || ev.String() != "Key(Text(x))" {
+		t.Fatalf("lost next key: %v, %v", ev, err)
+	}
+}

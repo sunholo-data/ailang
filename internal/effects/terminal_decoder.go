@@ -63,6 +63,10 @@ func cancelsTerminalControl(b byte) bool {
 }
 
 func (d *terminalDecoder) feed(data []byte, now time.Time) error {
+	// Finish draining only bytes received before the original deadline.
+	if d.discardControl && now.Sub(d.escapeAt) >= terminalEscapeDelay {
+		d.skipControlTail(0, now, false)
+	}
 	if d.expiredEscape == 0 && !d.inString && len(d.pending) > 0 && d.pending[0] == 27 && !d.escapeAt.IsZero() && now.Sub(d.escapeAt) >= terminalEscapeDelay {
 		isString := len(d.pending) >= 2 && isTerminalStringIntroducer(d.pending[1])
 		if !isString && (len(d.pending) == 1 || !d.escapeDecided()) {
@@ -84,15 +88,14 @@ func (d *terminalDecoder) escapeDecided() bool {
 	if d.pending[1] != '[' && d.pending[1] != 'O' {
 		return utf8.FullRune(d.pending[1:])
 	}
-	return controlBoundary(d.pending) < len(d.pending)
+	return controlBoundary(d.pending, 2) < len(d.pending)
 }
 
 // Only parameter and intermediate bytes can extend a CSI or SS3. A malformed
 // boundary also ends the wait, but belongs to the next key. Use the same
 // boundary when checking the deadline and when consuming the control.
-func controlBoundary(pending []byte) int {
-	i := 2
-	for i < len(pending) && i < terminalControlLimit && pending[i] >= 0x20 && pending[i] <= 0x3f {
+func controlBoundary(pending []byte, i int) int {
+	for i < len(pending) && pending[i] >= 0x20 && pending[i] <= 0x3f {
 		i++
 	}
 	return i
@@ -220,8 +223,8 @@ func (d *terminalDecoder) escape(now time.Time, eof bool) (eval.Value, error) {
 		_, n, _ := decodeTerminalRune(d.pending[1:])
 		return d.reject(1+n, now, "unsupported escape sequence")
 	}
-	i := controlBoundary(d.pending)
-	if i == len(d.pending) {
+	i := controlBoundary(d.pending, 2)
+	if i == len(d.pending) && i <= terminalControlLimit {
 		if eof || now.Sub(d.escapeAt) >= terminalEscapeDelay {
 			return d.reject(len(d.pending), now, "incomplete escape sequence")
 		}
@@ -327,12 +330,15 @@ func (d *terminalDecoder) finishString(consumed int, now time.Time) (eval.Value,
 // An oversized CSI or SS3 may span reads. Discard through its final byte,
 // leaving any malformed boundary for the normal key decoder.
 func (d *terminalDecoder) skipControlTail(i int, now time.Time, eof bool) {
-	for i < len(d.pending) && d.pending[i] >= 0x20 && d.pending[i] <= 0x3f {
-		i++
-	}
-	d.discardControl = i == len(d.pending) && !eof
+	i = controlBoundary(d.pending, i)
+	start := d.escapeAt
+	d.discardControl = i == len(d.pending) && !eof && now.Sub(start) < terminalEscapeDelay
 	if i < len(d.pending) && (cancelsTerminalControl(d.pending[i]) || (d.pending[i] >= 0x40 && d.pending[i] <= 0x7e)) {
 		i++
 	}
 	d.consume(i, now)
+	if d.discardControl {
+		// A partial tail must not restart the ambiguity timer.
+		d.escapeAt = start
+	}
 }
