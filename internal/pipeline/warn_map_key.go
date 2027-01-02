@@ -136,7 +136,7 @@ func detectMapKeyWarningsInCore(prog *core.Program, coreTI types.CoreTypeInfo, c
 		if keyType == nil {
 			return
 		}
-		leaf, kind, bad := findInvalidMapKeyPart(keyType, adtDefs, map[string]bool{}, 0)
+		leaf, kind, bad := findInvalidMapKeyPart(keyType, adtDefs, nil, 0)
 		if !bad {
 			return
 		}
@@ -277,7 +277,7 @@ func extractMapOrSetKey(t types.Type) types.Type {
 // It returns (leaf, kind, true) only when t is statically known to be or
 // contain a concrete type rejected by pcoll.KeyWriter (function, list, array,
 // map, bytes). Polymorphic variables and unknown external ADTs return false.
-func findInvalidMapKeyPart(t types.Type, adtDefs map[string][]*ConstructorInfo, expanding map[string]bool, depth int) (types.Type, string, bool) {
+func findInvalidMapKeyPart(t types.Type, adtDefs map[string][]*ConstructorInfo, expanding []types.Type, depth int) (types.Type, string, bool) {
 	if t == nil || depth > mapKeyCheckDepthCap {
 		return nil, "", false
 	}
@@ -303,7 +303,7 @@ func findInvalidMapKeyPart(t types.Type, adtDefs map[string][]*ConstructorInfo, 
 		}
 		// Local ADT with nullary/non-parameterized constructors.
 		if defs, ok := adtDefs[tt.Name]; ok {
-			return checkADTKeyFields(tt.Name, defs, nil, adtDefs, expanding, depth)
+			return checkADTKeyFields(tt, defs, nil, adtDefs, expanding, depth)
 		}
 		return nil, "", false
 	case *types.TTuple:
@@ -365,19 +365,23 @@ func findInvalidMapKeyPart(t types.Type, adtDefs map[string][]*ConstructorInfo, 
 			return nil, "", false
 		}
 		if defs, ok := adtDefs[con.Name]; ok {
-			return checkADTKeyFields(con.Name, defs, tt.Args, adtDefs, expanding, depth)
+			return checkADTKeyFields(tt, defs, tt.Args, adtDefs, expanding, depth)
 		}
 		return nil, "", false
 	}
 	return nil, "", false
 }
 
-func checkADTKeyFields(typeName string, defs []*ConstructorInfo, args []types.Type, adtDefs map[string][]*ConstructorInfo, expanding map[string]bool, depth int) (types.Type, string, bool) {
-	if expanding[typeName] {
-		return nil, "", false
+func checkADTKeyFields(typ types.Type, defs []*ConstructorInfo, args []types.Type, adtDefs map[string][]*ConstructorInfo, expanding []types.Type, depth int) (types.Type, string, bool) {
+	// A repeated constructor name alone is not a cycle. Box[Box[K]] must
+	// descend into Box[K] to check K. Compare the full instantiation on
+	// this path, retaining the depth cap for recursion that changes arguments.
+	for _, parent := range expanding {
+		if types.SafeEquals(parent, typ) {
+			return nil, "", false
+		}
 	}
-	expanding[typeName] = true
-	defer delete(expanding, typeName)
+	expanding = append(expanding, typ)
 
 	for _, info := range defs {
 		subs := map[string]types.Type{}
@@ -404,6 +408,6 @@ func checkADTKeyFields(typeName string, defs []*ConstructorInfo, args []types.Ty
 // isSupportedMapKeyType is a convenience predicate used by tests; matches
 // findInvalidMapKeyPart so there is a single source of truth.
 func isSupportedMapKeyType(t types.Type, adtDefs map[string][]*ConstructorInfo) bool {
-	_, _, bad := findInvalidMapKeyPart(t, adtDefs, map[string]bool{}, 0)
+	_, _, bad := findInvalidMapKeyPart(t, adtDefs, nil, 0)
 	return !bad
 }

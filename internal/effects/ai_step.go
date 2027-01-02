@@ -228,7 +228,7 @@ func aiStep(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 		return makeAIErrorResultRecord(ai.NewAIError(ai.CodeSchemaValidation, conversionErr.Error(), false)), nil
 	}
 
-	resp, err := ctx.AI.Step(model.Value, messages, tools)
+	resp, err := ctx.AI.runStep(ctx, model.Value, messages, tools, stepCall{plain: true})
 	if err != nil {
 		aiErr := classifyOpError(err)
 		ctx.RecordAIEffect("step",
@@ -295,7 +295,7 @@ func aiStepWithCache(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 		return makeAIErrorResultRecord(ai.NewAIError(ai.CodeSchemaValidation, conversionErr.Error(), false)), nil
 	}
 
-	resp, err := ctx.AI.StepWithCache(model.Value, messages, tools, breakpoints)
+	resp, err := ctx.AI.runStep(ctx, model.Value, messages, tools, stepCall{breakpoints: breakpoints})
 	if err != nil {
 		aiErr := classifyOpError(err)
 		ctx.RecordAIEffect("stepWithCache",
@@ -370,7 +370,7 @@ func aiStepWithOptions(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 		return makeAIErrorResultRecord(classifyOpError(optErr)), nil
 	}
 
-	resp, err := ctx.AI.StepWithOptions(model.Value, messages, tools, breakpoints, opts)
+	resp, err := ctx.AI.runStep(ctx, model.Value, messages, tools, stepCall{breakpoints: breakpoints, opts: &opts})
 	if err != nil {
 		aiErr := classifyOpError(err)
 		ctx.RecordAIEffect("stepWithOptions",

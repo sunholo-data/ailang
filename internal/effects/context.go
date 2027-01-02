@@ -61,8 +61,9 @@ type EffContext struct {
 	workerOwner           *WorkerOwner        // execution ownership; shared only by budget views
 	terminalInput         *terminalInputState // shared across same-execution budget scopes
 	attempts              *effectAttempts     // capability checks; shared by budget views and clones
-	TerminalSignalManaged bool                // CLI owns the single signal subscription
-	TerminalSignalExit    func(int)           // host termination hook; native acquisition requires it
+	stepSignals           *stepInterrupts
+	TerminalSignalManaged bool      // CLI owns the single signal subscription
+	TerminalSignalExit    func(int) // host termination hook; native acquisition requires it
 
 	// M-BUDGET-SCOPING-BUG: re-entrancy guard for budget charging. A single
 	// logical effect op must charge the budget exactly ONCE, but each effect
@@ -540,6 +541,7 @@ func (ctx *EffContext) WithBudget(budget *BudgetContext) *EffContext {
 		workerOwner:           ctx.executionWorkerOwner(),
 		TerminalSignalExit:    ctx.TerminalSignalExit,
 		TerminalSignalManaged: ctx.TerminalSignalManaged,
+		stepSignals:           ctx.stepSignals,
 		stdinReader:           ctx.stdinReader,    // Share persistent buffered reader across scopes
 		FnCaller:              ctx.FnCaller,       // Preserve function caller across budget scopes (M-STREAM-BIDI)
 		FnCallerN:             ctx.FnCallerN,      // Preserve multi-arg function caller across budget scopes (M-ITERATIVE-LIST)

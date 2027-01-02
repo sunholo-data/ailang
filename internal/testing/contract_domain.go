@@ -155,6 +155,8 @@ func (r *Runner) runEnsuresProperty(propCase PropertyCase) PropertyResult {
 type contractUnderTest struct {
 	call              contractCall
 	requires, ensures int // clauses
+	// notReady is why call cannot compute anything, if so. call returns it too.
+	notReady error
 }
 
 // contractOf finds the contract of a function of the module under test.
@@ -177,7 +179,7 @@ func (e *Executor) contractOf(name string) (*contractUnderTest, error) {
 	}
 	var call contractCall
 	onEvaluator, err := e.choose(func() error {
-		program, err := in.vm(e.maxRecursionDepth)
+		program, err := in.vm(e.maxRecursionDepth, e.interrupt)
 		if err == nil {
 			call, err = program.vmContractCall(name, clauseNames(name, in.res.Artifacts.Core.Meta[name]))
 		}
@@ -186,6 +188,7 @@ func (e *Executor) contractOf(name string) (*contractUnderTest, error) {
 	if onEvaluator {
 		call, err = e.evaluatorContract(in, name, predicates)
 	}
+	c.notReady = err
 	c.call = func(kind core.ContractKind, index int, args []eval.Value) (eval.Value, error) {
 		if err != nil {
 			return nil, e.mappedTo(in, namedEntry{}, err)

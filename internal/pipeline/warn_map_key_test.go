@@ -97,7 +97,7 @@ func TestFindInvalidMapKeyPart(t *testing.T) {
 		{"Box[fn]", &types.TApp{Constructor: &types.TCon{Name: "Box"}, Args: []types.Type{fnType}}, "function"},
 	}
 	for _, tc := range invalid {
-		_, kind, bad := findInvalidMapKeyPart(tc.typ, adtDefs, map[string]bool{}, 0)
+		_, kind, bad := findInvalidMapKeyPart(tc.typ, adtDefs, nil, 0)
 		if !bad || kind != tc.wantKind {
 			t.Errorf("invalid key %s (%s): got bad=%v kind=%q, want bad=true kind=%q", tc.name, tc.typ, bad, kind, tc.wantKind)
 		}
@@ -115,6 +115,29 @@ func TestMapKeyWarning_Pipeline(t *testing.T) {
 		want     int
 		wantKind string
 	}{
+		{
+			name: "map_nested_box_fn",
+			body: "import std/map (fromList, size)\n" +
+				"type Box[a] = Box(a)\n" +
+				"export pure func f() -> int = size(fromList([(Box(Box(\\x. x + 1)), 1)]))\n",
+			want:     1,
+			wantKind: "function",
+		},
+		{
+			name: "set_nested_box_fn",
+			body: "import std/set (fromList, size)\n" +
+				"type Box[a] = Box(a)\n" +
+				"export pure func f() -> int = size(fromList([Box(Box(\\x. x + 1))]))\n",
+			want:     1,
+			wantKind: "function",
+		},
+		{
+			name: "valid_nested_box",
+			body: "import std/set (fromList, size)\n" +
+				"type Box[a] = Box(a)\n" +
+				"export pure func f() -> int = size(fromList([Box(Box(1))]))\n",
+			want: 0,
+		},
 		{
 			name: "map_fn_key",
 			body: "import std/map as M\n" +

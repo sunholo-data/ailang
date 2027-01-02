@@ -24,6 +24,7 @@ import (
 const (
 	CodeAuthFailed             = "AuthFailed"
 	CodeTimeout                = "Timeout"
+	CodeCancelled              = "Cancelled"
 	CodeConnectionFailed       = "ConnectionFailed"
 	CodeBudgetExhausted        = "BudgetExhausted"
 	CodeProviderNotFound       = "ProviderNotFound"
@@ -118,7 +119,7 @@ func IsRetryable(code string) bool {
 		CodeRateLimit,
 		CodeInternal:
 		return true
-	case CodeAuthFailed,
+	case CodeCancelled, CodeAuthFailed,
 		CodeBudgetExhausted,
 		CodeProviderNotFound,
 		CodeCapabilityNotSupported,
