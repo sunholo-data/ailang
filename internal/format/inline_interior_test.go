@@ -396,6 +396,18 @@ func TestInlineInterior_TargetsFormatLosslessly(t *testing.T) {
 	}
 }
 
+func TestInlineInterior_RecordUpdateEquation(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "examples", "docs", "records_person.ail"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(data)
+	out := fmtWithComments(t, src)
+	assertMarkerPreserved(t, src, out)
+	assertRoundTripAST(t, src, out)
+	assertIdempotent(t, out)
+}
+
 // TestInlineInterior_DeferredFilesStillRefuse is the M3 fail-closed probe (library
 // layer): a deferred non-let refusal file still returns comment-unattached (no partial
 // output), proving the strict-interior guard remains intact for out-of-scope classes.
@@ -406,11 +418,7 @@ func TestInlineInterior_DeferredFilesStillRefuse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("repo root: %v", err)
 	}
-	// Enumerated deferred refusals across distinct classes: a non-let equation body and
-	// an inline tests list. (Footer comments such as cli_args_demo.ail now attach cleanly
-	// to the file-level tail boundary — issue #2541.)
 	deferred := []string{
-		"examples/docs/records_person.ail",     // non-let single-expression equation body
 		"examples/inline_tests_arithmetic.ail", // inline tests[...] list
 	}
 	for _, rel := range deferred {
