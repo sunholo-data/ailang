@@ -2,13 +2,13 @@
 id: wasm-integration
 title: WebAssembly Integration Guide
 sidebar_label: WASM Integration
-reviewed: 2026-11-26
-reviewBy: 2027-02-26
+reviewed: 2027-01-02
+reviewBy: 2027-04-02
 ---
 
 # WebAssembly Integration Guide
 
-AILANG compiles to WebAssembly (`ailang.wasm`, ~33 MB uncompressed / ~7 MB gzipped with embedded stdlib) so browsers can type-check, evaluate, and run effectful AILANG modules offline with zero backend.
+AILANG compiles to WebAssembly (`ailang.wasm`, ~33 MB uncompressed / ~7 MB gzipped with embedded stdlib) so browsers can type-check and run AILANG modules with no backend.
 
 :::tip See WASM in Action
 Try the live browser demos: [DocParse](https://www.sunholo.com/ailang-demos/docparse.html), [Document Extractor](https://www.sunholo.com/ailang-demos/extractor.html), and [All 9 Demos](https://www.sunholo.com/ailang-demos/).
@@ -16,106 +16,99 @@ Try the live browser demos: [DocParse](https://www.sunholo.com/ailang-demos/docp
 
 ## Quick Start
 
-Download the release bundle (`ailang.wasm`, `wasm_exec.js`, `ailang-repl.js`) or build from source with `make build-wasm`:
+Download the release bundle. Its three files (`ailang.wasm`, `wasm_exec.js`, `ailang-repl.js`) come from the same build:
 
 ```bash
 curl -L https://github.com/sunholo-data/ailang/releases/latest/download/ailang-wasm.tar.gz | tar -xz
-# Or build from source:
-make build-wasm && cp "$(go env GOROOT)/misc/wasm/wasm_exec.js" .
 ```
 
-<details>
-<summary>HTML, Docusaurus, and React setup snippets</summary>
+Or build from a checkout. `wasm_exec.js` must come from the Go version that built the binary:
 
-**Vanilla HTML:**
+```bash
+make build-wasm
+cp bin/ailang.wasm web/ailang-repl.js "$(go env GOROOT)/lib/wasm/wasm_exec.js" /path/to/site/
+```
+
+Then load both scripts and start the REPL:
+
 ```html
 <script src="wasm_exec.js"></script>
 <script src="ailang-repl.js"></script>
 <script>
   const repl = new AilangREPL();
   repl.init('/path/to/ailang.wasm').then(() => {
-    console.log(repl.eval('1 + 2')); // "3 :: Int"
+    console.log(repl.eval('1 + 2')); // 3 :: Int
   });
 </script>
 ```
 
-**Docusaurus / React:** Copy `ailang.wasm` + `wasm_exec.js` to `docs/static/wasm/`, copy `web/ailang-repl.js` + `web/AilangRepl.jsx` to `docs/src/components/`, add `/wasm/wasm_exec.js` (`async: false`) to `scripts` in `docusaurus.config.js`, and render `<AilangRepl />` in MDX.
-
-</details>
+**Docusaurus:** put `ailang.wasm` and `wasm_exec.js` in `static/wasm/`, `ailang-repl.js` in `static/js/`, and `web/AilangRepl.jsx` in `src/components/`. Add `/wasm/wasm_exec.js` and `/js/ailang-repl.js` (both `async: false`) to `scripts` in `docusaurus.config.js`, then import and render `<AilangRepl />` in MDX.
 
 ## JavaScript API (`AilangREPL`)
 
 | Method | Returns | Purpose |
 |---|---|---|
 | `init(wasmPath)` / `onReady(cb)` | `Promise` / `void` | Initialize WASM binary and embedded stdlib |
-| `eval(input)` / `command(cmd)` / `reset()` | `string` | Evaluate expression, run REPL command (`:type`, `:help`), or reset state |
+| `eval(input)` / `command(cmd)` | `string` | Evaluate an expression or run a REPL command (`:type`, `:help`) |
+| `reset()` | `string` | Clear the session, including your modules and granted capabilities |
 | `getVersion()` / `getVersionInfo()` / `needsContinuation(line)` | `string \| Object \| bool` | Version info and multi-line input check |
-| `loadModule(name, code)` / `listModules()` / `importModule(name)` | `{success, exports?, error?}` | Compile and register AILANG modules (explicit `export` or REPL-style) |
-| `call(mod, fn, ...args)` | `{success, result?, error?}` | Call exported function directly (supports `number`, `string`, `boolean`, `array`) |
-| `setEffectHandler(cap, op, fn)` / `setAIHandler(fn)` / `grantCapability(cap)` | `{success, error?}` | Bridge AILANG capabilities (`IO`, `FS`, `Net`, `AI`, `Clock`) to JS callbacks |
-| `evalAsync(input)` / `callAsync(mod, fn, ...args)` | `Promise` | Async variants required when JS effect handlers return `Promise`s |
+| `loadModule(name, code)` | `{success, exports?, error?}` | Compile and register a module |
+| `listModules()` / `importModule(name)` | `string[]` / `string` | List loaded modules, or import one into the prompt |
+| `call(mod, fn, ...args)` | `{success, result?, display?, error?}` | Call an exported function |
+| `setEffectHandler(cap, handlers)` / `setAIHandler(fn)` | `{success, error?}` | Back an effect with JavaScript and grant its capability |
+| `grantCapability(cap)` | `{success, error?}` | Grant a capability without a handler |
+| `evalAsync(input)` / `callAsync(mod, fn, ...args)` | `Promise` | Required when an effect handler returns a `Promise` |
 
 ```javascript
 const repl = new AilangREPL();
 await repl.init('/wasm/ailang.wasm');
 
-repl.loadModule('math', `
-let add: Int -> Int -> Int = \\x. \\y. x + y
-let greet = \\name. "Hello, " <> name
+// Write \${...} so that AILANG, not the JavaScript template, fills it in.
+const loaded = repl.loadModule('demo/math', `
+module demo/math
+export func add(x: int, y: int) -> int = x + y
+export func greet(name: string) -> string = "Hello, \${name}"
 `);
-console.log(repl.call('math', 'add', 2, 3).result); // "5 :: Int"
+if (!loaded.success) throw new Error(loaded.error);
+
+repl.call('demo/math', 'add', 2, 3).result;      // 5 (a JavaScript number)
+repl.call('demo/math', 'greet', 'Ada').result;   // "Hello, Ada"
 ```
 
-<details>
-<summary>Complete invoice processor HTML example</summary>
-
-```html
-<script src="wasm_exec.js"></script>
-<script src="ailang-repl.js"></script>
-<script>
-  const repl = new AilangREPL();
-  repl.init('/wasm/ailang.wasm').then(() => {
-    const result = repl.loadModule('invoice', `
-let calculateTotal: Int -> Float -> Float = \\quantity. \\unitPrice.
-  int_to_float(quantity) * unitPrice
-let applyDiscount: Float -> Float -> Float = \\total. \\discountPercent.
-  total * (1.0 - discountPercent / 100.0)
-    `);
-    if (result.success) {
-      console.log(repl.call('invoice', 'applyDiscount', 99.95, 10).result);
-    }
-  });
-</script>
-```
-
-</details>
+`result` is a JavaScript value; `display` is the text that AILANG's `show` gives. `call` accepts numbers, strings, booleans, arrays and objects. `callAsync` accepts only numbers, strings and booleans, so pass structured data to it as a JSON string.
 
 ## Effect Handlers in the Browser
 
-In the browser, JavaScript callbacks back AILANG's `! {IO}`, `! {Net}`, `! {Clock}`, and `! {AI}` effects. Use `ailangEvalAsync` / `ailangCallAsync` (or `repl.evalAsync` / `repl.callAsync`) whenever any handler is `async`:
+Handlers are keyed by operation name. Use `callAsync` or `evalAsync` if any handler is `async`:
 
 ```javascript
-ailangSetEffectHandler("IO", {
+repl.setEffectHandler('IO', {
   print:    (msg) => { output.textContent += msg; },
   println:  (msg) => { output.textContent += msg + '\n'; },
-  readLine: ()    => prompt("Enter input:")
+  readLine: ()    => prompt('Enter input:') ?? ''
 });
 
-ailangSetAIHandler(async (input) => {
+repl.setAIHandler(async (input) => {
   const resp = await fetch('/api/ai', { method: 'POST', body: input });
-  return await resp.text(); // auto-grants AI capability
+  return await resp.text();
 });
 
-repl.loadModule('demo', `
-module demo
+repl.loadModule('demo/ask', `
+module demo/ask
 import std/ai as AI
 export func ask(question: string) -> string ! {AI} = AI.call(question)
 `);
 
-const answer = await ailangCallAsync('demo', 'ask', 'What is 2+2?');
+const answer = await repl.callAsync('demo/ask', 'ask', 'What is 2+2?');
+console.log(answer.success ? answer.result : answer.error);
 ```
 
-For typed multi-turn `std/ai` (`step`, `stepWithCache`, `stepWithStream`), see [Browser `ai.step` (BYO API key)](./wasm-ai-step-byo-key.md).
+| Effect | In the browser |
+|---|---|
+| `IO`, `FS`, `Stream` | Your `setEffectHandler` functions. `IO` is granted from the start and prints to the console by default |
+| `AI` | `setAIHandler`. For typed multi-turn `step` calls, see [Browser `ai.step` (BYO API key)](./wasm-ai-step-byo-key.md) |
+| `Clock` | Built in: call `grantCapability('Clock')`. Handlers are ignored |
+| `Net` | Handlers are ignored, so `std/net` cannot be routed through `fetch`. Fetch in JavaScript and pass the response to your function as an argument |
 
 What crosses between JavaScript and AILANG is checked against the declared types:
 
@@ -127,7 +120,7 @@ What crosses between JavaScript and AILANG is checked against the declared types
 
 ### Loading a module again
 
-`ailangLoadModule` with a name that is already loaded replaces that module, and compiles the modules that
+`loadModule` with a name that is already loaded replaces that module, and compiles the modules that
 import it again. Their top-level values are computed again too. If one of them no longer compiles, calls of it
 return the compiler's error until you load a version that fits. At the prompt, names keep the code they
 had. If the new module declares other types, names that use the old ones must be defined or imported again.
@@ -164,25 +157,13 @@ export func relay(to: string, payload: string) -> string ! {Msg} = {
 }
 ```
 
-## Capabilities, Deployment & Troubleshooting
-
-| Feature | CLI | WASM |
-|---|---|---|
-| Stdlib (`std/*`) | Yes | Embedded (`importModule('std/list')`) |
-| Effects (`IO`, `Net`, `FS`, `AI`, `Clock`) | `--caps` | JS callbacks (`Net` subject to CORS; `FS` via JS storage) |
-| Custom file imports | Yes | Use `loadModule()` |
-| REPL history persistence | Yes | No |
-
-<details>
-<summary>Static hosting, CI/CD bundling, and common troubleshooting</summary>
+## Deployment & Troubleshooting
 
 - **Nginx / CDN**: Enable `gzip_types application/wasm;`, set `Cache-Control "public, max-age=31536000, immutable"`, and add `<link rel="preload" href="/wasm/ailang.wasm" as="fetch" crossorigin>`.
-- **"ambiguous type variable α with classes [Num]"**: Add explicit parameter/return type annotations on numeric REPL functions (`let add: Int -> Int -> Int = ...`).
-- **"module X not loaded"**: Call `repl.loadModule(name, code)` before `importModule(name)` or `call(name, ...)`.
-- **Effects silent or failing**: Register handlers or call `repl.grantCapability(...)` before running, and use `evalAsync`/`callAsync` for Promise-returning callbacks.
-
-</details>
+- **"ambiguous type variable α with classes [Num]"**: Add parameter and return types to the function.
+- **"module X not loaded"**: Call `repl.loadModule(name, code)` before `importModule(name)` or `call(name, ...)`. The standard library is already loaded.
+- **Effects failing**: Register the handler or call `repl.grantCapability(...)` before running, and use `evalAsync`/`callAsync` for Promise-returning handlers.
 
 ## Next Steps
 
-- [Live Playground](/docs/playground) · [Browser `ai.step` (BYO key)](./wasm-ai-step-byo-key) · [Web Example Source](https://github.com/sunholo-data/ailang/blob/main/web/example.mdx)
+- [Live Playground](/docs/playground) · [Browser `ai.step` (BYO key)](./wasm-ai-step-byo-key)

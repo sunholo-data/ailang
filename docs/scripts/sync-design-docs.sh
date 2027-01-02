@@ -15,17 +15,24 @@ GITHUB_BASE="https://github.com/sunholo-data/ailang/blob/dev/design_docs"
 IMPLEMENTED_OUTPUT="$DOCS_DIR/docs/design-docs.md"
 ROADMAP_OUTPUT="$DOCS_DIR/docs/roadmap/index.md"
 
-# Extract title from markdown file (first H1 heading)
-extract_title() {
-    local file="$1"
-    local title
-    title=$(grep -m1 "^# " "$file" 2>/dev/null || true)
-    title=${title#\# }
-    if [ -z "$title" ]; then
-        # Fallback to filename
-        title=$(basename "$file" .md | tr '_-' ' ')
+# Set REPLY to title from markdown file (first H1 heading) without forking per file
+extract_title_var() {
+    local file="$1" line
+    REPLY=""
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            "# "*)
+                REPLY="${line#\# }"
+                break
+                ;;
+        esac
+    done < "$file" 2>/dev/null
+    if [ -z "$REPLY" ]; then
+        REPLY="${file##*/}"
+        REPLY="${REPLY%.md}"
+        REPLY="${REPLY//_/ }"
+        REPLY="${REPLY//-/ }"
     fi
-    echo "$title"
 }
 
 # Convert version folder name to display version (v0_3_10 -> v0.3.10)
@@ -42,7 +49,8 @@ sort_versions() {
 
 # Generate implemented design docs page
 generate_implemented() {
-    cat > "$IMPLEMENTED_OUTPUT" << 'EOF'
+    local tmp="${IMPLEMENTED_OUTPUT}.tmp.$$"
+    cat > "$tmp" << 'EOF'
 ---
 title: Design Documents
 sidebar_position: 100
@@ -65,8 +73,7 @@ EOF
         local version_path="$DESIGN_DOCS_DIR/implemented/$version_dir"
         [ -d "$version_path" ] || continue
 
-        local display_version
-        display_version=$(format_version "$version_dir")
+        local display_version="${version_dir//_/.}"
 
         # Get all markdown files in this version
         local docs
@@ -75,36 +82,38 @@ EOF
 
         version_count=$((version_count + 1))
 
-        echo "" >> "$IMPLEMENTED_OUTPUT"
-        echo "## $display_version" >> "$IMPLEMENTED_OUTPUT"
-        echo "" >> "$IMPLEMENTED_OUTPUT"
+        echo ""
+        echo "## $display_version"
+        echo ""
 
         for doc in $docs; do
             local filename
             filename=${doc##*/}
-            local title
-            title=$(extract_title "$doc")
+            extract_title_var "$doc"
+            local title="$REPLY"
             local github_link="$GITHUB_BASE/implemented/$version_dir/$filename"
 
-            echo "- [$title]($github_link)" >> "$IMPLEMENTED_OUTPUT"
+            echo "- [$title]($github_link)"
             total_docs=$((total_docs + 1))
         done
-    done
+    done >> "$tmp"
 
     # Add summary at the end
-    cat >> "$IMPLEMENTED_OUTPUT" << EOF
+    cat >> "$tmp" << EOF
 
 ---
 
 *Generated at build time. $total_docs design documents across $version_count versions.*
 EOF
 
+    mv "$tmp" "$IMPLEMENTED_OUTPUT"
     echo "Generated $IMPLEMENTED_OUTPUT ($total_docs docs, $version_count versions)"
 }
 
 # Generate roadmap page from planned design docs
 generate_roadmap() {
-    cat > "$ROADMAP_OUTPUT" << 'EOF'
+    local tmp="${ROADMAP_OUTPUT}.tmp.$$"
+    cat > "$tmp" << 'EOF'
 ---
 title: Roadmap
 sidebar_position: 1
@@ -133,8 +142,7 @@ EOF
         local version_path="$DESIGN_DOCS_DIR/planned/$version_dir"
         [ -d "$version_path" ] || continue
 
-        local display_version
-        display_version=$(format_version "$version_dir")
+        local display_version="${version_dir//_/.}"
 
         # Get all markdown files in this version
         local docs
@@ -143,25 +151,25 @@ EOF
 
         folder_count=$((folder_count + 1))
 
-        echo "" >> "$ROADMAP_OUTPUT"
+        echo ""
         # Preserve links to the old "Planned for ..." headings.
-        echo "## $display_version {#planned-for-${display_version//./}}" >> "$ROADMAP_OUTPUT"
-        echo "" >> "$ROADMAP_OUTPUT"
+        echo "## $display_version {#planned-for-${display_version//./}}"
+        echo ""
 
         for doc in $docs; do
             local filename
             filename=${doc##*/}
-            local title
-            title=$(extract_title "$doc")
+            extract_title_var "$doc"
+            local title="$REPLY"
             local github_link="$GITHUB_BASE/planned/$version_dir/$filename"
 
-            echo "- [$title]($github_link)" >> "$ROADMAP_OUTPUT"
+            echo "- [$title]($github_link)"
             total_docs=$((total_docs + 1))
         done
-    done
+    done >> "$tmp"
 
     # Add vision section
-    cat >> "$ROADMAP_OUTPUT" << 'EOF'
+    cat >> "$tmp" << 'EOF'
 
 ## Long-term Vision
 
@@ -177,12 +185,13 @@ For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/v
 EOF
 
     # Add footer
-    cat >> "$ROADMAP_OUTPUT" << EOF
+    cat >> "$tmp" << EOF
 ---
 
 *Generated at build time. $total_docs documents across $folder_count folders.*
 EOF
 
+    mv "$tmp" "$ROADMAP_OUTPUT"
     echo "Generated $ROADMAP_OUTPUT ($total_docs docs, $folder_count folders)"
 }
 

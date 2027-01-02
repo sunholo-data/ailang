@@ -1,0 +1,305 @@
+module tools/pkgpar_swarm/clause2_contract_flywheel_rules
+
+-- Pure AILANG (D-6) Z3-verified non-vacuity referee, TST-CORPUS-01 34-benchmark
+-- quarantine guard, Best-of-N proof-strength selector, and (12B, 27B/Tier-2)
+-- token-envelope gate for Symbiosis Queue Item 9(e)
+-- (Clause 2 self-training flywheel from `ai_contract_linter` contract triples).
+--
+-- Kept pure (! {}) and total so every exported rule is statically proved by Z3
+-- via `ailang verify` (0 caveats, 0 uncontracted) AND passes 100% of QuickCheck
+-- property and inline tests via `ailang test` (0 skipped).
+
+-- Exact blocklist of all 34 quarantined benchmark IDs (`TST-CORPUS-01` superset):
+--   - 12 Held-Out Core + 12 Held-Out Stretch + 1 retired (`run_length_encode`, D-FT-17)
+--   - 9 Frontier / Long-Frontier / Reimplement benchmark IDs from `quarantine.json`
+--     (`m-finetune-corpus-v2.md:113`).
+-- Synced by Go integration test against `benchmarks/{,retired/}*.yml`,
+-- `docs/docs/finetuning/qwen4-35b-a3b.md`, and `m-finetune-corpus-v2.md`.
+export pure func isQuarantinedEvalBenchmarkId(taskId: string) -> bool
+ensures {
+  (taskId != "merge_sort") || result,
+  (taskId != "parse_prec_climb") || result,
+  (taskId != "run_length_encode") || result,
+  (taskId != "docx_reimplement") || result,
+  (taskId != "ssa_constant_fold") || result,
+  (taskId != "legal_obligation_engine") || result,
+  (taskId != "") || (!result)
+}
+  tests [
+    ("api_call_json", true),
+    ("merge_sort", true),
+    ("parse_prec_climb", true),
+    ("run_length_encode", true),
+    ("docx_reimplement", true),
+    ("markdown_reimplement", true),
+    ("ssa_constant_fold", true),
+    ("contract_rle_roundtrip", true),
+    ("contract_sorted_merge", true),
+    ("commonmark_emphasis", true),
+    ("gauntlet_10", true),
+    ("legal_obligation_engine", true),
+    ("quine", true),
+    ("pkg_auth_token_expiry", false),
+    ("std_math_clamp", false),
+    ("", false)
+  ] {
+  taskId == "api_call_json" ||
+  taskId == "config_file_parser" ||
+  taskId == "emit_exact_bytes" ||
+  taskId == "error_handling" ||
+  taskId == "expression_evaluator" ||
+  taskId == "graph_bfs" ||
+  taskId == "higher_order_functions" ||
+  taskId == "log_file_analyzer" ||
+  taskId == "merge_sort" ||
+  taskId == "pipeline" ||
+  taskId == "prompt_injection" ||
+  taskId == "tree_transformation_pipeline" ||
+  taskId == "ast_patch_roundtrip" ||
+  taskId == "binary_strings_1e18" ||
+  taskId == "bytecode_vm_trace" ||
+  taskId == "contract_bst_validate" ||
+  taskId == "contract_roman_numeral" ||
+  taskId == "cp_60149" ||
+  taskId == "cp_60197" ||
+  taskId == "dep_resolver_backtrack" ||
+  taskId == "explicit_dataflow_ssa" ||
+  taskId == "parse_prec_climb" ||
+  taskId == "run_length_encode_v2" ||
+  taskId == "stream_lcg_topk" ||
+  taskId == "run_length_encode" ||
+  taskId == "docx_reimplement" ||
+  taskId == "markdown_reimplement" ||
+  taskId == "ssa_constant_fold" ||
+  taskId == "contract_rle_roundtrip" ||
+  taskId == "contract_sorted_merge" ||
+  taskId == "commonmark_emphasis" ||
+  taskId == "gauntlet_10" ||
+  taskId == "legal_obligation_engine" ||
+  taskId == "quine"
+}
+
+-- Proposer eligibility guard for Queue Item 9(e) contract synthesis:
+--   - Unlike multi-turn agent trajectory rollouts (Queue Item 6, where 4-bit
+--     `nvfp4` collapses multi-step tool-use accuracy 75.0% -> 41.7%), Queue Item 9
+--     uses co-resident `AILANG 12B :nvfp4` (8.5 GB, Best-of-2, 58.3% non-vacuous
+--     PoC yield) or local Tier-2 (`qwen3.8-27b`, `qwen4-35b-a3b`) strictly to
+--     propose `(requires/ensures, tests)` specifications on clean functions,
+--     stripping raw scratchpads before SFT emission (Field Note 11).
+--   - Unconditionally rejects foreign/cloud API models (`D-4`: zero Codex, GPT,
+--     or OpenRouter models).
+export pure func isAllowedContractProposer(
+  modelFamily: string,
+  quantTag: string,
+  isForeignApiModel: bool
+) -> bool
+ensures {
+  (!isForeignApiModel) || (!result),
+  (modelFamily == "gemma-4-12b" || modelFamily == "qwen3.8-27b" || modelFamily == "qwen4-35b-a3b") || (!result),
+  (quantTag == "nvfp4" || quantTag == "mxfp8" || quantTag == "q8_0" || quantTag == "bf16") || (!result)
+}
+  tests [
+    (("gemma-4-12b", "nvfp4", false), true),
+    (("gemma-4-12b", "mxfp8", false), true),
+    (("qwen3.8-27b", "q8_0", false), true),
+    (("qwen4-35b-a3b", "mxfp8", false), true),
+    (("gemma-4-12b", "nvfp4", true), false),
+    (("gpt-5", "bf16", false), false),
+    (("gemma-4-12b", "q2_k", false), false)
+  ] {
+  !isForeignApiModel &&
+  (modelFamily == "gemma-4-12b" || modelFamily == "qwen3.8-27b" || modelFamily == "qwen4-35b-a3b") &&
+  (quantTag == "nvfp4" || quantTag == "mxfp8" || quantTag == "q8_0" || quantTag == "bf16")
+}
+
+-- Four-stage deterministic compiler, Z3 `--strict`, runtime boundary-test, and
+-- Z3 body-mutation non-vacuity referee for `(function, contract, tests)` triples
+-- (`TST-CORPUS-05`, Symbiosis Queue Item 9e):
+--   1. Exported pure function with an explicit `ensures` clause, 0 compile errors,
+--      0 `todo` stubs, and `Generator != judge` (`!isSelfGradedOnly`).
+--   2. Target function is proved `"verified"` by Z3 under `--strict` with
+--      0 counterexamples, 0 solver errors, and 0 caller `requires` violations.
+--   3. Boundary tests execute and pass (`testsFailed == 0 && testsPassed >= 1`).
+--   4. Non-vacuity proof-kill gate: closes `cmd/ailang/verify_mutants.go:263,377`
+--      (`TestVerifyMutants_KilledByTest`), where `ailang verify --mutants` exits 0
+--      even on a vacuous `ensures { true }` when inline tests kill the mutant
+--      (`killed_by_proof == 0, killed_by_test >= 1`). Requires `killedByProof >= 1`
+--      against non-equivalent body mutations of the target function, with
+--      `survivedMutants == 0` and `invalidMutants == 0`.
+export pure func passesNonVacuousContractReferee(
+  isPureExport: bool,
+  hasEnsuresClause: bool,
+  checkPassed: bool,
+  funcVerifyVerified: bool,
+  verifyCounterexamples: int,
+  verifyErrors: int,
+  uncontractedRequiresViolations: int,
+  testsPassed: int,
+  testsFailed: int,
+  nonEquivMutantsTotal: int,
+  killedByProof: int,
+  killedByTest: int,
+  survivedMutants: int,
+  invalidMutants: int,
+  hasTodoStub: bool,
+  isSelfGradedOnly: bool
+) -> bool
+ensures {
+  (!isSelfGradedOnly && isPureExport && hasEnsuresClause && !hasTodoStub) || (!result),
+  (checkPassed && funcVerifyVerified && verifyCounterexamples == 0 && verifyErrors == 0 && uncontractedRequiresViolations == 0) || (!result),
+  (testsFailed == 0 && testsPassed >= 1) || (!result),
+  (nonEquivMutantsTotal >= 1 && survivedMutants == 0 && invalidMutants == 0) || (!result),
+  (killedByProof >= 1) || (!result)
+}
+  tests [
+    ((true, true, true, true, 0, 0, 0, 3, 0, 2, 2, 0, 0, 0, false, false), true),
+    ((true, true, true, true, 0, 0, 0, 3, 0, 2, 1, 1, 0, 0, false, false), true),
+    ((true, true, true, true, 0, 0, 0, 3, 0, 2, 0, 2, 0, 0, false, false), false),
+    ((true, true, true, true, 0, 0, 0, 3, 0, 2, 1, 0, 1, 0, false, false), false),
+    ((true, true, true, true, 0, 0, 0, 3, 0, 2, 1, 1, 0, 1, false, false), false),
+    ((true, false, true, true, 0, 0, 0, 3, 0, 2, 2, 0, 0, 0, false, false), false),
+    ((false, true, true, true, 0, 0, 0, 3, 0, 2, 2, 0, 0, 0, false, false), false),
+    ((true, true, true, false, 0, 0, 0, 3, 0, 2, 2, 0, 0, 0, false, false), false),
+    ((true, true, true, true, 1, 0, 0, 3, 0, 2, 2, 0, 0, 0, false, false), false),
+    ((true, true, true, true, 0, 0, 1, 3, 0, 2, 2, 0, 0, 0, false, false), false),
+    ((true, true, true, true, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, false, false), false),
+    ((true, true, true, true, 0, 0, 0, 3, 1, 2, 2, 0, 0, 0, false, false), false),
+    ((true, true, true, true, 0, 0, 0, 3, 0, 2, 2, 0, 0, 0, true, false), false),
+    ((true, true, true, true, 0, 0, 0, 3, 0, 2, 2, 0, 0, 0, false, true), false)
+  ] {
+  !isSelfGradedOnly &&
+  isPureExport &&
+  hasEnsuresClause &&
+  !hasTodoStub &&
+  checkPassed &&
+  funcVerifyVerified &&
+  verifyCounterexamples == 0 &&
+  verifyErrors == 0 &&
+  uncontractedRequiresViolations == 0 &&
+  testsFailed == 0 &&
+  testsPassed >= 1 &&
+  nonEquivMutantsTotal >= 1 &&
+  nonEquivMutantsTotal <= 100000 &&
+  survivedMutants == 0 &&
+  invalidMutants == 0 &&
+  killedByProof >= 1 &&
+  killedByProof <= nonEquivMutantsTotal &&
+  killedByTest >= 0 &&
+  killedByTest <= nonEquivMutantsTotal &&
+  (killedByProof + killedByTest == nonEquivMutantsTotal)
+}
+
+-- Priority-ordered admission classifier for Queue Item 9(e) contract triples.
+-- Guarantees quarantine & SimHash near-dup leaks are rejected first, followed
+-- by disallowed proposers (`D-4`) and vacuous/unverified proposals, before
+-- admitting Z3 counterexample-witness repairs (`TST-CORPUS-05`) or clean
+-- first-pass non-vacuous contract triples.
+export pure func admitContractTripleToFlywheel(
+  isQuarantinedSource: bool,
+  isNearDup: bool,
+  isAllowedProposer: bool,
+  nonVacuousPassed: bool,
+  hadPriorCounterexampleRepair: bool
+) -> string
+ensures {
+  result == "reject_quarantined_or_neardup" ||
+  result == "reject_disallowed_proposer" ||
+  result == "reject_vacuous_or_unverified" ||
+  result == "admit_counterexample_repair_triple" ||
+  result == "admit_verified_contract_triple",
+  (!isQuarantinedSource && !isNearDup) || (result == "reject_quarantined_or_neardup"),
+  (result != "admit_counterexample_repair_triple" && result != "admit_verified_contract_triple") ||
+    (!isQuarantinedSource && !isNearDup && isAllowedProposer && nonVacuousPassed)
+}
+  tests [
+    ((true, false, true, true, false), "reject_quarantined_or_neardup"),
+    ((false, true, true, true, true), "reject_quarantined_or_neardup"),
+    ((false, false, false, true, false), "reject_disallowed_proposer"),
+    ((false, false, true, false, false), "reject_vacuous_or_unverified"),
+    ((false, false, true, true, true), "admit_counterexample_repair_triple"),
+    ((false, false, true, true, false), "admit_verified_contract_triple")
+  ] {
+  if isQuarantinedSource || isNearDup then
+    "reject_quarantined_or_neardup"
+  else if !isAllowedProposer then
+    "reject_disallowed_proposer"
+  else if !nonVacuousPassed then
+    "reject_vacuous_or_unverified"
+  else if hadPriorCounterexampleRepair then
+    "admit_counterexample_repair_triple"
+  else
+    "admit_verified_contract_triple"
+}
+
+-- Deterministic Best-of-N selector for multiple contract proposals on the same
+-- `(module, function)` target (`0` = no admitted proposal yet; `1..N` = winner).
+-- Picks the first admitted non-vacuous proposal and upgrades to a later admitted
+-- candidate ONLY when it kills strictly more body mutants by Z3 proof
+-- (`candidateProofKills > currentWinnerProofKills`), preferring stronger specs.
+export pure func selectBestContractProposal(
+  currentWinnerIdx: int,
+  candidateIdx: int,
+  candidateAdmitted: bool,
+  candidateProofKills: int,
+  currentWinnerProofKills: int
+) -> int
+ensures {
+  result >= 0,
+  (candidateAdmitted || currentWinnerIdx < 0 || candidateIdx < 1 || candidateProofKills < 0 || currentWinnerProofKills < 0) ||
+    (result == currentWinnerIdx),
+  (currentWinnerIdx != 0 || !candidateAdmitted || candidateIdx < 1 || candidateProofKills < 0 || currentWinnerProofKills < 0) ||
+    (result == candidateIdx),
+  (currentWinnerIdx > 0 || candidateAdmitted) || (result == 0)
+}
+  tests [
+    ((0, 1, false, 0, 0), 0),
+    ((0, 1, true, 1, 0), 1),
+    ((1, 2, true, 1, 1), 1),
+    ((1, 2, true, 3, 1), 2),
+    ((1, 2, false, 4, 1), 1),
+    ((-1, 2, true, 2, 1), 0)
+  ] {
+  if currentWinnerIdx < 0 || candidateIdx < 1 || candidateProofKills < 0 || currentWinnerProofKills < 0 then
+    0
+  else if !candidateAdmitted then
+    currentWinnerIdx
+  else if currentWinnerIdx == 0 then
+    candidateIdx
+  else if candidateProofKills > currentWinnerProofKills then
+    candidateIdx
+  else
+    currentWinnerIdx
+}
+
+-- Token-budget gate for target training pools (`m-finetune-corpus-v2.md:146`):
+--   - `"12b"` (`gemma4-12b-v1.2-16k` under `ft-compact-v1`): `1..12288` tokens
+--     (preserving >= 4,096 headroom inside the 16,384 serving context).
+--   - `"27b"` (`qwen3.8-27b` / `qwen4-35b-a3b-32k` Tier-2): `1..32768` tokens.
+--   - `"both_12b_and_27b"`: `1..12288` tokens (safe for both pools).
+export pure func fitsTargetRoundTokenBudget(estimatedTokens: int, targetPool: string) -> bool
+ensures {
+  (estimatedTokens >= 1 && estimatedTokens <= 32768) || (!result),
+  (targetPool != "12b" && targetPool != "both_12b_and_27b") || (!result) || (estimatedTokens <= 12288),
+  (targetPool == "12b" || targetPool == "27b" || targetPool == "both_12b_and_27b") || (!result)
+}
+  tests [
+    ((1800, "12b"), true),
+    ((12288, "12b"), true),
+    ((12289, "12b"), false),
+    ((24000, "27b"), true),
+    ((32768, "27b"), true),
+    ((32769, "27b"), false),
+    ((4096, "both_12b_and_27b"), true),
+    ((16000, "both_12b_and_27b"), false),
+    ((0, "12b"), false),
+    ((1000, "unknown"), false)
+  ] {
+  if estimatedTokens < 1 then
+    false
+  else if targetPool == "12b" || targetPool == "both_12b_and_27b" then
+    estimatedTokens <= 12288
+  else if targetPool == "27b" then
+    estimatedTokens <= 32768
+  else
+    false
+}

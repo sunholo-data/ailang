@@ -353,6 +353,8 @@ Measured 2026-10-01 at `91eb860a2`: `docs/docs` is 184 pages / 68,687 lines. Eac
    (954), `go-interop.md` (908): cut version narration and history to the changelog, check every
    command and flag against the binary (CLI went 89 → 17 top-level commands; old names still
    resolve as routes, so teach the new ones). One page per iteration, largest first.
+   `go-interop.md`, `wasm-integration.md`, `debugging.md` and `telemetry.md` corrected 2027-01-02.
+   Next: `traces.md` (it promises every function call, but the default tier records none).
 7. **docs-19 · clause 4 · release gap v0.36 → v1.0.0-rc.5 (widened 2026-12-08, Mark attended).**
    List user-facing features shipped since v0.36 with no page; add each as a section in an existing
    page where one fits. Ranked below clause 5 on purpose.

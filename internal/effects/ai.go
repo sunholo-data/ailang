@@ -246,41 +246,13 @@ func (c *AIContext) CallJson(input string, schema string) (string, error) {
 // Sentinel error path (no handler) returns ErrNoAIHandler so the calling
 // effect op can wrap it as AIError{ProviderNotFound} for the AILANG side.
 func (c *AIContext) Step(model string, messages []ai.Message, tools []ai.ToolSchema) (*ai.Response, error) {
-	resolved, initErr := c.ready()
-	if initErr != nil {
-		return nil, initErr
-	}
-	if resolved != c {
-		return resolved.Step(model, messages, tools)
-	}
-	if c.handler == nil {
-		return nil, ErrNoAIHandler
-	}
-	handler, resolvedModel, err := c.resolveRoute(model)
-	if err != nil {
-		return nil, err
-	}
-	return handler.Step(resolvedModel, messages, tools)
+	return c.runStep(nil, model, messages, tools, stepCall{plain: true})
 }
 
 // StepWithCache is the cache-aware variant — passes through to the handler.
 // Empty cacheBreakpoints behaves bit-for-bit identically to Step.
 func (c *AIContext) StepWithCache(model string, messages []ai.Message, tools []ai.ToolSchema, cacheBreakpoints []ai.CacheBreakpoint) (*ai.Response, error) {
-	resolved, initErr := c.ready()
-	if initErr != nil {
-		return nil, initErr
-	}
-	if resolved != c {
-		return resolved.StepWithCache(model, messages, tools, cacheBreakpoints)
-	}
-	if c.handler == nil {
-		return nil, ErrNoAIHandler
-	}
-	handler, resolvedModel, err := c.resolveRoute(model)
-	if err != nil {
-		return nil, err
-	}
-	return handler.StepWithCache(resolvedModel, messages, tools, cacheBreakpoints)
+	return c.runStep(nil, model, messages, tools, stepCall{breakpoints: cacheBreakpoints})
 }
 
 // StepWithOptions is the options-aware variant — passes through to handlers
@@ -288,49 +260,14 @@ func (c *AIContext) StepWithCache(model string, messages []ai.Message, tools []a
 // AIHandlerWithOptions, empty options fall back to StepWithCache while
 // non-empty options fail loudly with CodeCapabilityNotSupported.
 func (c *AIContext) StepWithOptions(model string, messages []ai.Message, tools []ai.ToolSchema, cacheBreakpoints []ai.CacheBreakpoint, opts ai.StepOptions) (*ai.Response, error) {
-	resolved, initErr := c.ready()
-	if initErr != nil {
-		return nil, initErr
-	}
-	if resolved != c {
-		return resolved.StepWithOptions(model, messages, tools, cacheBreakpoints, opts)
-	}
-	if c.handler == nil {
-		return nil, ErrNoAIHandler
-	}
-	handler, resolvedModel, err := c.resolveRoute(model)
-	if err != nil {
-		return nil, err
-	}
-	if oh, ok := handler.(AIHandlerWithOptions); ok {
-		return oh.StepWithOptions(resolvedModel, messages, tools, cacheBreakpoints, opts)
-	}
-	if opts == (ai.StepOptions{}) {
-		return handler.StepWithCache(resolvedModel, messages, tools, cacheBreakpoints)
-	}
-	return nil, ai.NewAIError(ai.CodeCapabilityNotSupported,
-		"stepWithOptions: configured AI handler does not support per-call step options", false)
+	return c.runStep(nil, model, messages, tools, stepCall{breakpoints: cacheBreakpoints, opts: &opts})
 }
 
 // StepWithStream is the streaming variant — passes through to the handler.
 // onChunk fires per-chunk during SSE processing; final return is the same
 // typed *ai.Response as StepWithCache.
 func (c *AIContext) StepWithStream(model string, messages []ai.Message, tools []ai.ToolSchema, cacheBreakpoints []ai.CacheBreakpoint, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
-	resolved, initErr := c.ready()
-	if initErr != nil {
-		return nil, initErr
-	}
-	if resolved != c {
-		return resolved.StepWithStream(model, messages, tools, cacheBreakpoints, onChunk)
-	}
-	if c.handler == nil {
-		return nil, ErrNoAIHandler
-	}
-	handler, resolvedModel, err := c.resolveRoute(model)
-	if err != nil {
-		return nil, err
-	}
-	return handler.StepWithStream(resolvedModel, messages, tools, cacheBreakpoints, onChunk)
+	return c.runStep(nil, model, messages, tools, stepCall{breakpoints: cacheBreakpoints, stream: true, onChunk: onChunk})
 }
 
 // StepWithStreamOptions is the options-aware streaming variant (#2601).
@@ -338,28 +275,7 @@ func (c *AIContext) StepWithStream(model string, messages []ai.Message, tools []
 // handlers without it fall back to StepWithStream for empty options and fail
 // loudly with CodeCapabilityNotSupported for non-empty options.
 func (c *AIContext) StepWithStreamOptions(model string, messages []ai.Message, tools []ai.ToolSchema, cacheBreakpoints []ai.CacheBreakpoint, opts ai.StepOptions, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
-	resolved, initErr := c.ready()
-	if initErr != nil {
-		return nil, initErr
-	}
-	if resolved != c {
-		return resolved.StepWithStreamOptions(model, messages, tools, cacheBreakpoints, opts, onChunk)
-	}
-	if c.handler == nil {
-		return nil, ErrNoAIHandler
-	}
-	handler, resolvedModel, err := c.resolveRoute(model)
-	if err != nil {
-		return nil, err
-	}
-	if soh, ok := handler.(AIHandlerWithStreamOptions); ok {
-		return soh.StepWithStreamOptions(resolvedModel, messages, tools, cacheBreakpoints, opts, onChunk)
-	}
-	if opts == (ai.StepOptions{}) {
-		return handler.StepWithStream(resolvedModel, messages, tools, cacheBreakpoints, onChunk)
-	}
-	return nil, ai.NewAIError(ai.CodeCapabilityNotSupported,
-		"stepWithStreamOptions: configured AI handler does not support per-call stream options", false)
+	return c.runStep(nil, model, messages, tools, stepCall{breakpoints: cacheBreakpoints, stream: true, onChunk: onChunk, opts: &opts})
 }
 
 // StubAIHandler returns deterministic placeholder responses

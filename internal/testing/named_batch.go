@@ -51,7 +51,7 @@ type testCompile struct {
 }
 
 // vm loads the functions for tests, and the functions with a contract, on the VM.
-func (c *testCompile) vm(maxDepth int) (*vmProgram, error) {
+func (c *testCompile) vm(maxDepth int, interrupt *eval.Interrupt) (*vmProgram, error) {
 	if !c.loaded {
 		c.loaded = true
 		functions := c.functions
@@ -63,7 +63,7 @@ func (c *testCompile) vm(maxDepth int) (*vmProgram, error) {
 				}
 			}
 		}
-		c.program, c.programErr = loadVMProgram(c.res, maxDepth, functions)
+		c.program, c.programErr = loadVMProgram(c.res, maxDepth, interrupt, functions)
 	}
 	return c.program, c.programErr
 }
@@ -263,7 +263,7 @@ func (e *Executor) mappedTo(c *testCompile, ent namedEntry, err error) error {
 }
 
 func (e *Executor) vmCall(c *testCompile, name string) (propertyCall, error) {
-	program, err := c.vm(e.maxRecursionDepth)
+	program, err := c.vm(e.maxRecursionDepth, e.interrupt)
 	if err != nil {
 		return nil, err
 	}

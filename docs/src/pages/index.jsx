@@ -30,9 +30,9 @@ import { STABLE_RELEASE, ACTIVE_PROMPT } from '../constants/version';
 const V1_CANDIDATE = 'v1.0.0-rc.4';
 const IS_V1 = STABLE_RELEASE.startsWith('v1.');
 import BenchmarkMini from '../components/BenchmarkMini';
-import AddToAgent from '../components/AddToAgent';
 import LocalModels from '../components/LocalModels';
 import SpeedSection from '../components/Speed';
+import Film from '../components/Film';
 
 // Hero Section
 function HeroSection() {
@@ -386,7 +386,7 @@ function QuickStartSection() {
         <div className="quickstart-header">
           <h2 className="quickstart-title">Start in 30 Seconds</h2>
           <p className="quickstart-subtitle">
-            One command to install, or use your AI coding agent's plugin system
+            Install AILANG, then add the plugin for your coding agent. Plugins need Node.js 18 or newer.
           </p>
         </div>
 
@@ -394,7 +394,7 @@ function QuickStartSection() {
           <div className="quickstart-card quickstart-card-featured">
             <div className="quickstart-card-header">
               <Download size={24} />
-              <span>Quick Install</span>
+              <span>1. Install AILANG (macOS or Linux)</span>
             </div>
             <div className="quickstart-code">
               <pre>curl -fsSL https://ailang.sunholo.com/install.sh | bash</pre>
@@ -412,7 +412,7 @@ function QuickStartSection() {
           <div className="quickstart-card">
             <div className="quickstart-card-header">
               <Bot size={24} />
-              <span>Claude Code</span>
+              <span>2. Claude Code plugin</span>
             </div>
             <div className="quickstart-code">
               <pre>/plugin marketplace add sunholo-data/ailang_bootstrap{'\n'}/plugin install ailang</pre>
@@ -428,13 +428,13 @@ function QuickStartSection() {
           <div className="quickstart-card">
             <div className="quickstart-card-header">
               <Terminal size={24} />
-              <span>Codex CLI</span>
+              <span>2. Codex plugin</span>
             </div>
             <div className="quickstart-code">
-              <pre>codex plugin add https://github.com/sunholo-data/ailang_bootstrap</pre>
+              <pre>codex plugin marketplace add sunholo-data/ailang_bootstrap --ref stable{'\n'}codex plugin add ailang@ailang-marketplace</pre>
               <button
                 className="quickstart-copy"
-                onClick={() => copyToClipboard('codex plugin add https://github.com/sunholo-data/ailang_bootstrap', setCopiedCodex)}
+                onClick={() => copyToClipboard('codex plugin marketplace add sunholo-data/ailang_bootstrap --ref stable\ncodex plugin add ailang@ailang-marketplace', setCopiedCodex)}
               >
                 {copiedCodex ? <Check size={16} /> : <Copy size={16} />}
               </button>
@@ -877,7 +877,7 @@ function DemosShowcase() {
 
         <div className="demos-footer">
           <a href="https://www.sunholo.com/ailang-demos/" className="demos-view-all" target="_blank" rel="noopener noreferrer">
-            View All 9 Demos <ArrowRight size={16} />
+            View all demos <ArrowRight size={16} />
           </a>
         </div>
       </div>
@@ -1040,9 +1040,6 @@ function CTASection() {
         <div className="cta-content">
           <img src="/img/ailang-logo.svg" alt="AILANG" width="64" height="64" className="cta-logo" />
           <h2 className="cta-title">Ready to Build with AI?</h2>
-          <p className="cta-subtitle">
-            Start writing AILANG today. Full documentation, examples, and an interactive playground await.
-          </p>
           <div className="cta-actions">
             <Link to="/docs/guides/getting-started" className="cta-btn cta-btn-primary">
               Get Started
@@ -1073,14 +1070,14 @@ function CTASection() {
             <Globe size={20} />
             <div>
               <strong>Live Demos</strong>
-              <span>9 interactive demos</span>
+              <span>Run in your browser</span>
             </div>
           </a>
           <Link to="/docs/examples" className="cta-link">
             <Code2 size={20} />
             <div>
               <strong>Code Examples</strong>
-              <span>66 examples</span>
+              <span>Programs you can run</span>
             </div>
           </Link>
           <a href="https://github.com/sunholo-data/ailang" className="cta-link" target="_blank" rel="noopener noreferrer">
@@ -1148,13 +1145,6 @@ function CTASection() {
           font-size: clamp(1.75rem, 4vw, 2.5rem);
           color: white;
           margin-bottom: 1rem;
-        }
-
-        .cta-subtitle {
-          font-size: 1.1rem;
-          color: rgba(255, 255, 255, 0.7);
-          margin-bottom: 2rem;
-          line-height: 1.7;
         }
 
         .cta-actions {
@@ -1535,6 +1525,52 @@ function V1Section() {
   );
 }
 
+// Film Section
+function FilmSection() {
+  return (
+    <section className="film-section" id="two-universes">
+      <div className="film-container">
+        <h2 className="film-title">37 identical steps, and a bug</h2>
+        <p className="film-subtitle">
+          Two copies of the Game of Life match for 37 steps, then one falls apart. A contract
+          finds the bug without running either copy.
+        </p>
+        <Film id="two-universes">
+          1 min 41 s, with sound.{' '}
+          <a href="https://www.sunholo.com/ailang-demos/life/">Run the proof in your browser</a>, or
+          read the <Link to="/docs/guides/contracts">contracts guide</Link>.
+        </Film>
+      </div>
+      <style>{`
+        .film-section {
+          padding: 4rem 2rem;
+          border-bottom: 1px solid var(--ifm-color-emphasis-200);
+        }
+        .film-container {
+          max-width: 1200px;
+          margin: 0 auto;
+          text-align: center;
+        }
+        .film-title {
+          font-size: 2rem;
+          font-weight: 700;
+          margin: 0 0 0.5rem 0;
+          color: var(--ifm-color-content);
+        }
+        .film-subtitle {
+          font-size: 1.05rem;
+          color: var(--ifm-color-content-secondary);
+          margin: 0 auto;
+          max-width: 720px;
+        }
+        @media (max-width: 600px) {
+          .film-section { padding: 3rem 1rem; }
+        }
+      `}</style>
+    </section>
+  );
+}
+
 // Main Page Component
 export default function Home() {
   const {siteConfig} = useDocusaurusContext();
@@ -1545,6 +1581,7 @@ export default function Home() {
       description="AILANG is a deterministic, effect-typed programming language designed as a safe target for AI-generated programs.">
       <main>
         <HeroSection />
+        <FilmSection />
         <SpeedSection />
         <V1Section />
         <WorkflowSection />
@@ -1552,7 +1589,6 @@ export default function Home() {
         <LocalModels />
         <FeaturesSection />
         <BenchmarkMini />
-        <AddToAgent />
         <DemosShowcase />
         <CTASection />
       </main>

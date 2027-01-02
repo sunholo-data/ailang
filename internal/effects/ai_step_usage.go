@@ -62,7 +62,7 @@ func aiStepWithUsage(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 		return makeAIErrorResultRecord(classifyOpError(optErr)), nil
 	}
 
-	resp, err := ctx.AI.StepWithOptions(model.Value, messages, tools, breakpoints, opts)
+	resp, err := ctx.AI.runStep(ctx, model.Value, messages, tools, stepCall{breakpoints: breakpoints, opts: &opts})
 	if err != nil {
 		aiErr := classifyOpError(err)
 		ctx.RecordAIEffect("stepWithUsage",

@@ -4,7 +4,7 @@
 
 - Concise routing index: https://ailang.sunholo.com/llms.txt
 - Active prompt: v0.16.21
-- Last updated: 2026-12-31T13:00:41Z
+- Last updated: 2027-01-02T17:05:18Z
 
 ---
 
@@ -60,7 +60,7 @@ available on `PATH`.
 
 ```text
 /plugin marketplace add sunholo-data/ailang_bootstrap
-/plugin install ailang@sunholo-data/ailang_bootstrap
+/plugin install ailang@ailang-marketplace
 ```
 
 ### With OpenAI Codex
@@ -347,15 +347,19 @@ import TestsExample from '!!raw-loader!@site/../examples/runnable/recursion_fact
 ### Claude Code & Codex CLI
 
 ```bash
+# Install AILANG first
+curl -fsSL https://ailang.sunholo.com/install.sh | bash
+
 # Claude Code
 /plugin marketplace add sunholo-data/ailang_bootstrap
 /plugin install ailang
 
 # Codex CLI
-codex plugin add https://github.com/sunholo-data/ailang_bootstrap
+codex plugin marketplace add sunholo-data/ailang_bootstrap --ref stable
+codex plugin add ailang@ailang-marketplace
 ```
 
-The plugin bundles the `ailang` binary, local execution MCP (`ailang_prompt`, `ailang_check`, `ailang_run`, `ailang_eval`, `ailang_builtins`), slash commands (`/ailang:prompt`, `/ailang:new`, `/ailang:run`, `/ailang:challenge`), and teaching prompts. See [ailang_bootstrap](https://github.com/sunholo-data/ailang_bootstrap) for details.
+The plugin needs the `ailang` CLI on your `PATH` and Node.js 18 or newer. It adds a local execution MCP (`ailang_prompt`, `ailang_check`, `ailang_run`, `ailang_eval`, `ailang_builtins`), slash commands (`/ailang:prompt`, `/ailang:new`, `/ailang:run`, `/ailang:challenge`), and teaching prompts. See [ailang_bootstrap](https://github.com/sunholo-data/ailang_bootstrap) for details.
 
 ```mermaid
 flowchart LR
@@ -1269,6 +1273,7 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 | Module | Purpose | Capability |
 |---|---|---|
 | `std/math` | Trigonometric, exponential, logarithmic, rounding | — |
+| `std/numeric` | Interpolation, small linear systems, cash flows, summary statistics, numerical integration; invalid input gives `None` | — |
 | `std/rand` | Random integers, floats, booleans (seeded) | `Rand` |
 
 ## Time
@@ -1284,6 +1289,7 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 | Module | Purpose | Capability |
 |---|---|---|
 | `std/json` | JSON encode/decode. Integer literals that fit int64 decode as exact `JInt(int)`, other numbers as `JNumber(float)`; `decode` rejects trailing data. Through text the numeric value round-trips, the constructor does not: a whole-number `JNumber` encodes as `3`, so `decode(encode(jnum(3.0)))` is `Ok(JInt(3))`; `decodeFloatArray` parses a flat number array straight into an `Array[float]` with no `Json` tree | — |
+| `std/jsonschema` | Validate `std/json` values against JSON Schema Draft 2020-12 (local `$ref` only; unknown keywords are refused) | — |
 | `std/yaml` | [Decode YAML into the same `Json` ADT as `std/json`](./std-yaml) via a pure, WASM-portable YAML→JSON bridge (`yamlToJson`, `decode`) and encode ordered, quoted block YAML (`encode`) | — |
 | `std/xml` | Parse XML strings into `XmlNode` trees, query elements. v0.21.0+ also ships [tree-walk performance builtins](./std-xml) (`foldChildren`, `getAttrMap`, `nodeKind`). | — |
 | `std/html` | Lenient HTML5 parse (WHATWG-spec) into the same `XmlNode` ADT as `std/xml` | — |
@@ -1303,6 +1309,7 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 | `std/terminal` | Configured TTY facts and scoped key/resize events (macOS/Linux) | `IO` |
 | `std/fs` | Read/write files (`readFile`, `writeFile`, `readLines`, `writeLines`, `readLinesResult`, `writeLinesResult`, `walk`, `walkWithSuffix`); sandboxed via `AILANG_FS_SANDBOX` | `FS` |
 | `std/env` | Environment variable access (snapshot, allowlist, redaction) | `Env` |
+| `std/args` | Parse command-line arguments, for example from `std/env.getArgs()`, without effects | — |
 | `std/process` | Execute external commands; allowlist + timeout + size limits | `Process` |
 | `std/secret` | Gated secret resolution (`op://…`); resolved value is tainted `<secret>` until an explicit `Declassify` step | `Secret` |
 
@@ -2493,7 +2500,7 @@ Additive changes (new modules, functions, optional flags, manifest keys, or MCP 
 
 ### Go packages
 
-AILANG is a Go module so the binary can be built with `go install`. Its importable Go packages (`serveapi/...`, `std`, `examples`) are **Internal**. They are not covered by the 1.x promise and may change in any release, whatever Go's semantic-import-versioning convention suggests for a v1 tag. If you import them, pin an exact version.
+AILANG is a Go module so the binary can be built with `go install`. Its importable Go packages (`pkg/...`, `serveapi/...`, `std`, `examples`) are **Internal**. They are not covered by the 1.x promise and may change in any release, whatever Go's semantic-import-versioning convention suggests for a v1 tag. If you import them, pin an exact version.
 
 ### What ships in the binary
 
