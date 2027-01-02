@@ -90,11 +90,11 @@ Constraints found while checking:
 
 ---
 
+## STATUS 2027-01-02 — Iteration 12: Completed zero-GPU Clause 2/4 cross-layer referee audit, `D-6` Z3-verified non-vacuity contract-triple flywheel rules & `(12B, 27B)` SFT pool builder, and harness/verifier boundary routing for Queue Items `9(e)` & `9(b)` in public `tools/pkgpar_swarm/` (ADR-003 Bucket 2, `D-8`-independent; `D-8` remains `OPEN`). Auditing Queue Items `9(e)` and `9(b)` against `cmd/ailang/verify_mutants.go:215-266,354-384`, `tools/pkgpar_swarm/clause2_selftrain_rules.ail`, `m-finetune-corpus-v2.md:111-133` (`TST-CORPUS-01`/`TST-CORPUS-05`), and `motoko-mission.md` on `v1.10.3` (World daemon `AILANG v1.8.0` `0779af9`) uncovered four cross-layer gaps: (1) `ailang verify --mutants` exits `0` (`passed: true`) on vacuous `ensures { true }` whenever inline `tests [...]` kill the mutant (`summary.killed_by_proof == 0, killed_by_test >= 1`) and false-fails (`uncovered_verified_functions`) single-function proposals inside partially-contracted multi-function modules — filed [verify-mutants-lacks-proof-kill-and-function-scope.md](planned/ailang-core-triage/verify-mutants-lacks-proof-kill-and-function-scope.md) to `ailang-core-triage` per the Boundaries table; (2) Item 6's trajectory filter (`clause2_selftrain_rules.ail`) rejected all `:nvfp4` / `27B` contract triples and lacked a `killed_by_proof >= 1` non-vacuity invariant; (3) `TST-CORPUS-01` bans 34 benchmarks (`25` Held-Out/Retired + `9` Frontier/Reimplement), `_vN` stems, and `task-chess`/`task-inventory`/PLE paths (also requiring a non-quarantined synthesis task dir for Item 6 Step 1a before `verify_quarantine.py`); and (4) `9(b)`'s `motoko-ext-ailang-lint` `SolverJudge` extension was never routed to `motoko-mission.md` — routed Row 29 (`[PARKED — after row 24]`) to [motoko-mission.md](motoko-mission.md) per the Boundaries table. Landed [m-symbiosis-clause2-contract-flywheel.md](planned/v1_1_0/m-symbiosis-clause2-contract-flywheel.md), Z3-verified `tools/pkgpar_swarm/clause2_contract_flywheel_rules.ail` (`6/6` Z3-proved via `ailang-verify`, `0` caveats, `0` uncontracted), narrow-cap `! {IO, FS}` `tools/pkgpar_swarm/clause2_contract_flywheel.ail` + `clause2_contract_flywheel_test.ail` (`6/6` passing in `5.06 ms`) + `clause2_contract_flywheel_test.go` + committed 8-target fixture (`go test ./tools/pkgpar_swarm/... ./internal/diag/...` PASS, `go vet` & `gofmt -l` clean, live `ailang-run` sealing all `34` `benchmarks/{,retired/}*.yml` specs at `sha256:7fd01005c0e7f668674cc4a07f1f8addc2a1e14491e29ab113a2b4b8a04dca70` with `zero_quarantine_leaks: true`, `zero_vacuous_admitted: true`, `scratchpads_stripped: true`, and `module_disjoint: true`), and exact `[GPU-NEEDED]` attended rig commands under Queue Items `9(b)` and `9(e)`. Live `:nvfp4` ecosystem flywheel yields and `motoko-ext-ailang-lint` paired `logic_error` uplift remain UNMEASURED in World (`[GPU-NEEDED]`).
+
 ## STATUS 2026-12-31 — Iteration 11: Closed four end-to-end `Harness → Referee → SFT Dataset` join defects in Queue Item 6 (Clause 2 compiler-graded self-training) in public `tools/pkgpar_swarm/` (ADR-003 Bucket 2, `D-8`-independent; `D-8` remains `OPEN`). Auditing Iteration 10's 4-step `[GPU-NEEDED]` Clause 2 pipeline against `tools/pkgpar_swarm/pilot.sh:576`, `cmd/ailang/{pkg_quality.go:65,155,verify_package.go:121}`, and `clause2_selftrain_filter.ail` uncovered: (1) `pilot.sh`'s `PILOT_BEST_OF_N=4` early-returned on Candidate 1 passing (`totalRollouts = 1`, which `clause2_selftrain_filter.ail` hard-rejects and which makes `4/4` zero-variance easy tasks unobservable); (2) `ailang pkg quality --strict` fails to forward `Strict` (`EnforceCallerRequires`) to `verifyPackage`, drops `CaveatRequiresViolation`, and unconditionally fetches the remote registry (`30 s` HTTP timeout, no `--offline`) — filed [pkg-quality-drops-strict-caller-requires-and-offline.md](planned/ailang-core-triage/pkg-quality-drops-strict-caller-requires-and-offline.md) to `ailang-core-triage` per the Boundaries table; and (3) nothing harvested `pilot.sh` run outputs into `rollouts_raw.json` or populated `$OUT_DIR/dataset/{train,valid}.jsonl`. Landed Z3-verified `fullGroupShouldContinue`, `selectGroupWinnerCandidate`, and task-disjoint `isTaskInValidSplit5` in `tools/pkgpar_swarm/clause2_selftrain_rules.ail` (`10/10` Z3-proved, `0` caveats, `0` uncontracted, `100%` QuickCheck properties passing with `0` skipped), opt-in `PILOT_SAMPLE_ALL_G=1` + `ailang verify --package . --strict --json` / `ailang test --allow-skips --json --package .` per-candidate archival in `tools/pkgpar_swarm/{pilot.sh,pilotlib.py}` (`7/7` passing via `py-test-file`), narrow-cap `! {IO, FS}` `tools/pkgpar_swarm/clause2_rollout_harvest.ail` (pure AILANG Motoko v2 / `pi` session scanner + strict verify/test harvester, verified against `pkg/executor/motoko/testdata/session_*.jsonl`), and task-disjoint `dataset_dir` (`{train,valid}.jsonl` + `clause2_dataset_manifest.json`) emission in `clause2_selftrain_filter.ail` (`10/10` `clause2_selftrain_test.ail`, `go test ./tools/pkgpar_swarm/... ./internal/diag/...` PASS, live end-to-end `ailang-run` verified). Live `G = 4` `12B` rollout yields, LoRA training loss, and paired Held-Out 24 delta remain UNMEASURED in World (`[GPU-NEEDED]`).
 
 ## STATUS 2026-12-30 — Iteration 10: Completed zero-GPU Clause 2 design, cross-layer referee audit, and `D-6` Z3-verified AILANG on-policy rollout filter & 25-benchmark `std/simhash` Held-Out seal for Queue Item 6 in public `tools/pkgpar_swarm/` (ADR-003 Bucket 2, `D-8`-independent; `D-8` remains `OPEN`). Auditing Queue Item 6 against `cmd/ailang/export_training.go:15`, `internal/trace/{exporter.go:46-66,scorer.go:36-64}`, and post-`2026-12-15` fine-tune findings (`D-FT-27` Round 9 `g2e`, `D-FT-29` / Field Notes 34–41 `Qwen4-35B-A3B v1–v3`) uncovered two silent failure modes: (1) `ailang export-training` defaults to `--min-score 0.0` with no hard filter on `HasErrors` or failed runtime contracts (`1`-event crash trace scores `0.175 > 0.0`; `0/3` contract-violating trace scores up to `0.800 > 0.7`) and neither re-checks `.ail` sources nor seals Held-Out benchmarks — filed [export-training-admits-errored-and-unverified-traces.md](planned/ailang-core-triage/export-training-admits-errored-and-unverified-traces.md) to `ailang-core-triage` per the Boundaries table; and (2) unguarded Clause 2 sampling on 4-bit `:nvfp4` (`75.0% → 41.7%` Core collapse vs 8-bit `mxfp8`) or training on `G/G` zero-variance easy tasks overwrites working recovery habits. Landed [m-symbiosis-clause2-compiler-graded-self-training.md](planned/v1_1_0/m-symbiosis-clause2-compiler-graded-self-training.md), Z3-verified `tools/pkgpar_swarm/clause2_selftrain_rules.ail` (`7/7` Z3-proved, `0` caveats, `0` uncontracted, `100%` QuickCheck properties passing with `0` skipped), narrow-cap `! {IO, FS}` `tools/pkgpar_swarm/clause2_selftrain_filter.ail` + `clause2_selftrain_test.ail` (`7/7` passing) + `clause2_selftrain_test.go` + committed 24-rollout fixture (`go test ./tools/pkgpar_swarm/...` and `TestNoOpsTreesInPublicRepo` passing; live `ailang-run` sealing all `25` `benchmarks/{,retired/}*.yml` specs at `seal_manifest_sha256` `sha256:eaf6542aab5a2866acab152c16c108044922e503cc60b62a977a609040b05b7f` with `zero_heldout_leaks: true`), and exact `[GPU-NEEDED]` attended rig command under Queue Item 6. Live `G = 4` `12B` rollout yields, LoRA training loss, and paired Held-Out 24 delta remain UNMEASURED in World (`[GPU-NEEDED]`).
-
-## STATUS 2026-12-30 — Iteration 9: Completed zero-GPU Clause 4 & Clause 1 design, `D-6` pure-AILANG `world/swarm/v1` planner/replay tooling, and cross-layer join audit for Queue Item 8 in public `tools/pkgpar_swarm/` (ADR-003 Bucket 2, `D-8`-independent; `D-8` remains `OPEN`). Auditing Queue Item 8 against `pkg/modelreg/models.yml:5159`, `.agents/skills/local-ollama-eval/SKILL.md:188`, `tools/pkgpar_swarm/world_pilot.py:217`, and the live World daemon (`AILANG v1.8.0` `0779af9`; worktree `std/VERSION` `v1.10.0`) uncovered three silent traps: (1) standard `opencode` injects a `~100k`-token framework prompt that overflows `AILANG 12B v1.1.0`'s mandatory `16,384`-token `ft-compact-v1` envelope by `~6×` (`models.yml:5159` explicitly omits `opencode` for `12B`); (2) World's `ailang-cli {op: "prompt"}` refuses both `--compact` and `--version` and returns the full `124.7 KB` (`~31k`-token) active prompt, which would blow `12B`'s `16k` window on Turn 1; and (3) `motoko` (`ollama_12b`, `18/24 = 75.0%` Core) had no ACP worker row in `motoko-mission.md` — routed Row 28 (`[PARKED — after row 25]`) to [motoko-mission.md](motoko-mission.md) per the Boundaries table. Landed [m-symbiosis-world-host-swarm-12b-pilot.md](planned/v1_1_0/m-symbiosis-world-host-swarm-12b-pilot.md), Z3-verified `tools/pkgpar_swarm/world_swarm_rules.ail` (`7/7` Z3-proved, `0` caveats), narrow-cap `! {IO, FS}` `tools/pkgpar_swarm/world_swarm_plan.ail` + `world_swarm_plan_test.ail` (`8/8` passing) + `world_swarm_test.go` + committed `task-chess` Stage 4 fixture (`go test ./tools/pkgpar_swarm/... ./internal/diag/...` passing; live `ailang-run` `paired_replay_valid: true` across Arm A `12B` and Arm B `claude-haiku-5-5` sharing `plan_digest` `sha256:2362e4f2b96ab79b962e1ec69195c0fabca272b97a7811fdb5ee8ec3f482a59c`), and exact `[GPU-NEEDED]` attended rig command under Queue Item 8. Live `opencode acp` Turn-1 token count and World `host/swarm` pass rates remain UNMEASURED in World (`[GPU-NEEDED]`).
 
 ## Background: what has been measured (2026-12-15)
 
@@ -228,7 +228,7 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 
 ## Queue (top = next)
 
-> **Post-ADR-003 Stage 3C-2 note (2026-12-28 Iteration 7; updated 2026-12-31 Iteration 11):** `tools/finetune/` (and `internal/ops/`, `cmd/ailang-ops/`, `tools/symbiosis_*`) were extracted from public `sunholo-data/ailang` to private `sunholo-data/ailang-ops` in `v1.6.0` (`2026-12-24`; enforced by `TestNoOpsTreesInPublicRepo`). Attended host/rig commands below that invoke `tools/finetune/*` now run from the `sunholo-data/ailang-ops` checkout; `tools/pkgpar_swarm/` remains public in `sunholo-data/ailang` (ADR-003 Bucket 2), and its zero-GPU `D-6` AILANG rules, fixtures, and exact rig commands for Clause 4 outside-World `pilot.sh` (item 5, Iteration 8), Clause 4 World `host/swarm` `world/swarm/v1` paired replay (item 8, Iteration 9), and Clause 2 compiler-graded self-training full-group `G`-rollout harvester, referee, 25-benchmark `std/simhash` Held-Out seal & task-disjoint SFT dataset emitter (item 6, Iterations 10–11) have all now landed. Remaining `tools/finetune/`-coupled coding items (`2`, `9a`, `9c`, and SFT execution in `6`) await **`D-8`** (and all other queue items are `[GPU-NEEDED]` or `[ATTENDED-RUN]`); await Mark's ruling on `D-8` (or attended host/rig runs).
+> **Post-ADR-003 Stage 3C-2 note (2026-12-28 Iteration 7; updated 2027-01-02 Iteration 12):** `tools/finetune/` (and `internal/ops/`, `cmd/ailang-ops/`, `tools/symbiosis_*`) were extracted from public `sunholo-data/ailang` to private `sunholo-data/ailang-ops` in `v1.6.0` (`2026-12-24`; enforced by `TestNoOpsTreesInPublicRepo`). Attended host/rig commands below that invoke `tools/finetune/*` now run from the `sunholo-data/ailang-ops` checkout; `tools/pkgpar_swarm/` remains public in `sunholo-data/ailang` (ADR-003 Bucket 2), and its zero-GPU `D-6` AILANG rules, fixtures, and exact rig commands for Clause 4 outside-World `pilot.sh` (item 5, Iteration 8), Clause 4 World `host/swarm` `world/swarm/v1` paired replay (item 8, Iteration 9), Clause 2 compiler-graded self-training full-group `G`-rollout harvester, referee, Held-Out seal & task-disjoint SFT dataset emitter (item 6, Iterations 10–11), and Clause 2/4 non-vacuous Z3 contract-triple flywheel referee, 34-benchmark `TST-CORPUS-01` quarantine seal & module-disjoint `(12B, 27B)` pool builder + `motoko-ext-ailang-lint` boundary routing (items 9e & 9b, Iteration 12) have all now landed. Remaining `tools/finetune/`-coupled coding items (`2`, `9a`, `9c`, and SFT execution in `6`/`9e`) await **`D-8`**, and every `[GPU-NEEDED]` / `[ATTENDED-RUN]` item (`1`, `3`, `4`, `5`, `6`, `7`, `8`, `9b`, `9e`) now has its exact host/rig command ready to run attended.
 
 1. `[ATTENDED-RUN]` `[GPU-NEEDED]` **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
    Opus eval transcripts (`ailang chains`, motoko session JSONL). Output: a ranked table, and the
@@ -592,10 +592,14 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
      mkdir -p "$OUT_DIR/rollouts" "$OUT_DIR/dataset" "$OUT_DIR/eval_c2/motoko_sessions"
 
      # Step 1a (G=4 full-group on-policy 12B v1.1.0 mxfp8 sampling at 16,384 context + ft-compact-v1, $0 local GPU under rig.lock):
-     # PILOT_SAMPLE_ALL_G=1 samples all G=4 tier-0 candidates from identical base checkpoints (NEVER early-stopping on c=1,
-     # NEVER 4-bit :nvfp4) and archives per-candidate `verify --package . --strict --json`, `test --json`, `.ail` source,
-     # durable `motoko_sessions/session_*.jsonl`, and `rollouts_index.jsonl`:
-     PILOT_TASK=inventory \
+     # NOTE (TST-CORPUS-01 quarantine guard): `task-chess` and `task-inventory` are quarantined eval swarm tasks in
+     # `ailang-ops/tools/finetune/quarantine.json` (`verify_quarantine.py` exits 1 on `task-chess`/`task-inventory`/`inventory/`).
+     # Point `PILOT_TASK` at a clean non-quarantined synthesis task (`task-<clean-synth>`, never `chess` or `inventory`) when
+     # harvesting training data. `PILOT_SAMPLE_ALL_G=1` samples all G=4 tier-0 candidates from identical base checkpoints
+     # (NEVER early-stopping on c=1, NEVER 4-bit :nvfp4) and archives per-candidate `verify --package . --strict --json`,
+     # `test --json`, `.ail` source, durable `motoko_sessions/session_*.jsonl`, and `rollouts_index.jsonl`:
+     SYNTH_TASK="${CLAUSE2_SYNTH_TASK:?set CLAUSE2_SYNTH_TASK to a non-quarantined task-<name> (never chess or inventory)}"
+     PILOT_TASK="$SYNTH_TASK" \
      PILOT_LEAD="claude:claude-opus-5-5" \
      PILOT_LADDER="motoko:marked/ailang-gemma-4-12b:v1.1.0 claude:claude-haiku-5-5" \
      PILOT_OLLAMA_URL="${PILOT_OLLAMA_URL:-http://127.0.0.1:11436}" \
@@ -606,12 +610,12 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
      PILOT_SAMPLE_ALL_G=1 \
      PKGPAR_OUT="$OUT_DIR/rollouts" \
      AILANG_BIN="$(command -v ailang)" \
-       tools/pkgpar_swarm/pilot.sh F "c2-inv-bon4" 1,2,3
+       tools/pkgpar_swarm/pilot.sh F "c2-synth-bon4" 1,2,3
 
-     # Step 1b (pure D-6 AILANG `! {IO, FS}` rollout harvester): converts `c2-inv-bon4-F/rollouts_index.jsonl` + Motoko v2
+     # Step 1b (pure D-6 AILANG `! {IO, FS}` rollout harvester): converts `c2-synth-bon4-F/rollouts_index.jsonl` + Motoko v2
      # session logs + strict Z3/test verdicts into `symbiosis/clause2-rollouts/v1` (`rollouts_raw.json`):
      ailang run --caps IO,FS --entry main tools/pkgpar_swarm/clause2_rollout_harvest.ail <<EOF
-     {"run_dir":"${OUT_DIR}/rollouts/c2-inv-bon4-F","out":"${OUT_DIR}/rollouts_raw.json"}
+     {"run_dir":"${OUT_DIR}/rollouts/c2-synth-bon4-F","out":"${OUT_DIR}/rollouts_raw.json"}
      EOF
 
      # Step 2 (pure D-6 AILANG `! {IO, FS}` compiler referee + 25-benchmark `std/simhash` Held-Out seal + task-disjoint SFT split):
@@ -821,7 +825,9 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
        get fast local `12B :nvfp4` Z3 contract + adversarial boundary-test synthesis before finishing, and
        measure paired eval uplift (`ailang eval-paired`) on `logic_error` benchmarks — plus downstream
        uplift when imported packages expose proved `requires`/`ensures` in `ailang iface` / `ailang pkg docs`
-       (activating `uncontracted_requires_violations` in `ai_check.go`).
+       (activating `uncontracted_requires_violations` in `ai_check.go`). *(2027-01-02 Iteration 12: routed
+       ABI 8.0 `motoko_ext_ailang_lint` extension build to [motoko-mission.md](motoko-mission.md) **Row 29**
+       per the Boundaries table; exact `[GPU-NEEDED]` paired eval command below.)*
      - **(c) `[BLOCKED: D-8]` Async post-publish Studio Executor worker (`$0`, `0 s` cold start)**: design
        & trial an executor job (in `sunholo-data/ailang-ops`) consuming Pub/Sub `ailang-cascade` events
        after `ailang publish`, running `4×` parallel co-resident `12B :nvfp4` (`8.5 GB` Metal RAM) on the
@@ -835,6 +841,83 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
      - **(e) `[GPU-NEEDED]` Clause 2 self-training flywheel**: bank every non-vacuous Z3-proved
        `(function, contract, tests)` triple into the compiler-graded self-training pool for future `12B`
        and `27B` rounds.
+       - *2027-01-02 (Iteration 12)*: Completed zero-GPU Clause 2/4 cross-layer referee audit, spec
+         ([m-symbiosis-clause2-contract-flywheel.md](planned/v1_1_0/m-symbiosis-clause2-contract-flywheel.md)),
+         and `D-6` Z3-verified AILANG contract-triple flywheel referee & `(12B, 27B)` SFT pool builder in
+         public `tools/pkgpar_swarm/` (ADR-003 Bucket 2, `D-8`-independent):
+         1. **AILANG-fix lane finding (`ailang verify --mutants` vacuous test-kill & whole-module scope gaps)**:
+            verified in `cmd/ailang/verify_mutants.go:215-266, 354-384` and `verify_mutants_test.go:90-131`
+            (`TestVerifyMutants_KilledByTest`) that `ailang verify --mutants` exits `0` (`passed: true`) even
+            when `summary.killed_by_proof == 0` (admitting vacuous `ensures { true }` whenever inline `tests`
+            kill the mutant) and exits `1` (`uncovered_verified_functions`) when a single-function manifest
+            targets one newly-contracted function inside a partially-contracted module. Filed
+            [verify-mutants-lacks-proof-kill-and-function-scope.md](planned/ailang-core-triage/verify-mutants-lacks-proof-kill-and-function-scope.md)
+            to `ailang-core-triage` per the Boundaries table, and built per-function `ailang.verify.mutants/v1`
+            proof-kill parsing directly in `clause2_contract_flywheel.ail`.
+         2. **Z3-verified `D-6` AILANG non-vacuity rules & 34-benchmark `TST-CORPUS-01` quarantine seal**:
+            `tools/pkgpar_swarm/clause2_contract_flywheel_rules.ail` (`6/6` Z3-proved via `ailang-verify`,
+            `0` caveats, `0` uncontracted) + `tools/pkgpar_swarm/clause2_contract_flywheel.ail` (`! {IO, FS}`,
+            zero `Env` cap, sealing all `34` Held-Out, Retired, and Frontier/Reimplement `benchmarks/{,retired/}*.yml`
+            prompts at `quarantine_seal_sha256: "sha256:7fd01005c0e7f668674cc4a07f1f8addc2a1e14491e29ab113a2b4b8a04dca70"`,
+            blocking `_vN` stems and `task-chess`/`task-inventory`/PLE paths, stripping raw `:nvfp4` scratchpads,
+            upgrading `Best-of-N` winners on higher `killed_by_proof`, and emitting module-disjoint
+            `{train,valid}_{12b,27b}.jsonl` + `flywheel_pool_manifest.json`; verified by
+            `clause2_contract_flywheel_test.ail` `6/6` in `5.06 ms`, live confined `ailang-run`, and
+            `go test ./tools/pkgpar_swarm/... ./internal/diag/...` PASS). **Live `:nvfp4` ecosystem flywheel
+            yield and `9(b)` paired `logic_error` uplift remain UNMEASURED in World.**
+   - **Exact attended rig command for `9(e)` (`[GPU-NEEDED]`, D-4 compliant, `$0` local GPU under `rig.lock`: co-resident `AILANG 12B :nvfp4` `Best-of-2` proposal harvest → pure `D-6` AILANG Z3 proof-kill non-vacuity referee, 34-benchmark `TST-CORPUS-01` quarantine seal & module-disjoint `(12B, 27B)` SFT pool emission → `ailang-ops` `verify_quarantine.py` gate)**:
+     ```bash
+     OUT_DIR="$HOME/models/finetune/clause2_contract_flywheel_$(date -u +%Y%m%d)"
+     AILANG_OPS_DIR="${AILANG_OPS_DIR:-$HOME/dev/sunholo-data/ailang-ops}"
+     mkdir -p "$OUT_DIR/pool"
+
+     # Step 1 (from `ailang-ops` under `rig.lock`: run `Best-of-2` local `marked/ailang-gemma-4-12b:nvfp4` on clean
+     # uncontracted `export pure func` targets across `std/`, `ailang-packages`, and `daneel`, emitting raw proposals +
+     # `ailang ai-check --strict --json`, `ailang test --json`, and `ailang verify --mutants --json` per proposal):
+     (cd "$AILANG_OPS_DIR" && \
+       python3 tools/finetune/ai_contract_linter.py \
+         --model "ollama/marked/ailang-gemma-4-12b:nvfp4" \
+         --best-of-n 2 \
+         --emit-proposals-json "$OUT_DIR/proposals_raw.json")
+
+     # Step 2 (pure D-6 AILANG `! {IO, FS}` Z3 non-vacuity referee + 34-benchmark `std/simhash` & `TST-CORPUS-01`
+     # quarantine seal + scratchpad-stripped module-disjoint `(12B <=12,288 tok, 27B <=32,768 tok)` pool builder):
+     ailang run --caps IO,FS --entry main tools/pkgpar_swarm/clause2_contract_flywheel.ail <<EOF
+     {"proposals":"${OUT_DIR}/proposals_raw.json","benchmarks_dir":"benchmarks","max_neardup_hamming":6,"out":"${OUT_DIR}/flywheel_receipt.json","pool_dir":"${OUT_DIR}/pool"}
+     EOF
+
+     # Step 3 (cross-check emitted 12B & 27B JSONL shards against `ailang-ops` hard-fail `verify_quarantine.py` gate):
+     (cd "$AILANG_OPS_DIR" && \
+       python3 tools/finetune/verify_quarantine.py --dataset "$OUT_DIR/pool")
+     ```
+     Expected output: writes `$OUT_DIR/flywheel_receipt.json` (`schema: "symbiosis/clause2-contract-flywheel-receipt/v1"`,
+     `sealed_quarantine_benchmark_count: 34`, `quarantine_seal_sha256: "sha256:7fd01005c0e7f668674cc4a07f1f8addc2a1e14491e29ab113a2b4b8a04dca70"`,
+     `zero_quarantine_leaks: true`, `zero_vacuous_admitted: true`, `scratchpads_stripped: true`, rejecting any proposal
+     with `killed_by_proof == 0` even if `verify --mutants` exited `0` via `killed_by_test`), module-disjoint
+     `$OUT_DIR/pool/{train_12b,valid_12b,train_27b,valid_27b}.jsonl` (`symbiosis/clause2-contract-triple/v1`), and
+     `verify_quarantine.py` `[PASS]` (`0` violations) ready for `build_dataset.py` (`Bucket C`, fulfilling Item `9e`).
+   - **Exact attended rig command for `9(b)` (`[GPU-NEEDED]`, D-4 compliant, after `motoko-mission.md` Row 29 lands `motoko_ext_ailang_lint` in `mk-main`: paired on/off evaluation on `logic_error`-headroom Stretch + Contract benchmarks)**:
+     ```bash
+     OUT_DIR="$HOME/models/finetune/eval_9b_ailang_lint_$(date -u +%Y%m%d)"
+     MK_MAIN="${MOTOKO_REPO:-$HOME/dev/mk-main}"
+     mkdir -p "$OUT_DIR/off/motoko_sessions" "$OUT_DIR/on/motoko_sessions"
+     BENCH_SET="contract_bst_validate,contract_roman_numeral,contract_leap_year,contract_matrix_determinant,contract_rle_roundtrip,contract_sorted_merge,log_file_analyzer,dep_resolver_backtrack,parse_prec_climb,explicit_dataflow_ssa"
+
+     # Control arm (motoko_ext_ailang_lint OFF, solo --parallel 1 under rig.lock):
+     MOTOKO_REPO="$MK_MAIN" MOTOKO_AILANG_LINT=0 \
+       ailang eval-suite --agent --no-canary --models motoko-local-qwen38-27b \
+       --benchmarks "$BENCH_SET" --langs ailang --trials 2 --parallel 1 --output "$OUT_DIR/off"
+
+     # Treatment arm (motoko_ext_ailang_lint ON with co-resident local `marked/ailang-gemma-4-12b:nvfp4` Best-of-2 + Z3 `killed_by_proof >= 1` gate):
+     MOTOKO_REPO="$MK_MAIN" MOTOKO_AILANG_LINT=1 MOTOKO_AILANG_LINT_MODEL="ollama/marked/ailang-gemma-4-12b:nvfp4" \
+       ailang eval-suite --agent --no-canary --models motoko-local-qwen38-27b \
+       --benchmarks "$BENCH_SET" --langs ailang --trials 2 --parallel 1 --output "$OUT_DIR/on"
+
+     ailang eval-paired --wire=false --json "$OUT_DIR/off" "$OUT_DIR/on" > "$OUT_DIR/eval_paired_9b_qwen38_27b.json"
+     ```
+     Expected output: banks paired `off` vs `on` `RunMetrics` + durable `motoko_sessions/session_*.jsonl` logs and
+     `eval_paired_9b_qwen38_27b.json` reporting discordant `logic_error` → pass wins, wall-clock overhead per trial,
+     and `uncontracted_requires_violations` catches (`cmd/ailang/ai_check.go:53`) without API credit spend.
 
 ---
 **Document created**: 2026-12-15 (attended draft). Iteration 0 ratifies it with Mark before any
