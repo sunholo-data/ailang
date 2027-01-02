@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -29,6 +30,15 @@ func TestNewOllamaEmbedder_DoesNotMutateOllamaHost(t *testing.T) {
 	}
 	if v, ok := os.LookupEnv(config.EnvOllamaHost); ok {
 		t.Fatalf("NewOllamaEmbedder mutated process env: %s=%q", config.EnvOllamaHost, v)
+	}
+}
+
+// An unusable port is an error, not a silent switch to the default one (#2215).
+func TestNewOllamaEmbedder_RefusesInvalidPort(t *testing.T) {
+	t.Setenv(config.EnvOllamaHost, "")
+	_, err := NewOllamaEmbedder(OllamaConfig{Model: "nomic-embed-text", Endpoint: "http://10.1.2.3:99999"})
+	if err == nil || !strings.Contains(err.Error(), "99999") {
+		t.Fatalf("err = %v, want an error naming port 99999", err)
 	}
 }
 

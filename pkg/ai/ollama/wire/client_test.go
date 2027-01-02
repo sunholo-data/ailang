@@ -34,6 +34,60 @@ func TestNewClientAcceptsOtherHosts(t *testing.T) {
 	}
 }
 
+// The SDK replaced an unusable port with the scheme's default, so a typo in
+// OLLAMA_HOST silently reached a different server (#2215). The client refuses
+// it up front instead.
+func TestNewClientRefusesInvalidPort(t *testing.T) {
+	for _, tc := range []struct{ host, port string }{
+		{"10.0.0.5:99999", "99999"},
+		{"http://10.0.0.5:65536", "65536"},
+		{"http://10.0.0.5:-1", "-1"},
+		{"https://ollama.example.com:https", "https"},
+		{"[::1]:114344", "114344"},
+		{"http://localhost:11436?harness=motoko", "11436?harness=motoko"},
+	} {
+		t.Run(tc.host, func(t *testing.T) {
+			t.Setenv(config.EnvOllamaHost, tc.host)
+			c, err := ClientFromEnvironment()
+			if err == nil || c != nil {
+				t.Fatalf("ClientFromEnvironment() with OLLAMA_HOST=%q = (%v, %v), want a refusal", tc.host, c, err)
+			}
+			if !strings.Contains(err.Error(), "OLLAMA_HOST") || !strings.Contains(err.Error(), `"`+tc.port+`"`) {
+				t.Errorf("refusal should name the port and the fix, got %q", err)
+			}
+		})
+	}
+}
+
+// A user:password@host value parses as host "user" and port "password@host";
+// the refusal must not print the password.
+func TestInvalidPortErrorHidesCredentials(t *testing.T) {
+	_, err := NewClient(ParseHost("http://user:hunter2@10.0.0.5"), http.DefaultClient)
+	if err == nil {
+		t.Fatal("want a refusal")
+	}
+	if strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("error prints the password: %q", err)
+	}
+}
+
+func TestNewClientAcceptsPortBounds(t *testing.T) {
+	for host, want := range map[string]string{
+		"10.0.0.5:65535":   "10.0.0.5:65535",
+		"10.0.0.5:0":       "10.0.0.5:0",
+		"10.0.0.5:":        "10.0.0.5:11434", // no port given: the default applies
+		"http://10.0.0.5:": "10.0.0.5:80",
+	} {
+		u := ParseHost(host)
+		if u.Host != want {
+			t.Errorf("ParseHost(%q).Host = %q, want %q", host, u.Host, want)
+		}
+		if _, err := NewClient(u, http.DefaultClient); err != nil {
+			t.Errorf("NewClient(%q) = %v, want ok", host, err)
+		}
+	}
+}
+
 // Zero-value and null arguments marshal the way the SDK's did: {} when the
 // arguments were never set, null when they were decoded from JSON null.
 func TestToolCallFunctionArgumentsZeroAndNull(t *testing.T) {

@@ -68,6 +68,29 @@ func TestParseHostGolden(t *testing.T) {
 	}
 }
 
+// TestNewClientRefusesInvalidPort: both endpoint paths, the ordinary one and
+// the frozen one, report an unusable port instead of dialing the default.
+func TestNewClientRefusesInvalidPort(t *testing.T) {
+	t.Setenv(config.EnvOllamaHost, "")
+	for name, opt := range map[string]ClientOption{
+		"endpoint": WithEndpoint("http://10.0.0.5:99999"),
+		"frozen":   WithFrozenEndpoint("http://10.0.0.5:99999"),
+	} {
+		if c, err := NewClient(opt); err == nil || !strings.Contains(err.Error(), "99999") {
+			t.Errorf("%s: NewClient = (%v, %v), want an error naming port 99999", name, c, err)
+		}
+	}
+}
+
+// sdkDepartures are the inputs where resolution deliberately differs from the
+// SDK golden: it swapped an unusable port for the default, and we keep the port
+// so that wire.NewClient can refuse it (#2215).
+var sdkDepartures = map[string]string{
+	"http://10.0.0.5:99999": "http://10.0.0.5:99999",
+	"http://10.0.0.5:-1":    "http://10.0.0.5:-1",
+}
+
+// loadHostGolden reads the SDK capture with sdkDepartures applied.
 func loadHostGolden(t *testing.T) map[string]string {
 	t.Helper()
 	data, err := os.ReadFile("testdata/wire/host.json")
@@ -82,6 +105,9 @@ func loadHostGolden(t *testing.T) map[string]string {
 		if _, ok := m[in]; !ok {
 			t.Fatalf("host golden has no entry for %q", in)
 		}
+	}
+	for in, want := range sdkDepartures {
+		m[in] = want
 	}
 	return m
 }

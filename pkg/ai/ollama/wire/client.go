@@ -74,12 +74,33 @@ type Client struct {
 // SDK signed requests to that host with the device key from `ollama signin`,
 // which this client does not do, and an unsigned request there would fail
 // with a 401 far from its cause. AILANG reaches Ollama Cloud through the
-// local daemon, which signs on its behalf.
+// local daemon, which signs on its behalf. It also refuses a port that is not
+// a number from 0 to 65535, which the SDK replaced with the default one.
 func NewClient(base *url.URL, hc *http.Client) (*Client, error) {
+	if err := checkPort(base.Host); err != nil {
+		return nil, err
+	}
 	if base.Hostname() == "ollama.com" {
 		return nil, fmt.Errorf("ollama: direct requests to %s are not supported (they need request signing); point OLLAMA_HOST at a local ollama daemon, which proxies Ollama Cloud models", base.Host)
 	}
 	return &Client{base: base, http: hc}, nil
+}
+
+// checkPort reports an unusable port in a URL host. A host without a port is
+// fine: the scheme decides.
+func checkPort(hostport string) error {
+	_, port, err := net.SplitHostPort(hostport)
+	if err != nil || port == "" {
+		return nil
+	}
+	if n, err := strconv.Atoi(port); err == nil && n >= 0 && n <= 65535 {
+		return nil
+	}
+	// In user:password@host the "port" is password@host, so it is not printed.
+	if strings.Contains(port, "@") {
+		return errors.New("ollama: the server address must not contain user:password@; fix OLLAMA_HOST or the configured endpoint")
+	}
+	return fmt.Errorf("ollama: invalid port %q in the server address: want a number from 0 to 65535; fix OLLAMA_HOST or the configured endpoint", port)
 }
 
 // ClientFromEnvironment returns a client for HostFromEnvironment() over
@@ -88,8 +109,8 @@ func ClientFromEnvironment() (*Client, error) {
 	return NewClient(HostFromEnvironment(), http.DefaultClient)
 }
 
-// HostFromEnvironment resolves OLLAMA_HOST exactly as the SDK's
-// envconfig.Host did: surrounding whitespace and quotes are stripped, then
+// HostFromEnvironment resolves OLLAMA_HOST as the SDK's envconfig.Host did,
+// except for an unusable port (see ParseHost): surrounding whitespace and quotes are stripped, then
 // ParseHost applies. Unset means http://127.0.0.1:11434.
 func HostFromEnvironment() *url.URL {
 	return ResolveHost("")
@@ -115,8 +136,12 @@ func ResolveHost(explicit string) *url.URL {
 // normalisation: an optional scheme (http by default; the bare "ollama.com"
 // means https on 443), a host that may be an IP, a name or empty
 // (127.0.0.1), a port that defaults per scheme (11434, or 80 / 443 when the
-// scheme is explicit) and is replaced by that default when out of range, and
-// an optional path. It does not strip quotes; HostFromEnvironment does.
+// scheme is explicit), and an optional path. It does not strip quotes;
+// HostFromEnvironment does.
+//
+// A port that is present but unusable is kept as written, for NewClient to
+// refuse. This is a deliberate departure from the SDK, which swapped in the
+// default and so sent the requests to a server nobody had named.
 func ParseHost(s string) *url.URL {
 	defaultPort := "11434"
 
@@ -145,7 +170,7 @@ func ParseHost(s string) *url.URL {
 		}
 	}
 
-	if n, err := strconv.ParseInt(port, 10, 32); err != nil || n > 65535 || n < 0 {
+	if port == "" {
 		port = defaultPort
 	}
 

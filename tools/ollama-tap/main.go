@@ -16,9 +16,9 @@
 //	#   motoko:   OLLAMA_HOST=http://localhost:11436  (AILANG reads OLLAMA_HOST)
 //	#   pi:       set its ollama base URL to http://localhost:11436/v1
 //	#   opencode: likewise
-//	# tag the source so the log is easy to split:
-//	#   OLLAMA_HOST=http://localhost:11436?harness=motoko
-//	#   (the tap reads ?harness=… from the URL, or the X-Harness header)
+//	# tag the source so the log is easy to split: the tap reads ?harness=… from
+//	# the request URL, or the X-Harness header. OLLAMA_HOST cannot carry the tag:
+//	# AILANG refuses a query after the port.
 //
 // Env:
 //
