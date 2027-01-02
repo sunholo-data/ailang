@@ -15,5 +15,9 @@ On an address other than loopback, startup now names the exports that do not say
 is granted without `AILANG_FS_SANDBOX`, and when `Net` is granted without `--net-allow-domains`. Nothing is refused
 without `--require-access`.
 
-With `--watch`, an edit that changes `_auth` or `@access` on a function now needs a restart. Until then that module answers
-503, because a reload does not recompute who may call it.
+With `--watch`, an edit that changes `_auth` or `@access` on a function now needs a restart. Until then every call
+to that module is refused (503 over HTTP), because a reload does not recompute who may call it.
+
+### Added — `embed.Engine.CheckCompiled` (2027-01-01)
+
+A Go host that calls `InvalidateModule` can check, and refuse, source that the engine compiles on demand.

@@ -283,7 +283,7 @@ func (s *Server) callIdentityVerifier(ctx context.Context, v *tokenVerifier, tok
 	if v == nil || !v.identity {
 		return nil, errors.New("no identity @mcp_token_verifier")
 	}
-	res, err := s.engine.CallPrepared(func(eff interface{}) {
+	res, err := s.call(func(eff interface{}) {
 		if ec, ok := eff.(*effects.EffContext); ok {
 			ec.GoCtx = ctx
 		}

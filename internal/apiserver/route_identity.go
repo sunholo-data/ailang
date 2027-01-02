@@ -8,7 +8,9 @@ import (
 	"net/http"
 
 	"github.com/sunholo-data/ailang/internal/ast"
+	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/httpjson"
+	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/serveapi/protocol"
 )
 
@@ -107,20 +109,87 @@ func clientAuthIssue(r *http.Request, body []byte, slot int) string {
 	return ""
 }
 
-// bindRouteIdentity puts the verified identity in the _auth slot, whatever the
-// argument parser left there. Arguments the request did not supply get their
-// declared zero value, as for any other route.
-func bindRouteIdentity(opt callOpts, args []any, slot int, identity map[string]any) []any {
-	for i := len(args); i < len(opt.ParamNames); i++ {
-		args = append(args, paramZero(opt.ParamTypes, opt.ParamZeros, i))
+// serverBound reports whether the server, not the client, supplies a parameter.
+func serverBound(name string) bool { return name == authParam || name == headersParam }
+
+// clientParams is opt with only the parameters a client supplies. An _auth
+// route parses its request against these, so that no value a client sent lands
+// in a slot that the server fills, where it would be lost.
+func clientParams(opt callOpts) callOpts {
+	out := opt
+	out.ParamNames, out.ParamTypes, out.ParamSchemas, out.ParamZeros = nil, nil, nil, nil
+	for i, name := range opt.ParamNames {
+		if serverBound(name) {
+			continue
+		}
+		out.ParamNames = append(out.ParamNames, name)
+		if i < len(opt.ParamTypes) {
+			out.ParamTypes = append(out.ParamTypes, opt.ParamTypes[i])
+		}
+		if i < len(opt.ParamSchemas) {
+			out.ParamSchemas = append(out.ParamSchemas, opt.ParamSchemas[i])
+		}
+		if i < len(opt.ParamZeros) {
+			out.ParamZeros = append(out.ParamZeros, opt.ParamZeros[i])
+		}
 	}
-	args[slot] = identity
-	return args
+	return out
+}
+
+// bindServerArgs builds the full argument list of an _auth route from what the
+// client supplied (args, for clientParams), the request headers and the verified
+// identity. A request with no arguments gets the declared zero values, as on any
+// other route. A query that holds some but not all is refused (the body parser
+// has already filled what a body leaves out).
+func bindServerArgs(opt callOpts, args []any, headers http.Header, identity map[string]any) ([]any, error) {
+	client := clientParams(opt)
+	want := len(client.ParamNames)
+	if want > 0 && len(args) > 0 && len(args) != want {
+		return nil, fmt.Errorf("%d given, %d expected: pass them by name in a JSON body", len(args), want)
+	}
+	full := make([]any, 0, len(opt.ParamNames))
+	next := 0
+	for i, name := range opt.ParamNames {
+		switch {
+		case name == authParam:
+			full = append(full, identity)
+		case name == headersParam:
+			full = append(full, stringMapToJObject(headers))
+		case len(args) == 0:
+			full = append(full, paramZero(opt.ParamTypes, opt.ParamZeros, i))
+		default:
+			full = append(full, args[next])
+			next++
+		}
+	}
+	return full, nil
 }
 
 // refuseRoute writes a 400 or 503 in the response envelope routes use.
 func refuseRoute(w http.ResponseWriter, status int, modulePath, funcName, msg string) {
 	httpjson.Write(w, status, FunctionCallResponse{Module: modulePath, Func: funcName, Error: msg})
+}
+
+// errRestart is a call refused by restartIssue.
+type errRestart string
+
+func (e errRestart) Error() string { return string(e) }
+
+// call is the one way this server runs a loaded export, on every surface: HTTP,
+// WebSocket, MCP, A2A and the token verifiers. A module whose reload was
+// refused does not run. The engine refuses changed source too, when a call
+// makes it compile (checkCallerRules).
+func (s *Server) call(prepare func(any), modulePath, funcName string, args ...any) (eval.Value, error) {
+	if issue := s.restartIssue(modulePath); issue != "" {
+		return nil, errRestart(issue)
+	}
+	res, err := s.engine.CallPrepared(prepare, modulePath, funcName, args...)
+	if err != nil {
+		if issue := s.restartIssue(modulePath); issue != "" {
+			return nil, errRestart(issue)
+		}
+	}
+	return res, err
 }
 
 // restartIssue is why a module must not be called until a restart ("" = it
@@ -132,6 +201,21 @@ func (s *Server) restartIssue(modulePath string) string {
 		return info.restartIssue
 	}
 	return ""
+}
+
+// checkCallerRules refuses a compiled program in which a registered module
+// changed who may call an export. loadFile applies it on a reload, and the
+// engine to what it compiles on demand, which may be newer than the last reload.
+func (s *Server) checkCallerRules(result pipeline.Result) error {
+	var refused error
+	for _, loaded := range result.Modules {
+		if loaded != nil && loaded.File != nil {
+			if err := s.reloadAccessIssue(physicalPathOf(loaded.File.Path), loaded.File); err != nil {
+				refused = err
+			}
+		}
+	}
+	return refused
 }
 
 // reloadAccessIssue refuses a hot reload that changes who may call an export.

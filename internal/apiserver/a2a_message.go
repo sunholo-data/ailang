@@ -252,7 +252,7 @@ func (s *Server) runA2AHandler(r *http.Request, text string) (answer string, fai
 	if err != nil {
 		return "", err
 	}
-	res, err := s.engine.CallPrepared(func(eff interface{}) {
+	res, err := s.call(func(eff interface{}) {
 		if ec, ok := eff.(*effects.EffContext); ok {
 			ec.GoCtx = r.Context()
 		}

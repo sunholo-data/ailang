@@ -350,6 +350,11 @@ func (e *Engine) runPipeline(file string) (pipeline.Result, error) {
 	if err != nil {
 		return result, fmt.Errorf("compilation error: %w", err)
 	}
+	if e.check != nil {
+		if err := e.check(result); err != nil {
+			return result, err
+		}
+	}
 	return result, nil
 }
 

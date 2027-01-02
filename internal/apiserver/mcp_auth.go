@@ -207,7 +207,7 @@ func (ms *MCPServer) verifyToken(ctx context.Context, token string) (bool, error
 	if v == nil || v.identity {
 		return false, errors.New("no bool @mcp_token_verifier")
 	}
-	res, err := ms.server.engine.CallPrepared(func(eff interface{}) {
+	res, err := ms.server.call(func(eff interface{}) {
 		if ec, ok := eff.(*effects.EffContext); ok {
 			ec.GoCtx = ctx
 		}

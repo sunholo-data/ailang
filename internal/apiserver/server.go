@@ -146,7 +146,7 @@ type ModuleInfo struct {
 	// extraction and by the extract* helpers during registration.
 	File *ast.File `json:"-"`
 
-	// restartIssue refuses HTTP calls after a hot reload that changed who may
+	// restartIssue refuses calls after a hot reload that changed who may
 	// call an export (reloadAccessIssue). Guarded by Server.mu.
 	restartIssue string
 
@@ -174,7 +174,7 @@ type Config struct {
 	APIKeyHeader   string      // HTTP header for API key auth (empty = no auth)
 	APIKeyEnv      string      // env var containing expected API key
 	LogLevel       int         // minimum severity for Debug output (0=DEBUG, 1=INFO, 2=WARN, 3=ERROR, 4=NONE)
-	RequireAccess  bool        // refuse a public address while an export has no access class
+	RequireAccess  bool        // refuse to start while an export served over HTTP has no access class
 	RoutesOnly     bool        // only expose @route-annotated functions as HTTP endpoints
 	NoFeedbackTool bool        // suppress the built-in submit_feedback MCP tool; user exports unaffected
 	WS             WSConfig    // @route("WS") session limits (M-SERVEAPI-WS-BRIDGE)
@@ -265,7 +265,7 @@ func New(basePath string, cfg Config) *Server {
 		// Clone after configuring the sink and policy inherited by requests.
 		eng.SetEffContext(storedEffCtx)
 	}
-	return &Server{
+	s := &Server{
 		engine:             eng,
 		modules:            make(map[string]*ModuleInfo),
 		port:               cfg.Port,
@@ -298,6 +298,8 @@ func New(basePath string, cfg Config) *Server {
 		staticCache:        cfg.StaticCache,
 		staticHeaders:      cfg.StaticHeaders,
 	}
+	eng.CheckCompiled(s.checkCallerRules)
+	return s
 }
 
 // flushDebugOutput drains anything a Debug context still holds. With the sink
@@ -416,12 +418,8 @@ func (s *Server) loadFile(path string) error {
 
 	// Before the runtime takes the new code: a reload may not change who may
 	// call an export, because registered metadata is not recomputed.
-	for _, loaded := range result.Modules {
-		if loaded != nil && loaded.File != nil {
-			if err := s.reloadAccessIssue(physicalPathOf(loaded.File.Path), loaded.File); err != nil {
-				return err
-			}
-		}
+	if err := s.checkCallerRules(result); err != nil {
+		return err
 	}
 
 	// Preload every transitively resolved module into the runtime, then

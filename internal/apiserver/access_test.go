@@ -151,6 +151,43 @@ export func live(client: StreamConn) -> unit ! {Stream} = ()
 			t.Errorf("/mcp/connect/ call without a key: %d %s", st, body)
 		}
 	})
+	t.Run("shared key does not cover exempt paths", func(t *testing.T) {
+		src := routeHead + "\n@route(\"GET\", \"/.well-known/data\")\nexport func wk() -> string = \"x\"\n\n@route(\"POST\", \"/api/_admin/reset\")\nexport func admin() -> string = \"x\"\n"
+		srv := accessServer(t, src, key)
+		if got := srv.undeclaredExports(); !slices.Equal(got, []string{"test/api/routes/admin", "test/api/routes/wk"}) {
+			t.Errorf("undeclared = %v", got)
+		}
+		hs := httptest.NewServer(srv.buildRoutes())
+		defer hs.Close()
+		if st, body := httpDo(t, http.MethodGet, hs.URL+"/.well-known/data", ""); st != 200 {
+			t.Errorf("premise, no key: %d %s", st, body)
+		}
+	})
+	t.Run("ui resource", func(t *testing.T) {
+		src := "module test/api/routes\n\n@mcp_ui_resource(\"ui://t/page.html\")\n@noexpose\n@nomcp\nexport func page() -> string = \"<p>x</p>\"\n"
+		cfg := key
+		cfg.MCP = true
+		if got := accessServer(t, src, cfg).undeclaredExports(); !slices.Equal(got, []string{"test/api/routes/page"}) {
+			t.Errorf("undeclared = %v", got)
+		}
+		declared := strings.Replace(src, "@noexpose", "@access(\"public\")\n@noexpose", 1)
+		if got := accessServer(t, declared, cfg).undeclaredExports(); len(got) != 0 {
+			t.Errorf("declared: undeclared = %v", got)
+		}
+	})
+	t.Run("noauth tool is public, not keyed", func(t *testing.T) {
+		src := routeHead + "\n@mcp_auth(\"noauth\")\nexport func tool() -> string = \"x\"\n"
+		cfg := key
+		cfg.MCP = true
+		srv := accessServer(t, src, cfg)
+		for _, info := range srv.GetModules() {
+			for _, e := range info.Exports {
+				if e.Name == "tool" && srv.accessClass(e) != accessPublic {
+					t.Errorf("class = %q", srv.accessClass(e))
+				}
+			}
+		}
+	})
 	t.Run("a2a message handler", func(t *testing.T) {
 		src := "module test/api/routes\n\n@noexpose\n@nomcp\nexport func answer(text: string) -> string = text\n"
 		srv := accessServer(t, src, Config{Bind: publicBind, A2A: true, A2AMessage: "answer"})

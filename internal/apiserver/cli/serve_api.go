@@ -310,7 +310,7 @@ func PrintHelp() {
 	fmt.Println("  --api-key-env VAR    Environment variable containing the expected API key")
 	fmt.Println("  --routes-only        Only expose @route-annotated functions (skip auto-generated endpoints)")
 	fmt.Println("  --require-access     Refuse to start while an export served over HTTP does not")
-	fmt.Println("                       say who may call it (_auth, @access or an API key). Loopback is not affected")
+	fmt.Println("                       say who may call it (_auth, @access or an API key), on any address")
 	fmt.Println("  --no-introspection   Serve no /api/_meta/* and no /api/_health (the paths stay reserved)")
 	fmt.Println("  --no-feedback-tool   Suppress the built-in submit_feedback MCP tool (exact tool surface)")
 	fmt.Println("  --oauth-issuer URL   OAuth authorization server for @mcp_auth(\"oauth2\") tools on /mcp/connect/")

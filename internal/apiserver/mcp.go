@@ -532,7 +532,7 @@ func (ms *MCPServer) makeToolHandler(modulePath string, export ExportInfo) mcp.T
 		if bindErr != nil {
 			return mcpError(fmt.Sprintf("invalid arguments: %v", bindErr)), nil
 		}
-		result, callErr := ms.server.engine.Call(modulePath, funcName, args...)
+		result, callErr := ms.server.call(nil, modulePath, funcName, args...)
 		if callErr != nil && !isCleanExit(callErr) {
 			return mcpError(fmt.Sprintf("function call failed: %v", callErr)), nil
 		}

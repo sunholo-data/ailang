@@ -199,9 +199,9 @@ func TestRouteIdentityNotForgeable(t *testing.T) {
 			}
 		})
 	}
-	// Whatever a request slips past the refusal, the slot is overwritten.
+	// A bare value is the first argument that the client supplies, never _auth.
 	st, _, body := bearer(t, http.MethodPost, hs.URL+"/first", "tok-alice", jsonType, `"bob"`)
-	if st != 200 || !strings.Contains(body, "alice|") || strings.Contains(body, "bob") {
+	if st != 200 || !strings.Contains(body, "alice|bob") {
 		t.Errorf("single-value body: %d %s", st, body)
 	}
 }

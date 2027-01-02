@@ -175,14 +175,14 @@ On an address other than loopback, `serve-api` warns at startup about each expor
 | `access` | Declared by |
 |---|---|
 | `verified` | An `_auth` parameter |
-| `public` | `@access("public")` |
+| `public` | `@access("public")`, or `@mcp_auth("noauth")` on a `/mcp/connect/` tool |
 | `handler` | `@access("handler")`, e.g. a webhook that checks a signature |
-| `shared_key` | `--api-key-header` and `--api-key-env`. The key covers the service and names no user. It does not cover tools on `/mcp/connect/` |
-| `undeclared` | Nothing |
+| `shared_key` | `--api-key-header` and `--api-key-env`. The key covers the service and names no user. It does not cover tools on `/mcp/connect/`, or routes under `/api/_` and `/.well-known/` |
+| `undeclared` | Nothing. An `@mcp_ui_resource` page counts, because MCP serves it to anyone: add `@access("public")` |
 
 It also warns when `FS` is granted without `AILANG_FS_SANDBOX`, and when `Net` is granted without `--net-allow-domains`.
 
-With `--watch`, an edit that changes `_auth` or `@access` on a function needs a restart; until then the module answers `503`.
+With `--watch`, an edit that changes `_auth` or `@access` on a function needs a restart; until then every call to that module is refused (`503` over HTTP).
 
 ### One Address per Route
 

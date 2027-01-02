@@ -2,6 +2,7 @@ package apiserver
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -40,15 +41,13 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 		opt = opts[0]
 	}
 
-	if issue := s.restartIssue(modulePath); issue != "" {
-		refuseRoute(w, http.StatusServiceUnavailable, modulePath, funcName, issue)
-		return
-	}
-
-	// _auth: know who is calling before reading anything they sent.
+	// _auth: know who is calling before reading anything they sent, and parse
+	// that against the parameters a client supplies.
+	declared := opt
 	authSlot := authParamIndex(opt.ParamNames)
 	var identity map[string]any
 	if authSlot >= 0 {
+		opt = clientParams(opt)
 		var admitted bool
 		if identity, admitted = s.admitRoute(w, r); !admitted {
 			return
@@ -164,7 +163,12 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 
 	// Last, so that nothing above can put a client's value in the slot.
 	if authSlot >= 0 {
-		args = bindRouteIdentity(opt, args, authSlot, identity)
+		opt = declared
+		var err error
+		if args, err = bindServerArgs(opt, args, r.Header, identity); err != nil {
+			refuseRoute(w, http.StatusBadRequest, modulePath, funcName, fmt.Sprintf("invalid arguments: %v", err))
+			return
+		}
 	}
 
 	// Flush Debug ghost effect output after each request
@@ -181,13 +185,17 @@ func (s *Server) callFunction(w http.ResponseWriter, r *http.Request, modulePath
 		log.Printf("[CONCURRENCY] calling engine.Call %s/%s (goroutine %d)", modulePath, funcName, goroutineID())
 	}
 	start := time.Now()
-	result, callErr := s.engine.Call(modulePath, funcName, args...)
+	result, callErr := s.call(nil, modulePath, funcName, args...)
 	elapsed := time.Since(start).Milliseconds()
 	if debugConc {
 		log.Printf("[CONCURRENCY] engine.Call returned %s/%s (goroutine %d, err=%v, %dms)", modulePath, funcName, goroutineID(), callErr, elapsed)
 	}
 
 	if callErr != nil {
+		if restart := errRestart(""); errors.As(callErr, &restart) {
+			refuseRoute(w, http.StatusServiceUnavailable, modulePath, funcName, restart.Error())
+			return
+		}
 		if isCleanExit(callErr) {
 			httpjson.Write(w, http.StatusOK, FunctionCallResponse{
 				Module:    modulePath,

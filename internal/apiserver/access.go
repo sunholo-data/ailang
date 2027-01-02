@@ -62,7 +62,10 @@ func (s *Server) accessClass(export ExportInfo) string {
 		return accessVerified
 	case export.DeclaredAccess != "":
 		return export.DeclaredAccess
-	case s.apiKeyHeader != "" && s.apiKeyEnv != "" && !s.openOnConnect(export):
+	case export.MCPAuth == mcpAuthNoAuth && s.onConnect(export):
+		return accessPublic
+	case s.apiKeyHeader != "" && s.apiKeyEnv != "" && !s.openOnConnect(export) &&
+		!apiKeyExempt(export.RoutePath) && !s.isOpenUIResource(export):
 		return accessSharedKey
 	}
 	return accessUndeclared
@@ -70,23 +73,34 @@ func (s *Server) accessClass(export ExportInfo) string {
 
 // openOnConnect reports whether export is an ungated tool on /mcp/connect/,
 // which the service-wide API key does not cover. @mcp_auth("noauth") declares
-// exactly that, so it does not count as undeclared.
+// exactly that (accessPublic), so it does not count as undeclared.
 func (s *Server) openOnConnect(export ExportInfo) bool {
-	return s.mcpEnabled && !s.mcpConnectOnly && export.MCPAuth == "" &&
-		loadedExportMember(s.routesOnly, export) && !export.IsNoMCP && !export.IsAgentOnly &&
+	return !s.mcpConnectOnly && export.MCPAuth == "" && s.onConnect(export)
+}
+
+// onConnect reports whether export is a tool on /mcp/connect/.
+func (s *Server) onConnect(export ExportInfo) bool {
+	return s.mcpEnabled && loadedExportMember(s.routesOnly, export) && !export.IsNoMCP && !export.IsAgentOnly &&
 		hasListedSurface(s.modules)
 }
 
+// isOpenUIResource reports whether export is an @mcp_ui_resource that MCP
+// serves over HTTP. resources/read runs its function for anyone, with no token
+// and, on /mcp/connect/, no API key.
+func (s *Server) isOpenUIResource(export ExportInfo) bool {
+	return s.mcpEnabled && export.UIResource != ""
+}
+
 // undeclaredExports names, sorted, every export that HTTP can reach and that
-// does not say who may call it. It covers WebSocket routes and the
-// --a2a-message handler, which isHTTPServed does not.
+// does not say who may call it. It covers WebSocket routes, MCP UI resources and
+// the --a2a-message handler, which isHTTPServed does not.
 func (s *Server) undeclaredExports() []string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	names := map[string]bool{}
 	for _, info := range s.modules {
 		for _, e := range info.Exports {
-			reachable := s.isHTTPServed(e) || (e.IsWS && !s.connectOnlyHidden(e))
+			reachable := s.isHTTPServed(e) || (e.IsWS && !s.connectOnlyHidden(e)) || s.isOpenUIResource(e)
 			if reachable && s.accessClass(e) == accessUndeclared {
 				names[info.Path+"/"+e.Name] = true
 			}
