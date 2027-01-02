@@ -458,6 +458,10 @@ type FunctionValue struct {
 	Env              *Environment
 	Resolver         GlobalResolver  // M-DX-XPKG-RESOLVE: resolver from defining module (for cross-package calls)
 	module           *moduleTypes    // Type info of the defining module, for the function literals in Body
+	Module           string          // Logical module path for diagnostics (#2991)
+	Name             string          // Declared function name for diagnostics (#2991)
+	File             string          // Source file path for diagnostics (#2991)
+	Line             int             // 1-based declaration line for diagnostics (#2991)
 	Typed            bool            // Whether Body is typed
 	EffectBudgets    map[string]int  // Budget max limits per effect (from @limit annotation)
 	EffectMinBudgets map[string]int  // Budget min limits per effect (from @min annotation, M-DX25 M4)

@@ -129,10 +129,21 @@ type TraceRecorder interface {
 	RecordFunctionExit(name string, result string)
 }
 
-// moduleTypes holds a module's type information. Its functions keep the pointer:
-// node ids are only unique within a module, and a function literal is evaluated
-// long after its module was loaded, on a fork of the evaluator that loaded it.
-type moduleTypes struct{ info types.CoreTypeInfo }
+// moduleTypes holds a module's path and type information. Its functions keep the
+// pointer: node ids are only unique within a module, and a function literal is
+// evaluated long after its module was loaded, on a fork of the evaluator that loaded it.
+type moduleTypes struct {
+	path string
+	info types.CoreTypeInfo
+}
+
+// evalCallSlot tracks one active applyFunctionValue / over-applied frame for RT_REC_003 (#2991).
+type evalCallSlot struct {
+	fn       *FunctionValue
+	name     string
+	tailFn   *FunctionValue
+	tailName string
+}
 
 // literalKey names a function literal among all modules.
 type literalKey struct {
@@ -163,6 +174,8 @@ type CoreEvaluator struct {
 	closureMetaCache      map[literalKey]closureMeta // Cached effect metadata per lambda
 	declLetRec            *core.LetRec               // the top-level declaration Eval/EvalCoreProgram is evaluating, if a LetRec (see evalCoreLetRec)
 	dictCache             dictRefCache               // class dictionaries already built from registry (see evalDictRef)
+	callStack             []evalCallSlot             // Active call frames for RT_REC_003 diagnostics (#2991)
+	baseFrames            func() []FrameStep         // Outer engine's frames when entered via CallAtDepth (#2991)
 }
 
 // Env returns the current environment (for module evaluation)
@@ -307,8 +320,44 @@ func (e *CoreEvaluator) GetEffContext() interface{} {
 // When set, the evaluator will extract effect budgets from function types
 // and populate EffectBudgets on FunctionValues during closure creation.
 func (e *CoreEvaluator) SetCoreTypeInfo(cti types.CoreTypeInfo) {
-	e.module = &moduleTypes{cti}
+	e.module = &moduleTypes{info: cti}
 	e.closureMetaCache = nil
+}
+
+// SetModuleContext sets the logical module path and CoreTypeInfo for closures
+// constructed while evaluating a module (#2991).
+func (e *CoreEvaluator) SetModuleContext(path string, cti types.CoreTypeInfo) {
+	e.module = &moduleTypes{path: path, info: cti}
+	e.closureMetaCache = nil
+}
+
+// SetBaseFrames installs a callback returning an outer engine's active frames
+// (for VM -> evaluator interop) and returns the previous callback (#2991).
+func (e *CoreEvaluator) SetBaseFrames(fn func() []FrameStep) func() []FrameStep {
+	prev := e.baseFrames
+	e.baseFrames = fn
+	return prev
+}
+
+func (e *CoreEvaluator) recursionLimitError(callee FrameSite) *RecursionLimitError {
+	var steps []FrameStep
+	if e.baseFrames != nil {
+		steps = append(steps, e.baseFrames()...)
+	}
+	for _, slot := range e.callStack {
+		var tc FrameSite
+		if slot.tailFn != nil || slot.tailName != "" {
+			tc = FunctionSite(slot.tailFn, slot.tailName)
+		}
+		steps = append(steps, FrameStep{
+			Site:       FunctionSite(slot.fn, slot.name),
+			TailCaller: tc,
+		})
+	}
+	if callee.Name != "" {
+		steps = append(steps, FrameStep{Site: callee})
+	}
+	return NewRecursionLimitError(e.maxRecursionDepth, steps)
 }
 
 // SetDictionaryRegistry replaces the dictionary registry.
@@ -518,6 +567,7 @@ func (e *CoreEvaluator) EvalLetRecBindings(letrec *core.LetRec) (map[string]Valu
 			if err != nil {
 				return nil, err
 			}
+			fv.Name = core.DisplayFuncName(binding.Name)
 			cells[binding.Name].Val = fv
 			cells[binding.Name].Init = true
 			bindings[binding.Name] = fv
@@ -530,6 +580,9 @@ func (e *CoreEvaluator) EvalLetRecBindings(letrec *core.LetRec) (map[string]Valu
 		cells[binding.Name].Visiting = false
 		if err != nil {
 			return nil, err
+		}
+		if fv, ok := val.(*FunctionValue); ok && fv.Name == "" {
+			fv.Name = core.DisplayFuncName(binding.Name)
 		}
 
 		cells[binding.Name].Val = val

@@ -68,13 +68,17 @@ func (e *CoreEvaluator) evalCoreApp(app *core.App, tail bool) (retVal Value, err
 		// When more args than params (e.g., f(a, b) where f = \x. \y. ...),
 		// apply first batch to get intermediate function, then apply rest.
 		if len(args) > len(fn.Params) {
+			funcName := core.CalleeName(app.Func)
 			// Over-application stays an ordinary nested call (never a tail call).
 			e.recursionDepth++
 			if e.recursionDepth > e.maxRecursionDepth {
 				e.recursionDepth--
-				return nil, &RecursionLimitError{Limit: e.maxRecursionDepth}
+				return nil, e.recursionLimitError(FunctionSite(fn, funcName))
 			}
 			defer func() { e.recursionDepth-- }()
+			stackBase := len(e.callStack)
+			e.callStack = append(e.callStack, evalCallSlot{fn: fn, name: funcName})
+			defer func() { e.callStack = e.callStack[:stackBase] }()
 			// Apply first len(fn.Params) args
 			firstArgs := args[:len(fn.Params)]
 			restArgs := args[len(fn.Params):]

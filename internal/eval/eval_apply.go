@@ -86,10 +86,13 @@ func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name
 		e.recursionDepth++
 		if e.recursionDepth > e.maxRecursionDepth {
 			e.recursionDepth--
-			return nil, &RecursionLimitError{Limit: e.maxRecursionDepth}
+			return nil, e.recursionLimitError(FunctionSite(fn, name))
 		}
 		defer func() { e.recursionDepth-- }()
 	}
+	stackBase := len(e.callStack)
+	e.callStack = append(e.callStack, evalCallSlot{fn: fn, name: name})
+	defer func() { e.callStack = e.callStack[:stackBase] }()
 
 	// Budget charge boundaries entered per frame, restored innermost-first.
 	// Only non-no-op restores are kept; at a tail call the charge depth is 0,
@@ -176,6 +179,15 @@ func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name
 		result, err = e.evalCoreT(coreBody, canReplace)
 		if err == nil {
 			if tc, isTail := result.(*tailCall); isTail {
+				if tc.fn != fn {
+					slot := &e.callStack[stackBase]
+					if fn.Name != "" && !isSyntheticName(fn.Name) {
+						slot.tailFn, slot.tailName = fn, name
+					} else if fn.Name == "" && name != "" && !isSyntheticName(name) {
+						slot.tailFn, slot.tailName = fn, name
+					}
+					slot.fn, slot.name = tc.fn, tc.name
+				}
 				fn, args, name, frame = tc.fn, tc.args, tc.name, appFrame
 				// A labelled tail call's extent is the rest of this loop: the
 				// frame it replaces has nothing left to run. Open the scope

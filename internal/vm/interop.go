@@ -280,7 +280,7 @@ func (vm *VM) CallEvaluator(fn eval.Value, args []bytecode.Value) (bytecode.Valu
 	}
 	depth := vm.depth()
 	if depth > vm.MaxStack {
-		return bytecode.Value{}, vm.recursionLimit()
+		return bytecode.Value{}, vm.recursionLimitEval(fn)
 	}
 	if isFunc {
 		args = unitArgs(args, len(f.Params))
@@ -291,6 +291,8 @@ func (vm *VM) CallEvaluator(fn eval.Value, args []bytecode.Value) (bytecode.Valu
 	}
 	result, tail, err := func() (eval.Value, *eval.ForeignTail, error) {
 		defer vm.awaitHost()()
+		prevBase := vm.Evaluator.SetBaseFrames(vm.frameSteps)
+		defer vm.Evaluator.SetBaseFrames(prevBase)
 		result, tail, err := vm.Evaluator.CallAtDepth(fn, argv, depth)
 		if tail != nil {
 			if home, ok := tail.Fn.Foreign.(*vmFunc); !ok || home.vm != vm {

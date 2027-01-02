@@ -80,8 +80,23 @@ func (vm *VM) callAgain(proto *bytecode.FuncPrototype, args []bytecode.Value, ta
 		vm.callbacks++
 		defer func() { vm.callbacks-- }()
 	}
+	base := len(vm.Stack)
 	frame := vm.acquireFrame(proto, 0, nil)
+	if tail && base > 0 {
+		prev := vm.Stack[base-1]
+		frame.replacesCaller = true
+		if prev.Proto != nil && prev.Proto != proto {
+			frame.tailCaller = prev.Proto
+		} else {
+			frame.tailCaller = prev.tailCaller
+		}
+	}
 	copy(frame.Regs, args)
 	vm.Stack = append(vm.Stack, frame)
+	defer func() {
+		if len(vm.Stack) > base {
+			vm.Stack = vm.Stack[:base]
+		}
+	}()
 	return vm.run(frame)
 }

@@ -186,3 +186,32 @@ func TestRTREC003ChecksInfiniteRecursionFirstAndDisclaimsTailRecursiveAttr(t *te
 		t.Errorf("RT_REC_003 should explicitly state that AILANG has no @tail-recursive attribute: %q", msg)
 	}
 }
+
+func TestRTREC003NamesFunctionAndCaller(t *testing.T) {
+	if got := FrameSiteFromProto("app.$script", "app.ail", 1); got.Name != "" {
+		t.Fatalf("synthetic $script should be hidden, got %+v", got)
+	}
+	if got := FrameSiteFromProto("$prelude.println", "app.ail", 1); got.Name != "" {
+		t.Fatalf("synthetic $prelude wrapper should be hidden, got %+v", got)
+	}
+	if got := FrameSiteFromProto("app.outer$letrec$go$1", "app.ail", 12); got.Name != "go" || got.Module != "app" {
+		t.Fatalf("letrec proto parsed as %+v, want app.go", got)
+	}
+	if got := FrameSiteFromProto("app.outer$lambda2", "app.ail", 14); got.Name != "<lambda>" {
+		t.Fatalf("lambda proto parsed as %+v, want <lambda>", got)
+	}
+
+	err := NewRecursionLimitError(50, []FrameStep{
+		{Site: FrameSite{Module: "app", Name: "main", File: "app.ail", Line: 10}},
+		{
+			Site:       FrameSite{Module: "lib/text", Name: "safeText", File: "lib/text.ail", Line: 4},
+			TailCaller: FrameSite{Module: "app", Name: "render", File: "app.ail", Line: 7},
+		},
+		{Site: FrameSite{Module: "lib/text", Name: "safeText", File: "lib/text.ail", Line: 4}},
+	})
+	want := "RT_REC_003: max recursion depth 50 exceeded in lib/text.safeText (lib/text.ail:4), called from render (app.ail:7)."
+	if !strings.HasPrefix(err.Error(), want) {
+		t.Fatalf("Error() = %q, want prefix %q", err.Error(), want)
+	}
+}
+

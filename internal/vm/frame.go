@@ -36,6 +36,12 @@ type Frame struct {
 	// modes is the dynamic frame this activation pushed on the effect
 	// context (frame_mode.go), or nil. Set on entry, cleared when popped.
 	modes *bytecode.FrameMode
+
+	// tailCaller is the last distinct prototype replaced in this slot by a
+	// tail call, and replacesCaller marks a compiled-loop re-entry frame
+	// (compiled.go) that logically replaces vm.Stack's previous slot (#2991).
+	tailCaller     *bytecode.FuncPrototype
+	replacesCaller bool
 }
 
 // acquireFrame returns a frame for proto, recycling one from the VM's free
@@ -60,6 +66,8 @@ func (vm *VM) acquireFrame(proto *bytecode.FuncPrototype, returnReg uint8, calle
 	f.IP = 0
 	f.ReturnReg = returnReg
 	f.Caller = caller
+	f.tailCaller = nil
+	f.replacesCaller = false
 	if int(proto.NumRegs) > cap(f.Regs) {
 		f.Regs = make([]bytecode.Value, proto.NumRegs)
 	} else {
@@ -83,6 +91,8 @@ func (vm *VM) releaseFrame(f *Frame) {
 	f.Proto = nil
 	f.Caller = nil
 	f.modes = nil
+	f.tailCaller = nil
+	f.replacesCaller = false
 	if len(vm.framePool) < vm.MaxStack {
 		vm.framePool = append(vm.framePool, f)
 	}
@@ -109,6 +119,9 @@ func newFrame(proto *bytecode.FuncPrototype, returnReg uint8, caller *Frame) *Fr
 // the arguments and captures, without stashing the arguments elsewhere or
 // zeroing their registers twice (M-VM-QUICK-WINS W4).
 func (f *Frame) resetForTailCall(proto *bytecode.FuncPrototype, argStart, argc int, caps []bytecode.Value) {
+	if f.Proto != nil && f.Proto != proto {
+		f.tailCaller = f.Proto
+	}
 	n := int(proto.NumRegs)
 	if n > cap(f.Regs) {
 		regs := make([]bytecode.Value, n)
@@ -128,6 +141,9 @@ func (f *Frame) resetForTailCall(proto *bytecode.FuncPrototype, argStart, argc i
 
 // resetWith is resetForTailCall with arguments that are not in this frame.
 func (f *Frame) resetWith(proto *bytecode.FuncPrototype, args, caps []bytecode.Value) {
+	if f.Proto != nil && f.Proto != proto {
+		f.tailCaller = f.Proto
+	}
 	if n := int(proto.NumRegs); n > cap(f.Regs) {
 		f.Regs = make([]bytecode.Value, n)
 	} else {

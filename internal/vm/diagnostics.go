@@ -133,5 +133,52 @@ func isWrapper(proto *bytecode.FuncPrototype) bool {
 	return strings.HasPrefix(proto.Name, "$prelude.") || strings.HasPrefix(proto.Name, "$builtin.")
 }
 
+func protoSite(p *bytecode.FuncPrototype) eval.FrameSite {
+	if p == nil {
+		return eval.FrameSite{}
+	}
+	line := p.Line
+	if line == 0 && len(p.LineInfo) > 0 {
+		line = p.LineInfo[0]
+	}
+	return eval.FrameSiteFromProto(p.Name, p.File, line)
+}
+
+func (vm *VM) frameSteps() []eval.FrameStep {
+	steps := make([]eval.FrameStep, 0, len(vm.Stack)+1)
+	for _, f := range vm.Stack {
+		if f == nil || f.Proto == nil {
+			continue
+		}
+		step := eval.FrameStep{
+			Site:       protoSite(f.Proto),
+			TailCaller: protoSite(f.tailCaller),
+		}
+		if f.replacesCaller && len(steps) > 0 {
+			steps[len(steps)-1] = step
+		} else {
+			steps = append(steps, step)
+		}
+	}
+	return steps
+}
+
 // recursionLimit is RT_REC_003, the evaluator's own error for the same limit.
-func (vm *VM) recursionLimit() error { return &eval.RecursionLimitError{Limit: vm.MaxStack} }
+func (vm *VM) recursionLimit(callee *bytecode.FuncPrototype) error {
+	steps := vm.frameSteps()
+	if callee != nil {
+		steps = append(steps, eval.FrameStep{Site: protoSite(callee)})
+	}
+	return eval.NewRecursionLimitError(vm.MaxStack, steps)
+}
+
+func (vm *VM) recursionLimitEval(fn eval.Value) error {
+	steps := vm.frameSteps()
+	switch f := fn.(type) {
+	case *eval.FunctionValue:
+		steps = append(steps, eval.FrameStep{Site: eval.FunctionSite(f, "")})
+	case *eval.BuiltinFunction:
+		steps = append(steps, eval.FrameStep{Site: eval.FrameSiteFromProto(f.Name, "", 0)})
+	}
+	return eval.NewRecursionLimitError(vm.MaxStack, steps)
+}

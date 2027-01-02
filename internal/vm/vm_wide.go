@@ -223,7 +223,7 @@ func (vm *VM) callWide(frame *Frame, inst bytecode.Instruction, args []bytecode.
 		frame.resetWith(proto, nil, captures)
 	} else {
 		if vm.stackFull() {
-			return nil, vm.recursionLimit()
+			return nil, vm.recursionLimit(proto)
 		}
 		frame.IP = next
 		frame = vm.acquireFrame(proto, inst.A(), frame)

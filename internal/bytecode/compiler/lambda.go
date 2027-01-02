@@ -65,6 +65,8 @@ func (fc *funcCompiler) compileLambda(lam stmt.Lambda) (uint8, error) {
 func (fc *funcCompiler) compileLambdaProto(lam stmt.Lambda, captures []string) (int, error) {
 	proto := &bytecode.FuncPrototype{
 		Name:  fmt.Sprintf("%s$lambda%d", fc.proto.Name, fc.nextNested()),
+		File:  fc.proto.File,
+		Line:  fc.currentLine,
 		Frame: frameModeOf(lam.FrameMode),
 		Ctor:  lam.Ctor,
 		Type:  typeOf(lam.Inferred),
