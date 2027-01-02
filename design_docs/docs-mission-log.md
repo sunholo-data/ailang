@@ -2614,3 +2614,22 @@ No live tasks or merges ran. Doc review and llms.txt checks passed.
 The docs-sync quick check lacked bin/ailang. All five samples passed direct
 ailang check with v1.10.0 against std v1.10.1. Missing Go blocked
 make docs-build and make verify-examples.
+
+## 2027-01-02 — clause 3 · design index and roadmap generator (World, partial verification)
+
+docs-sync was killed at its 9-second limit twice. sync-design-docs.sh started
+several processes per document and wrote straight into the live pages, so the
+kills left design-docs.md 533 lines short and then the roadmap cut off at
+v0.54.20. The script now reads all titles in one awk pass, builds each page in
+a temporary file and renames it into place. File order no longer depends on the
+machine's locale. The whole docs-sync command now finishes in about 2 seconds.
+
+Regenerated pages: the roadmap gained its missing v1.11.0 section (427 docs,
+59 folders). The design index kept all 1514 docs and the same byte size as the
+old script's output, with 11 lines reordered. Queue item docs-15 is closed.
+
+docs-sync still exits 1 in this profile: the ailang on its PATH lacks std/args,
+std/jsonschema and std/numeric. All three exist in std/, so stdlib.md is right
+and the binary is old. The Docusaurus build hit the 9-second limit, and
+verify-examples failed every file because the sandbox blocks mktemp. Neither
+result says anything about this change. Open PRs could not be checked offline.

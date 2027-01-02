@@ -328,12 +328,9 @@ Measured 2026-10-01 at `91eb860a2`: `docs/docs` is 184 pages / 68,687 lines. Eac
    (≤60 lines) wherever the comparison already lives best, delete the other page, redirect both
    URLs. Measure inbound links before deleting.
    **Implemented via World `docs-mission` (`sched-20261209t105956z-57120491`), PR #2698 merged 2026-12-10 — move to `docs-15` next.**
-2. `[NEXT]` **docs-15 · clause 5 · the 10 historical prompt pages (22,788 lines — a third of the
-   site).** `docs/docs/prompts/v*.md` publish every old teaching prompt as a page. First prove what
-   consumes them (raw URLs fetched by models or evals? `prompts/` at the repo root is the source —
-   read `jq -r .active` serving before touching anything); then publish only `current.md` and point
-   to git history for the rest. If something external reads those URLs, keep the files but drop them
-   from nav and search.
+2. `[LANDED]` **docs-15 · clause 5 · the 10 historical prompt pages.** Checked 2027-01-02:
+   `docs/docs/prompts/` holds only `current.md`, `index.md` and `python.md`, and
+   `docs/docusaurus.config.js` redirects old prompt URLs to `/docs/prompts/current`.
 3. `[NEXT]` **docs-22 · clause 5 · simplify the navigation.** Measured 2026-10-01: navbar 10 items
    (Why AILANG, Vision, Documentation, Examples, Playground, Benchmarks, Live Demos, Feedback,
    llms.txt, GitHub — Why/Vision and Playground/Live Demos overlap); `docs/sidebars.js` 6 top
