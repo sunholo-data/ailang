@@ -72,6 +72,9 @@ func exerciseOneVerified(
 			Reason: randRun.Reason,
 		}
 	}
+	if randRun.TimedOut {
+		return stoppedAtLimit(randRun, randRun.Engine)
+	}
 
 	// Narrow `requires` clause rejected all (or almost all) random inputs:
 	// ask Z3 for concrete satisfying inputs and run them at runtime.
@@ -108,6 +111,9 @@ func exerciseOneVerified(
 					Input:  z3Run.Input,
 					Reason: z3Run.Reason,
 				}
+			}
+			if z3Run.TimedOut {
+				return stoppedAtLimit(z3Run, engine)
 			}
 			total := randRun.Accepted + z3Run.Accepted
 			if total > 0 {
@@ -164,6 +170,18 @@ func exerciseOneVerified(
 		Status: "not_exercised",
 		Engine: randRun.Engine,
 		Reason: randRun.Reason,
+	}
+}
+
+// stoppedAtLimit is the row of a function that was still running at the time
+// limit. Inputs that passed before it do not make it exercised: that would hide
+// the input on which the function may never return.
+func stoppedAtLimit(run ailangtesting.ExerciseRun, engine string) *smt.ExerciseResult {
+	return &smt.ExerciseResult{
+		Status: "not_exercised",
+		Engine: engine,
+		Input:  run.Input,
+		Reason: run.Reason,
 	}
 }
 

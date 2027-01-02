@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"errors"
 	"fmt"
 	"sync/atomic"
 
@@ -163,6 +164,7 @@ type CoreEvaluator struct {
 	closureMetaCache      map[literalKey]closureMeta // Cached effect metadata per lambda
 	declLetRec            *core.LetRec               // the top-level declaration Eval/EvalCoreProgram is evaluating, if a LetRec (see evalCoreLetRec)
 	dictCache             dictRefCache               // class dictionaries already built from registry (see evalDictRef)
+	interrupt             *Interrupt                 // lets the host stop a run; nil for most (see SetInterrupt)
 }
 
 // Env returns the current environment (for module evaluation)
@@ -226,6 +228,7 @@ func (e *CoreEvaluator) Fork() *CoreEvaluator {
 		registry:              e.registry, // shared, read-only after init
 		experimentalBinopShim: e.experimentalBinopShim,
 		maxRecursionDepth:     e.maxRecursionDepth,
+		interrupt:             e.interrupt,
 		// resolver: nil        — set by CallEntrypoint per request
 		// recursionDepth: 0    — fresh per request
 		// module: nil          — comes with the function that is applied
@@ -558,6 +561,30 @@ type StackHopHook func() (cleanup func())
 func (e *CoreEvaluator) SetStackHopHook(h StackHopHook) {
 	e.stackHopHook = h
 }
+
+// ErrInterrupted is the error of a run that its host stopped (Interrupt). It
+// says nothing about the program.
+var ErrInterrupted = errors.New("the run was stopped before it finished")
+
+// Interrupt lets a host stop a program that may never return, from another
+// goroutine. Both engines look at it at every call of a program function. That
+// is enough: AILANG has no loops, so what runs without end makes calls without
+// end. A Go builtin that is running is not stopped, only what follows it.
+//
+// A nil *Interrupt is never raised.
+type Interrupt struct{ raised atomic.Bool }
+
+// Raise stops what runs, and all that starts before Clear.
+func (i *Interrupt) Raise() { i.raised.Store(true) }
+
+// Clear allows runs again.
+func (i *Interrupt) Clear() { i.raised.Store(false) }
+
+// Raised reports whether runs are to stop.
+func (i *Interrupt) Raised() bool { return i != nil && i.raised.Load() }
+
+// SetInterrupt makes the evaluator stop with ErrInterrupted when i is raised.
+func (e *CoreEvaluator) SetInterrupt(i *Interrupt) { e.interrupt = i }
 
 // SetMaxRecursionDepth sets the maximum allowed recursion depth
 func (e *CoreEvaluator) SetMaxRecursionDepth(max int) {
