@@ -258,6 +258,44 @@ export pure func tenth() -> float
 		}
 	})
 
+	// TST-INTENT-17: a function that does not return used to hang the command,
+	// whatever --timeout said.
+	t.Run("TST_INTENT_17_time_limit", func(t *testing.T) {
+		hangFile := filepath.Join(dir, "hang.ail")
+		hangSrc := `module hang
+
+pure func spin(n: int) -> int ! {} = if n == 0 - 1 then 0 else spin(n + 0)
+
+export pure func f(x: int) -> bool ! {}
+  ensures { result || !result }
+{
+  spin(x) >= 0
+}
+
+export pure func after(x: int) -> int ! {}
+  ensures { result == x + 1 }
+{
+  x + 1
+}
+`
+		if err := os.WriteFile(hangFile, []byte(hangSrc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		// runAilangBin fails the test if the command runs for a minute.
+		stdout, stderr, code := runAilangBin(t, bin, "verify", "--exercise", "--timeout", "2s", "--relax-modules", hangFile)
+		if code != 0 {
+			t.Fatalf("exit %d, want 0\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+		}
+		for _, want := range []string{
+			"VERIFIED (bounded: depth 3; not exercised: time limit of 2s reached (--timeout)) f",
+			"VERIFIED (exercised: 100 inputs)",
+		} {
+			if !strings.Contains(stdout, want) {
+				t.Errorf("stdout missing %q:\n%s", want, stdout)
+			}
+		}
+	})
+
 	t.Run("package_flag_refused_loudly", func(t *testing.T) {
 		_, stderr, code := runAilangBin(t, bin, "verify", "--exercise", "--package", dir)
 		if code != 2 {

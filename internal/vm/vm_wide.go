@@ -202,6 +202,9 @@ func (vm *VM) callWide(frame *Frame, inst bytecode.Instruction, args []bytecode.
 	if callee.Tag != bytecode.TagClosure {
 		return nil, vm.errAt(frame, fmt.Sprintf("CALL on non-closure (%s)", callee.Tag), inst)
 	}
+	if vm.Stop.Stopped() {
+		return nil, vm.cannotCall(frame, callee, inst)
+	}
 	next := frame.IP + bytecode.WideSize(frame.Proto.Instructions, frame.IP)
 	proto, ok := callee.AsClosure().Proto.(*bytecode.FuncPrototype)
 	if !ok || proto.EvalOnly || proto.WideParams != len(args) {

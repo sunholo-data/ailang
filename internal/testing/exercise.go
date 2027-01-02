@@ -1,6 +1,7 @@
 package testing
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,9 @@ type ExerciseRun struct {
 // ContractExerciser compiles a module once and runs its functions' contracts
 // against random inputs (using the same generators and derived seeds as
 // `ailang test`) and concrete Z3-synthesized inputs.
+//
+// Each ExerciseRandom and ExerciseConcrete may run the program for timeout (0 =
+// no limit). Loading the module, which the first of them does, has the same limit.
 type ContractExerciser struct {
 	runner  *Runner
 	file    *ast.File
@@ -113,6 +117,58 @@ func isUnitOnlyParams(params []*ast.Param) bool {
 	return true
 }
 
+// startLimit starts the time limit of what the executor runs next. The function
+// it returns ends it.
+func (ex *ContractExerciser) startLimit() func() {
+	if ex.timeout <= 0 {
+		return func() {}
+	}
+	stop := &eval.StopSignal{}
+	timer := time.AfterFunc(ex.timeout, stop.Stop)
+	ex.runner.executor.stop = stop
+	return func() {
+		timer.Stop()
+		ex.runner.executor.stop = nil
+	}
+}
+
+// withinLimit returns run's result. The program runs on this goroutine, so when
+// the limit ends it nothing is left running.
+func (ex *ContractExerciser) withinLimit(run func() ExerciseRun) ExerciseRun {
+	e := ex.runner.executor
+	// A compile error is left to run, which reports it.
+	if in, err := e.contractCompile(); err == nil {
+		if !in.loaded {
+			end := ex.startLimit()
+			_, _ = in.vm(e.maxRecursionDepth, e.stop) // in keeps the error
+			end()
+		}
+		if errors.Is(in.programErr, eval.ErrStopped) {
+			return ExerciseRun{
+				SkipKind: SkipKindTimeLimit,
+				Reason:   fmt.Sprintf("time limit of %v reached (--timeout) while computing the module's top-level values", ex.timeout),
+			}
+		}
+	}
+	defer ex.startLimit()()
+	return run()
+}
+
+// limitReached reports whether the time limit has ended the program. What it
+// computed last then means nothing: a built-in may have taken the error of a
+// function that was stopped for a result.
+func (ex *ContractExerciser) limitReached() bool { return ex.runner.executor.stop.Stopped() }
+
+// stopped is run as it ends at the time limit.
+func (ex *ContractExerciser) stopped(run ExerciseRun) ExerciseRun {
+	run.SkipKind = SkipKindTimeLimit
+	run.Reason = fmt.Sprintf("time limit of %v reached (--timeout)", ex.timeout)
+	if run.Accepted > 0 {
+		run.Reason += fmt.Sprintf(" after %d passing inputs", run.Accepted)
+	}
+	return run
+}
+
 // ExerciseRandom runs funcName's ensures clauses on random inputs drawn with
 // `ailang test`'s generators and derived seed.
 func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
@@ -139,10 +195,16 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 		}
 		generators[i] = gen
 	}
+	return ex.withinLimit(func() ExerciseRun { return ex.runRandom(funcName, params, generators) })
+}
 
+func (ex *ContractExerciser) runRandom(funcName string, params []*ast.Param, generators []Generator) ExerciseRun {
 	before := ex.runner.executor.engine
 	contract, err := ex.runner.executor.contractOf(funcName)
 	engine := engineDelta(before, ex.runner.executor.engine)
+	if ex.limitReached() {
+		return ex.stopped(ExerciseRun{Engine: engine})
+	}
 	if err != nil {
 		return ExerciseRun{Engine: engine, SkipKind: SkipKindUnsupported, Reason: fmt.Sprintf("could not load %s: %v", funcName, err)}
 	}
@@ -168,6 +230,9 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 			values[i] = gen.Generate(rng)
 		}
 		holds, err := contract.requiresHold(values)
+		if ex.limitReached() {
+			return ex.stopped(run)
+		}
 		if err != nil {
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
@@ -182,6 +247,9 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 
 		inputStr := formatInputValues(params, values)
 		violated, clauseIdx, clauseErr := checkAllEnsures(contract, values)
+		if ex.limitReached() {
+			return ex.stopped(run)
+		}
 		if clauseErr != nil {
 			// Under partial correctness (e.g. a % 0, out-of-range charAt), a
 			// runtime error is not a postcondition contradiction.
@@ -215,9 +283,16 @@ func (ex *ContractExerciser) ExerciseRandom(funcName string) ExerciseRun {
 // ExerciseConcrete runs funcName's ensures clauses on concrete Z3-synthesized
 // inputs, checking requiresHold and every ensures clause on each input.
 func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]ReplayArg) ExerciseRun {
+	return ex.withinLimit(func() ExerciseRun { return ex.runConcrete(funcName, inputs) })
+}
+
+func (ex *ContractExerciser) runConcrete(funcName string, inputs [][]ReplayArg) ExerciseRun {
 	before := ex.runner.executor.engine
 	contract, err := ex.runner.executor.contractOf(funcName)
 	engine := engineDelta(before, ex.runner.executor.engine)
+	if ex.limitReached() {
+		return ex.stopped(ExerciseRun{Engine: engine})
+	}
 	if err != nil {
 		return ExerciseRun{Engine: engine, SkipKind: SkipKindUnsupported, Reason: fmt.Sprintf("could not load %s: %v", funcName, err)}
 	}
@@ -254,6 +329,9 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 		}
 
 		holds, err := contract.requiresHold(values)
+		if ex.limitReached() {
+			return ex.stopped(run)
+		}
 		if err != nil {
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {
@@ -267,6 +345,9 @@ func (ex *ContractExerciser) ExerciseConcrete(funcName string, inputs [][]Replay
 		}
 
 		violated, clauseIdx, clauseErr := checkAllEnsures(contract, values)
+		if ex.limitReached() {
+			return ex.stopped(run)
+		}
 		if clauseErr != nil {
 			run.RuntimeErrors++
 			if run.FirstRuntimeErr == "" {

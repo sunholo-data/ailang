@@ -51,7 +51,9 @@ type testCompile struct {
 }
 
 // vm loads the functions for tests, and the functions with a contract, on the VM.
-func (c *testCompile) vm(maxDepth int) (*vmProgram, error) {
+// The first call computes the top-level values, which stop can end. That error
+// is kept, as any other.
+func (c *testCompile) vm(maxDepth int, stop *eval.StopSignal) (*vmProgram, error) {
 	if !c.loaded {
 		c.loaded = true
 		functions := c.functions
@@ -63,7 +65,7 @@ func (c *testCompile) vm(maxDepth int) (*vmProgram, error) {
 				}
 			}
 		}
-		c.program, c.programErr = loadVMProgram(c.res, maxDepth, functions)
+		c.program, c.programErr = loadVMProgram(c.res, maxDepth, functions, stop)
 	}
 	return c.program, c.programErr
 }
@@ -263,11 +265,11 @@ func (e *Executor) mappedTo(c *testCompile, ent namedEntry, err error) error {
 }
 
 func (e *Executor) vmCall(c *testCompile, name string) (propertyCall, error) {
-	program, err := c.vm(e.maxRecursionDepth)
+	program, err := c.vm(e.maxRecursionDepth, e.stop)
 	if err != nil {
 		return nil, err
 	}
-	return program.vmCall(name)
+	return program.vmCall(name, e.stop)
 }
 
 // evaluatorCall binds the function on a fresh evaluator, which serves every call.

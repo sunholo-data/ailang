@@ -32,6 +32,8 @@ type Executor struct {
 	evaluator      bool
 	strictBytecode bool
 	engine         EngineStats
+	// stop, if not nil, ends what contractOf loads and what its contract calls.
+	stop *eval.StopSignal
 
 	// The tests of a file share one compile (named_batch.go).
 	batch                  *namedBatch
@@ -53,6 +55,7 @@ func (e *Executor) newEvaluator() *eval.CoreEvaluator {
 	if e.maxRecursionDepth > 0 {
 		ev.SetMaxRecursionDepth(e.maxRecursionDepth)
 	}
+	ev.SetStopSignal(e.stop)
 	return ev
 }
 

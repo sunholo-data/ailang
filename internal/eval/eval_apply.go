@@ -1,10 +1,34 @@
 package eval
 
 import (
+	"errors"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/sunholo-data/ailang/internal/core"
 )
+
+// StopSignal ends a running program from another goroutine, on the evaluator
+// (SetStopSignal) and on the bytecode VM (vm.VM.Stop). Both look at it on every
+// call, and only recursion can make a program run on, so one that loops ends
+// soon after Stop. A built-in that is already running finishes first.
+//
+// It stays set: nothing more runs under a signal that was stopped. A nil signal
+// never stops anything.
+type StopSignal struct{ stopped atomic.Bool }
+
+// Stop ends what runs under s. It may be called from any goroutine.
+func (s *StopSignal) Stop() { s.stopped.Store(true) }
+
+// Stopped reports whether Stop was called.
+func (s *StopSignal) Stopped() bool { return s != nil && s.stopped.Load() }
+
+// ErrStopped is the error of a program that its StopSignal ended. It says
+// nothing about the program itself.
+var ErrStopped = errors.New("the program was stopped before it finished")
+
+// SetStopSignal makes s able to end what e runs from now on, its forks included.
+func (e *CoreEvaluator) SetStopSignal(s *StopSignal) { e.stop = s }
 
 // Tail-call elimination (M-EVAL-TAIL-CALLS, #1486,
 // design_docs/planned/v0_52_0/m-eval-tail-calls.md).
@@ -113,6 +137,10 @@ func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name
 	frame := first
 	labelScoped := false // a label scope is open for this call's remaining extent
 	for {
+		if e.stop.Stopped() {
+			replayExits(nil)
+			return nil, ErrStopped
+		}
 		if frame.trace && tracing {
 			argStrs := make([]string, len(args))
 			for i, a := range args {

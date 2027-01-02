@@ -59,6 +59,10 @@ type EvalInterop interface {
 
 // interopState is the part of a VM that calls between engines use.
 type interopState struct {
+	// Stop, if not nil, lets another goroutine end the program: every call looks
+	// at it. Functions in machine code and on the evaluator do not: those end with
+	// Effects.GoCtx and with the evaluator's own signal.
+	Stop *eval.StopSignal
 	// Evaluator runs evaluator functions. Set together with Interop.
 	Evaluator *eval.CoreEvaluator
 	// running is false while the VM waits for a host call, and outside Run.
