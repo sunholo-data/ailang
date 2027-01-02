@@ -75,6 +75,9 @@ func (s *Server) resolveA2AMessage() (*a2aHandler, error) {
 	if h.export.Arity != 1 || len(h.export.ParamTypes) != 1 || h.export.ParamTypes[0] != "string" {
 		return nil, fmt.Errorf("--a2a-message %s: must take exactly one string (the caller's text), has type %s", name, h.export.Type)
 	}
+	if h.export.IsRaw || (len(h.export.ParamNames) == 1 && h.export.ParamNames[0] == headersParam) {
+		return nil, fmt.Errorf("--a2a-message %s: must take the caller's text; @raw and _headers take the HTTP request", name)
+	}
 	return h, nil
 }
 

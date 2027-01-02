@@ -8,6 +8,10 @@ func loadedExportMember(routesOnly bool, export ExportInfo) bool {
 	if export.IsNoExpose || export.IsWS {
 		return false
 	}
+	// A @raw export takes the HTTP request, which only its @route path has.
+	if export.IsRaw && export.RoutePath == "" {
+		return false
+	}
 	// --routes-only keeps undeclared helpers off every surface; @route and an
 	// _auth param are both explicit declarations. An _auth export cannot take
 	// @route (it is served only on the gated /mcp/connect/), so without this
@@ -25,6 +29,12 @@ func loadedExportMember(routesOnly bool, export ExportInfo) bool {
 // HTTP path has one. The MCP agent surface omits it in registerTools.
 func (s *Server) isExposed(export ExportInfo) bool {
 	return loadedExportMember(s.routesOnly, export) && !s.connectOnlyHidden(export) && !export.NeedsIdentity
+}
+
+// isA2AServed is isExposed for A2A, which has no HTTP request to give a @raw
+// export: the client's JSON would stand in for it.
+func (s *Server) isA2AServed(export ExportInfo) bool {
+	return s.isExposed(export) && !export.IsRaw
 }
 
 // hasAutoAddress reports whether export answers at the automatic

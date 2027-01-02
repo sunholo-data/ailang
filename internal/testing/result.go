@@ -29,18 +29,8 @@ const (
 	maxAttempts      = 1000
 )
 
-// QualifiedTestID returns the module-qualified identifier "<module>.<name>"
-// when module is non-empty, or the bare name otherwise.
-func QualifiedTestID(module, name string) string {
-	if module == "" {
-		return name
-	}
-	return module + "." + name
-}
-
 // TestResult represents the outcome of a single test execution.
 type TestResult struct {
-	Module   string        // Canonical module identity (e.g., "world/quotas")
 	Name     string        // Test name
 	Status   TestStatus    // Pass/fail/skip
 	Duration time.Duration // Execution time
@@ -48,14 +38,8 @@ type TestResult struct {
 	Location string        // Source location (file:line:col)
 }
 
-// ID returns the module-qualified identifier for this test result.
-func (r TestResult) ID() string {
-	return QualifiedTestID(r.Module, r.Name)
-}
-
 // PropertyResult represents the outcome of a property-based test.
 type PropertyResult struct {
-	Module          string        // Canonical module identity (e.g., "world/quotas")
 	Name            string        // Property name
 	Status          TestStatus    // Pass/fail/skip
 	Duration        time.Duration // Total execution time
@@ -67,11 +51,6 @@ type PropertyResult struct {
 	Location        string        // Source location
 	SkipKind        string        // Machine-readable reason when StatusSkip
 	Seed            int64         // Derived seed used for this property's RNG stream
-}
-
-// ID returns the module-qualified identifier for this property result.
-func (r PropertyResult) ID() string {
-	return QualifiedTestID(r.Module, r.Name)
 }
 
 // SuiteResult aggregates results from all tests in a test suite.

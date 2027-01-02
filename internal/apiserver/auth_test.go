@@ -107,28 +107,36 @@ func TestAuthMiddleware_MetaEndpointBypass(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
+	// serve registers path as a route of its own and requests it.
+	serve := func(method, path string) int {
+		mux := http.NewServeMux()
+		mux.HandleFunc(path, handler)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, httptest.NewRequest(method, path, nil))
+		return rr.Code
+	}
+
 	// Meta and discovery endpoints bypass auth
 	bypassPaths := []string{"/api/_health", "/api/_meta/modules", "/.well-known/agent.json"}
 	for _, path := range bypassPaths {
-		req := httptest.NewRequest("GET", path, nil)
-		rr := httptest.NewRecorder()
-		handler(rr, req)
-
-		if rr.Code != http.StatusOK {
-			t.Errorf("expected 200 for %s (auth bypass), got %d", path, rr.Code)
+		if code := serve("GET", path); code != http.StatusOK {
+			t.Errorf("expected 200 for %s (auth bypass), got %d", path, code)
 		}
 	}
 
 	// MCP and A2A invoke exported functions and must NOT bypass API key auth
 	gatedPaths := []string{"/mcp/", "/mcp", "/a2a/"}
 	for _, path := range gatedPaths {
-		req := httptest.NewRequest("POST", path, nil)
-		rr := httptest.NewRecorder()
-		handler(rr, req)
-
-		if rr.Code != http.StatusUnauthorized {
-			t.Errorf("expected 401 for %s without API key, got %d", path, rr.Code)
+		if code := serve("POST", path); code != http.StatusUnauthorized {
+			t.Errorf("expected 401 for %s without API key, got %d", path, code)
 		}
+	}
+
+	// Without a matched route the key is required, whatever the path.
+	rr := httptest.NewRecorder()
+	handler(rr, httptest.NewRequest("GET", "/api/_health", nil))
+	if rr.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 without a matched route, got %d", rr.Code)
 	}
 }
 
